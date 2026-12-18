@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed-icon silhouette of the NewEra mark (alpha only). -->
+<!-- Themed-icon silhouette of the NewEra USB-C plug (alpha only). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateY="-4">
-        <group>
-            <clip-path android:pathData="M0,0 H108 V46.6 H0 Z M0,48.6 H108 V50.4 H0 Z M0,52.4 H108 V56 H0 Z" />
-            <path android:fillColor="#FFFFFFFF" android:pathData="M33,56 A21,21 0 0,1 75,56 Z" />
-        </group>
-        <path android:pathData="M28,57.6 H80" android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="1.4" android:strokeLineCap="round" />
+    <group android:rotation="45" android:pivotX="54" android:pivotY="54">
         <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-            android:pathData="M52.6,57.6 H55.4 L72,83 H36 Z M53.25,62 H54.75 V65.5 H53.25 Z M53.25,69 H54.75 V73.5 H53.25 Z M53.25,77 H54.75 V83 H53.25 Z" />
+            android:pathData="M47,37 V20 Q47,16 51,16 H57 Q61,16 61,20 V37 Z M50,21.1 A1.1,1.1 0 0,1 52.2,21.1 V24.9 A1.1,1.1 0 0,1 50,24.9 Z M55.8,21.1 A1.1,1.1 0 0,1 58,21.1 V24.9 A1.1,1.1 0 0,1 55.8,24.9 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M47,38 H61 Q66,38 66,43 V61 Q66,66 61,66 H47 Q42,66 42,61 V43 Q42,38 47,38 Z M46.8,43 H61.2 V44.6 H46.8 Z M46.8,47 H61.2 V48.6 H46.8 Z M46.8,51 H61.2 V52.6 H46.8 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M47,66 H61 L58.5,76 H57.5 V100 H50.5 V76 H49.5 Z" />
     </group>
 </vector>

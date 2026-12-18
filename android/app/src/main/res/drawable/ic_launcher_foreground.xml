@@ -1,34 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NewEra mark: a sliced sunrise over the horizon and a road leading to it. Inside the adaptive-icon safe zone. -->
+<!-- NewEra mark: a USB-C plug and cable at 45 degrees. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateY="-4">
-        <group>
-            <clip-path android:pathData="M0,0 H108 V46.6 H0 Z M0,48.6 H108 V50.4 H0 Z M0,52.4 H108 V56 H0 Z" />
-            <path android:pathData="M33,56 A21,21 0 0,1 75,56 Z">
-                <aapt:attr name="android:fillColor">
-                    <gradient android:type="linear"
-                        android:startX="54" android:startY="33" android:endX="54" android:endY="56">
-                        <item android:offset="0" android:color="#FFFFD166" />
-                        <item android:offset="1" android:color="#FFFF6B3D" />
-                    </gradient>
-                </aapt:attr>
-            </path>
-        </group>
-        <path android:pathData="M28,57.6 H80" android:strokeColor="#E6FFFFFF"
-            android:strokeWidth="1.4" android:strokeLineCap="round" />
-        <path android:pathData="M52.6,57.6 H55.4 L72,83 H36 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient android:type="linear"
-                    android:startX="54" android:startY="57" android:endX="54" android:endY="83">
-                    <item android:offset="0" android:color="#8CFFFFFF" />
-                    <item android:offset="1" android:color="#FFFFFFFF" />
-                </gradient>
-            </aapt:attr>
-        </path>
-        <path android:pathData="M54,62 V65.5 M54,69 V73.5 M54,77 V83"
-            android:strokeColor="#FF0B1222" android:strokeWidth="1.5" />
+    <group android:rotation="45" android:pivotX="54" android:pivotY="54">
+        <path android:pathData="M47,37 V20 Q47,16 51,16 H57 Q61,16 61,20 V37 Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="46" android:startY="0" android:endX="62" android:endY="0"><item android:offset="0" android:color="#FF8C96A6" /><item android:offset="0.45" android:color="#FFF7F9FC" /><item android:offset="1" android:color="#FF7D8798" /></gradient></aapt:attr></path>
+        <path android:fillColor="#FF5B6577" android:pathData="M50,21.1 A1.1,1.1 0 0,1 52.2,21.1 V24.9 A1.1,1.1 0 0,1 50,24.9 Z M55.8,21.1 A1.1,1.1 0 0,1 58,21.1 V24.9 A1.1,1.1 0 0,1 55.8,24.9 Z" />
+        <path android:pathData="M47,36 H61 Q66,36 66,41 V61 Q66,66 61,66 H47 Q42,66 42,61 V41 Q42,36 47,36 Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="42" android:startY="0" android:endX="66" android:endY="0"><item android:offset="0" android:color="#FFCDD4DF" /><item android:offset="0.4" android:color="#FFFFFFFF" /><item android:offset="1" android:color="#FFB4BDCB" /></gradient></aapt:attr></path>
+        <path android:fillColor="#FF9AA5B6" android:pathData="M46.8,42 H61.2 A0.8,0.8 0 0,1 61.2,43.6 H46.8 A0.8,0.8 0 0,1 46.8,42 Z M46.8,46 H61.2 A0.8,0.8 0 0,1 61.2,47.6 H46.8 A0.8,0.8 0 0,1 46.8,46 Z M46.8,50 H61.2 A0.8,0.8 0 0,1 61.2,51.6 H46.8 A0.8,0.8 0 0,1 46.8,50 Z" />
+        <path android:pathData="M47,66 H61 L58.5,76 H49.5 Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="42" android:startY="0" android:endX="66" android:endY="0"><item android:offset="0" android:color="#FFCDD4DF" /><item android:offset="0.4" android:color="#FFFFFFFF" /><item android:offset="1" android:color="#FFB4BDCB" /></gradient></aapt:attr></path>
+        <path android:pathData="M50.5,75 H57.5 V125 H50.5 Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="42" android:startY="0" android:endX="66" android:endY="0"><item android:offset="0" android:color="#FFCDD4DF" /><item android:offset="0.4" android:color="#FFFFFFFF" /><item android:offset="1" android:color="#FFB4BDCB" /></gradient></aapt:attr></path>
     </group>
 </vector>
