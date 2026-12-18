@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android themed icons use an alpha silhouette, not the full-color artwork. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_stat_headswap" android:inset="22.22%" />
+<!-- Themed-icon silhouette of the NewEra mark (alpha only). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M36.7,79.7 A31,31 0 1,1 77.7,34.1"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M77.7,34.1 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M38,72 V36 H46 L62,60 V36 H70 V72 H62 L46,48 V72 Z" />
+</vector>
