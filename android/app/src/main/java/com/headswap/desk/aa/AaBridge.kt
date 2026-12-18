@@ -1,7 +1,13 @@
 package com.headswap.desk.aa
 
-import com.headswap.desk.AnnexB
-import com.headswap.desk.Hex
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
+import carlife.phone.video.AnnexB
+import carlife.phone.protocol.Hex
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService

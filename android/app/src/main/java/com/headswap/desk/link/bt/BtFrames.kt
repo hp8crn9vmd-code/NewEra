@@ -1,8 +1,14 @@
 package com.headswap.desk.link.bt
 
-import com.headswap.desk.PbReader
-import com.headswap.desk.PbWriter
-import com.headswap.desk.Wire
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
+import carlife.phone.protocol.PbReader
+import carlife.phone.protocol.PbWriter
+import carlife.phone.protocol.Wire
 
 /**
  * Кадры Bluetooth-канала беспроводного CarLife (Baidu MD 8.6.7, CommonParams, BluetoothConnect.readData):
@@ -142,7 +148,7 @@ object BtSummary {
     fun shape(body: ByteArray): String {
         val f = PbReader.parse(body) ?: return "parse-fail/${body.size}"
         if (f.isEmpty()) return "empty"
-        return f.joinToString(",") { if (it.data == null) "${it.number}=${it.num}" else "${it.number}:len${it.data.size}" }
+        return f.joinToString(",") { field -> field.data?.let { "${field.number}:len${it.size}" } ?: "${field.number}=${field.num}" }
     }
 
     fun status(body: ByteArray): List<Pair<String, Any?>> {

@@ -1,8 +1,14 @@
 package com.headswap.desk.aa
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import android.content.Context
 import android.os.SystemClock
-import com.headswap.desk.AnnexB
+import carlife.phone.video.AnnexB
 import com.headswap.desk.AppLog
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean

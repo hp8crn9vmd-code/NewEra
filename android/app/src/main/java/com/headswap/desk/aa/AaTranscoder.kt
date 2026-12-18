@@ -1,5 +1,11 @@
 package com.headswap.desk.aa
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -7,7 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Surface
-import com.headswap.desk.AnnexB
+import carlife.phone.video.AnnexB
 import com.headswap.desk.AppLog
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap

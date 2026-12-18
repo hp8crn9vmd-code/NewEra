@@ -1,9 +1,15 @@
 package com.headswap.desk.aa
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import com.headswap.desk.Msg
-import com.headswap.desk.Msgs
-import com.headswap.desk.PbReader
-import com.headswap.desk.Wire
+import carlife.phone.protocol.Msgs
+import carlife.phone.protocol.PbReader
+import carlife.phone.protocol.Wire
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -381,7 +387,7 @@ class AaMicTest {
         val m = Wire.parseData(inner)!!
         assertEquals(0x00058001, m.type)
         assertEquals(360449, Msg.VR_MIC_DATA)                   // CommonParams.MSG_VR_DATA в Baidu 8.6.7
-        assertEquals(640, m.declaredLen)
+        assertEquals(640, m.declaredLength)
         assertFalse(m.truncated)
         assertArrayEquals(pcm, m.data)
         assertEquals("VR_MIC_DATA", Msg.name(Msg.VR_MIC_DATA))

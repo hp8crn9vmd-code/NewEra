@@ -1,3 +1,16 @@
+# NewEra
+
+**NewEra = HeadSwap Desktop 0.6.13 + [CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK) v1.1.0.**
+The app below is HeadSwap Desktop unchanged in behaviour; its CarLife protocol layer (messages, framing, protobuf,
+handshake, head-unit authentication) now comes from the library's `carlife-engine`. The head-unit RSA key is no longer
+in the source: CI injects it from the repository secret `MY` (`CARLIFE_HU_AUTH_KEY`) and the app installs it with
+`HuAuth.configure` before the first session. Build from `android/`: `./gradlew :app:assembleDebug`.
+
+**بالعربية:** NewEra هو تطبيق HeadSwap Desktop نفسه، مع استبدال طبقة بروتوكول CarLife فيه بمكتبة CarLifeProtocolSDK.
+مفتاح المصادقة لم يعد داخل الكود، بل يأتي من السرّ `MY` وقت البناء.
+
+---
+
 <img src="docs/icon.png" alt="Иконка HeadSwap Desktop" width="88" align="right">
 
 # HeadSwap Desktop

@@ -1,10 +1,16 @@
 package com.headswap.desk.link
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import com.headswap.desk.Ch
 import com.headswap.desk.CarLifeSession
 import com.headswap.desk.Msg
 import com.headswap.desk.SessionConfig
-import com.headswap.desk.Wire
+import carlife.phone.protocol.Wire
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.link.diag.WLog
 import org.junit.Assert.assertArrayEquals

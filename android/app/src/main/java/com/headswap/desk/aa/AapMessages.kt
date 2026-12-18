@@ -1,10 +1,16 @@
 package com.headswap.desk.aa
 
-import com.headswap.desk.FieldDef
-import com.headswap.desk.Kind
-import com.headswap.desk.PbReader
-import com.headswap.desk.PbText
-import com.headswap.desk.Schema
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
+import carlife.phone.protocol.FieldDef
+import carlife.phone.protocol.Kind
+import carlife.phone.protocol.PbReader
+import carlife.phone.protocol.PbText
+import carlife.phone.protocol.Schema
 import java.io.ByteArrayOutputStream
 
 /** Protobuf (proto2) руками для AAP: varint, строки и вложенные сообщения; поля пишутся в порядке вызова. */

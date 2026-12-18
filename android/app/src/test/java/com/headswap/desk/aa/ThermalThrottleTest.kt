@@ -1,6 +1,12 @@
 package com.headswap.desk.aa
 
-import com.headswap.desk.Handshake
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
+import com.headswap.desk.HeadSwapHandshake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -136,12 +142,12 @@ class ThermalThrottleTest {
     fun pioneerFpsCapCombinesWithThermalViaMin() {
         val cap = AaBridgeCore.PIONEER_RM56_MAX_FPS
         val t = ThermalThrottle()
-        assertEquals(10, t.capFps(Handshake.capFps(30, cap)))
+        assertEquals(10, t.capFps(HeadSwapHandshake.capFps(30, cap)))
         t.update(0, ThermalThrottle.STATUS_MODERATE, nan)      // WARM: 20, потолок ГУ 10 остаётся
-        assertEquals(10, t.capFps(Handshake.capFps(30, cap)))
-        assertEquals(8, t.capFps(Handshake.capFps(8, cap)))
+        assertEquals(10, t.capFps(HeadSwapHandshake.capFps(30, cap)))
+        assertEquals(8, t.capFps(HeadSwapHandshake.capFps(8, cap)))
         t.update(1_000, ThermalThrottle.STATUS_SEVERE, nan)    // HOT: 15, потолок ГУ 10
-        assertEquals(10, t.capFps(Handshake.capFps(30, cap)))
+        assertEquals(10, t.capFps(HeadSwapHandshake.capFps(30, cap)))
         assertEquals(15, t.capFps(30))
     }
 

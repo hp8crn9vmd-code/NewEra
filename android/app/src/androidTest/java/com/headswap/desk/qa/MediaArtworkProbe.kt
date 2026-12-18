@@ -1,5 +1,11 @@
 package com.headswap.desk.qa
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import android.app.Activity
 import android.app.Instrumentation
 import android.graphics.Bitmap
@@ -12,11 +18,11 @@ import android.os.Bundle
 import com.headswap.desk.MetaImages
 import com.headswap.desk.CarLifeSession
 import com.headswap.desk.Ch
-import com.headswap.desk.CmdMsg
+import carlife.phone.protocol.CmdMsg
 import com.headswap.desk.Msg
-import com.headswap.desk.PbReader
+import carlife.phone.protocol.PbReader
 import com.headswap.desk.SessionConfig
-import com.headswap.desk.Wire
+import carlife.phone.protocol.Wire
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.cluster.ClusterMediaSource
 import com.headswap.desk.cluster.ClusterNowPlaying

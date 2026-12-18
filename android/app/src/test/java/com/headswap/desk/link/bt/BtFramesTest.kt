@@ -1,6 +1,13 @@
 package com.headswap.desk.link.bt
 
-import com.headswap.desk.PbWriter
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
+import carlife.phone.protocol.PbWriter
+import carlife.phone.protocol.PbReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -78,7 +85,7 @@ class BtFramesTest {
 
     @Test
     fun wifiIpBodyIsStringField1() {
-        val f = com.headswap.desk.PbReader.parse(BtMsg.wifiIp("192.168.49.20"))!!
-        assertEquals("192.168.49.20", com.headswap.desk.PbReader.str(f, 1))
+        val f = PbReader.parse(BtMsg.wifiIp("192.168.49.20"))!!
+        assertEquals("192.168.49.20", PbReader.str(f, 1))
     }
 }

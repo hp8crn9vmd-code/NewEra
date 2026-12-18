@@ -1,10 +1,18 @@
 package com.headswap.desk.aa
 
+import com.headswap.desk.toEngine
+
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import com.headswap.desk.Msg
-import com.headswap.desk.Msgs
-import com.headswap.desk.PbReader
-import com.headswap.desk.PbText
-import com.headswap.desk.Schemas
+import carlife.phone.protocol.Msgs
+import carlife.phone.protocol.PbReader
+import carlife.phone.protocol.PbText
+import carlife.phone.protocol.Schemas
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1538,18 +1546,18 @@ class AaMetaTest {
     // --- билдеры CarLife ---
     @Test
     fun mediaInfoWritesAllRequiredFields() {
-        val body = Msgs.mediaInfo(CarlifeMediaInfo("src", "", "", "", null, 0), ByteArray(0))
+        val body = Msgs.mediaInfo(CarlifeMediaInfo("src", "", "", "", null, 0).toEngine(), ByteArray(0))
         val f = PbReader.parse(body)!!
         assertEquals((1..9).toList(), f.map { it.number })
         assertEquals(listOf(2, 2, 2, 2, 2, 0, 0, 2, 0), f.map { it.wire })
         assertEquals("-1", PbReader.str(f, 8))
-        val full = Msgs.mediaInfo(CarlifeMediaInfo("s#1", "Песня", "Артист", "Альбом", null, 215), byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1))
+        val full = Msgs.mediaInfo(CarlifeMediaInfo("s#1", "Песня", "Артист", "Альбом", null, 215).toEngine(), byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1))
         val g = PbReader.parse(full)!!
         assertEquals("Песня", PbReader.str(g, 2))
         assertEquals(215, PbReader.int(g, 6))
         assertEquals(3, g.first { it.number == 5 }.data!!.size)
         val text = PbText.render(full, Schemas.byType[Msg.MEDIA_INFO])
-        assertTrue(text, text.contains("albumArt=<3 Б JPEG>") && text.contains("duration=215"))
+        assertTrue(text, text.contains("albumArt=<3 bytes JPEG>") && text.contains("duration=215"))
         assertArrayEquals(byteArrayOf(0x08, 0xE8.toByte(), 0x07), Msgs.mediaProgress(1000))
     }
 
@@ -1557,19 +1565,19 @@ class AaMetaTest {
     fun naviNextTurnField6Modes() {
         val t = NaviTurnInfo(1, 3, "Main", 300, 250, 25)
         val icon = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
-        fun f6(mode: NaviField6) = PbReader.parse(Msgs.naviNextTurn(t, mode, icon))!!.filter { it.number == 6 }.map { it.wire }
+        fun f6(mode: NaviField6) = PbReader.parse(Msgs.naviNextTurn(t.toEngine(), mode.toEngine(), icon))!!.filter { it.number == 6 }.map { it.wire }
         assertEquals(listOf(0, 2), f6(NaviField6.BOTH))
         assertEquals(listOf(2), f6(NaviField6.ICON))
         assertEquals(listOf(0), f6(NaviField6.TIME))
         assertEquals(emptyList<Int>(), f6(NaviField6.NONE))
-        val f = PbReader.parse(Msgs.naviNextTurn(t, NaviField6.TIME, icon))!!
+        val f = PbReader.parse(Msgs.naviNextTurn(t.toEngine(), NaviField6.TIME.toEngine(), icon))!!
         assertEquals(listOf(1, 2, 3, 4, 5, 6), f.map { it.number })
         assertEquals(listOf(1, 3, 300, 250, 25), listOf(1, 2, 4, 5, 6).map { PbReader.int(f, it) })
         assertEquals("Main", PbReader.str(f, 3))
         assertEquals(NaviField6.BOTH, NaviField6.of(icon = true, time = true))
         assertEquals(NaviField6.NONE, NaviField6.of(icon = false, time = false))
-        val text = PbText.render(Msgs.naviNextTurn(t, NaviField6.BOTH, icon), Schemas.byType[Msg.NAVI_NEXT_TURN_INFO])
-        assertTrue(text, text.contains("time|turnIconData=25") && text.contains("time|turnIconData=<4 Б PNG>"))
+        val text = PbText.render(Msgs.naviNextTurn(t.toEngine(), NaviField6.BOTH.toEngine(), icon), Schemas.byType[Msg.NAVI_NEXT_TURN_INFO])
+        assertTrue(text, text.contains("time|turnIconData=25") && text.contains("time|turnIconData=<4 bytes PNG>"))
         assertEquals("MEDIA_INFO", Msg.name(Msg.MEDIA_INFO))
         assertEquals("NAVI_NEXT_TURN_INFO", Msg.name(Msg.NAVI_NEXT_TURN_INFO))
     }

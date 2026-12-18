@@ -1,5 +1,11 @@
 package com.headswap.desk
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import com.headswap.desk.aa.AapMessages
 import com.headswap.desk.link.BadInnerHeader
 import com.headswap.desk.link.InnerCodec
@@ -121,10 +127,12 @@ class ProtocolLogPolicyTest {
     }
 
     @Test fun malformedFramingErrorsDoNotReencodeUnknownSampleBytes() {
-        fun outer(value: Byte) = assertThrows(ProtocolDesync::class.java) {
-            FrameParser().feed(ByteArray(16) { value }, 0, 16) { _, _ -> fail("Invalid frame accepted") }
-        }.message
-        assertEquals(outer(0x51), outer(0x52))
+        // The engine's parser resynchronizes instead of throwing; it must reject the garbage either way.
+        for (value in listOf<Byte>(0x51, 0x52)) {
+            var desyncs = 0
+            FrameParser(onDesync = { desyncs++ }).feed(ByteArray(16) { value }, 0, 16) { _, _ -> fail("Invalid frame accepted") }
+            assertEquals(1, desyncs)
+        }
         fun inner(value: Byte) = assertThrows(BadInnerHeader::class.java) {
             InnerCodec.read(Ch.MEDIA, DataInputStream(ByteArrayInputStream(ByteArray(12) { value })))
         }.message

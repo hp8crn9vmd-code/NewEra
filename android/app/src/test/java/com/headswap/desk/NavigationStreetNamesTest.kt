@@ -1,5 +1,11 @@
 package com.headswap.desk
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import com.headswap.desk.aa.NaviField6
 import com.headswap.desk.aa.NaviTurnInfo
 import org.junit.Assert.*
@@ -17,7 +23,7 @@ class NavigationStreetNamesTest {
         assertEquals(original.totalDistance, sent.totalDistance)
         assertEquals(original.remainDistance, sent.remainDistance)
         assertEquals(original.timeSeconds, sent.timeSeconds)
-        val wire = PbReader.parse(Msgs.naviNextTurn(sent, NaviField6.ICON, ByteArray(0)))!!
+        val wire = PbReader.parse(Msgs.naviNextTurn(sent.toEngine(), NaviField6.ICON.toEngine(), ByteArray(0)))!!
         assertEquals("", PbReader.str(wire, 3))
         assertEquals(2, PbReader.all(wire, 6).single().wire)
     }
@@ -86,7 +92,7 @@ class NavigationStreetNamesTest {
 
     @Test fun hondaAlwaysIncludesRequiredBytesFieldSixWithLegacyIconOffSettings() {
         for (selected in NaviField6.values()) {
-            val wire = PbReader.parse(Msgs.naviNextTurn(turn(), NavigationStreetNames.field6(selected, true), ByteArray(0)))!!
+            val wire = PbReader.parse(Msgs.naviNextTurn(turn().toEngine(), NavigationStreetNames.field6(selected, true).toEngine(), ByteArray(0)))!!
             val six = PbReader.all(wire, 6)
             assertEquals(1, six.count { it.wire == 2 && it.data?.isEmpty() == true })
             assertEquals(if (selected.time) 1 else 0, six.count { it.wire == 0 })

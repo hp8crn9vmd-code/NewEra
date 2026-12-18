@@ -1,5 +1,11 @@
 package com.headswap.desk
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.NaviField6
 import com.headswap.desk.aa.NaviTurnInfo
@@ -61,7 +67,7 @@ class HondaClusterRoadTest {
             for (action in listOf(1, 2)) for (turn in listOf(3, 7, 21)) {
                 val info = NaviTurnInfo(action, turn, road, 4391, 3811, 90)
                 val formatted = NavigationStreetNames.format(info, true, true)
-                val fields = PbReader.parse(Msgs.naviNextTurn(formatted, NaviField6.BOTH, ByteArray(0)))!!
+                val fields = PbReader.parse(Msgs.naviNextTurn(formatted.toEngine(), NaviField6.BOTH.toEngine(), ByteArray(0)))!!
                 assertEquals(action, PbReader.int(fields, 1))
                 assertEquals(turn, PbReader.int(fields, 2))
                 assertEquals(4391, PbReader.int(fields, 4))

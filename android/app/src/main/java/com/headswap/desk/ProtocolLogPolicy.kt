@@ -1,5 +1,11 @@
 package com.headswap.desk
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 

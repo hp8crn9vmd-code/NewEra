@@ -1,5 +1,11 @@
 package com.headswap.desk.dex
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 /** Current projection and the ability to recover a future connection are separate UI facts. */
 internal object DesktopActivationUiPolicy {
     enum class State { ACTIVATING, INCOMPLETE, NEEDS_ACCESS, NEEDS_UPDATED_ACCESS, DESKTOP_UNAVAILABLE, CONNECTED, READY, ACCESS_ACTIVE, FAILED, USB_DEBUGGING_REQUIRED }

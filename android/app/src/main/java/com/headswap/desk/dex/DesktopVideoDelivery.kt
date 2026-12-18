@@ -1,5 +1,11 @@
 package com.headswap.desk.dex
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import com.headswap.desk.Ch
 import com.headswap.desk.Msg
 

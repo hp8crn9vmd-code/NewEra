@@ -1,13 +1,19 @@
 package com.headswap.desk.link
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.headswap.desk.AppLog
 import com.headswap.desk.Ch
-import com.headswap.desk.FrameParser
-import com.headswap.desk.InnerAssembler
+import carlife.phone.protocol.FrameParser
+import carlife.phone.protocol.InnerAssembler
 import com.headswap.desk.ProtocolDesync
-import com.headswap.desk.Wire
+import carlife.phone.protocol.Wire
 import com.headswap.desk.aa.DrainMeter
 import java.io.FileInputStream
 import java.io.FileOutputStream

@@ -1,7 +1,13 @@
 package com.headswap.desk.aa
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import com.headswap.desk.Msg
-import com.headswap.desk.Wire
+import carlife.phone.protocol.Wire
 import org.junit.Assert.*
 import org.junit.Test
 

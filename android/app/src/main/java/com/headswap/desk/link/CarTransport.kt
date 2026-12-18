@@ -1,5 +1,11 @@
 package com.headswap.desk.link
 
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 /**
  * Свойства транспорта CarLife. Для USB значения ровно те, что были до появления абстракции.
  * kind идёт в лог строкой «транспорт=…» и в WL-лог.
@@ -98,7 +104,7 @@ internal object AudioPacketDeadline {
             5 -> 0x00050003
             else -> return Long.MAX_VALUE
         }
-        if (com.headswap.desk.Wire.u32(inner, 8) != expected) return Long.MAX_VALUE
+        if (carlife.phone.protocol.Wire.u32(inner, 8) != expected) return Long.MAX_VALUE
         return if (nowMs > Long.MAX_VALUE - maxAgeMs) Long.MAX_VALUE else nowMs + maxAgeMs
     }
 }

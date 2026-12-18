@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -23,6 +24,11 @@ android {
         versionName = "0.6.13"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
+        // Head-unit RSA key for CarLife authentication: never committed. CI passes the repository secret MY as
+        // CARLIFE_HU_AUTH_KEY; HeadUnitKey installs it with HuAuth.configure before the first session.
+        val huAuthKey = System.getenv("CARLIFE_HU_AUTH_KEY")?.trim().orEmpty()
+        buildConfigField("String", "HU_AUTH_KEY_BASE64",
+            "\"${Base64.getEncoder().encodeToString(huAuthKey.toByteArray())}\"")
     }
 
     buildFeatures {
@@ -103,6 +109,8 @@ dependencies {
     // 2.1.5 keeps the transport alive when a not-yet-listening scrcpy socket rejects OPEN.
     implementation("com.flyfishxu:kadb:2.1.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // CarLife protocol: framing, messages, handshake, head-unit authentication, encryption and transports.
+    implementation("com.github.hp8crn9vmd-code.CarLifeProtocolSDK:carlife-engine:v1.1.0")
     testImplementation("junit:junit:4.13.2")
     // В unit-тестах android.jar — заглушки (isReturnDefaultValues), настоящий org.json нужен LogDiag
     testImplementation("org.json:json:20240303")

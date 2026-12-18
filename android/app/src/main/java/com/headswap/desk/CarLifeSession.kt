@@ -1,5 +1,12 @@
 package com.headswap.desk
 
+import carlife.phone.protocol.*
+import carlife.phone.video.AnnexB
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
 import android.os.Build
 import android.os.SystemClock
 import android.graphics.Rect
@@ -152,7 +159,7 @@ class CarLifeSession(
 
     // протокол
     @Volatile private var matchSent = false
-    private val protocolHandshake = ProtocolHandshake(cfg.screenOn, ::deviceInfo)
+    private val protocolHandshake = ProtocolHandshake({ cfg.screenOn }, ::deviceInfo)
     private val moduleStatus = SessionModuleStatus(::sendCmd)
     private var pendingW = 0
     private var pendingH = 0
@@ -224,6 +231,7 @@ class CarLifeSession(
     private val vrReassembler = DataReassembler()  // h425: Delphi режет VR MIC_DATA на кадры по 256 Б
 
     fun start() {
+        HeadUnitKey.install()
         DesktopConnectionState.attach(desktopVideoDelivery)
         bridge.attach(this)
         bridge.onNavigationStreetNames(this, cfg.metaNaviStreetNames)
@@ -430,11 +438,11 @@ class CarLifeSession(
             }
             rxByType.merge(m.type, 1, Int::plus)
             val decoded = if (m.body.isEmpty()) null else ProtocolLogPolicy.protobuf(m.body, Schemas.byType[m.type])
-            val note = (if (m.truncated) " [TRUNCATED declared=${m.declaredLen}]" else "") +
-                (if (m.resv != 0) " [resv=${m.resv}]" else "") +
+            val note = (if (m.truncated) " [TRUNCATED declared=${m.declaredLength}]" else "") +
+                (if (m.reserved != 0) " [resv=${m.reserved}]" else "") +
                 (if (Schemas.byType[m.type] == null && m.body.isNotEmpty()) " [схемы нет]" else "")
             val quiet = m.type == Msg.TOUCH_ACTION_MOVE || (m.type == Msg.TOUCH_ACTION && touchCount > 20 && isMove(m.body))
-            AppLog.msg("RX", chan, inner.size, m.type, m.declaredLen, decoded, inner, ui = !quiet, note = note)
+            AppLog.msg("RX", chan, inner.size, m.type, m.declaredLength, decoded, inner, ui = !quiet, note = note)
             if (chan == Ch.CMD) onCmd(m) else onTouch(m)
         } else {
             val whole = if (chan == Ch.VR) vrReassembler.feed(inner) ?: return else inner
@@ -451,8 +459,8 @@ class CarLifeSession(
                 onMicData(m)
                 return
             }
-            val note = " time=${m.time}" + (if (m.truncated) " [TRUNCATED declared=${m.declaredLen}]" else "")
-            AppLog.msg("RX", chan, inner.size, m.type, m.declaredLen, null, inner, note = note)
+            val note = " time=${m.timestamp}" + (if (m.truncated) " [TRUNCATED declared=${m.declaredLength}]" else "")
+            AppLog.msg("RX", chan, inner.size, m.type, m.declaredLength, null, inner, note = note)
         }
     }
 
@@ -461,7 +469,7 @@ class CarLifeSession(
         micRxPackets++
         micRxBytes += m.data.size
         if (micRxPackets == 1L || micRxPackets % 200 == 0L) {
-            AppLog.i("RX VR MIC_DATA len=${m.data.size} time=${m.time}${if (m.truncated) " [TRUNCATED declared=${m.declaredLen}]" else ""} #$micRxPackets, всего $micRxBytes Б", ui = micRxPackets == 1L)
+            AppLog.i("RX VR MIC_DATA len=${m.data.size} time=${m.timestamp}${if (m.truncated) " [TRUNCATED declared=${m.declaredLength}]" else ""} #$micRxPackets, всего $micRxBytes Б", ui = micRxPackets == 1L)
         }
         if (m.truncated || m.data.isEmpty()) return
         bridge.onCarlifeMicData(m.data)
@@ -534,7 +542,7 @@ class CarLifeSession(
                 val rnd = f?.firstOrNull { it.number == 1 && it.wire == 2 }?.data
                 val rndStr = rnd?.toString(Charsets.UTF_8)
                 authRandom = rnd?.let { "<${it.size} bytes>" }
-                val v2 = Handshake.isAuthV2(rndStr)
+                val v2 = HeadSwapHandshake.isAuthV2(rndStr)
                 AppLog.i("== ГУ ШЛЁТ HU_AUTHEN_REQUEST randomValue=$authRandom")
                 AppLog.i("== AUTHEN randomValue ${if (v2) "начинается с \"2.0;\"" else "не начинается с \"2.0;\""}")
                 CarLifeState.auth = "HU_AUTHEN_REQUEST пришёл, ${if (v2) "2.0;" else "не 2.0;"}"
@@ -631,7 +639,7 @@ class CarLifeSession(
                 // Legacy AA accepts 3..30; the direct desktop also supports requests through 60 fps.
                 val fps = PbReader.parse(m.body)?.let { PbReader.int(it, 1) } ?: -1
                 val allowed = if (cfg.desktopVideo != null) DesktopVideoQuality.frameRateChangeAllowed(fps)
-                    else Handshake.frameRateChangeAllowed(fps)
+                    else HeadSwapHandshake.frameRateChangeAllowed(fps)
                 if (allowed) {
                     onFrameRateChange(fps)
                     sendCmd(Msg.VIDEO_ENCODER_FRAME_RATE_CHANGE_DONE, Msgs.frameRate(fps))
@@ -685,9 +693,9 @@ class CarLifeSession(
             AppLog.i("видео: FRAME_RATE_CHANGE fps=$fps, настройка фиксирована на $fixed: отвечаю DONE, частоту не меняю")
             return
         }
-        val wanted = if (cfg.desktopVideo != null) fps else maxOf(fps, Handshake.MIN_APPLIED_FPS)
+        val wanted = if (cfg.desktopVideo != null) fps else maxOf(fps, HeadSwapHandshake.MIN_APPLIED_FPS)
         val applied = if (cfg.desktopVideo != null) DesktopVideoQuality.frameRateChangeTarget(fps, huMaxFps())
-            else Handshake.capFps(wanted, huMaxFps())
+            else HeadSwapHandshake.capFps(wanted, huMaxFps())
         val old = targetFps
         targetFps = applied
         val capped = thermalThrottle.capFps(if (cfg.desktopVideo != null) minOf(applied, desktopFrameRate.current) else applied)
@@ -707,7 +715,7 @@ class CarLifeSession(
 
     private fun chooseVideoFps(requested: Int): Int = if (cfg.desktopVideo != null)
         DesktopVideoQuality.chooseFps(FpsSetting.AUTO, requested, huMaxFps())
-        else Handshake.chooseFps(cfg.fpsSetting, requested, huMaxFps())
+        else HeadSwapHandshake.chooseFps(cfg.fpsSetting, requested, huMaxFps())
 
     @Synchronized private fun onVideoInit(m: CmdMsg) {
         val f = PbReader.parse(m.body)
@@ -729,7 +737,7 @@ class CarLifeSession(
         val (w, h, why) = Triple(mode.outW, mode.outH, "мост: режим ${mode.label}")
         // Mobis CCNC (h242): INIT_DONE с тем fps, что просила ГУ, а энкодер Baidu при этом идёт на 20 fps
         val mobis = bridge.huMobisNx4c
-        val fps = if (mobis) (if (rf in 1..30) rf else Handshake.DEFAULT_FPS) else chooseVideoFps(rf)
+        val fps = if (mobis) (if (rf in 1..30) rf else HeadSwapHandshake.DEFAULT_FPS) else chooseVideoFps(rf)
         pendingW = w
         pendingH = h
         pendingFps = fps
@@ -1263,7 +1271,7 @@ class CarLifeSession(
                     j
                 }
             }
-            if (musicHud === subscription) sendCmd(Msg.MEDIA_INFO, Msgs.mediaInfo(info, jpeg))
+            if (musicHud === subscription) sendCmd(Msg.MEDIA_INFO, Msgs.mediaInfo(info.toEngine(), jpeg))
         }
     }
 
@@ -1291,7 +1299,7 @@ class CarLifeSession(
         if (clearingNavigation && info.action == 3) {
             // Queue the final HIDE before changing the advertised capability. A HU
             // can send STOP immediately on seeing DONE(false).
-            sendCmd(Msg.NAVI_NEXT_TURN_INFO, Msgs.naviNextTurn(sent, field6, ByteArray(0)))
+            sendCmd(Msg.NAVI_NEXT_TURN_INFO, Msgs.naviNextTurn(sent.toEngine(), field6.toEngine(), ByteArray(0)))
             return true
         }
         return metaSubmit("NAVI_NEXT_TURN_INFO") {
@@ -1301,7 +1309,7 @@ class CarLifeSession(
                     AppLog.i("метаданные: стрелка nextTurn=${info.nextTurn} ${PbText.blob(it)}", ui = false)
                 }
             }
-            val body = Msgs.naviNextTurn(sent, field6, icon)
+            val body = Msgs.naviNextTurn(sent.toEngine(), field6.toEngine(), icon)
             synchronized(bridge) {
                 if (naviHud === subscription && navigationStreetPresentation.current(delivery)) {
                     sendCmd(Msg.NAVI_NEXT_TURN_INFO, body)
@@ -1387,7 +1395,7 @@ class CarLifeSession(
             if (code != null) bridge.onCarlifeHardKey(code)
             return
         }
-        val t = CarlifeTouch.parse(m.type, m.body) ?: return
+        val t = TouchEvent.parse(m.type, m.body) ?: return
         setTouchMode(
             if (m.type == Msg.TOUCH_ACTION) "TOUCH_ACTION (прозрачный, TRANSPARENT_SEND_TOUCH_EVENT=true)"
             else "жестовый (отдельные коды 0x68002..0x6800D)"
@@ -1438,7 +1446,7 @@ class CarLifeSession(
             // прогресс трека - раз в секунду, обновление дистанции (action 2) - тоже: в файл, не в UI
             val quiet = m.type == Msg.MEDIA_PROGRESS_BAR ||
                 (m.type == Msg.NAVI_NEXT_TURN_INFO && PbReader.parse(m.body)?.let { PbReader.int(it, 1) } == 2)
-            AppLog.msg("TX", chan, inner.size, m.type, m.declaredLen, decoded, inner, ui = !quiet)
+            AppLog.msg("TX", chan, inner.size, m.type, m.declaredLength, decoded, inner, ui = !quiet)
         } else {
             val m = Wire.parseData(inner) ?: return
             desktopVideoDelivery.writeCompleted(chan, m.type, m.data.size, SystemClock.elapsedRealtime())
@@ -1453,7 +1461,7 @@ class CarLifeSession(
             }
             if (m.data.isEmpty()) { // keepalive на PAUSE: пустой VIDEO_DATA (Desay) или VIDEO_HEARTBEAT (VW 20082120)
                 vBeats++
-                if (vBeats <= 3) AppLog.msg("TX", chan, inner.size, m.type, m.declaredLen, null, inner)
+                if (vBeats <= 3) AppLog.msg("TX", chan, inner.size, m.type, m.declaredLength, null, inner)
                 return
             }
             vFrames++
@@ -1463,7 +1471,7 @@ class CarLifeSession(
             if (key) vKeys++
             val nals = AnnexB.nalTypes(m.data)
             if (vFrames <= 5 || key) {
-                AppLog.msg("TX", chan, inner.size, m.type, m.declaredLen, "nal=$nals", inner, ui = vFrames <= 5)
+                AppLog.msg("TX", chan, inner.size, m.type, m.declaredLength, "nal=$nals", inner, ui = vFrames <= 5)
             }
         }
     }
@@ -1709,14 +1717,14 @@ class CarLifeSession(
             release = Build.VERSION.RELEASE,
             sdk = sdk,
             sdkInt = sdkInt,
-            btaddress = "unknown", // BT-адрес нам недоступен; Baidu шлёт "unknown", если не получил
-            carlifeVersion = Handshake.MD_VERSION,
-            carlifeType = Handshake.MD_TYPE_CARLIFE_APP,
+            btAddress = "unknown", // BT-адрес нам недоступен; Baidu шлёт "unknown", если не получил
+            carlifeVersion = DeviceInfo.MD_VERSION,
+            carlifeType = DeviceInfo.MD_TYPE_CARLIFE_APP,
         )
     }
 
     companion object {
-        const val FPS = Handshake.DEFAULT_FPS
+        const val FPS = HeadSwapHandshake.DEFAULT_FPS
 
         /** action&255 тача, которые мост переводит в AA: DOWN, UP, MOVE, POINTER_DOWN, POINTER_UP. */
         private val TOUCH_TO_AA = setOf(0, 1, 2, 5, 6)

@@ -1,7 +1,13 @@
 package com.headswap.desk.aa
 
-import com.headswap.desk.PbField
-import com.headswap.desk.PbReader
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
+import carlife.phone.protocol.PbField
+import carlife.phone.protocol.PbReader
 
 /**
  * Метаданные AA (ch9 MEDIA_PLAYBACK, ch10 NAVIGATION) -> CarLife (MEDIA_INFO, MEDIA_PROGRESS_BAR, NAVI_NEXT_TURN_INFO).

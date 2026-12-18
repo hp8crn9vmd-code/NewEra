@@ -1,6 +1,12 @@
 package com.headswap.desk.aa
 
-import com.headswap.desk.PbWriter
+import carlife.phone.protocol.*
+import carlife.phone.security.HuAuth
+import carlife.phone.session.Handshake
+import carlife.phone.session.ProtocolHandshake
+import carlife.phone.session.OutCmd
+
+import carlife.phone.protocol.PbWriter
 
 /** Куда падает звук от AA: чистый PCM16 LE без AAP-заголовков и timestamp. chan = канал AAP (4 SPEECH, 5 SYSTEM, 6 MEDIA). */
 interface AaAudioSink {
