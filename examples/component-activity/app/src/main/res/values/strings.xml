@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">Дисплей HeadSwap</string>
-    <string name="heading">Окно приложения</string>
-    <string name="display_details">%1$s · ID %2$d\nПлотность окна: %3$d DPI\nРазмер окна: %4$d × %5$d px</string>
-    <string name="phone_display">Основной дисплей</string>
-    <string name="external_display">Дополнительный дисплей</string>
-    <string name="tap_count">Нажатий: %1$d</string>
-    <string name="count_button">Проверить нажатие</string>
+    <string name="app_name">HeadSwap Display</string>
+    <string name="heading">App window</string>
+    <string name="display_details">%1$s · ID %2$d\nWindow density: %3$d DPI\nWindow size: %4$d × %5$d px</string>
+    <string name="phone_display">Main display</string>
+    <string name="external_display">Secondary display</string>
+    <string name="tap_count">Taps: %1$d</string>
+    <string name="count_button">Check tap</string>
 </resources>

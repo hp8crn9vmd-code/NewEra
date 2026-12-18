@@ -1,16 +1,16 @@
 <resources>
-    <string name="app_name">Музыкальная панель HeadSwap</string>
-    <string name="music">Музыка</string>
-    <string name="no_playback">Нет данных о воспроизведении</string>
-    <string name="start_player">Включите музыку в плеере или проверьте доступ к музыке в HeadSwap.</string>
-    <string name="media_permission">Нет доступа к музыке</string>
-    <string name="media_permission_hint">Проверьте разрешение на музыку при выборе профиля в HeadSwap.</string>
-    <string name="media_unavailable">Музыка недоступна</string>
-    <string name="session_hint">Откройте профиль на подключённом головном устройстве.</string>
-    <string name="unknown_track">Без названия</string>
-    <string name="play">Воспроизвести</string>
-    <string name="pause">Приостановить</string>
-    <string name="previous">Предыдущий трек</string>
-    <string name="next">Следующий трек</string>
-    <string name="transport_unsupported">Этот плеер не поддерживает выбранное действие.</string>
+    <string name="app_name">HeadSwap music panel</string>
+    <string name="music">Music</string>
+    <string name="no_playback">No playback data</string>
+    <string name="start_player">Start music in a player or check music access in the host app.</string>
+    <string name="media_permission">No music access</string>
+    <string name="media_permission_hint">Check the music permission when choosing the profile in the host app.</string>
+    <string name="media_unavailable">Music unavailable</string>
+    <string name="session_hint">Open the profile on the connected head unit.</string>
+    <string name="unknown_track">Untitled</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="previous">Previous track</string>
+    <string name="next">Next track</string>
+    <string name="transport_unsupported">This player does not support the selected action.</string>
 </resources>
