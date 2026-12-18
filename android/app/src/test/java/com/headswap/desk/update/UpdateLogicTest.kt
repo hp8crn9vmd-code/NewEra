@@ -10,8 +10,8 @@ import org.junit.Test
 
 class UpdateLogicTest {
     // Use the published naming convention, with the companion first as in a multi-APK release.
-    private val owner = "https://github.com/SadykovIV/headswap_desk"
-    private fun desktop(v: String) = "HeadSwap-Desktop-$v-experimental.apk"
+    private val owner = "https://github.com/hp8crn9vmd-code/NewEra"
+    private fun desktop(v: String) = "NewEra-$v.apk"
     private fun release(v: String, vararg files: String, draft: Boolean = false, repo: String = owner) =
         JSONObject().put("tag_name", "v$v").put("draft", draft).put("prerelease", true).put("assets",
             JSONArray().apply { files.forEach { name ->
@@ -21,40 +21,37 @@ class UpdateLogicTest {
 
     private fun page(vararg items: JSONObject) = JSONArray(items.toList())
 
-    @Test fun selectsOnlyDesktopAssetFromOwnPrerelease() {
-        assertEquals("https://api.github.com/repos/SadykovIV/headswap_desk/releases", UpdateLogic.API_RELEASES)
-        val rel = UpdateLogic.newestInPage(page(release("0.2.13", "DriveDeck-HeadSwap-0.6.7-code263.apk",
-            "headswap-0.2.13.apk", "SHA256SUMS.txt", desktop("0.2.13"))))!!
-        assertEquals("0.2.13", rel.version)
-        assertEquals("$owner/releases/download/v0.2.13/HeadSwap-Desktop-0.2.13-experimental.apk", rel.apkUrl)
+    @Test fun selectsOnlyNewEraAssetFromOwnPrerelease() {
+        assertEquals("https://api.github.com/repos/hp8crn9vmd-code/NewEra/releases", UpdateLogic.API_RELEASES)
+        val rel = UpdateLogic.newestInPage(page(release("0.0.1", "DriveDeck-HeadSwap-0.6.7-code263.apk",
+            "headswap-0.0.1.apk", "SHA256SUMS.txt", desktop("0.0.1"))))!!
+        assertEquals("0.0.1", rel.version)
+        assertEquals("$owner/releases/download/v0.0.1/NewEra-0.0.1.apk", rel.apkUrl)
     }
 
     @Test fun neverOffersLoneOtherOrMismatchedApk() {
         assertNull(UpdateLogic.newestInPage(page(
-            release("0.2.13", "DriveDeck-HeadSwap-0.6.7-code263.apk"),
+            release("0.0.1", "DriveDeck-HeadSwap-0.6.7-code263.apk"),
             release("3.0.0", "headswap-3.0.0.apk"),
-            release("0.2.14", desktop("0.2.13")),
-            release("0.2.13", desktop("0.2.13"), repo = "https://github.com/YegorkaPomidorka/headswap"),
+            release("0.6.13", "HeadSwap-Desktop-0.6.13.apk"),
+            release("0.0.2", desktop("0.0.1")),
+            release("0.0.1", desktop("0.0.1"), repo = "https://github.com/SadykovIV/headswap_desk"),
         )))
     }
 
-    @Test fun canonicalAssetIsPreferredInEitherOrderAndRestoredWithItsExactUrl() {
-        val canonical = "HeadSwap-Desktop-0.5.1.apk"
-        val legacy = desktop("0.5.1")
-        for (files in listOf(listOf(canonical), listOf(legacy, canonical), listOf(canonical, legacy))) {
-            val rel = UpdateLogic.newestInPage(page(release("0.5.1", *files.toTypedArray()).put("prerelease", false)))!!
-            val restored = UpdateLogic.Release.fromTag(rel.tag, rel.apkName)!!
-            assertEquals("$owner/releases/download/v0.5.1/$canonical", restored.apkUrl)
-        }
-        assertEquals(legacy, UpdateLogic.Release.fromTag("v0.5.1")?.apkName)
-        assertNull(UpdateLogic.Release.fromTag("v0.5.1", "HeadSwap-Desktop-0.5.0.apk"))
+    @Test fun savedReleaseIsRestoredWithItsExactUrl() {
+        val rel = UpdateLogic.newestInPage(page(release("0.0.1", desktop("0.0.1")).put("prerelease", false)))!!
+        val restored = UpdateLogic.Release.fromTag(rel.tag, rel.apkName)!!
+        assertEquals("$owner/releases/download/v0.0.1/NewEra-0.0.1.apk", restored.apkUrl)
+        assertEquals(desktop("0.0.1"), UpdateLogic.Release.fromTag("v0.0.1")?.apkName)
+        assertNull(UpdateLogic.Release.fromTag("v0.0.1", "NewEra-0.0.0.apk"))
+        assertNull(UpdateLogic.Release.fromTag("v0.0.1", "HeadSwap-Desktop-0.0.1.apk"))
     }
 
-    @Test fun untrustedCanonicalUrlCannotDisplaceVerifiedLegacyAsset() {
-        val release = release("0.5.1", "HeadSwap-Desktop-0.5.1.apk", desktop("0.5.1"))
-        release.getJSONArray("assets").getJSONObject(0).put("browser_download_url", "$owner/releases/download/v0.5.0/HeadSwap-Desktop-0.5.0.apk")
-        val rel = UpdateLogic.newestInPage(page(release))!!
-        assertEquals("$owner/releases/download/v0.5.1/${desktop("0.5.1")}", UpdateLogic.Release.fromTag(rel.tag, rel.apkName)?.apkUrl)
+    @Test fun untrustedUrlIsNotOffered() {
+        val release = release("0.0.2", desktop("0.0.2"))
+        release.getJSONArray("assets").getJSONObject(0).put("browser_download_url", "$owner/releases/download/v0.0.1/NewEra-0.0.1.apk")
+        assertNull(UpdateLogic.newestInPage(page(release)))
     }
 
     @Test fun checksTagAndAssetStateBeforeOfferingDownload() {

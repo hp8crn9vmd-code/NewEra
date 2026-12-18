@@ -1,6 +1,6 @@
 # Building NewEra
 
-NewEra is based on **HeadSwap Desktop 0.6.13 (versionCode 56)** and ships with the adapted **DriveDeck 0.6.9 code334**. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
+NewEra **0.0.1 (versionCode 57)** is based on **HeadSwap Desktop 0.6.13 (versionCode 56)** and ships with the adapted **DriveDeck 0.6.9 code334**. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
 
 Building the APK requires JDK 17 or newer (CI uses JDK 21) and the Android SDK with API 37 and Build Tools 36.0.0. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. Gradle downloads dependencies on the first run. The repository includes Gradle Wrapper 9.8.0.
 
@@ -31,6 +31,10 @@ python3 ../tools/qa/panel_probe.py --serial emulator-5554
 ## Release signing
 
 CI builds a signed release APK when these repository secrets are set: `KEYSTORE_BASE64` (the keystore, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. To sign locally, create `~/.android-keys/headswap-release.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, then run `./gradlew :app:assembleRelease`.
+
+## Publishing a release
+
+Raise `versionCode` and set `versionName` in `android/app/build.gradle.kts`, merge to `main`, then publish a GitHub release tagged `v<versionName>` (for example `v0.0.1`). The **Release** workflow checks that the tag matches `versionName`, runs the unit tests, builds the signed APK with the secrets above and attaches `NewEra-<versionName>.apk` and `SHA256SUMS.txt` to the release. The in-app updater only offers assets with that exact name from this repository's releases, so every update is signed with the NewEra key.
 
 ## Optional DriveDeck profile
 
