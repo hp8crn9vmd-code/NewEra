@@ -42,6 +42,7 @@ import carlife.phone.session.SessionConfig
 import android.media.AudioManager
 import android.view.KeyEvent
 import newera.desk.audio.PlaybackPump
+import newera.desk.cluster.ClusterFeed
 import newera.desk.desktop.DesktopActivity
 import newera.desk.input.BackGesture
 import newera.desk.input.KeyAction
@@ -134,13 +135,15 @@ class ProjectionService : Service() {
             Profile.MIRROR -> ScreenCapture(projection!!, resources.displayMetrics.densityDpi, playback = canRecordAudio())
                 .start(endpoint, mirrorListener, retries = RETRIES)
         }
+        ClusterFeed.attach(session)
     }
 
     private fun onPhase(event: Event) {
         Log.i(TAG, "phase ${event.phase} attempt ${event.attempt} ${event.reason ?: ""}")
         when (event.phase) {
-            Phase.CONNECTING, Phase.NEGOTIATING, Phase.CONNECTED -> Status.set(Status.State.CONNECTING)
-            Phase.PLAYING -> Status.set(Status.State.PROJECTING)
+            Phase.CONNECTING, Phase.NEGOTIATING -> Status.set(Status.State.CONNECTING)
+            Phase.CONNECTED -> { Status.set(Status.State.CONNECTING); ClusterFeed.connected() }
+            Phase.PLAYING -> { Status.set(Status.State.PROJECTING); ClusterFeed.connected() }
             Phase.PAUSED, Phase.RETRYING -> {
                 Status.set(Status.State.PAUSED, event.reason?.name.orEmpty())
                 if (event.phase == Phase.RETRYING) pausePlayer()
@@ -157,6 +160,7 @@ class ProjectionService : Service() {
     private fun sessionEnded(reason: Reason?) {
         stopVideo()
         session = null
+        ClusterFeed.attach(null)
         if (stopping) return
         when {
             // A mirror capture is single-use: new consent is needed for the next one.

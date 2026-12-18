@@ -28,6 +28,7 @@ import newera.desk.ProjectionService
 import newera.desk.Profile
 import newera.desk.R
 import newera.desk.Status
+import newera.desk.cluster.MetadataListener
 import newera.desk.mirror.TouchRelayService
 import newera.desk.shell.ShellLink
 
@@ -113,6 +114,7 @@ class MainActivity : Activity() {
         accessView = text("", 14f).also { column.addView(it) }
         column.addView(button(R.string.grant_shizuku) { ShellLink.requestAccess(REQUEST_SHIZUKU) })
         column.addView(button(R.string.open_accessibility) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        column.addView(button(R.string.grant_cluster) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
         column.addView(button(R.string.grant_audio) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO) })
         column.addView(button(R.string.battery) {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
@@ -148,6 +150,7 @@ class MainActivity : Activity() {
         accessView.text = listOf(
             getString(R.string.access_shizuku, getString(shizuku)),
             getString(R.string.access_touch, getString(if (TouchRelayService.enabled) R.string.access_granted else R.string.access_not_granted)),
+            getString(R.string.access_cluster, getString(if (MetadataListener.connected) R.string.access_granted else R.string.access_not_granted)),
             getString(R.string.access_battery, getString(if (power) R.string.access_granted else R.string.access_not_granted)),
         ).joinToString("\n")
     }

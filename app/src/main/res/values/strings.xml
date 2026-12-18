@@ -19,6 +19,8 @@
     <string name="access">Access</string>
     <string name="access_shizuku">Shizuku (desktop): %1$s</string>
     <string name="access_touch">Touch on the phone screen (mirror): %1$s</string>
+    <string name="access_cluster">Song and next turn on the instrument cluster: %1$s</string>
+    <string name="grant_cluster">Show song and turns on the instrument cluster</string>
     <string name="access_battery">Unrestricted battery: %1$s</string>
     <string name="access_granted">granted</string>
     <string name="access_not_granted">not granted</string>

@@ -28,6 +28,10 @@ what the head unit asks for (1280 × 720 on most units).
 5. Sound: with **Play phone sound on the car** on, NewEra asks for screen-capture consent at Connect and sends media
    and game sound to the car. Decline it and the desktop still starts, silent. If the link drops, the player is paused.
 
+6. Instrument cluster: grant **Show song and turns on the instrument cluster** (notification access). NewEra then sends
+   the playing song, cover and position, and the next maneuver from Google Maps, Yandex or Waze notifications, to head
+   units that ask for them.
+
 ## How it works
 
 - `ProjectionService` finds the head unit with the SDK's `AutoDiscovery`, opens the USB or Wi-Fi route and runs a
@@ -52,8 +56,8 @@ Never commit the key.
 ## Not in this first version
 
 The on-car notification shade, DriveDeck and other
-third-party profiles, Samsung DeX, activation without Shizuku (built-in ADB pairing), and navigation/music metadata
-for the instrument cluster (the SDK's `ProjectionSession` does not expose the engine's metadata calls yet).
+third-party profiles, Samsung DeX and activation without Shizuku (built-in ADB pairing).
+Turn arrows for the cluster are read from the notification's words, not its picture, so unusual maneuvers show as straight ahead.
 
 ## License
 

@@ -16,6 +16,8 @@
     <string name="access">الأذونات</string>
     <string name="access_shizuku">Shizuku (سطح المكتب): %1$s</string>
     <string name="access_touch">اللمس على شاشة الهاتف (العرض): %1$s</string>
+    <string name="access_cluster">الأغنية والانعطاف التالي على شاشة العدادات: %1$s</string>
+    <string name="grant_cluster">عرض الأغنية والانعطافات على شاشة العدادات</string>
     <string name="access_battery">البطارية بلا قيود: %1$s</string>
     <string name="access_granted">مُفعّل</string>
     <string name="access_not_granted">غير مُفعّل</string>
