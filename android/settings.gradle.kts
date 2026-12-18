@@ -1,0 +1,31 @@
+pluginManagement {
+    resolutionStrategy.eachPlugin {
+        if (requested.id.id == "com.android.library") useModule("com.android.tools.build:gradle:${requested.version ?: "9.4.1"}")
+    }
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        // Kadb's pairing implementation uses the pinned SPAKE2 Java library, and the CarLife protocol engine
+        // (CarLifeProtocolSDK, GPL-3.0) is the only CarLife protocol implementation in the app. Both come only from JitPack.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter {
+                includeGroup("com.github.Flyfish233")
+                includeGroup("com.github.hp8crn9vmd-code.CarLifeProtocolSDK")
+            }
+        }
+    }
+}
+
+rootProject.name = "newera"
+include(":app", ":desktop-panel-sdk")
+project(":desktop-panel-sdk").projectDir = file("../sdk/desktop-panel-v1")
