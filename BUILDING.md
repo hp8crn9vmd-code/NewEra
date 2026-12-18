@@ -34,7 +34,7 @@ CI builds a signed release APK when these repository secrets are set: `KEYSTORE_
 
 ## Publishing a release
 
-Raise `versionCode` and set `versionName` in `android/app/build.gradle.kts`, merge to `main`, then publish a GitHub release tagged `v<versionName>` (for example `v0.0.1`). The **Release** workflow checks that the tag matches `versionName`, runs the unit tests, builds the signed APK with the secrets above and attaches `NewEra-<versionName>.apk` and `SHA256SUMS.txt` to the release. The in-app updater only offers assets with that exact name from this repository's releases, so every update is signed with the NewEra key.
+Raise `versionCode` and set `versionName` in `android/app/build.gradle.kts`, merge to `main`, then publish a GitHub release tagged `v<versionName>` (for example `v0.0.1`). The **Release** workflow checks that the tag matches `versionName`, runs the unit tests, builds the signed APK with the secrets above and attaches `NewEra-<versionName>.apk` and `SHA256SUMS.txt` to the release. You can also run the **Release** workflow manually with the version as input: it builds from `main`, then creates the tag and the release itself, using `docs/release-notes/<version>.md` as the release notes. The in-app updater only offers assets with that exact name from this repository's releases, so every update is signed with the NewEra key.
 
 ## Optional DriveDeck profile
 

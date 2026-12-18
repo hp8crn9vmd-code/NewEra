@@ -1,10 +1,17 @@
 name: Release
 
-# Builds the signed NewEra APK and attaches it to the GitHub release that triggered the run.
+# Builds the signed NewEra APK and attaches it to a GitHub release tagged v<versionName>.
 # The in-app updater looks for an asset named NewEra-<version>.apk on releases tagged v<version>.
+# Either publish a release in the GitHub UI, or run this workflow manually: it then creates the
+# tag and release on the chosen commit, using docs/release-notes/<version>.md as the notes.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (must equal versionName, e.g. 0.0.1)"
+        required: true
 
 permissions:
   contents: write
@@ -18,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,7 +36,7 @@ jobs:
       - name: Check tag matches versionName
         id: version
         run: |
-          tag="${{ github.event.release.tag_name }}"
+          tag="${{ github.event.release.tag_name || format('v{0}', inputs.version) }}"
           version="${tag#v}"
           declared=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
           if [ "$version" != "$declared" ]; then
@@ -37,6 +44,7 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Signed release APK
         env:
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
@@ -60,5 +68,14 @@ jobs:
           name="NewEra-${{ steps.version.outputs.version }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > SHA256SUMS.txt)
-          gh release upload "${{ github.event.release.tag_name }}" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
-            --repo "${{ github.repository }}" --clobber
+          tag="${{ steps.version.outputs.tag }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            notes="../docs/release-notes/${{ steps.version.outputs.version }}.md"
+            if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
+            gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
+              --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+              --title "NewEra ${{ steps.version.outputs.version }}" "$@"
+          else
+            gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
+              --repo "${{ github.repository }}" --clobber
+          fi
