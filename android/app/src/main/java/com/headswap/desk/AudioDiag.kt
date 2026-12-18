@@ -54,9 +54,9 @@ class AudioDiag {
 
     @Suppress("DEPRECATION")
     private fun logPlayers(configs: List<AudioPlaybackConfiguration>) {
-        val summary = if (configs.isEmpty()) "нет" else configs.joinToString("; ") { c ->
+        val summary = if (configs.isEmpty()) "none" else configs.joinToString("; ") { c ->
             val a = c.audioAttributes
-            val dev = if (Build.VERSION.SDK_INT >= 34) c.audioDeviceInfo?.let { ", выход ${typeName(it.type)}" } ?: ", выход ?" else ""
+            val dev = if (Build.VERSION.SDK_INT >= 34) c.audioDeviceInfo?.let { ", output ${typeName(it.type)}" } ?: ", output ?" else ""
             "usage=${usageName(a.usage)} content=${contentName(a.contentType)}$dev"
         }
         if (summary == lastPlayers) return
@@ -67,9 +67,9 @@ class AudioDiag {
     private fun describe(d: AudioDeviceInfo): String = "${typeName(d.type)} '${d.productName}'"
 
     private fun typeName(type: Int): String = when (type) {
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "встроенный динамик"
-        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "разговорный динамик"
-        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "проводные наушники"
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "built-in speaker"
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "earpiece"
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "wired headphones"
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "A2DP"
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "SCO"
         AudioDeviceInfo.TYPE_BLE_HEADSET -> "BLE headset"
@@ -79,8 +79,8 @@ class AudioDiag {
         AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB accessory"
         AudioDeviceInfo.TYPE_USB_HEADSET -> "USB headset"
         AudioDeviceInfo.TYPE_HDMI -> "HDMI"
-        AudioDeviceInfo.TYPE_TELEPHONY -> "телефония"
-        else -> "тип $type"
+        AudioDeviceInfo.TYPE_TELEPHONY -> "telephony"
+        else -> "type $type"
     }
 
     private fun usageName(usage: Int): String = when (usage) {

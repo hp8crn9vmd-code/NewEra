@@ -138,10 +138,10 @@ object BtSummary {
 
     /** p2pNetInfo = «ssid,пароль[,частота МГц]»: наличие, число частей, частота. */
     fun netInfo(net: String?): List<Pair<String, Any?>> {
-        if (net == null) return listOf("p2pNetInfo" to "нет")
+        if (net == null) return listOf("p2pNetInfo" to "none")
         val parts = net.split(',')
         val freq = parts.getOrNull(2)?.trim()?.toIntOrNull()
-        return listOf("p2pNetInfo" to "есть", "netParts" to parts.size, "netFreq" to freq)
+        return listOf("p2pNetInfo" to "yes", "netParts" to parts.size, "netFreq" to freq)
     }
 
     /** Состав тела без значений строк: номер поля, тип, число или длина (формат IP_REQUEST и ответов ГУ не подтверждён). */

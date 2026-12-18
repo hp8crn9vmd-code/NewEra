@@ -150,7 +150,7 @@ class DevScreen(host: MainActivity) : Screen(host) {
 
         body.addView(c.sectionTitle(c.getString(R.string.dev_section_actions)))
         val actions = listOf(
-            c.getString(R.string.dev_action_scan) to { Actions.scan(c, "кнопка") },
+            c.getString(R.string.dev_action_scan) to { Actions.scan(c, "button") },
             c.getString(R.string.dev_action_stop_bridge) to { Actions.stopBridge(c) },
             c.getString(R.string.dev_action_aa_settings) to { Actions.openAaSettings(c) },
             c.getString(R.string.dev_action_check_server) to { Actions.checkServer(c) },

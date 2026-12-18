@@ -50,7 +50,7 @@ class BtFramesTest {
         assertEquals(13, m["p2pNameLen"])
         assertEquals(true, m["p2pNameDirect"])
         assertEquals(31, m["scanRecordLen"])
-        assertEquals("есть", m["p2pNetInfo"])
+        assertEquals("yes", m["p2pNetInfo"])
         assertEquals(3, m["netParts"])
         assertEquals(5745, m["netFreq"])
     }
@@ -58,7 +58,7 @@ class BtFramesTest {
     @Test
     fun targetInfoWithoutNetInfo() {
         val m = kv(BtSummary.targetInfo(PbWriter().string(1, "Car").string(2, "").toByteArray()))
-        assertEquals("нет", m["p2pNetInfo"])
+        assertEquals("none", m["p2pNetInfo"])
         assertEquals(-1, m["scanRecordLen"])
         assertTrue(BtMsg.name(0x12345678).startsWith("0x"))
     }

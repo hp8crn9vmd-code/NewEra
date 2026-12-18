@@ -215,7 +215,7 @@ class VideoSource(
                 }
             }
         } catch (e: Exception) {
-            if (running) listener.onError("drain энкодера", e)
+            if (running) listener.onError("encoder drain", e)
         }
     }
 
@@ -239,7 +239,7 @@ class VideoSource(
                 if (d > 0) Thread.sleep(d) else next = SystemClock.elapsedRealtime()
             }
         } catch (e: Exception) {
-            if (running) listener.onError("рендер на Surface энкодера", e)
+            if (running) listener.onError("rendering to encoder Surface", e)
         }
     }
 
