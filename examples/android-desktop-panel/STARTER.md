@@ -1,10 +1,10 @@
-# Полноэкранный профиль Android Desktop
+# Android Desktop full-screen profile
 
-Вариант `starter` показывает минимальный рабочий стол с собственным нижним рядом кнопок. В проекте две части. `PanelActivity.java` устанавливает связь с HeadSwap через публичный SDK и управляет её временем жизни. `StarterScreen.java` строит интерфейс и получает список доступных ярлыков приложений через Android. Пример самостоятельно разработан для HeadSwap.
+The `starter` variant shows a minimal desktop with its own bottom row of buttons. The project has two parts. `PanelActivity.java` connects to HeadSwap (and NewEra) through the public SDK and manages the lifetime of that connection. `StarterScreen.java` builds the UI and gets the list of available app shortcuts from Android. The example was developed independently for HeadSwap.
 
-### Собрать и установить
+### Build and install
 
-Из корня распакованного комплекта SDK с JDK 17, Android SDK Platform 37 и Build Tools 36.0.0 выполните команду для вашей ОС.
+From the root of the unpacked SDK kit, with JDK 17, Android SDK Platform 37 and Build Tools 36.0.0, run the command for your OS.
 
 ```sh
 ./gradlew :app:assembleStarterDebug
@@ -14,28 +14,28 @@
 gradlew.bat :app:assembleStarterDebug
 ```
 
-Установите `app/build/outputs/apk/starter/debug/app-starter-debug.apk` в тот же Android-профиль пользователя, что и [HeadSwap Desktop 0.5.1](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Desktop-0.5.1.apk). Откройте **Профиль → Стартовый рабочий стол**, сверьте издателя и подтвердите выбор. Для испытания трека дайте отдельное согласие на музыку. Откройте сеанс ГУ. В исходном репозитории вместо команды выше используйте `./android/gradlew -p examples/android-desktop-panel :app:assembleStarterDebug`.
+Install `app/build/outputs/apk/starter/debug/app-starter-debug.apk` into the same Android user profile as [HeadSwap Desktop 0.5.1](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Desktop-0.5.1.apk) or NewEra. Open **Profile → Starter desktop**, check the publisher and confirm the choice. To test the track card, give separate consent for music. Open a head unit session. In the source repository, use `./android/gradlew -p examples/android-desktop-panel :app:assembleStarterDebug` instead of the command above.
 
-| Идентификатор | Значение |
+| Identifier | Value |
 |---|---|
 | APK | `com.example.headswap.panel.starter` |
 | Activity | `com.example.headswap.panel.PanelActivity` |
 | MODE_ID | `open-dashboard-starter` |
-| Класс клиента SDK | `com.headswap.desk.component.api.ProfileSession` |
+| SDK client class | `com.headswap.desk.component.api.ProfileSession` |
 
-### Проверить на ГУ
+### Check on the head unit
 
-1. На главном экране выберите установленное приложение по имени и пакету. Его окно откроет HeadSwap рядом с панелью. Для приложения с единственным окном Android хост может запросить подтверждение переноса с телефона.
-2. Нажмите **Домой**. Отобразится собственный список профиля. **Каталог ГУ** откроет штатный каталог HeadSwap. **Назад** передаёт запрос активному окну.
-3. Нажмите **Музыка**, чтобы скрыть или вернуть карточку, и **Сторона**, чтобы поменять стороны. При согласии на музыку и активном плеере карточка покажет настоящий трек. Кнопка **Пуск / пауза** отправит запрос плееру.
-4. Завершите сеанс и подключитесь повторно. Activity получит новый объект `ProfileSession`. При недоступности сеанса на экране есть пояснение. **Домой** повторяет проверку после восстановления связи.
+1. On the home screen, pick an installed app by name and package. The host opens its window next to the panel. For an app with a single Android window, the host may ask to confirm moving it from the phone.
+2. Tap **Home**. The profile's own list appears. **Head unit catalog** opens the host's built-in catalog. **Back** passes the request to the active window.
+3. Tap **Music** to hide or show the card, and **Side** to swap sides. With music consent and an active player, the card shows the real track. The **Play / pause** button sends the request to the player.
+4. End the session and reconnect. The Activity receives a new `ProfileSession` object. When the session is unavailable, the screen shows an explanation. **Home** repeats the check once the connection is back.
 
-### Адаптировать
+### Adapt
 
-В каталоге `app/src/starter` лежат Activity, интерфейс и дополнительные метаданные `DASHBOARD` и `PROFILE_CHROME`. Основные действие, категория и версия API объявлены в `app/src/main/AndroidManifest.xml`. При создании собственного приложения задайте уникальные `applicationId`, `MODE_ID` и отображаемое имя. Запишите имя Activity и сохраняйте подписывающий ключ для обновлений.
+The `app/src/starter` directory holds the Activity, the UI and the extra `DASHBOARD` and `PROFILE_CHROME` metadata. The main action, category and API version are declared in `app/src/main/AndroidManifest.xml`. When creating your own app, set a unique `applicationId`, `MODE_ID` and display name. Record the Activity name and keep the signing key for updates.
 
-После появления Activity на дочернем дисплее вызовите `setDashboardLayout(musicVisible, musicOnRight, targetVisible, dockHeightPx)`. Пример сообщает измеренную высоту своего дока в физических пикселях текущего окна. При `targetVisible = false` HeadSwap раскрывает интерфейс автора, сохраняя уже запущенную задачу. Пока первый кадр ещё не появился, хост может отклонить запрос. Пример несколько раз повторяет актуальную компоновку и предлагает ручной повтор.
+Once the Activity appears on the child display, call `setDashboardLayout(musicVisible, musicOnRight, targetVisible, dockHeightPx)`. The example reports the measured height of its dock in physical pixels of the current window. With `targetVisible = false`, the host expands the author's UI while keeping the task that is already running. Until the first frame appears, the host may reject the request. The example retries the current layout several times and offers a manual retry.
 
-Для запуска Activity передаётся точный `ComponentName` из результатов запроса `MAIN/LAUNCHER`. Возвращённое `true` означает постановку запроса в очередь. Размещение приложения подтверждает хост. Все вызовы выполняются в рабочем потоке. После `onStop` приложение прекращает опрос плеера, а результаты старых запросов отбрасывает.
+To launch an Activity, pass the exact `ComponentName` from the results of a `MAIN/LAUNCHER` query. A returned `true` means the request was queued. The host confirms the app placement. All calls run on a worker thread. After `onStop` the app stops polling the player and discards the results of stale requests.
 
-Пригодность каждой операции проверяется отдельно через `canUseProfileChrome()`, `canLaunchApps()`, `canOpenCatalog()` и `canUseMedia()`. Для карточки музыки достаточно согласия пользователя в HeadSwap. Профиль не запрашивает Android-разрешений и не добавляет виртуальные дисплеи, USB-обработчики или фоновые службы.
+Each operation's availability is checked separately through `canUseProfileChrome()`, `canLaunchApps()`, `canOpenCatalog()` and `canUseMedia()`. For the music card, the user's consent in the host app is enough. The profile requests no Android permissions and adds no virtual displays, USB handlers or background services.

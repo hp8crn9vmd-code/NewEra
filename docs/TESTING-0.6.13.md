@@ -1,36 +1,36 @@
-# Проверка HeadSwap Desktop 0.6.13
+# HeadSwap Desktop 0.6.13 testing
 
-Проверялась одна сборка `com.headswap.desk`, `versionCode 56`, с DriveDeck 0.6.9 (334) на пяти эмуляторах Android 13–17 (API 33–37). На каждой версии прошли все пять проверок: первый запуск, настройки, поведение активации, временные метки поверхности и синхронизация медиапотоков. На Android 13 и 17 дополнительно выполнена настоящая активация через ADB: получен `HEADSWAP_READY`, на третьей странице появилась «Повторная активация», а кнопка «Завершить настройку» вернула пользователя на главный экран. Телефон и автомобиль в этой проверке не использовались.
+A single `com.headswap.desk` build, `versionCode 56`, was tested with DriveDeck 0.6.9 (334) on five Android 13–17 emulators (API 33–37). All five checks passed on every version: first run, settings, activation behaviour, surface timestamps and media stream sync. On Android 13 and 17 a real ADB activation was also performed: `HEADSWAP_READY` was received, "Re-activate" appeared on the third page, and the "Finish setup" button returned the user to the home screen. No phone or car was used in this testing.
 
-## Что измерялось
+## What was measured
 
-Одна вспышка на поверхности Android и один импульс PCM создаются по общей монотонной метке. Кадр проходит через EGL, AVC-кодер приложения, транспорт CarLife и AVC-декодер приёмника. На приёмнике измеряется разница между появлением светлого кадра в декодере и получением соответствующего звукового пакета. Положительное значение означает, что звук пришёл раньше изображения. Все числа ниже — медианы шести пар, в миллисекундах.
+One flash on an Android surface and one PCM pulse are generated from a shared monotonic timestamp. The frame passes through EGL, the app's AVC encoder, the CarLife transport and the receiver's AVC decoder. On the receiver, the difference between the bright frame appearing in the decoder and the matching audio packet arriving is measured. A positive value means the audio arrived before the picture. All numbers below are medians of six pairs, in milliseconds.
 
-Во всех трёх прогонах одному видеоканалу добавлено 85 мс задержки. В первом звук передаётся сразу; во втором работает автоматическая синхронизация выпуска. В третьем, независимом прогоне используется поправка для приёмника, измеренная во втором. Автоматическому режиму заранее не сообщается величина задержки. Столбец «На выходе» показывает рассогласование до декодирования в автоматическом режиме. В двух правых столбцах приведена медиана абсолютной ошибки.
+In all three runs, 85 ms of delay was added to the video channel only. In the first run audio is sent immediately; in the second, automatic playout sync is on. The third, independent run uses the receiver offset measured in the second. Automatic mode is not told the delay in advance. The "At output" column shows the skew before decoding in automatic mode. The two right-hand columns give the median absolute error.
 
-| Android | Звук сразу | Автоматически | На выходе | С поправкой приёмника |
+| Android | Audio immediately | Automatic | At output | With receiver offset |
 |---|---:|---:|---:|---:|
-| 13 | 180 | 77,5 | 13,5 | 5 |
-| 14 | 179,5 | 76 | 11 | 4,5 |
-| 15 | 178,5 | 76,5 | 10,5 | 5 |
-| 16 | 179,5 | 77,5 | 8,5 | 5 |
-| 17 | 177,5 | 79,5 | 10 | 6 |
+| 13 | 180 | 77.5 | 13.5 | 5 |
+| 14 | 179.5 | 76 | 11 | 4.5 |
+| 15 | 178.5 | 76.5 | 10.5 | 5 |
+| 16 | 179.5 | 77.5 | 8.5 | 5 |
+| 17 | 177.5 | 79.5 | 10 | 6 |
 
-Эти измерения не включают время вывода на физический дисплей, обработку в усилителе автомобиля или звук через Bluetooth. Магнитола не возвращает приложению время реального показа кадра. Если после автоматического выравнивания звук CarLife на конкретной магнитоле всё ещё раньше картинки, в **Настройки → Звук → Синхронизация звука** можно задать измеренную поправку для модели и типа подключения. По умолчанию она равна нулю.
+These measurements do not include the time to show the frame on a physical display, processing in the car's amplifier, or Bluetooth audio. The head unit does not report the real frame presentation time back to the app. If, after automatic alignment, CarLife audio on a particular head unit still runs ahead of the picture, you can set a measured offset for that model and connection type in **Settings → Audio → Audio sync**. It defaults to zero.
 
-## Что ещё проверялось
+## What else was checked
 
-- Чистый запуск с DriveDeck: второй шаг показывает права обоих приложений и обе настройки отладки, третий содержит выбор способа и действия активации. Проверяется возврат на предыдущую страницу и восстановление после пересоздания экрана.
-- Настройки: на узких экранах с увеличенным шрифтом проверяются справка, параметры звука, отдельное управление экраном телефона и возврат назад.
-- Для USB и беспроводного транспорта тесты останавливают запись видеокадра на 1,5 секунды. Проверяются отбрасывание устаревших кадров, продолжение с ключевого кадра и отсутствие накопленного звука после восстановления. Другие тесты покрывают неподвижную картинку, запуск медленного кодера, паузу и смену сеанса.
-- Модульные тесты приложения: 1388 успешных, 27 пропущено, ошибок нет. Все 7 тестов SDK компонентов прошли. Android Lint: 0 ошибок, 159 предупреждений. Подпись APK совпадает с 0.6.3; контрольные суммы файлов опубликованы в релизе.
+- Clean first run with DriveDeck: the second step shows the permissions of both apps and both debugging settings; the third contains the choice of method and the activation actions. Going back to the previous page and restoring after the screen is recreated are checked.
+- Settings: on narrow screens with enlarged font, help, audio options, separate phone-screen control and going back are checked.
+- For USB and wireless transports, the tests stall writing a video frame for 1.5 seconds. Dropping of stale frames, resuming from a key frame, and no accumulated audio after recovery are checked. Other tests cover a still picture, a slow encoder start, pause and session changes.
+- App unit tests: 1388 passed, 27 skipped, no failures. All 7 component SDK tests passed. Android Lint: 0 errors, 159 warnings. The APK signature matches 0.6.3; file checksums are published in the release.
 
-Код измерения: [AvPlayoutProbe.kt](../android/app/src/androidTest/java/com/headswap/desk/qa/AvPlayoutProbe.kt). Проверки очередей и часов: [TransportTest.kt](../android/app/src/test/java/com/headswap/desk/link/TransportTest.kt) и [DesktopAvTimelineTest.kt](../android/app/src/test/java/com/headswap/desk/link/DesktopAvTimelineTest.kt).
+Measurement code: [AvPlayoutProbe.kt](../android/app/src/androidTest/java/com/headswap/desk/qa/AvPlayoutProbe.kt). Queue and clock checks: [TransportTest.kt](../android/app/src/test/java/com/headswap/desk/link/TransportTest.kt) and [DesktopAvTimelineTest.kt](../android/app/src/test/java/com/headswap/desk/link/DesktopAvTimelineTest.kt).
 
-Для воспроизведения на отдельном эмуляторе соберите `:app:assembleDebug` и `:app:assembleDebugAndroidTest`, установите оба APK и адаптированный DriveDeck. Запускайте проверки по одной; одновременные программные кодеры на компьютере влияют на измерения. Пример команды (`SERIAL` — идентификатор нужного эмулятора):
+To reproduce on a dedicated emulator, build `:app:assembleDebug` and `:app:assembleDebugAndroidTest`, then install both APKs and the adapted DriveDeck. Run the checks one at a time; concurrent software encoders on the computer affect the measurements. Example command (`SERIAL` is the ID of the target emulator):
 
 ```sh
 adb -s SERIAL shell am instrument --no-hidden-api-checks -w -e probe av-playout com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe
 ```
 
-Для проверки интерфейса замените `av-playout` на `first-run`, `settings` или `activation-flow`, для проверки временных меток захвата — на `surface-timing`.
+For the UI checks, replace `av-playout` with `first-run`, `settings` or `activation-flow`; for the capture timestamp check, use `surface-timing`.
