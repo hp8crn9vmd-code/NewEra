@@ -41,6 +41,7 @@ class ShellService(context: Context) : IShellService.Stub() {
         }
         val created = create(surface, width, height, dpi)
         display = created
+        keepImeOnDisplay(created.display.displayId)
         Log.i(TAG, "display ${created.display.displayId} ${width}x$height@$dpi")
         created.display.displayId
     }
@@ -94,6 +95,20 @@ class ShellService(context: Context) : IShellService.Stub() {
         throw IllegalStateException("cannot create the display", last)
     }
 
+    /** Shows the keyboard on the head unit for apps there, instead of on the phone. Best effort. */
+    private fun keepImeOnDisplay(id: Int) {
+        runCatching {
+            val wm = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
+            if (Build.VERSION.SDK_INT >= 31) {
+                wm.javaClass.getMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                    .invoke(wm, id, DISPLAY_IME_POLICY_LOCAL)
+            } else {
+                wm.javaClass.getMethod("setShouldShowIme", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
+                    .invoke(wm, id, true)
+            }
+        }.onFailure { Log.w(TAG, "keyboard stays on the phone", it) }
+    }
+
     private fun inject(event: InputEvent, displayId: Int): Boolean {
         InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType).invoke(event, displayId)
         return injector.invoke(inputManager, event, INJECT_ASYNC) as Boolean
@@ -119,6 +134,7 @@ class ShellService(context: Context) : IShellService.Stub() {
         private const val TAG = "NewEraShell"
         private const val SHELL_PACKAGE = "com.android.shell"
         private const val INJECT_ASYNC = 0
+        private const val DISPLAY_IME_POLICY_LOCAL = 0
 
         // DisplayManager.VIRTUAL_DISPLAY_FLAG_* (several are @hide).
         private const val PUBLIC = 1 shl 0

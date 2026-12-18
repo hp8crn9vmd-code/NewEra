@@ -23,7 +23,10 @@ what the head unit asks for (1280 × 720 on most units).
 2. Pick the connection: Automatic, USB or Wi-Fi.
 3. Tap **Connect**, then plug in the car (USB) or join the car's Wi-Fi. Plugging in over USB also starts the desktop by itself.
 4. On the car: tap an app to open it, long-press an app to pin it to the sidebar, long-press a pinned app to remove it.
-   The car's Home key brings the desktop back; Back and the rotary knob work as Android keys.
+   The car's Home key, or Back pressed twice, brings the desktop back; Back and the rotary knob work as Android keys.
+   The keyboard opens on the car display (Android 10+, best effort), and the car's Back key hides it.
+5. Sound: with **Play phone sound on the car** on, NewEra asks for screen-capture consent at Connect and sends media
+   and game sound to the car. Decline it and the desktop still starts, silent. If the link drops, the player is paused.
 
 ## How it works
 
@@ -48,9 +51,9 @@ Never commit the key.
 
 ## Not in this first version
 
-Sound in the desktop profile, the on-car notification shade, keyboard on the car display, DriveDeck and other
+The on-car notification shade, DriveDeck and other
 third-party profiles, Samsung DeX, activation without Shizuku (built-in ADB pairing), and navigation/music metadata
-for the instrument cluster.
+for the instrument cluster (the SDK's `ProjectionSession` does not expose the engine's metadata calls yet).
 
 ## License
 

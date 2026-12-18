@@ -39,7 +39,11 @@ import carlife.phone.sdk.ScreenCapture
 import carlife.phone.sdk.Touch
 import carlife.phone.sdk.WirelessTarget
 import carlife.phone.session.SessionConfig
+import android.media.AudioManager
+import android.view.KeyEvent
+import newera.desk.audio.PlaybackPump
 import newera.desk.desktop.DesktopActivity
+import newera.desk.input.BackGesture
 import newera.desk.input.KeyAction
 import newera.desk.input.Keys
 import newera.desk.input.Pointer
@@ -67,6 +71,8 @@ class ProjectionService : Service() {
     private var projection: MediaProjection? = null
     private var shell: IShellService? = null
     private var encoder: SurfaceEncoder? = null
+    private var sound: PlaybackPump? = null
+    private val backGesture = BackGesture { SystemClock.uptimeMillis() }
     private var desktopShown = false
     private var wakeLock: PowerManager.WakeLock? = null
     private val translator = TouchTranslator { SystemClock.uptimeMillis() }
@@ -83,13 +89,14 @@ class ProjectionService : Service() {
         if (session != null || discovery != null) return START_NOT_STICKY
         prefs = Prefs(this)
         profile = prefs.profile
-        goForeground()
-        if (profile == Profile.MIRROR) {
-            val data = intent?.let { @Suppress("DEPRECATION") it.getParcelableExtra<Intent>(EXTRA_DATA) }
-            if (data == null) { fail("screen capture consent missing"); return START_NOT_STICKY }
+        // Mirror needs the capture consent; the desktop uses it, when given, only for sound.
+        val data = intent?.let { @Suppress("DEPRECATION") it.getParcelableExtra<Intent>(EXTRA_DATA) }
+        goForeground(withProjection = data != null)
+        if (data != null) {
             projection = getSystemService(MediaProjectionManager::class.java)
                 .getMediaProjection(intent.getIntExtra(EXTRA_CODE, 0), data)
         }
+        if (profile == Profile.MIRROR && projection == null) { fail("screen capture consent missing"); return START_NOT_STICKY }
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "newera:projection").apply { acquire() }
         registerUsbReceiver()
@@ -136,9 +143,13 @@ class ProjectionService : Service() {
             Phase.PLAYING -> Status.set(Status.State.PROJECTING)
             Phase.PAUSED, Phase.RETRYING -> {
                 Status.set(Status.State.PAUSED, event.reason?.name.orEmpty())
+                if (event.phase == Phase.RETRYING) pausePlayer()
                 work.post { stopVideo() }
             }
-            Phase.CLOSED -> work.post { sessionEnded(event.reason) }
+            Phase.CLOSED -> {
+                if (event.reason != Reason.CANCELLED) pausePlayer()
+                work.post { sessionEnded(event.reason) }
+            }
             Phase.IDLE -> Unit
         }
     }
@@ -169,7 +180,10 @@ class ProjectionService : Service() {
             if (action != null && action != 0) return // act once, on key down or on an instantaneous key
             when (val mapped = Keys.map(code)) {
                 KeyAction.ShowDesktop -> work.post { showDesktop() }
-                is KeyAction.Inject -> runCatching { shell?.injectKey(mapped.androidKeyCode) }
+                // A second Back right after the first goes to the desktop, as the on-screen Home does.
+                is KeyAction.Inject -> if (mapped.androidKeyCode == KeyEvent.KEYCODE_BACK && backGesture.press()) {
+                    work.post { showDesktop() }
+                } else runCatching { shell?.injectKey(mapped.androidKeyCode) }
                 null -> Unit
             }
         }
@@ -203,6 +217,7 @@ class ProjectionService : Service() {
             shell.attach(next.surface, f.width, f.height, prefs.dpi)
             if (!desktopShown) desktopShown = showDesktop()
             next.requestKeyFrame()
+            sound = projection?.takeIf { canRecordAudio() }?.let { PlaybackPump.start(it, output) }
         } catch (e: Exception) {
             Log.w(TAG, "video start failed", e)
             Status.set(Status.State.ERROR, e.javaClass.simpleName)
@@ -211,9 +226,18 @@ class ProjectionService : Service() {
 
     private fun stopVideo() {
         synchronized(translator) { translator.reset() }.forEach { runCatching { shell?.injectMotion(it.toMotionEvent()) } }
+        sound?.close()
+        sound = null
         runCatching { shell?.detach() }
         encoder?.close()
         encoder = null
+    }
+
+    /** The link is gone: stop the music the car can no longer play, as a car stereo would. */
+    private fun pausePlayer() {
+        val audio = getSystemService(AudioManager::class.java)
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
     }
 
     private fun showDesktop(): Boolean =
@@ -247,7 +271,7 @@ class ProjectionService : Service() {
         super.onDestroy()
     }
 
-    private fun goForeground() {
+    private fun goForeground(withProjection: Boolean) {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 1, Intent(this, ProjectionService::class.java).setAction(ACTION_STOP),
@@ -259,8 +283,11 @@ class ProjectionService : Service() {
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.disconnect), stop).build())
             .build()
-        val type = if (profile == Profile.MIRROR) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            else ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        val type = when {
+            profile == Profile.MIRROR -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            withProjection -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        }
         startForeground(NOTIFICATION_ID, note, type)
     }
 

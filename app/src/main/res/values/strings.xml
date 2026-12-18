@@ -7,6 +7,7 @@
     <string name="profile">Profile</string>
     <string name="profile_desktop">Android desktop</string>
     <string name="profile_mirror">Phone mirror</string>
+    <string name="desktop_sound">Play phone sound on the car (desktop)</string>
     <string name="link">Connection</string>
     <string name="link_auto">Automatic</string>
     <string name="link_usb">USB</string>

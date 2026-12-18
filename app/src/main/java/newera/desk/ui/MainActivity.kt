@@ -15,6 +15,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -90,6 +91,14 @@ class MainActivity : Activity() {
         column.addView(header(R.string.profile))
         column.addView(choices(listOf(R.string.profile_desktop to Profile.DESKTOP, R.string.profile_mirror to Profile.MIRROR),
             prefs.profile) { prefs.profile = it; renderAccess() })
+        column.addView(CheckBox(this).apply {
+            setText(R.string.desktop_sound)
+            isChecked = prefs.desktopSound
+            setOnCheckedChangeListener { _, on ->
+                prefs.desktopSound = on
+                if (on) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            }
+        })
         column.addView(header(R.string.link))
         column.addView(choices(listOf(R.string.link_auto to Link.AUTO, R.string.link_usb to Link.USB, R.string.link_wifi to Link.WIFI),
             prefs.link) { prefs.link = it })
@@ -150,14 +159,21 @@ class MainActivity : Activity() {
             return
         }
         when (prefs.profile) {
-            Profile.DESKTOP -> if (ShellLink.access() == ShellLink.Access.GRANTED) startDesktop()
-                else { Status.set(Status.State.ERROR, getString(R.string.status_need_shizuku)); ShellLink.requestAccess(REQUEST_SHIZUKU) }
-            Profile.MIRROR -> {
-                @Suppress("DEPRECATION")
-                startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), REQUEST_CAPTURE)
+            Profile.DESKTOP -> when {
+                ShellLink.access() != ShellLink.Access.GRANTED -> {
+                    Status.set(Status.State.ERROR, getString(R.string.status_need_shizuku)); ShellLink.requestAccess(REQUEST_SHIZUKU)
+                }
+                // Sound needs capture consent; without it the desktop still starts, silent.
+                prefs.desktopSound -> askCapture()
+                else -> startDesktop()
             }
+            Profile.MIRROR -> askCapture()
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun askCapture() =
+        startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), REQUEST_CAPTURE)
 
     private fun startDesktop() {
         Status.set(Status.State.WAITING)
@@ -167,7 +183,11 @@ class MainActivity : Activity() {
     @Deprecated("platform API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_CAPTURE || resultCode != RESULT_OK || data == null) return
+        if (requestCode != REQUEST_CAPTURE) return
+        if (resultCode != RESULT_OK || data == null) {
+            if (prefs.profile == Profile.DESKTOP) startDesktop()
+            return
+        }
         Status.set(Status.State.WAITING)
         startForegroundService(Intent(this, ProjectionService::class.java)
             .putExtra(ProjectionService.EXTRA_CODE, resultCode).putExtra(ProjectionService.EXTRA_DATA, data))

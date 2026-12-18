@@ -5,6 +5,7 @@
     <string name="profile">الوضع</string>
     <string name="profile_desktop">سطح مكتب أندرويد</string>
     <string name="profile_mirror">عرض شاشة الهاتف</string>
+    <string name="desktop_sound">تشغيل صوت الهاتف في السيارة (سطح المكتب)</string>
     <string name="link">نوع الاتصال</string>
     <string name="link_auto">تلقائي</string>
     <string name="link_usb">USB</string>

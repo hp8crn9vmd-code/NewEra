@@ -22,6 +22,11 @@ class Prefs(context: Context) {
         get() = store.getInt(BITRATE, 8_000_000)
         set(value) = store.edit().putInt(BITRATE, value.coerceIn(1_000_000, 20_000_000)).apply()
 
+    /** Desktop profile: send the phone's media sound to the car (asks for capture consent on each connect). */
+    var desktopSound: Boolean
+        get() = store.getBoolean(SOUND, true)
+        set(value) = store.edit().putBoolean(SOUND, value).apply()
+
     /** Components pinned to the desktop sidebar, in order. */
     var pinned: List<String>
         get() = store.getString(PINNED, null)?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
@@ -36,5 +41,6 @@ class Prefs(context: Context) {
         const val DPI = "dpi"
         const val BITRATE = "max_bitrate"
         const val PINNED = "pinned"
+        const val SOUND = "desktop_sound"
     }
 }
