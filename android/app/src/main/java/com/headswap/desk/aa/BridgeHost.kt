@@ -115,7 +115,7 @@ class BridgeHost(
                     synchronized(this) {
                         if (!tearingDown) {
                             if (closed && !isDead) connector.start()
-                            else tearDown("предыдущий источник не подтвердил закрытие; новый запуск отменён")
+                            else tearDown("previous source did not confirm closure; new start cancelled")
                         }
                     }
                 }, "aa-host-start").start()
@@ -131,14 +131,14 @@ class BridgeHost(
     fun onUsbSessionClosed(immediate: Boolean) {
         if (tearingDown) return
         if (immediate) {
-            tearDown("остановлено пользователем")
+            tearDown("stopped by user")
             return
         }
         grace?.cancel(false)
         val owner = Any()
         graceOwner = owner
         log("BRIDGE USB закрыт: держу AA тёплой ${graceMs} мс", true)
-        AaState.status = "мост: USB потерян, AA жива ${graceMs / 1000} с"
+        AaState.status = "bridge: USB lost, AA kept alive for ${graceMs / 1000} s"
         grace = scheduler.schedule({ onGraceExpired(owner) }, graceMs, TimeUnit.MILLISECONDS)
     }
 
@@ -149,7 +149,7 @@ class BridgeHost(
             if (tearingDown || graceOwner !== owner) return
             grace = null
             graceOwner = null
-            tearDown("USB не вернулся за ${graceMs} мс")
+            tearDown("USB did not return within ${graceMs} ms")
         }
     }
 

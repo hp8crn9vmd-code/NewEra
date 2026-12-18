@@ -47,14 +47,14 @@ class ComponentUpdatesActivity : Activity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             root.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        ui.button(header, "Назад") { finish() }.layoutParams = LinearLayout.LayoutParams(-2, -2)
-        ui.text(header, "Компоненты HeadSwap Desktop", 22f, true).apply {
+        ui.button(header, "Back") { finish() }.layoutParams = LinearLayout.LayoutParams(-2, -2)
+        ui.text(header, "NewEra components", 22f, true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             setPadding(ui.dp(12), 0, 0, 0)
         }
-        val mainApp = ui.section(root, "HeadSwap Desktop")
-        ui.text(mainApp, "Основное приложение · ${BuildConfig.VERSION_NAME} (код ${BuildConfig.VERSION_CODE})", 15f)
-        ui.button(mainApp, "Проверить обновления HeadSwap Desktop") { Updater.check(this, manual = true) }
+        val mainApp = ui.section(root, "NewEra")
+        ui.text(mainApp, "Main app · ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", 15f)
+        ui.button(mainApp, "Check for NewEra updates") { Updater.check(this, manual = true) }
         val savedCards = state?.getBundle("components")
         DesktopComponent.entries.forEachIndexed { index, spec ->
             // Retain a pending installer/picker from the former single-card screen on recreation.
@@ -98,29 +98,29 @@ class ComponentUpdatesActivity : Activity() {
             val card = ui.section(root, spec.title)
             fun button(value: String, click: () -> Unit) = ui.button(card, value, click)
             version = ui.text(card, "", 15f)
-            check = button("Проверить версии компонента") { query() }
+            check = button("Check component versions") { query() }
             remote = button("") {
                 val asset = available ?: return@button
-                work("Загружаю и проверяю APK…", {
+                work("Downloading and verifying APK…", {
                     ComponentPackages.download(this@ComponentUpdatesActivity, spec, asset)
                 }, ::prepared)
             }
-            pick = button("Установить из файла…") {
+            pick = button("Install from file…") {
                 launchSystem(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(APK_TYPE), PICK)
             }
-            install = button("Продолжить установку") { installPrepared() }
-            remove = button("Удалить компонент…") {
-                work("Проверяю установленный компонент…", {
-                    check(!componentInUse()) { "Остановите сеанс компонента и повторите действие." }
+            install = button("Continue installation") { installPrepared() }
+            remove = button("Uninstall component…") {
+                work("Checking installed component…", {
+                    check(!componentInUse()) { "Stop the component's session and try again." }
                     ComponentPackages.builtinRemoval(this@ComponentUpdatesActivity, spec)
                 }) { launchSystem(it, REMOVE) }
             }
             permissions = if (spec == DesktopComponent.DRIVEDECK)
-                button("Разрешения DriveDeck") { DriveDeckPermissions.open(this@ComponentUpdatesActivity) }
+                button("DriveDeck permissions") { DriveDeckPermissions.open(this@ComponentUpdatesActivity) }
             else null
             status = ui.text(card, state?.getString("status")
-                ?: "APK загружается из проверенного репозитория компонента. Проверяются подпись и контрольная сумма. Установку подтверждает Android.", 15f)
+                ?: "The APK is downloaded from the component's verified repository. Its signature and checksum are verified. Android confirms the installation.", 15f)
         }
 
         fun save() = Bundle().apply {
@@ -130,9 +130,9 @@ class ComponentUpdatesActivity : Activity() {
 
         fun refresh() {
             val current = ComponentPackages.installed(this@ComponentUpdatesActivity, spec)
-            version.text = if (current == null) "Не установлен" else "Установлен: ${current.versionName} (код ${current.longVersionCode})"
+            version.text = if (current == null) "Not installed" else "Installed: ${current.versionName} (code ${current.longVersionCode})"
             val next = available?.takeIf { current == null || it.code > current.longVersionCode }
-            remote.text = "${if (current == null) "Скачать" else "Обновить до"} ${next?.version} (код ${next?.code})"
+            remote.text = "${if (current == null) "Download" else "Update to"} ${next?.version} (code ${next?.code})"
             remote.visibility = if (next != null) View.VISIBLE else View.GONE
             install.visibility = if (pending != null) View.VISIBLE else View.GONE
             remove.visibility = if (current == null) View.GONE else View.VISIBLE
@@ -152,7 +152,7 @@ class ComponentUpdatesActivity : Activity() {
                     if (isDestroyed || isFinishing) return@runOnUiThread
                     busy = false
                     working = false
-                    result.fold(done) { status.text = it.message ?: "Не удалось проверить компонент." }
+                    result.fold(done) { status.text = it.message ?: "Couldn't check the component." }
                     this@ComponentUpdatesActivity.refresh()
                 }
             }
@@ -160,7 +160,7 @@ class ComponentUpdatesActivity : Activity() {
 
         private fun query() {
             available = null
-            work("Проверяю выпуски ${spec.title}…", {
+            work("Checking ${spec.title} releases…", {
                 var latest: ComponentAsset? = null
                 ReleaseFeed.pages(spec.repository) { latest = ComponentCatalog.newest(it, spec, latest) }
                 latest
@@ -168,24 +168,24 @@ class ComponentUpdatesActivity : Activity() {
                 available = newest
                 val current = ComponentPackages.installed(this@ComponentUpdatesActivity, spec)
                 status.text = when {
-                    newest == null -> "Совместимый выпуск компонента не найден."
-                    current == null -> "Доступна установка."
-                    current.longVersionCode >= newest.code -> "Обновление не требуется."
-                    else -> "Доступна новая версия."
+                    newest == null -> "No compatible component release found."
+                    current == null -> "Ready to install."
+                    current.longVersionCode >= newest.code -> "No update needed."
+                    else -> "A new version is available."
                 }
             }
         }
 
         private fun prepared(apk: PreparedComponent) {
             pending = apk.file
-            status.text = "Проверен ${spec.title} ${apk.version} (код ${apk.code})."
+            status.text = "Verified ${spec.title} ${apk.version} (code ${apk.code})."
             // If the user left the screen during the download, wait for another explicit tap.
             if (hasWindowFocus()) handoff(apk)
         }
 
         private fun installPrepared() {
             val file = pending ?: return
-            work("Проверяю APK…", { ComponentPackages.validate(this@ComponentUpdatesActivity, spec, file) }, ::handoff)
+            work("Verifying APK…", { ComponentPackages.validate(this@ComponentUpdatesActivity, spec, file) }, ::handoff)
         }
 
         private fun componentInUse(): Boolean = CarLifeState.running && (
@@ -194,22 +194,22 @@ class ComponentUpdatesActivity : Activity() {
 
         private fun handoff(apk: PreparedComponent) {
             if (componentInUse()) {
-                status.text = "Остановите сеанс компонента и нажмите «Продолжить установку»."
+                status.text = "Stop the component's session and tap “Continue installation”."
                 return
             }
             if (!packageManager.canRequestPackageInstalls()) {
-                status.text = "Разрешите установку из источника HeadSwap и вернитесь сюда."
+                status.text = "Allow installs from the NewEra source, then return here."
                 launchSystem(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), SOURCE)
                 return
             }
             val intent = runCatching { ComponentPackages.installerIntent(this@ComponentUpdatesActivity, apk) }
-                .getOrElse { status.text = it.message ?: "Системный установщик APK недоступен."; return }
+                .getOrElse { status.text = it.message ?: "The system APK installer is unavailable."; return }
             launchSystem(intent, INSTALL)
         }
 
         private fun launchSystem(intent: Intent, request: Int) {
             try { startActivityForResult(intent, requestBase + request) }
-            catch (e: RuntimeException) { status.text = "Не удалось открыть системное окно: ${e.message}"; refresh() }
+            catch (e: RuntimeException) { status.text = "Couldn't open the system dialog: ${e.message}"; refresh() }
         }
 
         fun action(request: Int): Int? = (request - requestBase).takeIf { it in PICK..REMOVE }
@@ -218,20 +218,20 @@ class ComponentUpdatesActivity : Activity() {
             when (action) {
                 PICK -> if (resultCode == RESULT_OK) data?.data?.let { uri ->
                     pending = null
-                    work("Проверяю выбранный APK…", {
-                        checkNotNull(contentResolver.openInputStream(uri)) { "Не удалось открыть файл." }.use {
+                    work("Verifying the selected APK…", {
+                        checkNotNull(contentResolver.openInputStream(uri)) { "Couldn't open the file." }.use {
                             ComponentPackages.stage(this@ComponentUpdatesActivity, spec, it)
                         }
                     }, ::prepared)
                 }
                 SOURCE -> if (packageManager.canRequestPackageInstalls()) installPrepared()
-                    else status.text = "Установка не разрешена. Можно продолжить позже."
+                    else status.text = "Installation not allowed. You can continue later."
                 INSTALL -> if (resultCode == RESULT_OK) {
-                    pending = null; status.text = "Компонент установлен."
-                } else status.text = "Установка не завершена. Можно повторить."
+                    pending = null; status.text = "Component installed."
+                } else status.text = "Installation not completed. You can try again."
                 REMOVE -> if (resultCode == RESULT_OK) {
-                    pending = null; available = null; status.text = "Компонент удалён."
-                } else status.text = "Компонент остался установлен."
+                    pending = null; available = null; status.text = "Component uninstalled."
+                } else status.text = "The component remains installed."
             }
         }
     }

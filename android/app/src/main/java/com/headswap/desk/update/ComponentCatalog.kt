@@ -7,7 +7,7 @@ import com.headswap.desk.dex.DesktopModePolicy
 enum class DesktopComponent(val title: String, val pkg: String, val assetPrefix: String, val tagPrefix: String, val minCode: Long,
                             val repository: String = UpdateLogic.REPO, val publisherSha256: String? = null) {
     DRIVEDECK("DriveDeck · HeadSwap", DesktopModePolicy.DRIVEDECK_PACKAGE, "DriveDeck-HeadSwap", "component-drivedeck-", 263L),
-    CARBRIDGE("CarBridge · HeadSwap", "com.example.carbridge.headswap", "CarBridge-", "v", 2L,
+    CARBRIDGE("CarBridge · NewEra", "com.example.carbridge.headswap", "CarBridge-", "v", 2L,
         "kukulkanod-source/CarBridge-0.52-HeadSwap-profile",
         "4cb7c733435e69d2da1056711aa97021dfd5fd0235863cf76dc96c3406887d52");
 }

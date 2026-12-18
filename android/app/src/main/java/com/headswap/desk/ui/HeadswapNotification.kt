@@ -43,7 +43,7 @@ object HeadswapNotification {
         val builder = Notification.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_headswap)
             .setLargeIcon(com.headswap.desk.BrandArtwork.bitmap(ctx.resources))
-            .setContentTitle("HeadSwap Desktop")
+            .setContentTitle("NewEra")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setOngoing(true)
@@ -51,7 +51,7 @@ object HeadswapNotification {
             .setCategory(Notification.CATEGORY_SERVICE)
             .setShowWhen(false)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_stop), "Остановить", stop).build())
+            .addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_stop), "Stop", stop).build())
         if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         return builder.build()
     }

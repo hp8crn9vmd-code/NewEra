@@ -195,7 +195,7 @@ class CarLifeSession(
     /** brand + model + sdk из отправленного MD_INFO: ключ ветки авторизации 2.0. */
     private var mdInfoKey = ""
     private var huAuthResult: String? = null
-    private var touchMode = "не было тачей"
+    private var touchMode = "no touches received"
     private var touchCount = 0
     private var maxFingers = 0
     private var lastMoveFingers = 0
@@ -246,7 +246,7 @@ class CarLifeSession(
             WLog.ev(WLog.VIDEO, "policy", "profile" to bitratePolicy.profile.name, "startKbps" to bitratePolicy.startBps / 1000,
                 "ceilingKbps" to bitratePolicy.ceilingBps / 1000, "mode" to mode.label, "transcode" to bridge.transcodeEnabled)
         }
-        CarLifeState.status = "соединено, жду HU_PROTOCOL_VERSION"
+        CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
         sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
         sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
@@ -410,7 +410,7 @@ class CarLifeSession(
         WLog.ev(WLog.LINK, "session-end", "transport" to transport.caps.kind, "aliveS" to (SystemClock.elapsedRealtime() - t0) / 1000, "why" to reason)
         logSummary(reason)
         calls.stop()
-        CarLifeState.status = "закрыто: $reason"
+        CarLifeState.status = "closed: $reason"
         try {
             sched.shutdownNow()
             metaExec.shutdownNow()
@@ -440,7 +440,7 @@ class CarLifeSession(
             val decoded = if (m.body.isEmpty()) null else ProtocolLogPolicy.protobuf(m.body, Schemas.byType[m.type])
             val note = (if (m.truncated) " [TRUNCATED declared=${m.declaredLength}]" else "") +
                 (if (m.reserved != 0) " [resv=${m.reserved}]" else "") +
-                (if (Schemas.byType[m.type] == null && m.body.isNotEmpty()) " [схемы нет]" else "")
+                (if (Schemas.byType[m.type] == null && m.body.isNotEmpty()) " [no schema]" else "")
             val quiet = m.type == Msg.TOUCH_ACTION_MOVE || (m.type == Msg.TOUCH_ACTION && touchCount > 20 && isMove(m.body))
             AppLog.msg("RX", chan, inner.size, m.type, m.declaredLength, decoded, inner, ui = !quiet, note = note)
             if (chan == Ch.CMD) onCmd(m) else onTouch(m)
@@ -498,7 +498,7 @@ class CarLifeSession(
                     return
                 }
                 huVersion = "${reply.major}.${reply.minor}"
-                CarLifeState.protocol = "ГУ шлёт версию $huVersion"
+                CarLifeState.protocol = "head unit reports version $huVersion"
                 AppLog.i("== ВЕРСИЯ ПРОТОКОЛА ГУ: major=${reply.major} minor=${reply.minor}")
                 WLog.ev(WLog.HS, "HU_PROTOCOL_VERSION", "version" to huVersion)
                 matchSent = true
@@ -510,7 +510,7 @@ class CarLifeSession(
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
                     // сессия уже закрывается
                 }
-                CarLifeState.status = "handshake: стартовая пачка отправлена"
+                CarLifeState.status = "handshake: initial batch sent"
             }
             Msg.HU_INFO -> {
                 huInfo = ProtocolLogPolicy.protobuf(m.body, Schemas.deviceInfo) ?: "<omitted>"
@@ -545,7 +545,7 @@ class CarLifeSession(
                 val v2 = HeadSwapHandshake.isAuthV2(rndStr)
                 AppLog.i("== ГУ ШЛЁТ HU_AUTHEN_REQUEST randomValue=$authRandom")
                 AppLog.i("== AUTHEN randomValue ${if (v2) "начинается с \"2.0;\"" else "не начинается с \"2.0;\""}")
-                CarLifeState.auth = "HU_AUTHEN_REQUEST пришёл, ${if (v2) "2.0;" else "не 2.0;"}"
+                CarLifeState.auth = "HU_AUTHEN_REQUEST received, ${if (v2) "2.0;" else "not 2.0;"}"
                 // как Baidu 8.6.7 (PrivateKeyManager.encryptContentProcess): сразу по запросу подпись приватным ключом Baidu,
                 // для "2.0;" md5-код от MD_INFO; MD_AUTHEN_RESULT{true} по-прежнему уходит после STATISTIC_INFO
                 // Mobis CCNC (h242) шлёт "1": у Baidu versionVerify падает на substring(-1), ответа нет вовсе - делаем так же
@@ -558,14 +558,14 @@ class CarLifeSession(
                 }
                 if (enc == null) {
                     AppLog.i("на HU_AUTHEN_REQUEST не отвечаю (${when {
-                        rndStr == null -> "нет randomValue"
-                        baiduSilent -> "Mobis CCNC: randomValue без \"2.0;\" и \"_\", Baidu тут молчит"
-                        else -> "подпись не вышла"
+                        rndStr == null -> "no randomValue"
+                        baiduSilent -> "Mobis CCNC: randomValue without \"2.0;\" and \"_\", Baidu is silent here"
+                        else -> "signing failed"
                     }})")
                 } else {
                     if (rndStr != null && HuAuth.isV2Branch(rndStr)) AppLog.i("== AUTHEN 2.0: md5 от \"CARLIFE\" + \"$mdInfoKey\" + дата")
                     AppLog.i("== отвечаю MD_AUTHEN_RESPONSE encryptValue=$enc")
-                    CarLifeState.auth += ", MD_AUTHEN_RESPONSE отправлен"
+                    CarLifeState.auth += ", MD_AUTHEN_RESPONSE sent"
                     sendCmd(Msg.MD_AUTHEN_RESPONSE, Msgs.authenResponse(enc))
                 }
             }
@@ -673,7 +673,7 @@ class CarLifeSession(
                 val state = PbReader.parse(m.body)?.let { PbReader.int(it, 1) }
                 bridge.onHuBtHfpConnection(state)
             }
-            Msg.MD_EXIT -> close("ГУ прислало MD_EXIT")
+            Msg.MD_EXIT -> close("head unit sent MD_EXIT")
             else -> Unit // всё остальное только в логе
         }
     }
@@ -700,8 +700,8 @@ class CarLifeSession(
         targetFps = applied
         val capped = thermalThrottle.capFps(if (cfg.desktopVideo != null) minOf(applied, desktopFrameRate.current) else applied)
         val live = applyEncoderFps()
-        val hu = if (applied != wanted) ", потолок ГУ $applied" else ""
-        val heat = if (capped != applied) ", из-за нагрева $capped" else ""
+        val hu = if (applied != wanted) ", head unit cap $applied" else ""
+        val heat = if (capped != applied) ", thermal cap $capped" else ""
         AppLog.i("видео: FRAME_RATE_CHANGE fps=$fps, целевой fps $old -> $applied$hu$heat${if (live) "" else " (транскодер ещё не создан, применится при старте)"}")
     }
 
@@ -734,7 +734,7 @@ class CarLifeSession(
         }
         resolveDesktopGeometry(rw, rh)
         // размер задаёт видео-режим (по умолчанию 1280x720 fps 30: ГУ Honda принимает и показывает целиком, проверено в машине)
-        val (w, h, why) = Triple(mode.outW, mode.outH, "мост: режим ${mode.label}")
+        val (w, h, why) = Triple(mode.outW, mode.outH, "bridge: mode ${mode.label}")
         // Mobis CCNC (h242): INIT_DONE с тем fps, что просила ГУ, а энкодер Baidu при этом идёт на 20 fps
         val mobis = bridge.huMobisNx4c
         val fps = if (mobis) (if (rf in 1..30) rf else HeadSwapHandshake.DEFAULT_FPS) else chooseVideoFps(rf)
@@ -748,7 +748,7 @@ class CarLifeSession(
         videoInited = true
         chosen = "${w}x$h ($why)"
         AppLog.i("== ОТВЕЧАЮ INIT_DONE ${w}x$h fps=$fps ($why; ГУ просит fps=$rf, настройка ${cfg.fpsSetting.name}${if (bridge.transcodeEnabled) "" else ", passthrough: частота не регулируется"})")
-        CarLifeState.video = "ГУ просит $requested, кодирую ${w}x$h"
+        CarLifeState.video = "head unit requests $requested, encoding ${w}x$h"
         sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(w, h, fps))
         sendCmd(Msg.FOREGROUND, null)
         // VW Tharu XR 2026 (CarLife 2.1) после INIT_DONE START не шлёт, ждёт видео и через ~5.5 с рвёт USB
@@ -798,7 +798,7 @@ class CarLifeSession(
         if (closed.get()) return
         val items = huFeatureItems
         val what = Handshake.baiduMicStart(items ?: emptyList())
-        val src = if (items == null) "FEATURE_CONFIG ещё не пришёл, решаю по умолчаниям Baidu" else "FEATURE_CONFIG: ${huFeature ?: "пусто"}"
+        val src = if (items == null) "FEATURE_CONFIG not received yet, using Baidu defaults" else "FEATURE_CONFIG: ${huFeature ?: "empty"}"
         when (what) {
             Handshake.MicStart.END -> {
                 AppLog.i("MIC -> ГУ: Mobis CCNC, MIC_RECORD_END как Baidu ($src)")
@@ -853,14 +853,14 @@ class CarLifeSession(
             }
             pendingW = mode.outW
             pendingH = mode.outH
-            chosen = "${mode.outW}x${mode.outH} (START без INIT, мост, режим ${mode.label})"
+            chosen = "${mode.outW}x${mode.outH} (START without INIT, bridge, mode ${mode.label})"
         }
         carlifeStarted = true
         synchronized(videoLock) {
             csdPending = true
             lastVideoTx = SystemClock.elapsedRealtime()
         }
-        CarLifeState.status = "видео: мост"
+        CarLifeState.status = "video: bridge"
         bridge.onCarlifeStart()
         if (bannerText != null) startOrUpdatePlaceholder()
     }
@@ -1061,7 +1061,7 @@ class CarLifeSession(
             }
             val bps = bitratePolicy.update(now, backlog, rate) ?: return
             if (placeholder?.setBitrate(bitratePolicy.current) ?: applyEncoderBitrate()) {
-                val who = if (placeholder != null) "заглушки" else "энкодера"
+                val who = if (placeholder != null) "placeholder" else "encoder"
                 AppLog.i("видео: битрейт $who ${old / 1000} -> ${bps / 1000} кбит/с (${bitratePolicy.lastReason}; потолок ${bitratePolicy.ceilingBps / 1000})")
                 if (air) WLog.ev(WLog.VIDEO, "bitrate", "fromKbps" to old / 1000, "toKbps" to bps / 1000,
                     "src" to if (placeholder != null) "placeholder" else "aa", "why" to bitratePolicy.lastReason)
@@ -1150,7 +1150,7 @@ class CarLifeSession(
     /** Страховка VW ID: IDR > 450 КБ - потолок ×0,75 (не ниже 1,5 Мбит/с), не чаще раза в секунду; кадр уже ушёл. */
     override fun onEncodedKeyFrame(size: Int) {
         if (bridge.huMobisNx4c) {
-            mobisKeyFrame(size, mobisAaCeiling, "энкодера") { applyEncoderBitrate() }
+            mobisKeyFrame(size, mobisAaCeiling, "encoder") { applyEncoderBitrate() }
             return
         }
         if (size <= VW_20082138_IDR_LIMIT) return
@@ -1397,8 +1397,8 @@ class CarLifeSession(
         }
         val t = TouchEvent.parse(m.type, m.body) ?: return
         setTouchMode(
-            if (m.type == Msg.TOUCH_ACTION) "TOUCH_ACTION (прозрачный, TRANSPARENT_SEND_TOUCH_EVENT=true)"
-            else "жестовый (отдельные коды 0x68002..0x6800D)"
+            if (m.type == Msg.TOUCH_ACTION) "TOUCH_ACTION (transparent, TRANSPARENT_SEND_TOUCH_EVENT=true)"
+            else "gesture-based (separate codes 0x68002..0x6800D)"
         )
         touchCount++
         val n = t.fingers
@@ -1412,7 +1412,7 @@ class CarLifeSession(
         // Gesture opcodes also normalize to action 3; only raw TOUCH_ACTION means CANCEL.
         val desktopCancel = bridge.desktopInputEnabled && m.type == Msg.TOUCH_ACTION && t.masked == 3
         if (t.masked in TOUCH_TO_AA || desktopCancel) bridge.onCarlifeTouch(t.action, t.x, t.y, t.px, t.py)
-        CarLifeState.touch = "$touchMode; событий=$touchCount; пальцев макс=$maxFingers; последний act=${t.action} x=${t.x} y=${t.y}" +
+        CarLifeState.touch = "$touchMode; events=$touchCount; max fingers=$maxFingers; last act=${t.action} x=${t.x} y=${t.y}" +
             (if (n > 1) " px=${t.px} py=${t.py}" else "")
     }
 
@@ -1499,7 +1499,7 @@ class CarLifeSession(
     }
 
     private fun onEncoderFrame(data: ByteArray, key: Boolean) {
-        if (key && bridge.huMobisNx4c) mobisKeyFrame(data.size, mobisStubCeiling, "заглушки") { source?.setBitrate(it) }
+        if (key && bridge.huMobisNx4c) mobisKeyFrame(data.size, mobisStubCeiling, "placeholder") { source?.setBitrate(it) }
         if (!key && csdPending) {
             vDropped++
             return // до первого IDR ничего не шлём (первый пакет обязан начинаться с SPS)
@@ -1524,7 +1524,7 @@ class CarLifeSession(
 
     override fun onError(msg: String, t: Throwable?) {
         AppLog.e(msg, t)
-        CarLifeState.status = "ОШИБКА: $msg: ${t?.message}"
+        CarLifeState.status = "ERROR: $msg: ${t?.message}"
     }
 
     // ---------------- таймер ----------------
@@ -1610,7 +1610,7 @@ class CarLifeSession(
         checkThermal(now)
         if (transport.rxBytes == 0L && now - t0 > SILENCE_MS && (now - t0) % 10_000 < 1000) {
             AppLog.i("ГУ не прислало ни одного байта за ${(now - t0) / 1000} с (ждём HU_PROTOCOL_VERSION)")
-            CarLifeState.status = "ГУ молчит, байт от него нет"
+            CarLifeState.status = "head unit is silent, no bytes received"
         }
         if (now - lastStatsAt >= 5000 && (vFrames > 0 || vBeats > 0)) {
             if (cfg.desktopVideo != null) AppLog.i("DESKTOP AV: videoWriteMs=${transport.videoWriteAgeMs} " +
@@ -1646,7 +1646,7 @@ class CarLifeSession(
     }
 
     private fun applyThermal(level: ThermalLevel) {
-        val why = "статус ${thermalName(thermalStatus)}, headroom ${headroomText()}"
+        val why = "status ${thermalName(thermalStatus)}, headroom ${headroomText()}"
         if (!bridge.transcodeEnabled) {
             if (level != ThermalLevel.NORMAL && !thermalPassthroughLogged) {
                 thermalPassthroughLogged = true
@@ -1664,14 +1664,14 @@ class CarLifeSession(
         val old = bitratePolicy.current
         val cap = if (level == ThermalLevel.NORMAL) Int.MAX_VALUE else thermalThrottle.capBitrate(bitratePolicy.ceilingBps)
         if (bitratePolicy.setThermalCap(cap)) applyEncoderBitrate()
-        val capText = if (cap == Int.MAX_VALUE) "снят" else "${bitratePolicy.thermalCapBps / 1000} кбит/с"
+        val capText = if (cap == Int.MAX_VALUE) "lifted" else "${bitratePolicy.thermalCapBps / 1000} kbps"
         AppLog.i("нагрев: ступень ${level.name} ($why): fps $fps (ГУ/настройка $targetFps), потолок битрейта $capText, " +
             "битрейт ${old / 1000} -> ${bitratePolicy.current / 1000} кбит/с${if (live) "" else " (транскодера нет, применится при старте)"}")
         if (air) WLog.ev(WLog.VIDEO, "thermal", "level" to level.name, "status" to thermalStatus, "fps" to fps,
             "capKbps" to if (cap == Int.MAX_VALUE) 0 else bitratePolicy.thermalCapBps / 1000)
     }
 
-    private fun headroomText(): String = if (thermalHeadroom.isNaN()) "н/д" else "%.2f".format(thermalHeadroom)
+    private fun headroomText(): String = if (thermalHeadroom.isNaN()) "n/a" else "%.2f".format(thermalHeadroom)
 
     private fun thermalName(status: Int): String = THERMAL_NAMES.getOrElse(status) { "$status" }
 

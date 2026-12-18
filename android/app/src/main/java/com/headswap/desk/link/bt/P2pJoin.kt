@@ -101,12 +101,12 @@ class P2pJoin(
             }
             P2pOnTarget.RESTART -> {
                 WLog.ev(WLog.P2P, "restart", "why" to "новый TARGET_INFO", "peerMode" to peerMode, "waitingWifi" to waitingWifi)
-                stopMain("рестарт")
+                stopMain("restart")
             }
             P2pOnTarget.START -> {}
         }
-        val m = mgr ?: return fail("нет WifiP2pManager")
-        if (!hasPermission()) return fail("нет разрешения «Устройства поблизости»")
+        val m = mgr ?: return fail("no WifiP2pManager")
+        if (!hasPermission()) return fail("no “Nearby devices” permission")
         gen++
         target = t
         startedAt = System.currentTimeMillis()
@@ -223,7 +223,7 @@ class P2pJoin(
 
     @SuppressLint("MissingPermission")
     private fun discoverPeers(m: WifiP2pManager, ch: WifiP2pManager.Channel) {
-        if (target?.deviceName == null) return fail("нет имени пира ГУ")
+        if (target?.deviceName == null) return fail("no head unit peer name")
         peerMode = true
         val n = ++discoverRuns
         val g = gen
@@ -359,7 +359,7 @@ class P2pJoin(
 
     private fun lostMain() {
         AppLog.i("Wi-Fi Direct: группа ГУ распалась, жду от ГУ новый TARGET_INFO")
-        stopMain("группа распалась")
+        stopMain("group dissolved")
         onLost()
     }
 

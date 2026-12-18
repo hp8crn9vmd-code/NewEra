@@ -45,7 +45,16 @@ android {
     }
 
     signingConfigs {
-        if (releaseProps.isNotEmpty()) {
+        // CI: keystore decoded from secrets into SIGNING_STORE_FILE (see .github/workflows/ci.yml).
+        val envStore = System.getenv("SIGNING_STORE_FILE").orEmpty()
+        if (envStore.isNotBlank() && file(envStore).exists()) {
+            create("release") {
+                storeFile = file(envStore)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        } else if (releaseProps.isNotEmpty()) {
             create("release") {
                 storeFile = file(releaseProps.getProperty("storeFile"))
                 storePassword = releaseProps.getProperty("storePassword")

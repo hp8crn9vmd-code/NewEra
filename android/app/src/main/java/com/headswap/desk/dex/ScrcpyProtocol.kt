@@ -25,17 +25,17 @@ internal object ScrcpyProtocol {
     class VideoReader(input: InputStream) {
         private val source = DataInputStream(input)
         fun readCodec() {
-            if (source.readInt() != 0x68323634) throw IOException("scrcpy: ожидается поток H.264")
+            if (source.readInt() != 0x68323634) throw IOException("scrcpy: H.264 stream expected")
         }
         fun next(): Packet {
             val first = source.readInt()
             val second = source.readInt()
             val third = source.readInt()
             if (first < 0) {
-                if (second !in 1..8192 || third !in 1..8192) throw IOException("scrcpy: неверный размер видеосессии")
+                if (second !in 1..8192 || third !in 1..8192) throw IOException("scrcpy: invalid video session size")
                 return Packet.Session(second, third)
             }
-            if (third !in 1..MAX_PACKET_BYTES) throw IOException("scrcpy: неверный размер видеопакета: $third")
+            if (third !in 1..MAX_PACKET_BYTES) throw IOException("scrcpy: invalid video packet size: $third")
             val flagsAndPts = (first.toLong() shl 32) or (second.toLong() and 0xffffffffL)
             val bytes = ByteArray(third)
             source.readFully(bytes)

@@ -17,14 +17,14 @@ internal class PhonePanelLease(
     val hasLease: Boolean get() = owner != null
 
     fun blank(token: Any, nowMs: Long) {
-        if (owner == token && touched) { check(!restoreRequested) { "Восстановление панели ещё не завершено" }; return }
-        check(owner == null) { "Панель уже принадлежит другому сеансу" }
-        check(mayBlank()) { "Сначала включите и разблокируйте телефон" }
+        if (owner == token && touched) { check(!restoreRequested) { "Panel restoration not finished yet" }; return }
+        check(owner == null) { "The panel already belongs to another session" }
+        check(mayBlank()) { "First turn on and unlock the phone" }
         owner = token
         deadline = nowMs + TIMEOUT_MS
         try {
             acquire()
-            check(mayBlank()) { "Телефон был заблокирован; панель не изменена" }
+            check(mayBlank()) { "The phone was locked; panel unchanged" }
             touched = true // rollback even when a native operation took effect before throwing
             power(false)
         } catch (error: Throwable) {

@@ -31,7 +31,7 @@ class VdmHostCore private constructor(base: Context, private val clientUid: Int,
     private val context = ShellContext(base)
     private val user = Process.myUid() / 100000
     private val lockFile = RandomAccessFile(File("/data/local/tmp/headswap-desk-vdm-$user.lock"), "rw")
-    private val fileLease: FileLock = try { checkNotNull(lockFile.channel.tryLock()) { "Another HeadSwap Desktop VDM host is alive" } }
+    private val fileLease: FileLock = try { checkNotNull(lockFile.channel.tryLock()) { "Another NewEra VDM host is alive" } }
         catch (error: Throwable) { lockFile.close(); throw error }
     private var associationId = -1
     private var active: Session? = null
@@ -226,7 +226,7 @@ class VdmHostCore private constructor(base: Context, private val clientUid: Int,
     private fun ownAssociation(): AssociationInfo? {
         val pkg = AssociationInfo::class.java.getMethod("getPackageName")
         val matching = associations().filter { VdmHostPolicy.ownAssociation(pkg.invoke(it) as String?, it.deviceProfile, it.deviceMacAddress?.toString()) }
-        check(matching.size <= 1) { "Ambiguous HeadSwap Desktop association" }
+        check(matching.size <= 1) { "Ambiguous NewEra association" }
         return matching.singleOrNull()
     }
     private fun ensureAssociation(): Int {
@@ -243,7 +243,7 @@ class VdmHostCore private constructor(base: Context, private val clientUid: Int,
             ownAssociation()?.let { return it.id }
             Thread.sleep(60)
         } while (SystemClock.elapsedRealtime() < until)
-        error("Android did not create the HeadSwap Desktop companion association")
+        error("Android did not create the NewEra companion association")
     }
     private fun removeOwnAssociation() {
         val own = ownAssociation() ?: return

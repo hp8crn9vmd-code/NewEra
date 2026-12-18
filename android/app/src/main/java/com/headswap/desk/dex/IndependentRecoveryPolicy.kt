@@ -15,7 +15,7 @@ internal object IndependentRecoveryPolicy {
     private fun port(value: String): Int {
         if (value.isEmpty() || value == "0" || value == "-1") return 0
         return value.toIntOrNull()?.takeIf { it in 1..65535 }
-            ?: error("Неизвестная конфигурация TCP-отладки. Настройка не изменена.")
+            ?: error("Unknown TCP debugging configuration. Setting not changed.")
     }
 
     fun effectivePort(device: Device): Int = port(device.runtime.ifEmpty { device.persistent })
@@ -30,12 +30,12 @@ internal object IndependentRecoveryPolicy {
     }
 
     fun select(device: Device): Selection {
-        check(device.listenAddresses.isEmpty()) { "Найдена другая конфигурация адресов отладки. HeadSwap её не изменяет." }
+        check(device.listenAddresses.isEmpty()) { "A different debugging address configuration was found. NewEra won't change it." }
         val existing = effectivePort(device)
         if (existing > 0) return Selection(existing, false)
         // A disabled runtime override must not overwrite a persistent owner's configuration.
         check(port(device.persistent) == 0 && device.listenAddresses.isEmpty()) {
-            "Найдена другая конфигурация сетевой отладки. HeadSwap её не изменяет."
+            "A different network debugging configuration was found. NewEra won't change it."
         }
         return Selection(PORT, true)
     }
@@ -61,10 +61,10 @@ internal object IndependentRecoveryPolicy {
         port(device.persistent) == 0 && device.listenAddresses.isEmpty()
 
     fun daemon(pid: String, stat: String): Daemon {
-        val id = pid.toIntOrNull()?.takeIf { it > 1 } ?: error("Не удалось определить службу отладки")
-        check(stat.startsWith("$id (") && stat.contains(") ")) { "Не удалось проверить службу отладки" }
+        val id = pid.toIntOrNull()?.takeIf { it > 1 } ?: error("Couldn't identify the debugging service")
+        check(stat.startsWith("$id (") && stat.contains(") ")) { "Couldn't check the debugging service" }
         val ticks = stat.substring(stat.lastIndexOf(") ") + 2).trim().split(Regex("\\s+"))
-            .getOrNull(19)?.toLongOrNull()?.takeIf { it > 0 } ?: error("Не удалось проверить время запуска службы отладки")
+            .getOrNull(19)?.toLongOrNull()?.takeIf { it > 0 } ?: error("Couldn't check the debugging service start time")
         return Daemon(id, ticks)
     }
 }

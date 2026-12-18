@@ -236,7 +236,7 @@ val CAR_MAKES = listOf(
 
 /** Состояние AA-режима для экрана; пишет сервис, читает activity (один процесс). */
 object AaState {
-    @Volatile var status: String = "не запущено"
+    @Volatile var status: String = "not running"
     @Volatile var running: Boolean = false
     @Volatile var cert: String = "-"
     val frames = AtomicLong(0)
@@ -263,7 +263,7 @@ object AaState {
     }
 
     fun summary(): String =
-        "AA: $status\nAA cert: $cert  selftest: $selftest\nAA кадров: ${frames.get()} (config $codecConfigs, ${bytes / 1024} КиБ)\nМОСТ: в CarLife отправлено $bridgeSent, отброшено $bridgeDropped, звук ${audioBytes / 1024} КиБ"
+        "AA: $status\nAA cert: $cert  selftest: $selftest\nAA frames: ${frames.get()} (config $codecConfigs, ${bytes / 1024} KiB)\nBRIDGE: sent to CarLife $bridgeSent, dropped $bridgeDropped, audio ${audioBytes / 1024} KiB"
 }
 
 /** Ни один набор сертификата head unit не найден в assets. */
@@ -271,7 +271,7 @@ class AaCertsMissingException(message: String) : Exception(message)
 
 /** Загрузка сертификатов из assets с откатом на второй набор и крупным логом отката. */
 object AaCreds {
-    const val MISSING_TEXT = "Нет сертификата head unit: положите cert.pem и key.pem в app/src/main/assets/aa/jvc/ (см. README)"
+    const val MISSING_TEXT = "No head unit certificate: put cert.pem and key.pem in app/src/main/assets/aa/jvc/ (see README)"
 
     /** @throws AaCertsMissingException если файлов сертификата нет ни в одном наборе */
     fun load(ctx: Context, preferred: String): AapCerts.Loaded {
@@ -296,7 +296,7 @@ object AaCreds {
         val c = creds.chain[0]
         "notBefore=${c.notBefore} notAfter=${c.notAfter}"
     } catch (e: Throwable) {
-        "notBefore/notAfter не читаются: ${e.javaClass.simpleName}: ${e.message}"
+        "notBefore/notAfter unreadable: ${e.javaClass.simpleName}: ${e.message}"
     }
 
     /** Самопроверка без сети: in-memory TLS-handshake обоими наборами, результат в лог. */

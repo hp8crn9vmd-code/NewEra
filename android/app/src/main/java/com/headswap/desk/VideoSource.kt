@@ -215,7 +215,7 @@ class VideoSource(
                 }
             }
         } catch (e: Exception) {
-            if (running) listener.onError("drain энкодера", e)
+            if (running) listener.onError("encoder drain", e)
         }
     }
 
@@ -239,7 +239,7 @@ class VideoSource(
                 if (d > 0) Thread.sleep(d) else next = SystemClock.elapsedRealtime()
             }
         } catch (e: Exception) {
-            if (running) listener.onError("рендер на Surface энкодера", e)
+            if (running) listener.onError("rendering to encoder Surface", e)
         }
     }
 
@@ -280,7 +280,7 @@ class VideoSource(
         text.textAlign = Paint.Align.CENTER
         text.typeface = WORDMARK
         text.textSize = h * 0.075f
-        val title = "HeadSwap Desktop"
+        val title = "NewEra"
         if (text.measureText(title) > w * 0.88f) text.textSize *= w * 0.88f / text.measureText(title)
         text.color = Color.WHITE
         c.drawText(title, w / 2, h * 0.66f, text)

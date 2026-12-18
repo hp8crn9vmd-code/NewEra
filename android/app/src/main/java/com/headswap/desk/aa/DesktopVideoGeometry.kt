@@ -18,7 +18,7 @@ object DesktopVideoGeometry : VideoGeometry {
     override val label = "DeX ${WIDTH}x$HEIGHT"
 
     override fun describe(densityOverride: Int): String =
-        "DeX: Surface ${WIDTH}x$HEIGHT -> CarLife ${WIDTH}x$HEIGHT, dpi ${densityFor(densityOverride)}, без кропа и масштаба"
+        "DeX: Surface ${WIDTH}x$HEIGHT -> CarLife ${WIDTH}x$HEIGHT, dpi ${densityFor(densityOverride)}, no crop or scaling"
 
     /** Reject a larger canvas cropped/scaled to the desktop, including AA custom geometries. */
     fun matchesNative(mode: VideoGeometry): Boolean =
