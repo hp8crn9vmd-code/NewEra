@@ -1,31 +1,31 @@
-# Скриншоты HeadSwap Desktop
+# Screenshots
 
-## Телефон и Android Desktop
+## Phone and Android Desktop
 
-Кадры редактирования панели получены в HeadSwap Desktop 0.3.0 на Android 13. Снимки 01–05 — из версии 0.2.12. Горизонтальные PNG — декодированные кадры потока CarLife на программном приёмнике ГУ.
+The sidebar editing frames were captured in HeadSwap Desktop 0.3.0 on Android 13. Screenshots 01–05 are from version 0.2.12. The landscape PNGs are decoded frames of the CarLife stream on a software head unit receiver.
 
-| Экран | Что видно |
+| Screen | What it shows |
 | --- | --- |
-| [Настройки HeadSwap](01-phone-options.png) | Разрешение, размер интерфейса, частота кадров и звук по USB |
-| [Подключение](02-phone-connected.png) | Активный сеанс Android Desktop с передачей изображения в CarLife |
-| [Панель Android Desktop](08-hu-sidebar.png) | Слева видны закреплённые приложения, внизу расположены «Назад» и «Домой» |
-| [Перенос приложения](09-hu-pin.png) | Панель подсвечивается, когда значок можно отпустить |
-| [Домашний экран ГУ](03-hu-home.png) | Выбор приложения на отдельном рабочем столе |
-| [Часы](04-hu-clock.png) | Приложение «Часы», открытое на ГУ |
-| [Настройки Android](05-hu-settings.png) | Системные настройки на дополнительном экране |
+| [App settings](01-phone-options.png) | Resolution, interface size, frame rate and USB audio |
+| [Connected](02-phone-connected.png) | An active Android Desktop session streaming to CarLife |
+| [Android Desktop sidebar](08-hu-sidebar.png) | Pinned apps on the left, Back and Home at the bottom |
+| [Dragging an app](09-hu-pin.png) | The sidebar highlights when the icon can be dropped |
+| [Head unit home screen](03-hu-home.png) | Choosing an app on the separate desktop |
+| [Clock](04-hu-clock.png) | The Clock app opened on the head unit |
+| [Android settings](05-hu-settings.png) | System settings on the secondary display |
 
 ## DriveDeck
 
-Два кадра получены программным приёмником CarLife во время USB-сеансов 1 ноября 2026 года. Это более ранние сеансы, точные номера сборок в снимках не указаны.
+These two frames were captured by a software CarLife receiver during USB sessions on November 1, 2026. They come from earlier sessions; the exact build numbers are not shown in the screenshots.
 
-| Экран | Что видно |
+| Screen | What it shows |
 | --- | --- |
-| [Домашний экран DriveDeck](07-hu-drivedeck-home.png) | Часы, плеер, скорость и виджеты |
-| [Два приложения рядом](06-hu-drivedeck-two-apps.png) | Слева тест звука HeadSwap, справа Яндекс Музыка |
+| [DriveDeck home screen](07-hu-drivedeck-home.png) | Clock, player, speed and widgets |
+| [Two apps side by side](06-hu-drivedeck-two-apps.png) | HeadSwap sound test on the left, Yandex Music on the right |
 
-## DriveDeck в версии 0.3.1
+## DriveDeck in version 0.3.1
 
-| Экран | Что видно |
+| Screen | What it shows |
 | --- | --- |
-| [Яндекс Карты во весь экран](10-hu-drivedeck-fullscreen.png) | Две отдельные круглые кнопки поверх карты внизу слева. На эмуляторе задана тестовая точка в Москве |
-| [Настройки дока](11-hu-drivedeck-controls.png) | «Назад» и «Домой» имеют отдельные переключатели |
+| [Yandex Maps full screen](10-hu-drivedeck-fullscreen.png) | Two separate round buttons over the map in the bottom-left corner. A test location in Moscow is set on the emulator |
+| [Dock settings](11-hu-drivedeck-controls.png) | Back and Home have separate switches |

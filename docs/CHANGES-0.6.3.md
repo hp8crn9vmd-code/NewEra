@@ -1,15 +1,15 @@
 # HeadSwap Desktop 0.6.3
 
-Изменения с версии 0.6.0:
+Changes since 0.6.0:
 
-- **Проще активация и восстановление.** Wi-Fi, Shizuku и компьютер собраны на одном экране. Добавлена подготовка восстановления рабочего стола после переподключения USB без внешней Wi-Fi-сети на Android 17 — с отдельным согласием при активации.
-- **Улучшен отклик касаний.** В Android Desktop и DriveDeck объединяются устаревающие движения, чтобы они не накапливались в очереди.
-- **Понятнее первый запуск.** Последовательные шаги: компоненты → разрешения → активация. При чистой установке выбран DriveDeck, с предложением установить нужный компонент.
-- **Удобнее Wi-Fi-сопряжение.** Код можно сразу ввести в приложении или уведомлении; оба способа относятся к одной попытке. Улучшены поиск порта и повторная активация с сохранённым сопряжением.
-- **Обновлены меню и статусы.** Активация перенесена в настройки; на главном экране видны версии приложения и компонентов. Кнопки подключения отражают состояние сеанса, исправлен ложный статус «Рабочий стол не готов», убрана лишняя постоянная кнопка ADB.
-- **DriveDeck обновлён до сборки 334.** Добавлен отдельный экран его разрешений для названия трека и обложки музыкального виджета.
-- **Управление дисплеем телефона выключено по умолчанию.** При обновлении сохраняется ваш прежний выбор.
+- **Simpler activation and restoration.** Wi-Fi, Shizuku and computer activation are on one screen. Added preparation for restoring the desktop after a USB reconnect without an external Wi-Fi network on Android 17, with separate consent during activation.
+- **Better touch response.** Android Desktop and DriveDeck coalesce stale moves so they don't pile up in the queue.
+- **Clearer first launch.** Sequential steps: components → permissions → activation. A clean install selects DriveDeck and offers to install the required component.
+- **Easier Wi-Fi pairing.** The code can be entered right away in the app or the notification; both belong to the same attempt. Improved port discovery and reactivation with a saved pairing.
+- **Updated menus and statuses.** Activation moved to settings; the home screen shows the versions of the app and components. Connection buttons reflect the session state, the false "Desktop not ready" status was fixed, and the extra permanent ADB button was removed.
+- **DriveDeck updated to build 334.** Added a separate screen for its permissions, used for the track title and cover art in the music widget.
+- **Phone display control is off by default.** Updates keep your previous choice.
 
-**После обновления повторно активируйте HeadSwap.** Удалять приложения и настройки не нужно. Для музыкального виджета разрешите доступ к уведомлениям именно DriveDeck · HeadSwap.
+**Activate HeadSwap again after updating.** There is no need to uninstall apps or reset settings. For the music widget, grant notification access to DriveDeck · HeadSwap specifically.
 
-В релизе — оба APK, инструкция для Android 13+, команды активации для Windows и macOS и патчи DriveDeck. [Установка и активация](https://github.com/SadykovIV/headswap_desk/blob/v0.6.3/INSTALL.md).
+The release contains both APKs, instructions for Android 13+, activation commands for Windows and macOS, and the DriveDeck patches. [Installation and activation](https://github.com/SadykovIV/headswap_desk/blob/v0.6.3/INSTALL.md).

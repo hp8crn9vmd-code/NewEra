@@ -1,21 +1,23 @@
-# Сборка HeadSwap Desktop
+# Building NewEra
 
-Текущий выпуск — **HeadSwap Desktop 0.6.13, versionCode56**, с адаптированным **DriveDeck 0.6.9 code334**. [Изменения выпуска](docs/CHANGES-0.6.13.md) · [Результаты проверок](docs/TESTING-0.6.13.md).
+NewEra is based on **HeadSwap Desktop 0.6.13 (versionCode 56)** and ships with the adapted **DriveDeck 0.6.9 code334**. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
 
-Для сборки APK нужен JDK 17 и Android SDK с платформой API 37 и Build Tools 36.0.0. Укажите путь к JDK в `JAVA_HOME`, к SDK — в `ANDROID_HOME`. При первом запуске Gradle скачает зависимости. В репозитории есть Gradle Wrapper 9.8.0.
+Building the APK requires JDK 17 or newer (CI uses JDK 21) and the Android SDK with API 37 and Build Tools 36.0.0. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. Gradle downloads dependencies on the first run. The repository includes Gradle Wrapper 9.8.0.
 
-Из корня проекта на Linux или macOS выполните
+CarLife head-unit authentication needs the head-unit RSA key at build time. Pass it as the `CARLIFE_HU_AUTH_KEY` environment variable; in CI it comes from the repository secret `MY`. The key is never stored in the source.
+
+From the project root on Linux or macOS, run:
 
 ```sh
 cd android
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-На Windows команды те же, вместо `./gradlew` используйте `.\gradlew.bat`. Установочный файл будет в `android/app/build/outputs/apk/debug/app-debug.apk`. Для проверки подписи выполните `apksigner verify --print-certs app-debug.apk` из каталога с APK. Утилита `apksigner` входит в Android Build Tools.
+On Windows, the commands are the same; use `.\gradlew.bat` instead of `./gradlew`. The installable file is written to `android/app/build/outputs/apk/debug/app-debug.apk`. To check the signature, run `apksigner verify --print-certs app-debug.apk` from the APK's folder. `apksigner` is part of Android Build Tools.
 
-APK для отладки Gradle подписывает локальным ключом. Android разрешает обновление уже установленного пакета только при совместимой подписи. Сохраните свой ключ для последующих обновлений.
+Gradle signs debug APKs with a local key. Android only allows updating an installed package with a compatible signature, so keep your key for future updates.
 
-Для проверки USB-звука и панели на отдельном эмуляторе Android 13–17 соберите в каталоге `android` также `./gradlew :app:assembleDebugAndroidTest`. Установите обычный и тестовый APK на этот эмулятор. Замените `emulator-5554` на его идентификатор из `adb devices`.
+To test USB audio and panel control on a dedicated Android 13–17 emulator, also build `./gradlew :app:assembleDebugAndroidTest` in the `android` folder. Install the regular and the test APK on that emulator. Replace `emulator-5554` with its ID from `adb devices`.
 
 ```sh
 adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
@@ -24,24 +26,28 @@ adb -s emulator-5554 shell am instrument --no-hidden-api-checks -w -e probe audi
 python3 ../tools/qa/panel_probe.py --serial emulator-5554
 ```
 
-`probe audio` проверяет музыкальный и навигационный тон от другого UID и исключение звука будильника. Скрипт панели измеряет переход внутреннего дисплея ON → OFF → ON. Он также проверяет возврат экрана при потере связи и при отсутствии продления таймера. Код `INSTRUMENTATION_CODE: -1` означает, что проверка прошла. Тестовый APK не входит в сборку для водителя.
+`probe audio` checks a music tone and a navigation tone from another UID, and that alarm audio is excluded. The panel script measures the internal display going ON → OFF → ON. It also checks that the screen comes back when the link is lost and when the timer is not extended. `INSTRUMENTATION_CODE: -1` means the check passed. The test APK is not part of the build for drivers.
 
-## Дополнительный профиль DriveDeck
+## Release signing
 
-Готовые APK для установки на телефон и порядок активации приведены в [инструкции](INSTALL.md).
+CI builds a signed release APK when these repository secrets are set: `KEYSTORE_BASE64` (the keystore, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. To sign locally, create `~/.android-keys/headswap-release.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, then run `./gradlew :app:assembleRelease`.
 
-Для профиля Android Desktop достаточно APK HeadSwap. Профиль DriveDeck использует отдельный пакет `ru.drivedeck.headswap`. Он получает доступ к службе вывода второго экрана по разрешению уровня `signature`. Если собираете эту пару самостоятельно, подпишите оба APK одним ключом. Companion с вашей локальной подписью не сможет подключиться к HeadSwap, подписанному другим разработчиком.
+## Optional DriveDeck profile
 
-Текущий выпуск собирается из оригинального DriveDeck 0.6.9, **code331**. Скачайте APK из релиза автора. `profiles.py` закрепляет SHA-256 входного файла; `build.py` проверяет его и выбирает адаптер `patch_069.py`, затем собирает **code334**. Неизвестные исходные APK отклоняются до патчинга. Для этого нужны Python 3, JDK 17, SDK с каталогами `platforms/android-37.0` и `build-tools/36.0.0`, Apktool 3.0.3 и тот же стандартный debug keystore, которым вы подписали HeadSwap. Путь назначения `--work` должен вести в отдельный каталог результатов. [Оригинальный релиз DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code331) · [Команда сборки, параметры и контрольные суммы](tools/drivedeck-companion/README.md#пересборка)
+Ready-made APKs and the activation steps are described in the [installation guide](INSTALL.md).
 
-## Обновления компонентов
+The Android Desktop profile only needs the NewEra APK. The DriveDeck profile uses a separate package, `ru.drivedeck.headswap`. It gets access to the second-screen output service through a `signature`-level permission. If you build this pair yourself, sign both APKs with the same key. A companion signed with your local key can't connect to a NewEra build signed by another developer.
 
-Каждый поддерживаемый пакет явно указан в `DesktopComponent`. Для DriveDeck опубликуйте файл вида `DriveDeck-HeadSwap-0.6.9-code334.apk` в GitHub Releases репозитория HeadSwap. Он может находиться в обычном выпуске `vX.Y.Z` или в отдельном выпуске `component-drivedeck-334`. Каталог выбирает максимальный совместимый номер сборки независимо от версии HeadSwap, включая опубликованные prerelease. APK должен иметь подпись HeadSwap и соответствующие имени файла versionName и versionCode. GitHub предоставляет размер и digest SHA-256; файлы без них, черновики и сторонние ссылки каталог не показывает.
+The current release is built from the original DriveDeck 0.6.9 **code331**. Download the APK from the author's release. `profiles.py` pins the SHA-256 of the input file; `build.py` verifies it, picks the `patch_069.py` adapter and builds **code334**. Unknown source APKs are rejected before patching. You need Python 3, JDK 17, an SDK with `platforms/android-37.0` and `build-tools/36.0.0`, Apktool 3.0.3, and the same standard debug keystore you used to sign NewEra. The `--work` destination must point to a separate output folder. [Original DriveDeck release](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code331) · [Build command, options and checksums](tools/drivedeck-companion/README.md#rebuilding)
 
-После установки обоих APK и тестового APK на одноразовый эмулятор запустите `adb -s emulator-5554 shell am instrument -w -e probe components com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe`. Эта проверка подтверждает отказ в установке чужого пакета, повторной версии и файла с неверной контрольной суммой. Для сквозной проверки обновите предыдущий DriveDeck из «Компонентов» через системный установщик Android и проверьте сохранённый выбор приложений.
+## Component updates
 
-Формулу масштаба окон и буфер касаний оба APK компилируют из общих исходников в `tools/drivedeck-companion/shared`. `MotionDispatchBuffer` объединяет устаревшие движения, сохраняя границы жестов и порядок команд. Транзакции `desktopRenderConfig()` (11) и `appRenderConfig()` (12) передают параметры текущего дисплея и выбранного приложения; старые хосты используют совместимый прежний расчёт. В HeadSwap Desktop 0.6.3 шторка уведомлений на ГУ временно отключена общим флагом: присутствие методов уведомлений в companion не включает её. Уведомление сопряжения на телефоне и передача данных на приборную панель работают независимо.
+Every supported package is listed explicitly in `DesktopComponent`. For DriveDeck, publish a file named like `DriveDeck-HeadSwap-0.6.9-code334.apk` in the GitHub Releases of the HeadSwap repository. It can be part of a regular `vX.Y.Z` release or a separate `component-drivedeck-334` release. The catalog picks the highest compatible build number regardless of the app version, including published prereleases. The APK must carry the HeadSwap signature and a versionName and versionCode that match the file name. GitHub provides the size and SHA-256 digest; the catalog hides files without them, drafts and third-party links.
 
-## Состав
+After installing both APKs and the test APK on a disposable emulator, run `adb -s emulator-5554 shell am instrument -w -e probe components com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe`. This check confirms that installing a foreign package, a duplicate version or a file with a wrong checksum is refused. For an end-to-end check, update the previous DriveDeck from Components through Android's system installer and confirm that the saved app selection is kept.
 
-Основа — HeadSwap в ревизии `77dc69c`. Исходники Android-приложения распространяются под GPL-3.0. Лицензии библиотек scrcpy, Kadb и Shizuku находятся в `android/app/src/main/assets/dex/`, лицензии шрифтов Golos Text и JetBrains Mono — в `android/app/src/main/assets/licenses/`. Права на оригинальное приложение DriveDeck остаются у его правообладателя. [Лицензия HeadSwap](LICENSE) · [Исходная ревизия HeadSwap](https://github.com/YegorkaPomidorka/headswap/commit/77dc69c)
+Both APKs compile the window scaling formula and the touch buffer from shared sources in `tools/drivedeck-companion/shared`. `MotionDispatchBuffer` coalesces stale moves while preserving gesture boundaries and command order. The `desktopRenderConfig()` (11) and `appRenderConfig()` (12) transactions pass the parameters of the current display and the selected app; older hosts use the compatible previous calculation. Since HeadSwap Desktop 0.6.3, the head unit notification shade is temporarily disabled by a shared flag: the presence of notification methods in the companion does not enable it. The pairing notification on the phone and data sent to the instrument cluster work independently.
+
+## Contents
+
+NewEra is based on HeadSwap at revision `77dc69c`, via HeadSwap Desktop 0.6.13, with the CarLife protocol layer from [CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK). The Android app source is distributed under GPL-3.0. Licenses for the scrcpy, Kadb and Shizuku libraries are in `android/app/src/main/assets/dex/`, and licenses for the Golos Text and JetBrains Mono fonts are in `android/app/src/main/assets/licenses/`. Rights to the original DriveDeck app remain with its owner. [License](LICENSE) · [Original HeadSwap revision](https://github.com/YegorkaPomidorka/headswap/commit/77dc69c)
