@@ -67,7 +67,7 @@ For Android Desktop, components and DeX via Shizuku, you choose the maximum bitr
 
 The home screen shows the connection, the active profile and the connection type (USB, Wi-Fi or Automatic). The green button connects, and the red button disconnects or stops waiting.
 
-Detailed setup guide (Russian): [INSTALL.md](INSTALL.md)
+Full setup guide: [INSTALL.md](INSTALL.md)
 
 ## Building
 
