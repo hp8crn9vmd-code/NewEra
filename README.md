@@ -1,64 +1,68 @@
-# NewEra
+<img src="docs/icon.png" alt="Иконка HeadSwap Desktop" width="88" align="right">
 
-NewEra puts a separate Android desktop on a car's **CarLife** head unit, while the phone keeps its own screen.
-It is a clean-room rebuild of the HeadSwap Desktop idea on top of
-[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK) `v1.1.0` (see [NOTICE.md](NOTICE.md)).
+# HeadSwap Desktop
 
-**بالعربية:** NewEra يعرض سطح مكتب أندرويد مستقلًا على شاشة السيارة التي تدعم CarLife، مع بقاء شاشة الهاتف كما هي.
-أُعيدت كتابته من الصفر (Clean-room) فوق مكتبة CarLifeProtocolSDK، دون نسخ أي كود من HeadSwap Desktop.
+HeadSwap Desktop получил продолжение в **[HSD](https://github.com/SadykovIV/HSD)**. Новый проект выводит DriveDeck и приложения телефона на головное устройство через Android Auto, Baidu CarLife и беспроводной CarPlay. [Скачать HSD](https://github.com/SadykovIV/HSD/releases/latest).
 
-## Profiles
+**Версия 0.6.13:** синхронизация звука и видео CarLife, настройка без вложенных меню и названия улиц для совместимых приборных панелей. [Что нового](docs/CHANGES-0.6.13.md) · [Результаты проверок](docs/TESTING-0.6.13.md).
 
-| Profile | On the head unit | Needs |
+HeadSwap Desktop выводит приложения Android-телефона на штатную магнитолу с **Baidu CarLife**. На ГУ появляется отдельный рабочий стол. Касания с магнитолы передаются телефону, а установленный на телефоне домашний экран сохраняется. Поддерживаются USB и беспроводное соединение с совместимыми магнитолами.
+
+**[HeadSwap Desktop 0.6.13](https://github.com/SadykovIV/headswap_desk/releases/tag/v0.6.13) · Android 13+ · пакет `com.headswap.desk`.**
+
+В Android Desktop можно собрать свою боковую панель. Удерживайте приложение в каталоге и перетащите его влево, чтобы закрепить. Для удаления удерживайте иконку на панели и нажмите корзину. Внизу панели доступны «Назад» и «Домой». В «Настройки → Компоненты HeadSwap Desktop → Установить и обновить компоненты» последовательно показаны основное приложение, DriveDeck и CarBridge. Здесь можно проверить обновления и установить совместимый DriveDeck.
+
+[Скачать HeadSwap Desktop 0.6.13](https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/HeadSwap-Desktop-0.6.13.apk) · [Скачать DriveDeck 0.6.9 code334](https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk) · [Установка и запуск](INSTALL.md)
+
+В Android Desktop и DriveDeck штатная клавиатура открывается в окне приложения на ГУ, в том числе при погашенной панели телефона. Кнопка «Назад» магнитолы скрывает клавиатуру. При отключении USB режим «Доступ HeadSwap» сразу отправляет текущему плееру команду паузы. После восстановления изображения и звука воспроизведение той же композиции может продолжиться. Совместимой приборной панели и HUD HeadSwap передаёт текущую песню из медиасессии Android и ближайший манёвр из навигационного уведомления Яндекса. На Android 16 и новее HeadSwap также читает стрелку и расстояние из видимой карточки Навигатора или Карт в окне проекции. [Как настроить клавиатуру и подсказки](INSTALL.md#клавиатура-и-приборная-панель)
+
+| Профиль | Что появляется на ГУ | Что установить на телефон |
 | --- | --- | --- |
-| Android desktop (default) | A desktop with a sidebar of pinned apps, Back and Home, and the list of all apps. Apps open on the car display. | [Shizuku](https://shizuku.rikka.app/) running and access granted |
-| Phone mirror | The phone screen. Touches from the car are replayed on the phone. | Screen-capture consent; optional accessibility service for touch, microphone permission for sound |
+| Android Desktop | Рабочий стол с постоянной панелью приложений и навигацией слева | HeadSwap Desktop |
+| DriveDeck | Автомобильный лаунчер с картой и музыкальным плеером. Совместимые приложения можно расположить рядом | HeadSwap Desktop и адаптированный DriveDeck; в релизе 0.6.9 code334 |
+| CarBridge и другие профили v1 | Независимый автомобильный интерфейс на дисплее HeadSwap | HeadSwap Desktop и совместимый APK автора |
+| Samsung DeX | Рабочий стол DeX на совместимом Samsung | HeadSwap Desktop и Shizuku или встроенный ADB |
 
-New installs start with the desktop profile, 128 DPI and an 8 Mbit/s top bitrate. The resolution and frame rate follow
-what the head unit asks for (1280 × 720 on most units).
+На новой установке выбран профиль **DriveDeck**, разрешение **1280 × 720** и **128 DPI**. При обновлении сохраняются выбранный профиль и настройки. Для Android Desktop, компонентов и DeX через Shizuku в настройках скорости выбирается верхний битрейт (по умолчанию 8 Мбит/с), а FPS регулируется автоматически по возможностям ГУ и состоянию канала. Резервный DeX через встроенный ADB использует прежний видеопоток.
 
-## Using it
+При первом открытии запускается короткий мастер **Компоненты → Разрешения → Активация**. Установите адаптированный DriveDeck или выберите встроенный Android Desktop. В мастере доступны разрешения HeadSwap и отдельный доступ DriveDeck к уведомлениям — для названия трека и обложки в его музыкальном виджете. Настройку можно продолжить после возврата из системных экранов; она завершается после готовности выбранного рабочего стола и активации.
 
-1. Install and start Shizuku (wireless debugging or root), then open NewEra and tap **Grant Shizuku access**.
-2. Pick the connection: Automatic, USB or Wi-Fi.
-3. Tap **Connect**, then plug in the car (USB) or join the car's Wi-Fi. Plugging in over USB also starts the desktop by itself.
-4. On the car: tap an app to open it, long-press an app to pin it to the sidebar, long-press a pinned app to remove it.
-   The car's Home key, or Back pressed twice, brings the desktop back; Back and the rotary knob work as Android keys.
-   The keyboard opens on the car display (Android 10+, best effort), and the car's Back key hides it.
-5. Sound: with **Play phone sound on the car** on, NewEra asks for screen-capture consent at Connect and sends media
-   and game sound to the car. Decline it and the desktop still starts, silent. If the link drops, the player is paused.
+На главном экране расположены подключение, профиль и тип соединения: USB, Wi-Fi или автоматически. Под названием компактно показаны версии HeadSwap и установленных компонентов. Зелёная кнопка подключает, красная отключает текущий сеанс или останавливает ожидание. **Настройки → Активация** предлагает Wi-Fi, Shizuku или компьютер с отдельными инструкциями; если доступ ещё не выдан, кнопка «Активировать» есть и на главном экране. Код Wi-Fi-сопряжения можно ввести в приложении или уведомлении, запись ADB называется `headswap-desk`. Повторная активация использует сохранённое сопряжение, когда оно действительно.
 
-6. Instrument cluster: grant **Show song and turns on the instrument cluster** (notification access). NewEra then sends
-   the playing song, cover and position, and the next maneuver from Google Maps, Yandex or Waze notifications, to head
-   units that ask for them.
+Настройки остаются блоками на одном прокручиваемом экране. Управление экраном телефона вынесено в отдельный пункт настроек и выключено по умолчанию; ранее выбранное значение сохраняется. Разрешения открываются отдельной кнопкой со статусами доступа. Шторка уведомлений на ГУ временно отключена до переработки; уведомления сопряжения и подсказки HUD сохранены. Двойное нажатие «Назад» возвращает домой; аппаратный регулятор управляет стандартным фокусом Android. [Возможности и ограничения](INSTALL.md#возможности-0613).
 
-## How it works
+Выбранный DPI задаёт масштаб рабочего стола магнитолы. В настройках **Исправить DPI приложения** можно добавить приложения для коррекции в Android Desktop и DriveDeck. Карты и Навигатор включены по умолчанию. Основной экран телефона сохраняет системный масштаб. В настройках DriveDeck раздел «Главный экран» позволяет открывать одиночный ярлык из дока на весь экран. В разделе «Док» отдельно включаются круглые кнопки «Назад» и «Домой» поверх приложения в левом нижнем углу. Если включены обе кнопки, «Назад» находится над «Домой». Для двух встроенных окон остаётся обычный док. [Настройки масштаба и кнопок](INSTALL.md#масштаб-карт-и-кнопки-drivedeck)
 
-- `ProjectionService` finds the head unit with the SDK's `AutoDiscovery`, opens the USB or Wi-Fi route and runs a
-  `ProjectionSession` (desktop) or `ScreenCapture` (mirror). Lost links are retried; the desktop and its apps survive a reconnect.
-- `ShellService` runs as the shell user through Shizuku. It creates a trusted virtual display, starts apps on it and
-  injects touches and keys there.
-- `SurfaceEncoder` encodes that display with the phone's AVC encoder, follows the SDK's adaptive bitrate and answers key-frame requests.
-- `TouchTranslator` turns CarLife touches (raw and gesture modes, up to two fingers) into a well-formed Android pointer stream.
+## На экране головного устройства
 
-## Head-unit key
+На снимках видны список приложений Android Desktop и два приложения, открытые рядом в DriveDeck.
 
-CarLife 2.0 head units need no key. Units that use the RSA challenge need your authorized key, installed at start with
-`HuAuth.configure`. The build reads it from `CARLIFE_HU_AUTH_KEY`; CI fills that from the repository secret `MY`.
-Never commit the key.
+| Домашний экран Android Desktop | Два приложения в DriveDeck |
+| --- | --- |
+| [![Список приложений на ГУ](docs/screenshots/08-hu-sidebar.png)](docs/screenshots/08-hu-sidebar.png) | [![Тест звука HeadSwap и Яндекс Музыка на ГУ](docs/screenshots/06-hu-drivedeck-two-apps.png)](docs/screenshots/06-hu-drivedeck-two-apps.png) |
 
-## Build
+[Как выглядит перенос на панель](docs/screenshots/09-hu-pin.png) · [Все скриншоты телефона и ГУ](docs/screenshots)
 
-```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug      # JDK 17+, Android SDK 35
-```
+| Яндекс Карты во весь экран в DriveDeck | Настройки кнопок DriveDeck |
+| --- | --- |
+| [![Круглые кнопки «Назад» и «Домой» поверх карты](docs/screenshots/10-hu-drivedeck-fullscreen.png)](docs/screenshots/10-hu-drivedeck-fullscreen.png) | [![Отдельные переключатели для «Назад» и «Домой»](docs/screenshots/11-hu-drivedeck-controls.png)](docs/screenshots/11-hu-drivedeck-controls.png) |
 
-## Not in this first version
+## Авторы и происхождение
 
-The on-car notification shade, DriveDeck and other
-third-party profiles, Samsung DeX and activation without Shizuku (built-in ADB pairing).
-Turn arrows for the cluster are read from the notification's words, not its picture, so unusual maneuvers show as straight ahead.
+- **YegorkaPomidorka** — автор HeadSwap. Из этого проекта взяты USB-транспорт и поддержка протокола Baidu CarLife. Основа адаптации — ревизия `77dc69c`. [HeadSwap](https://github.com/YegorkaPomidorka/headswap) · [Профиль автора](https://github.com/YegorkaPomidorka)
+- **RotkivKiv** — автор автомобильного лаунчера DriveDeck. Для работы на отдельном дисплее HeadSwap подготовлены патчи к DriveDeck 0.6.8 code300 и 0.6.9 code331. [Страница обновлений DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates) · [Профиль автора](https://github.com/RotkivKiv)
+- **SadykovIV** публикует эту независимую адаптацию HeadSwap Desktop. Она добавляет рабочий стол Android, профиль DriveDeck и вывод на CarLife без запуска Android Auto. [Репозиторий адаптации](https://github.com/SadykovIV/headswap_desk)
 
-## License
+## Разработчикам компонентов
 
-GPL-3.0, as required by CarLifeProtocolSDK. See [LICENSE](LICENSE).
+В HeadSwap Desktop 0.5.1 независимые лаунчеры появляются в списке **«Профиль» на главном экране**. CarBridge — отдельный профиль этого списка. Как и другие независимые профили v1, он работает на движке Android Desktop. Родительский экран, системная навигация, ввод и CarLife остаются у HeadSwap. Автор развивает и подписывает свой APK отдельно. [Полная инструкция и быстрый старт](sdk/desktop-panel-v1/DEVELOPER-GUIDE.md) · [Справочник SDK](sdk/desktop-panel-v1/README.md) · [Совместимый комплект SDK v1 (0.5.1)](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Profile-SDK-v1-dev.zip) · [Границы API](docs/DESKTOP-COMPONENT-API.md) · [Пилот CarBridge](docs/CARBRIDGE-PILOT.md).
+
+## Контакты и поддержка
+
+Связаться с автором HeadSwap Desktop в Telegram — [@sadykovildar](https://t.me/sadykovildar).
+
+**[Поддержать проект через CloudTips](https://pay.cloudtips.ru/p/41f6ecdd)**
+
+## Сборка и лицензии
+
+Исходники HeadSwap Desktop распространяются по GPL-3.0. Изменения для DriveDeck также доступны в виде исходных патчей. Права на исходное приложение и ресурсы DriveDeck принадлежат их правообладателям. [Сборка и сторонние компоненты](BUILDING.md) · [Лицензия](LICENSE)
