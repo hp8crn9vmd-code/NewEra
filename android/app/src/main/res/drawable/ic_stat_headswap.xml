@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NewEra status-bar icon: alpha-only USB-C plug. -->
+<!-- NewEra status-bar icon: alpha-only cable with two plugs. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <group android:rotation="45" android:pivotX="12" android:pivotY="12">
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-            android:pathData="M10,8 V3.6 Q10,2.5 11.1,2.5 H12.9 Q14,2.5 14,3.6 V8 Z M10.9,4 H11.5 V5.6 H10.9 Z M12.5,4 H13.1 V5.6 H12.5 Z" />
-        <path android:fillColor="#FFFFFFFF"
-            android:pathData="M10,8.6 H14 Q15.6,8.6 15.6,10.2 V14.4 Q15.6,16 14,16 H10 Q8.4,16 8.4,14.4 V10.2 Q8.4,8.6 10,8.6 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M10.2,16 H13.8 L13,18.4 V23 H11 V18.4 Z" />
-    </group>
+    <path android:pathData="M6.5,8.5 V15.5 A2.75,2.75 0 0,0 12,15.5 V8.5 A2.75,2.75 0 0,1 17.5,8.5 V15.5"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5.8,1.5 H7.200000000000001 A0.6,0.6 0 0,1 7.800000000000001,2.1 V3.3 A0.6,0.6 0 0,1 7.200000000000001,3.9 H5.8 A0.6,0.6 0 0,1 5.2,3.3 V2.1 A0.6,0.6 0 0,1 5.8,1.5 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5.300000000000001,4.2 H7.700000000000001 A1.1,1.1 0 0,1 8.8,5.300000000000001 V7.500000000000002 A1.1,1.1 0 0,1 7.700000000000001,8.600000000000001 H5.300000000000001 A1.1,1.1 0 0,1 4.2,7.500000000000002 V5.300000000000001 A1.1,1.1 0 0,1 5.300000000000001,4.2 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M16.3,15.4 H18.699999999999996 A1.1,1.1 0 0,1 19.799999999999997,16.5 V18.7 A1.1,1.1 0 0,1 18.699999999999996,19.8 H16.3 A1.1,1.1 0 0,1 15.2,18.7 V16.5 A1.1,1.1 0 0,1 16.3,15.4 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M16.8,20.1 H18.2 A0.6,0.6 0 0,1 18.8,20.700000000000003 V21.9 A0.6,0.6 0 0,1 18.2,22.5 H16.8 A0.6,0.6 0 0,1 16.2,21.9 V20.700000000000003 A0.6,0.6 0 0,1 16.8,20.1 Z" />
 </vector>

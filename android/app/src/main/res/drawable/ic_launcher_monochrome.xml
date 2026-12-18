@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed-icon silhouette of the NewEra USB-C plug (alpha only). -->
+<!-- Themed-icon silhouette of the NewEra cable mark (alpha only). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:rotation="45" android:pivotX="54" android:pivotY="54">
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-            android:pathData="M47,37 V20 Q47,16 51,16 H57 Q61,16 61,20 V37 Z M50,21.1 A1.1,1.1 0 0,1 52.2,21.1 V24.9 A1.1,1.1 0 0,1 50,24.9 Z M55.8,21.1 A1.1,1.1 0 0,1 58,21.1 V24.9 A1.1,1.1 0 0,1 55.8,24.9 Z" />
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-            android:pathData="M47,38 H61 Q66,38 66,43 V61 Q66,66 61,66 H47 Q42,66 42,61 V43 Q42,38 47,38 Z M46.8,43 H61.2 V44.6 H46.8 Z M46.8,47 H61.2 V48.6 H46.8 Z M46.8,51 H61.2 V52.6 H46.8 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M47,66 H61 L58.5,76 H57.5 V100 H50.5 V76 H49.5 Z" />
-    </group>
+    <path android:pathData="M37,42 V66 A8.5,8.5 0 0,0 54,66 V42 A8.5,8.5 0 0,1 71,42 V66"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="5"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M35.0,23.0 H39.0 A2.0,2.0 0 0,1 41.0,25.0 V28.4 A2.0,2.0 0 0,1 39.0,30.4 H35.0 A2.0,2.0 0 0,1 33.0,28.4 V25.0 A2.0,2.0 0 0,1 35.0,23.0 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M33.5,30.0 H40.5 A3.5,3.5 0 0,1 44.0,33.5 V39.5 A3.5,3.5 0 0,1 40.5,43.0 H33.5 A3.5,3.5 0 0,1 30.0,39.5 V33.5 A3.5,3.5 0 0,1 33.5,30.0 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M67.5,65.0 H74.5 A3.5,3.5 0 0,1 78.0,68.5 V74.5 A3.5,3.5 0 0,1 74.5,78.0 H67.5 A3.5,3.5 0 0,1 64.0,74.5 V68.5 A3.5,3.5 0 0,1 67.5,65.0 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M69.0,77.6 H73.0 A2.0,2.0 0 0,1 75.0,79.6 V83.0 A2.0,2.0 0 0,1 73.0,85.0 H69.0 A2.0,2.0 0 0,1 67.0,83.0 V79.6 A2.0,2.0 0 0,1 69.0,77.6 Z" />
 </vector>
