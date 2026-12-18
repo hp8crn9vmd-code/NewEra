@@ -2,7 +2,7 @@
 
 NewEra puts a separate Android desktop on a car's **CarLife** head unit, while the phone keeps its own screen.
 It is a clean-room rebuild of the HeadSwap Desktop idea on top of
-[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK) `v1.0.0` (see [NOTICE.md](NOTICE.md)).
+[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK) `v1.1.0` (see [NOTICE.md](NOTICE.md)).
 
 **بالعربية:** NewEra يعرض سطح مكتب أندرويد مستقلًا على شاشة السيارة التي تدعم CarLife، مع بقاء شاشة الهاتف كما هي.
 أُعيدت كتابته من الصفر (Clean-room) فوق مكتبة CarLifeProtocolSDK، دون نسخ أي كود من HeadSwap Desktop.
