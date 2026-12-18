@@ -2,9 +2,12 @@ package com.headswap.desk.update
 
 import org.json.JSONArray
 
-/** Only published HeadSwap Desktop releases that actually contain the Desktop APK can be offered. */
+/** Only published NewEra releases that actually contain the NewEra APK can be offered. */
 object UpdateLogic {
-    const val REPO = "SadykovIV/headswap_desk"
+    /** App updates come only from NewEra's own releases, signed with the NewEra key. */
+    const val REPO = "hp8crn9vmd-code/NewEra"
+    /** Default repository for DriveDeck component downloads (the upstream HeadSwap Desktop releases). */
+    const val COMPONENT_REPO = "SadykovIV/headswap_desk"
     const val API_RELEASES = "https://api.github.com/repos/$REPO/releases"
     const val CHECK_INTERVAL_MS = 6 * 3600_000L
     const val RETRY_MS = 3600_000L
@@ -12,20 +15,22 @@ object UpdateLogic {
     private val tagPattern = Regex("""v(\d+\.\d+\.\d+)""")
 
     class Release private constructor(val tag: String, val version: String, val apkName: String) {
-        internal val canonical get() = apkName == "HeadSwap-Desktop-$version.apk"
+        internal val canonical get() = apkName == assetName(version)
         val apkUrl get() = "https://github.com/$REPO/releases/download/$tag/$apkName"
 
         companion object {
             fun fromTag(tag: String?, apkName: String? = null): Release? {
                 val v = tagPattern.matchEntire(tag ?: return null)?.groupValues?.get(1) ?: return null
                 if (parseVersion(v) == null) return null
-                val legacy = "HeadSwap-Desktop-$v-experimental.apk"
-                // Old installations stored only the tag after verifying the legacy asset.
-                val name = apkName ?: legacy
-                return if (name == legacy || name == "HeadSwap-Desktop-$v.apk") Release(tag, v, name) else null
+                // Old installations may have stored only the tag; NewEra publishes one asset name per release.
+                val name = apkName ?: assetName(v)
+                return if (name == assetName(v)) Release(tag, v, name) else null
             }
         }
     }
+
+    /** The APK file name the release workflow uploads for a version, e.g. NewEra-0.0.1.apk. */
+    fun assetName(version: String) = "NewEra-$version.apk"
 
     fun parseVersion(s: String): List<Int>? {
         val m = Regex("""^[vV]?(\d+(?:\.\d+)*)""").find(s.trim()) ?: return null
@@ -44,7 +49,7 @@ object UpdateLogic {
         return false
     }
 
-    /** Include published prereleases. A lone DriveDeck, upstream, or renamed APK is not an update. */
+    /** Include published prereleases. A lone DriveDeck, upstream HeadSwap, or renamed APK is not an update. */
     fun newestInPage(page: JSONArray, previous: Release? = null): Release? {
         var best = previous
         for (i in 0 until page.length()) {

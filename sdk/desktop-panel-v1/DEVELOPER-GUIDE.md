@@ -1,47 +1,47 @@
-# Как разработать и выпустить профиль для HeadSwap Desktop
+# How to develop and release a profile for HeadSwap Desktop
 
-Профиль — отдельное Android-приложение со своим именем, интерфейсом, настройками и подписью. После установки оно появляется в списке **«Профиль» на главном экране HeadSwap**. Пользователь выбирает его точно так же, как встроенные режимы. Исходники HeadSwap, изменение его APK, ключ команды HeadSwap и регистрация у разработчика хоста для этого не требуются.
+A profile is a separate Android app with its own name, UI, settings and signature. After installation it appears in the **"Profile" list on the host home screen** (HeadSwap Desktop or NewEra). The user selects it exactly like the built-in modes. The host sources, modifying its APK, the host team's key and registration with the host developer are not needed for this.
 
-Это руководство для **HeadSwap Desktop 0.5.1, Profile API v1, Android 13+**. Профили v1 также работают с предварительной версией 0.5.0. Номер API, версия HeadSwap и версия APK вашего профиля меняются независимо. Все внешние профили v1 используют движок Android Desktop; они не заменяют DriveDeck или Samsung DeX.
+This guide is for **HeadSwap Desktop 0.5.1, Profile API v1, Android 13+**. v1 profiles also work with the 0.5.0 preview. The API number, the host version and your profile APK version change independently. All external v1 profiles use the Android Desktop engine; they do not replace DriveDeck or Samsung DeX.
 
-## 1. От пустой папки до установленного профиля
+## 1. From an empty folder to an installed profile
 
-Скачайте [комплект Profile SDK v1](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Profile-SDK-v1-dev.zip) и [HeadSwap Desktop 0.5.1](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Desktop-0.5.1.apk). На компьютере нужны JDK 17, Android SDK Platform 37 и Platform Tools (`adb`); удобнее всего установить их через Android Studio. Укажите пути к JDK в `JAVA_HOME` и Android SDK в `ANDROID_HOME`. Gradle Wrapper входит в комплект. Первая сборка загружает Gradle и Android Gradle Plugin. На телефоне нужен Android 13 (API 33) или новее.
+Download the [Profile SDK v1 kit](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Profile-SDK-v1-dev.zip) and [HeadSwap Desktop 0.5.1](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Desktop-0.5.1.apk) (or NewEra). On the computer you need JDK 17, Android SDK Platform 37 and Platform Tools (`adb`); the easiest way is to install them through Android Studio. Set the JDK path in `JAVA_HOME` and the Android SDK in `ANDROID_HOME`. The Gradle Wrapper is included in the kit. The first build downloads Gradle and the Android Gradle Plugin. The phone needs Android 13 (API 33) or newer.
 
-**Самый короткий путь:** распакуйте ZIP в каталог `headswap-sdk`, перейдите в него и выполните команды ниже. Python 3.8+ нужен только для создания проекта; готовый пример собирается без Python. Подставьте свои уникальные пакет, идентификатор и видимое имя. Название `CarBridge` и ID `carbridge` оставьте соответствующему автору.
+**The shortest path:** unpack the ZIP into a `headswap-sdk` directory, go into it and run the commands below. Python 3.8+ is needed only to create the project; the ready example builds without Python. Substitute your own unique package, identifier and visible name. Leave the `CarBridge` name and the `carbridge` ID to their author.
 
 ```sh
-python3 tools/new_profile.py ../RouteBoard --package org.example.routeboard --mode routeboard --name "Мой рабочий стол"
+python3 tools/new_profile.py ../RouteBoard --package org.example.routeboard --mode routeboard --name "My desktop"
 cd ../RouteBoard
 ./gradlew :app:assembleDebug
 adb devices -l
 adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-В Windows из PowerShell используйте `py -3` вместо `python3` и `.\gradlew.bat :app:assembleDebug`. Вместо `SERIAL` укажите устройство из `adb devices -l`. Установите на тот же телефон APK HeadSwap, если его ещё нет. Первая установка доступна и обычным системным установщиком из APK. Скрипт создаёт **новый каталог**, сохраняет ваш проект отдельно от SDK и оставляет внутри один вариант приложения (`debug`/`release` — типы сборки). Он не записывает ключ подписи и не меняет файлы другого проекта.
+On Windows, from PowerShell use `py -3` instead of `python3` and `.\gradlew.bat :app:assembleDebug`. Replace `SERIAL` with the device from `adb devices -l`. Install the host APK on the same phone if it is not there yet. The first installation can also be done with the regular system installer from the APK. The script creates a **new directory**, keeps your project separate from the SDK and leaves a single app variant inside (`debug`/`release` are build types). It does not write a signing key and does not change files of another project.
 
-На телефоне остановите подключение и ожидание ГУ; в HeadSwap откройте **«Профиль» → «Мой рабочий стол»**. Сверьте имя пакета и отпечаток сертификата со своим APK, нажмите **«Использовать»**. При необходимости отметьте доступ к сведениям о плеере. Активируйте HeadSwap обычным способом и подключите автомобиль или CarLife HeadUnit Emulator. Ожидаемый результат: на экране ГУ появятся домашняя страница и нижние кнопки **вашего** APK. Откройте каталог и выберите одно из установленных приложений: его окно должно принимать касания, а док оставаться доступным. Отключите и заново подключите ГУ — профиль должен начать новую сессию.
+On the phone, stop the connection and the head unit wait; in the host app open **"Profile" → "My desktop"**. Check the package name and certificate fingerprint against your APK and tap **"Use"**. If needed, tick access to player information. Activate the host the usual way and connect the car or the CarLife HeadUnit Emulator. Expected result: the home page and bottom buttons of **your** APK appear on the head unit screen. Open the catalog and choose one of the installed apps: its window should accept touches while the dock stays available. Disconnect and reconnect the head unit; the profile should start a new session.
 
-**Если нужен только образец:** из корня распакованного ZIP выполните `./gradlew :app:assembleStarterDebug`. Результат: `app/build/outputs/apk/starter/debug/app-starter-debug.apk`, имя в списке — **«Стартовый рабочий стол»**. В том же комплекте `:app:assembleExampleDebug` собирает минимальную панель, `:app:assembleCarbridgePreviewDebug` — музыкальный пример HeadSwap (историческое имя сборки). Это три отдельных примера. Android Studio может открыть корень ZIP или созданный `RouteBoard` как обычный Gradle-проект.
+**If you only need a sample:** from the root of the unpacked ZIP run `./gradlew :app:assembleStarterDebug`. Output: `app/build/outputs/apk/starter/debug/app-starter-debug.apk`; the list name is **"Starter desktop"**. In the same kit, `:app:assembleExampleDebug` builds a minimal panel and `:app:assembleCarbridgePreviewDebug` builds the HeadSwap music example (historical build name). These are three separate examples. Android Studio can open the ZIP root or the created `RouteBoard` as a regular Gradle project.
 
-## 2. Кто отвечает за экран
+## 2. Who is responsible for the screen
 
-| Вы делаете в своём APK | HeadSwap делает в хосте |
+| You do in your APK | The host does |
 | --- | --- |
-| Домашний экран, каталог, иконки, избранное, виджеты, анимации, темы и настройки | Создаёт дисплей ГУ и управляет его жизненным циклом, видео, вводом, USB/CarLife и приборкой |
-| Выбираете публичное приложение, которое хочет открыть пользователь | Проверяет запрос и размещает реальное приложение в отдельном дочернем окне |
-| Рисуете собственный док и передаёте размеры рабочей области | Резервирует место под док, меняет размер окна приложения, сохраняет задачу при показе домашней страницы |
-| Показываете обложку, заголовок и кнопки плеера по согласию пользователя | Читает текущую доступную медиасессию и отправляет ей поддерживаемые команды |
+| Home screen, catalog, icons, favourites, widgets, animations, themes and settings | Creates the head unit display and manages its lifecycle, video, input, USB/CarLife and the instrument cluster |
+| Choose the public app the user wants to open | Checks the request and places the real app in a separate child window |
+| Draw your own dock and pass the work area sizes | Reserves space for the dock, resizes the app window, keeps the task while the home page is shown |
+| Show the cover, title and player buttons with the user's consent | Reads the current available media session and sends it supported commands |
 
-Небольшая панель может воспользоваться штатной навигацией HeadSwap. Полноэкранный профиль рисует собственные кнопки и каталог. Он остаётся обычной Activity своего APK: нельзя запросить адрес дисплея, внедрить код в хост или получить доступ к микрофону, USB, сырому вводу либо всем уведомлениям через этот SDK.
+A small panel can use the host's standard navigation. A full-screen profile draws its own buttons and catalog. It remains a regular Activity of your APK: through this SDK you cannot request a display address, inject code into the host, or get access to the microphone, USB, raw input or all notifications.
 
-## 3. Подключение к существующему лаунчеру
+## 3. Connecting an existing launcher
 
-Если лаунчер уже существует, выделите его экран в отдельную изменяемую Activity или Android flavor. Используйте отдельный `applicationId`, если исходное приложение и профиль должны устанавливаться рядом. Перенесите представления и свою модель данных в Activity профиля, а действия «открыть приложение», «назад» и изменение компоновки направьте в публичный SDK. Обработчик USB, системный overlay или собственная служба проекции не нужны. Самостоятельную телефонную Activity можно сохранить отдельно.
+If the launcher already exists, move its screen into a separate resizable Activity or Android flavor. Use a separate `applicationId` if the original app and the profile must install side by side. Move the views and your data model into the profile Activity, and route the "open app", "back" and layout change actions into the public SDK. No USB handler, system overlay or projection service of your own is needed. The standalone phone Activity can be kept separately.
 
-1. Скопируйте `libs/headswap-desktop-profile-sdk-v1-dev.aar` из ZIP в **`app/libs/`** своего проекта. В зависимостях `app/build.gradle.kts` добавьте `implementation(files("libs/headswap-desktop-profile-sdk-v1-dev.aar"))`. В исходниках ZIP уже есть AIDL для чтения; повторно компилировать этот же интерфейс в приложении рядом с AAR не нужно. Готовая библиотека не добавляет разрешений, Activity или служб.
-2. Сохраните постоянными `applicationId`, класс точки входа и `MODE_ID`. `MODE_ID` начинается со строчной латинской буквы или цифры и соответствует `[a-z0-9][a-z0-9._-]{0,63}`. Видимое название может быть локализовано и изменено. Для обычного профиля строка в списке берётся из метки Activity; имя приложения и `android:description` полезны в «Компонентах».
-3. Включите вход профиля в манифест. Пример ниже — для полного экрана с собственным доком. Для маленькой панели опустите `PROFILE_CHROME`; для панели без музыки и отдельной компоновки можно опустить и `DASHBOARD`, и `PROFILE_CHROME`.
+1. Copy `libs/headswap-desktop-profile-sdk-v1-dev.aar` from the ZIP into **`app/libs/`** of your project. In the `app/build.gradle.kts` dependencies add `implementation(files("libs/headswap-desktop-profile-sdk-v1-dev.aar"))`. The ZIP sources already include the AIDL for reading; there is no need to compile the same interface again in the app next to the AAR. The prebuilt library adds no permissions, Activities or services.
+2. Keep the `applicationId`, entry point class and `MODE_ID` constant. `MODE_ID` starts with a lowercase Latin letter or digit and matches `[a-z0-9][a-z0-9._-]{0,63}`. The visible name can be localized and changed. For a regular profile the list entry comes from the Activity label; the app name and `android:description` are useful in "Components".
+3. Add the profile entry to the manifest. The example below is for a full screen with your own dock. For a small panel, omit `PROFILE_CHROME`; for a panel without music and separate layout, you can omit both `DASHBOARD` and `PROFILE_CHROME`.
 
 ```xml
 <activity android:name=".PanelActivity" android:label="@string/app_name"
@@ -58,71 +58,71 @@ adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 </activity>
 ```
 
-Для входной Activity используйте `standard` или `singleTop`, обычный режим документов и выключенный перенос задач. Не требуйте закрытого разрешения для запуска Activity. Чтобы показать список программ, объявите `MAIN`/`LAUNCHER` в `<queries>`, как в приложенном примере. Получите точные `ComponentName` из результатов `queryIntentActivities`; одного имени пакета недостаточно. `QUERY_ALL_PACKAGES` для такого каталога не нужен. [Видимость приложений Android](https://developer.android.com/training/package-visibility/declaring).
+For the entry Activity, use `standard` or `singleTop`, the regular document mode and task reparenting off. Do not require a restricted permission to launch the Activity. To show a list of programs, declare `MAIN`/`LAUNCHER` in `<queries>`, as in the included example. Get exact `ComponentName`s from the `queryIntentActivities` results; a package name alone is not enough. `QUERY_ALL_PACKAGES` is not needed for such a catalog. [Android app visibility](https://developer.android.com/training/package-visibility/declaring).
 
-## 4. Сеанс, жизненный цикл и запуск приложений
+## 4. Session, lifecycle and launching apps
 
-Получайте `ProfileSession.from(intent)` в `onCreate`. В `onNewIntent` вызовите `setIntent(newIntent)`, замените ссылку и отбросьте асинхронные результаты прежнего сеанса. `null` нормален при самостоятельном запуске Activity или несовместимом хосте: покажите «Откройте профиль через HeadSwap» и оставьте работающими локальные настройки. Не сохраняйте Binder на диск, не передавайте его службам или другому APK. При `onStop` остановите таймеры и опрос плеера, в `onDestroy` освободите ресурсы. Сохраняйте собственное избранное и идентификаторы приложений, а не дескрипторы окон.
+Get `ProfileSession.from(intent)` in `onCreate`. In `onNewIntent`, call `setIntent(newIntent)`, replace the reference and discard async results of the previous session. `null` is normal when the Activity is launched on its own or with an incompatible host: show "Open the profile through the host app" and keep local settings working. Do not save the Binder to disk or pass it to services or another APK. In `onStop`, stop timers and player polling; in `onDestroy`, release resources. Save your own favourites and app identifiers, not window handles.
 
-Вызовы сессии выполняйте на рабочем потоке, UI обновляйте на главном. `true` у команд означает, что хост принял запрос для обработки; приложение ещё может не открыться. При `false` оставьте каталог доступным. Хост проверяет активный профиль, UID, подпись, видимость и допустимость запуска; после разрыва USB старый клиент больше не действителен. Для автоматического восстановления сначала дождитесь `onResume` и принятого `setDashboardLayout`, затем отправьте один запрос. Отменяйте отложенное восстановление при ручном выборе, Home и уходе с экрана. Не крутите цикл до получения `true`.
+Make session calls on a worker thread and update the UI on the main thread. `true` from a command means the host accepted the request for processing; the app may still not open. On `false`, keep the catalog available. The host checks the active profile, UID, signature, visibility and whether the launch is allowed; after a USB disconnect the old client is no longer valid. For automatic restore, first wait for `onResume` and an accepted `setDashboardLayout`, then send a single request. Cancel a pending restore on a manual choice, Home and leaving the screen. Do not loop until you get `true`.
 
-| Вызов `ProfileSession` | Что проверяет и что возвращает |
+| `ProfileSession` call | What it checks and returns |
 | --- | --- |
-| `getApiMajor()`, `supports(bit)` | Версию и одну известную возможность за вызов. Для объединения нескольких битов используйте отдельные проверки. |
-| `canLaunchApps()` / `requestLaunch(component)` | Открывает выбранную экспортируемую `MAIN/LAUNCHER` Activity без специального разрешения. Обычный профиль поддерживает `standard` и `singleTop`. Для полноэкранного профиля допустим `singleTask`; если уже запущенное приложение надо перенести с телефона, это подтверждает пользователь на ГУ. |
-| `canOpenCatalog()` / `openCatalog()` | Запрашивает каталог HeadSwap. Для собственной сетки рисуйте её в своей Activity. |
-| `canUseProfileChrome()` / `setDashboardLayout(musicVisible, musicOnRight, targetVisible, dockHeightPx)` | Управляет областью карты относительно интерфейса профиля. `targetVisible=false` раскрывает свою Activity, сохраняя задачу приложения. |
-| `sendDashboardAction(action)` | `DASH_BACK` запрашивает «Назад» для целевого окна; `DASH_NAVIGATION` возвращает область приложений к навигации хоста; `DASH_PHONE_TOGGLE` запрашивает действие с экраном телефона по его настройкам и с подтверждением. |
-| `canUseMedia()` / `getNowPlaying()` | Метаданные видимой музыкальной карточки или `null`. Доступ не гарантирует, что сейчас играет музыка. |
-| `sendMediaCommand(command)` | `MEDIA_PREVIOUS`, `MEDIA_PLAY_PAUSE`, `MEDIA_NEXT`. `false` означает, что команда не отправлена. |
+| `getApiMajor()`, `supports(bit)` | The version and one known capability per call. For a combination of several bits, use separate checks. |
+| `canLaunchApps()` / `requestLaunch(component)` | Opens the chosen exported `MAIN/LAUNCHER` Activity with no special permission. A regular profile supports `standard` and `singleTop`. A full-screen profile may use `singleTask`; if an already running app has to be moved from the phone, the user confirms on the head unit. |
+| `canOpenCatalog()` / `openCatalog()` | Requests the host catalog. For your own grid, draw it in your Activity. |
+| `canUseProfileChrome()` / `setDashboardLayout(musicVisible, musicOnRight, targetVisible, dockHeightPx)` | Controls the map area relative to the profile UI. `targetVisible=false` expands your Activity while keeping the app task. |
+| `sendDashboardAction(action)` | `DASH_BACK` requests Back for the target window; `DASH_NAVIGATION` returns the app area to the host's navigation; `DASH_PHONE_TOGGLE` requests the phone screen action according to its settings and with confirmation. |
+| `canUseMedia()` / `getNowPlaying()` | Metadata for the visible music card, or `null`. Access does not guarantee that music is playing right now. |
+| `sendMediaCommand(command)` | `MEDIA_PREVIOUS`, `MEDIA_PLAY_PAUSE`, `MEDIA_NEXT`. `false` means the command was not sent. |
 
-## 5. Компоновка, DPI и касания
+## 5. Layout, DPI and touches
 
-Считайте размер из `resources.displayMetrics` **Activity профиля на ГУ** и измеряйте её контейнер после layout. Не берите метрики физического экрана телефона и не меняйте его `wm density`. Экран профиля принадлежит вашему APK; окно запущенной программы выводится поверх лишь в отведённом прямоугольнике. При `musicVisible=true` хост отводит карточке 30% ширины выбранной стороны; `false` возвращает ширину приложению. Высота дока задаётся в пикселях дисплея ГУ: например `round(46 * resources.displayMetrics.density)` для 46 dp. В этой версии хост ограничивает резерв величиной до 96 dp и до одной пятой высоты экрана, даже если профиль запросил больше.
+Read the size from `resources.displayMetrics` of the **profile Activity on the head unit** and measure its container after layout. Do not use the phone's physical screen metrics and do not change its `wm density`. The profile screen belongs to your APK; the running program's window is shown on top only within the assigned rectangle. With `musicVisible=true`, the host gives the card 30% of the width on the chosen side; `false` gives the width back to the app. The dock height is set in head unit display pixels: for example `round(46 * resources.displayMetrics.density)` for 46 dp. In this version the host limits the reserve to at most 96 dp and at most one fifth of the screen height, even if the profile asked for more.
 
-Используйте один рассчитанный размер одновременно для своей панели и `setDashboardLayout`. При открытии каталога переключайте `targetVisible`, не перезапуская карту. При смене размеров применяйте новую компоновку, а не масштабируйте готовый экран. Для дока оставляйте удобную область нажатия, рисунок внутри центрируйте и масштабируйте одинаково по обеим осям. Часы и заряд измеряйте по тексту; оставшееся место отдайте индикаторам. Проверьте широкий ГУ и 4:3. [Работа Android Activity в изменяемых окнах](https://developer.android.com/develop/ui/views/layout/support-multi-window-mode).
+Use a single computed size for both your panel and `setDashboardLayout`. When opening the catalog, toggle `targetVisible` without restarting the map. When sizes change, apply a new layout rather than scaling the finished screen. For the dock, keep a comfortable tap area, centre the drawing inside it and scale it equally on both axes. Measure the clock and battery by their text; give the remaining space to indicators. Test a wide head unit and 4:3. [Android Activities in resizable windows](https://developer.android.com/develop/ui/views/layout/support-multi-window-mode).
 
-## 6. Музыка, голос и приборка
+## 6. Music, voice and the instrument cluster
 
-Для музыкальной карточки пользователь отдельно отмечает разрешение в выборе профиля. Сам HeadSwap должен иметь доступ к активной медиасессии. При `canUseMedia()` читайте `getNowPlaying()` с умеренной частотой только пока панель видна. Показывайте заголовок, исполнителя, состояние и необязательную обложку (до 192 × 192 px); при `null` очистите сведения. Отправляйте команды по нажатию пользователя. Не сохраняйте историю прослушивания без отдельной функции, о которой пользователь знает.
+For the music card, the user separately ticks the permission when choosing the profile. The host itself must have access to the active media session. When `canUseMedia()` is true, read `getNowPlaying()` at a moderate rate, only while the panel is visible. Show the title, artist, state and an optional cover (up to 192 × 192 px); on `null`, clear the information. Send commands on user taps. Do not keep a listening history without a separate feature the user knows about.
 
-Микрофон и голосовой канал зарезервированы независимо: в API v1 `canUseMicrophone()` и `canUseVoiceChannel()` возвращают `false`, методов для записи и обмена аудио нет. Профиль не подписывается через SDK на сырые уведомления, не подменяет канал HUD и не перехватывает системные клавиши. Навигационное приложение можно показывать живым в дочернем окне. Приборка и HUD автомобиля обслуживаются HeadSwap отдельно от UI профиля.
+The microphone and voice channel are reserved independently: in API v1 `canUseMicrophone()` and `canUseVoiceChannel()` return `false`, and there are no methods for recording or exchanging audio. The profile does not subscribe to raw notifications through the SDK, does not replace the HUD channel and does not intercept system keys. A navigation app can be shown live in a child window. The car's instrument cluster and HUD are served by the host separately from the profile UI.
 
-## 7. Обновление, подпись и удаление
+## 7. Updating, signing and removal
 
-Первый APK пользователь устанавливает обычным способом. После установки в **«Настройки» → «Компоненты HeadSwap Desktop»** появляется карточка с именем установленного компонента, версией и пакетом. Если один APK предоставляет несколько профилей, карточка одна на пакет: установка и удаление Android относятся ко всему APK.
+The user installs the first APK the usual way. After installation, a card with the installed component's name, version and package appears in **"Settings" → "Components"**. If one APK provides several profiles, there is one card per package: Android installation and removal apply to the whole APK.
 
-Создайте **собственный постоянный ключ** для распространения Android APK. Для пробной локальной установки достаточно debug-подписи. Для публичного выпуска в Android Studio выберите **Generate Signed Bundle / APK → APK**, свой keystore и конфигурацию release. Храните закрытый ключ отдельно от репозитория. Передайте пользователю SHA-256 сертификата по известному ему каналу и SHA-256 файла для проверки загрузки. Это два разных значения. Проверить сертификат готового файла можно командой из Android SDK Build Tools:
+Create **your own permanent key** for distributing Android APKs. For a trial local install, a debug signature is enough. For a public release, in Android Studio choose **Generate Signed Bundle / APK → APK**, your keystore and the release configuration. Keep the private key separate from the repository. Give the user the certificate SHA-256 through a channel they know, and the file SHA-256 to verify the download. These are two different values. You can check the certificate of a finished file with a command from the Android SDK Build Tools:
 
 ```sh
 apksigner verify --verbose --print-certs profile-release.apk
 ```
 
-Для обновления сохраните пакет, класс, ID режима и сертификат и увеличьте **`versionCode`**. Одного изменения `versionName` недостаточно. Опубликуйте подписанный APK и версию. Если хотите показать ссылку в карточке, разместите на Activity `com.headswap.desk.component.UPDATE_PAGE` со значением HTTPS-страницы **именно этого APK**. Ссылка необязательна: она ведёт на страницу автора. Она не является каталогом автообновлений и не запускает фоновую установку.
+For an update, keep the package, class, mode ID and certificate, and increase **`versionCode`**. Changing `versionName` alone is not enough. Publish the signed APK and the version. If you want to show a link in the card, put `com.headswap.desk.component.UPDATE_PAGE` on the Activity with the HTTPS page of **this particular APK** as its value. The link is optional: it leads to the author's page. It is not an auto-update catalog and does not start a background install.
 
-Пользователь останавливает проекцию выбранного компонента, нажимает **«Обновить из APK…»**, выбирает файл и подтверждает установку в Android. HeadSwap сверяет пакет, набор текущих подписантов и больший код версии; при несовпадении система установки не открывается. Для удаления кнопка **«Удалить компонент…»** вызывает отдельный системный диалог. Отмена оставляет приложение на месте; удаление всего APK убирает его профили из списка. Если потерян ключ, у пользователя нет обычного пути обновить установленный экземпляр из этой карточки под другой подписью. [Подпись выпусков Android](https://developer.android.com/studio/publish/app-signing).
+The user stops projection of the chosen component, taps **"Update from APK…"**, picks the file and confirms the installation in Android. The host checks the package, the set of current signers and a higher version code; if they do not match, the system installer does not open. For removal, the **"Remove component…"** button opens a separate system dialog. Cancelling leaves the app in place; removing the whole APK removes its profiles from the list. If the key is lost, the user has no regular way to update the installed copy from this card under a different signature. [Signing Android releases](https://developer.android.com/studio/publish/app-signing).
 
-## 8. Если что-то пошло не так
+## 8. If something goes wrong
 
-| Симптом | Что проверить первым |
+| Symptom | What to check first |
 | --- | --- |
-| Профиля нет в списке | Совместимый HeadSwap, тот же Android-пользователь, установленный и включённый пакет; фильтр `DEFAULT`, метаданные на Activity, целочисленный major `1`, регистр ID. Проверьте **merged manifest** собранного APK. |
-| `ProfileSession.from()` вернул `null` | Activity открыта напрямую или с устаревшим intent. Откройте из «Профиль» в HeadSwap и после переподключения возьмите новый клиент. |
-| После выбора видна пустая область | Дождитесь размеров контейнера и принятой компоновки. Покажите собственную сетку, пока нет цели. Проверьте точный launcher component; для тёплого `singleTask` посмотрите диалог на ГУ. |
-| Нет трека или кнопка не сработала | Проверьте отдельное согласие профилю, доступ HeadSwap к медиасессиям, видимость музыкальной панели, наличие активного плеера и поддержку конкретной команды. |
-| Касание попадает не туда или карта перекрывает док | Сопоставьте реальные размеры Activity, её `density`, `dockHeightPx`, сторону музыкальной панели и `targetVisible`. Не рассчитывайте координаты по телефону. |
-| «Обновить из APK…» отказывает | Остановите активную проекцию, сверьте `applicationId`, текущий сертификат и новый `versionCode`; если Android запросил разрешение источнику HeadSwap, решение принимает пользователь. |
+| The profile is not in the list | A compatible host, the same Android user, the package installed and enabled; the `DEFAULT` filter, metadata on the Activity, integer major `1`, the case of the ID. Check the **merged manifest** of the built APK. |
+| `ProfileSession.from()` returned `null` | The Activity was opened directly or with a stale intent. Open it from "Profile" in the host app and take a new client after reconnecting. |
+| An empty area is shown after selection | Wait for the container size and an accepted layout. Show your own grid while there is no target. Check the exact launcher component; for a warm `singleTask`, look at the dialog on the head unit. |
+| No track, or a button did not work | Check the separate consent for the profile, the host's media session access, the music panel visibility, an active player and support for the specific command. |
+| A touch lands in the wrong place or the map covers the dock | Compare the real Activity size, its `density`, `dockHeightPx`, the music panel side and `targetVisible`. Do not compute coordinates from the phone. |
+| "Update from APK…" refuses | Stop the active projection, check the `applicationId`, the current certificate and the new `versionCode`; if Android asked for an install-source permission for the host app, the user decides. |
 
-Перед передачей другим проверьте холодное и повторное подключение, выбор из нескольких профилей, состояние при отказе SDK, Home/Back и касания в живом окне, две геометрии и DPI, отсутствие плеера, отказ в доступе к музыке, обновление под прежним ключом и отмену/подтверждение удаления. Убедитесь, что обычный Android Desktop после смены профиля возвращает штатный интерфейс и масштаб экрана телефона не изменился.
+Before handing it to others, test cold and repeated connection, choosing among several profiles, the state when the SDK refuses, Home/Back and touches in a live window, two geometries and DPIs, no player, denied music access, an update under the same key, and cancel/confirm removal. Make sure the regular Android Desktop brings back the standard UI after a profile change and that the phone screen scale did not change.
 
-## 9. Что входит в комплект и как пересобрать SDK
+## 9. What is in the kit and how to rebuild the SDK
 
-`libs/` содержит готовый AAR; `sdk-source/` — соответствующие исходники Android-библиотеки и тесты; `api/` — AIDL для просмотра; `app/src/` — три исходных примера для APK; `tools/new_profile.py` создаёт автономный проект с вашей идентичностью. `SHA256SUMS.txt` перечисляет содержимое ZIP, кроме самого файла сумм. На macOS/Linux проверить его можно через `shasum -a 256 -c SHA256SUMS.txt`. Условия распространения исходников HeadSwap/SDK и примеров — в приложенном `LICENSE` (GPLv3). APK CarBridge и ресурсы других авторов в SDK не входят.
+`libs/` contains the prebuilt AAR; `sdk-source/` the corresponding Android library sources and tests; `api/` the AIDL for reference; `app/src/` the three example APK sources; `tools/new_profile.py` creates a standalone project with your identity. `SHA256SUMS.txt` lists the ZIP contents except the checksum file itself. On macOS/Linux you can verify it with `shasum -a 256 -c SHA256SUMS.txt`. The distribution terms for the HeadSwap/SDK sources and examples are in the included `LICENSE` (GPLv3). The CarBridge APK and other authors' resources are not part of the SDK.
 
-Чтобы пересобрать сам AAR и прогнать его тесты из ZIP, выполните `./gradlew -p sdk-source assembleRelease testDebugUnitTest` (Windows: `.\gradlew.bat -p sdk-source assembleRelease testDebugUnitTest`). Собранная библиотека будет в `sdk-source/build/outputs/aar/`. При изменении своей панели пересобирайте свой APK: хост пересобирать не нужно.
+To rebuild the AAR itself and run its tests from the ZIP, run `./gradlew -p sdk-source assembleRelease testDebugUnitTest` (Windows: `.\gradlew.bat -p sdk-source assembleRelease testDebugUnitTest`). The built library will be in `sdk-source/build/outputs/aar/`. When you change your panel, rebuild your APK: the host does not need rebuilding.
 
 ### Notification entry (optional capability 64)
 
-A visible panel can call `getNotificationStatus(true)` about once per second. The returned Bundle contains `enabled`, `connected`, and `count`; it never contains notification text or PendingIntents. Hide the panel's native entry when `enabled` is false. Call `getNotificationStatus(false)` when the entry is hidden or the Activity pauses. While a native entry refreshes its visibility, HeadSwap hides its duplicate floating handle; a stale visibility lease expires automatically.
+A visible panel can call `getNotificationStatus(true)` about once per second. The returned Bundle contains `enabled`, `connected`, and `count`; it never contains notification text or PendingIntents. Hide the panel's native entry when `enabled` is false. Call `getNotificationStatus(false)` when the entry is hidden or the Activity pauses. While a native entry refreshes its visibility, the host hides its duplicate floating handle; a stale visibility lease expires automatically.
 
-Call `openNotifications()` only after a click on that entry. HeadSwap displays its own notification shade on the current HU display. Card actions remain entirely in HeadSwap: only current same-user Activity PendingIntents are accepted, and the target receives a managed fullscreen window with Back/Home controls. Unknown/older hosts return no notification capability, so components must retain their previous UI without attempting the new IPC methods. Installing this SDK does not itself add a notification button to a third-party component; its author wires the native control.
+Call `openNotifications()` only after a click on that entry. The host displays its own notification shade on the current HU display. Card actions remain entirely in the host: only current same-user Activity PendingIntents are accepted, and the target receives a managed fullscreen window with Back/Home controls. Unknown/older hosts return no notification capability, so components must retain their previous UI without attempting the new IPC methods. Installing this SDK does not itself add a notification button to a third-party component; its author wires the native control.

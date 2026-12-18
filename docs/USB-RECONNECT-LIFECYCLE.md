@@ -1,25 +1,25 @@
-# Завершение старого сеанса при повторном USB-подключении
+# Ending the old session on USB reconnect
 
-Это отдельное исправление жизненного цикла CarLife. Оно **не объясняет и не исправляет ANR DriveDeck**, показанный пользователем. Ошибка USB EIO также сама по себе не доказывает неисправность кабеля.
+This is a separate CarLife lifecycle fix. It **does not explain or fix the DriveDeck ANR** reported by the user. A USB EIO error on its own also does not prove a faulty cable.
 
-## Подтверждённая последовательность
+## Confirmed sequence
 
-В журнале версии 0.5.1 после EIO в 18:14:59 старый источник сохранялся на обычные восемь секунд. Новый запуск USB был запрошен в 18:15:07.226; старый источник подтвердил закрытие в .259. Новый сеанс уже открыл USB в .265 и начал протокол, однако в .284 был закрыт причиной «сервис уничтожен». Следующая попытка спустя двадцать секунд запустилась успешно.
+In the 0.5.1 log, after an EIO at 18:14:59 the old source was kept for the usual eight seconds. A new USB start was requested at 18:15:07.226; the old source confirmed closing at .259. The new session had already opened USB at .265 and started the protocol, but at .284 it was closed with the reason "service destroyed". The next attempt twenty seconds later started successfully.
 
-Код 0.5.1 и прежний код 0.6.0 вызывали безусловный `stopSelf()` из `finish()`. Завершение старого источника могло попасть между принятием нового запроса Android и его доставкой в `onStartCommand`. Поэтому проверка только `session == null` не защищает новый запрос, который ещё находится в очереди Android.
+The 0.5.1 code and the earlier 0.6.0 code called `stopSelf()` unconditionally from `finish()`. Ending the old source could land between Android accepting the new request and delivering it to `onStartCommand`. So checking only `session == null` does not protect a new request that is still in Android's queue.
 
-## Изменения
+## Changes
 
-- Сервис хранит последний доставленный `startId` и завершает собственную работу через `stopSelfResult(startId)`. Этот API проверяет также запросы запуска, которые Android уже принял, но ещё не доставил сервису. При отказе завершения сохраняются foreground, wake lock и ресурсы соединения. [Контракт Android Service](https://developer.android.com/reference/android/app/Service#stopSelfResult(int)).
-- ACK предыдущего источника обрабатывает только свой текущий host. Он не изменяет восстановление или состояние нового владельца.
-- Повторное соединение атомарно резервирует живой host и отменяет его grace до создания нового `CarLifeSession`. Раньше проверка `isDead` и отмена таймера были разделены, а отказ позднего `onUsbSessionStarted()` игнорировался.
-- Каждый grace имеет отдельную идентичность: уже извлечённый из планировщика старый callback не может закрыть следующий grace после быстрого повторного отключения.
-- Если срок уже истёк, создаётся новый host; запуск источника по-прежнему ждёт настоящего ACK закрытия предыдущего. Длительность grace остаётся **8000 мс**.
+- The service stores the last delivered `startId` and stops itself with `stopSelfResult(startId)`. This API also accounts for start requests that Android has accepted but not yet delivered to the service. If stopping is refused, the foreground state, wake lock and connection resources are kept. [Android Service contract](https://developer.android.com/reference/android/app/Service#stopSelfResult(int)).
+- The previous source's ACK is handled only by its own current host. It does not change the restoration or state of the new owner.
+- A reconnection atomically reserves the live host and cancels its grace period before creating the new `CarLifeSession`. Previously, the `isDead` check and the timer cancellation were separate, and a late `onUsbSessionStarted()` refusal was ignored.
+- Each grace period has its own identity: an old callback already taken from the scheduler can't close the next grace period after a quick second disconnect.
+- If the period has already expired, a new host is created; starting the source still waits for the real closing ACK from the previous one. The grace period stays at **8000 ms**.
 
-## Проверки
+## Checks
 
-Добавлены детерминированные регрессии: новый запрос Android перед старым stop сохраняет foreground/wake lock; cleanup выполняется только после принятого stop; старый callback grace не закрывает зарезервированный host или следующий grace; истёкший host не переиспользуется, а замена ждёт ACK. Проверки не используют увеличение таймаута и не зависят от модели телефона.
+Deterministic regressions were added: a new Android request before the old stop keeps the foreground state and wake lock; cleanup runs only after an accepted stop; an old grace callback doesn't close a reserved host or the next grace period; an expired host is not reused, and the replacement waits for the ACK. The checks don't rely on longer timeouts and don't depend on the phone model.
 
-Локальная сборка 0.6.0 build57 прошла: 1252 теста приложения (1225 успешных, 27 прежних пропусков AA), 7 тестов SDK, без ошибок. Все пять новых регрессий успешны; lint — 0 ошибок, 156 предупреждений. Основной APK: `641adc3630e4d9d2685cc366abd789ba246b02c57038209e808e29554f079f07`. Повтор физического USB-переподключения с этой сборкой ещё не выполнен.
+The local 0.6.0 build 57 passed: 1252 app tests (1225 passed, 27 existing AA skips), 7 SDK tests, no failures. All five new regressions pass; lint reports 0 errors and 156 warnings. Main APK: `641adc3630e4d9d2685cc366abd789ba246b02c57038209e808e29554f079f07`. A repeat of the physical USB reconnect with this build has not been done yet.
 
-Причина ANR DriveDeck остаётся неподтверждённой: системный отчёт зависания телефона коллеги недоступен. По просьбе пользователя дальнейший разбор этого случая отложен; обновление DriveDeck не считается доказанным исправлением ANR.
+The cause of the DriveDeck ANR remains unconfirmed: the system hang report from the colleague's phone is not available. At the user's request, further analysis of this case is postponed; the DriveDeck update is not considered a proven fix for the ANR.

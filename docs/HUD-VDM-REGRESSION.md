@@ -1,15 +1,15 @@
-# HUD после перехода на независимый VDM-дисплей
+# HUD after moving to the independent VDM display
 
-Сравнение с рабочей0.5.1 (`e5c0bd6`) не выявило изменения сериализации NAVI в USB CarLife. Найдена регрессия перед транспортом: foreground reader продолжал требовать UID приложения как владельца экрана, но Android17 VDM создаётся настоящим shell-владельцем. В том же reader имя пакета запроса Assist ошибочно выбиралось через UID дисплея. Кроме того, общий guard блокировки физического телефона выключал чтение, хотя независимый рабочий стол продолжал ведение.
+A comparison with the working 0.5.1 (`e5c0bd6`) found no change in NAVI serialization over USB CarLife. The regression was found before the transport: the foreground reader still required the app's UID as the display owner, but the Android 17 VDM is created with a real shell owner. In the same reader, the package name for the Assist request was wrongly chosen by the display's UID. In addition, the shared physical-phone lock guard turned reading off even though the independent desktop kept guiding.
 
-Исправление разделяет две обязанности. Authenticated VdmHostLink выдаёт process-local capability точной живой семьи дисплеев; ID, native Binder, группа, current session и текущая видимая pane lease проверяются до запроса и после callback. Android получает имя реально вызывающего приложения, а не имя владельца native display. Доверие всем дисплеям UID2000 не добавлено. Старый отдельный shell helper для VDM не выбирается.
+The fix separates two responsibilities. The authenticated VdmHostLink grants a process-local capability for the exact live display family; the ID, native Binder, group, current session and the current visible pane lease are checked before the request and after the callback. Android receives the name of the actual calling app, not the native display owner's name. No trust in all UID 2000 displays was added. The old separate shell helper for VDM is no longer selected.
 
-При блокировке физического телефона допускается только подтверждённая независимая группа текущего принадлежащего HeadSwap дисплея. Display0, посторонние окна, скрытые панели и заменённые сессии не читаются. Состав извлекаемых данных, whitelist Яндекс Карт/Навигатора, разрешения уведомлений и пользовательская настройка HUD сохранены.
+While the physical phone is locked, only the confirmed independent group of the current HeadSwap-owned display is allowed. Display 0, foreign windows, hidden panes and replaced sessions are never read. The extracted data, the Yandex Maps/Navigator whitelist, notification permissions and the user's HUD setting are unchanged.
 
-Проверки: unit regression закрытия/повторного открытия pane инвалидирует прежнюю capability ещё до позднего результата; VdmRuntimeProbe дополнен пятью проверками native ownership/retirement/PIN. Проверки владения завершены в последующей матрице VDM. Настоящий Assist в Яндексе на Samsung подтверждён ниже; вывод на физической Honda остаётся обязательной незавершённой проверкой.
+Checks: a unit regression confirms that closing and reopening a pane invalidates the previous capability before a late result arrives; VdmRuntimeProbe gained five checks for native ownership, retirement and PIN. The ownership checks were completed in the later VDM matrix. Real Assist in Yandex on Samsung is confirmed below; output to a physical Honda remains a required, unfinished check.
 
-## Samsung build46: фактический источник и CarLife подтверждены
+## Samsung build 46: actual source and CarLife confirmed
 
-`artifacts/0.6.0-local/samsung-vdm/hud46-logcat.txt`: при настоящей PIN-блокировке foreground reader переключился в activation, выдал maneuver и передал NAVI_NEXT_TURN_INFO с action1/2, nextTurn3 и расстоянием2000. В приёмнике визуально наблюдалось «направо, 2,0км», совпадающее с текущим Яндекс Навигатором. Музыкальные метаданные также наблюдались. Это положительное испытание настоящего приложения и USB CarLife на Samsung, не искусственная навигационная fixture.
+`artifacts/0.6.0-local/samsung-vdm/hud46-logcat.txt`: under a real PIN lock, the foreground reader switched to activation, produced a maneuver and sent NAVI_NEXT_TURN_INFO with action 1/2, nextTurn 3 and a distance of 2000. The receiver visibly showed "right, 2.0 km", matching the current Yandex Navigator. Music metadata was also observed. This is a positive test of the real app and USB CarLife on Samsung, not an artificial navigation fixture.
 
-Вывод на физическую приборку Honda пока не проверен. Изменение расстояния при движении также не выдается за результат статического маршрута на стоящем телефоне.
+Output to a physical Honda instrument cluster has not been tested yet. Distance changes while driving are also not claimed from a static route on a stationary phone.

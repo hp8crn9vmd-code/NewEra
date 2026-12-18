@@ -122,7 +122,7 @@ public final class PanelActivity extends Activity {
     private void home() {
         choiceRevision++;
         target = false;
-        screen.status.setText("Выберите приложение для соседнего окна.");
+        screen.status.setText("Choose an app for the neighbouring window.");
         changed();
     }
 
@@ -150,7 +150,7 @@ public final class PanelActivity extends Activity {
         if (getDisplay() == null || getDisplay().getDisplayId() <= 0 ||
                 current == null || !current.canUseProfileChrome()) {
             setControls(false);
-            screen.status.setText("Установите профиль и выберите его в HeadSwap на головном устройстве.");
+            screen.status.setText("Install the profile and choose it in the host app on the head unit.");
             return;
         }
         final int height = screen.dock.getHeight();
@@ -165,12 +165,12 @@ public final class PanelActivity extends Activity {
                 ready = accepted;
                 setControls(accepted);
                 if (accepted) {
-                    screen.status.setText("Выберите приложение для соседнего окна.");
+                    screen.status.setText("Choose an app for the neighbouring window.");
                     readMedia();
                 } else if (++attempts < 8) {
                     main.postDelayed(retry, 650);
                 } else {
-                    screen.status.setText("Сеанс недоступен. Нажмите «Домой», чтобы повторить.");
+                    screen.status.setText("Session unavailable. Tap Home to retry.");
                 }
             });
         });
@@ -181,13 +181,13 @@ public final class PanelActivity extends Activity {
         screen.playback.setVisibility(session != null && session.canUseMedia() ? View.VISIBLE : View.GONE);
         screen.playback.setEnabled(connected && music);
         if (!connected || session == null || !session.canUseMedia())
-            screen.track.setText("Доступ к музыке не предоставлен.");
+            screen.track.setText("Music access not granted.");
     }
 
     private void launch(ComponentName targetApp) {
         ProfileSession current = session;
         if (current == null || !current.canLaunchApps()) {
-            screen.status.setText("Хост не предоставил запуск приложений.");
+            screen.status.setText("The host did not grant app launching.");
             return;
         }
         request(() -> current.requestLaunch(targetApp), true);
@@ -195,7 +195,7 @@ public final class PanelActivity extends Activity {
 
     private void request(BooleanSupplier command, boolean opensTarget) {
         if (!started || !ready) {
-            screen.status.setText("Дождитесь готовности панели или нажмите «Домой».");
+            screen.status.setText("Wait for the panel to be ready or tap Home.");
             return;
         }
         final int run = generation, choice = ++choiceRevision;
@@ -205,7 +205,7 @@ public final class PanelActivity extends Activity {
             main.post(() -> {
                 if (!started || run != generation || choice != choiceRevision) return;
                 if (!queued) {
-                    screen.status.setText("Запрос отклонён. Можно выбрать другое приложение или нажать «Домой».");
+                    screen.status.setText("Request rejected. Choose another app or tap Home.");
                 } else if (opensTarget) {
                     // Queued is not proof that Android started the app; HeadSwap handles placement/consent.
                     target = true;
@@ -224,7 +224,7 @@ public final class PanelActivity extends Activity {
             ProfileNowPlaying track = current.getNowPlaying();
             main.post(() -> {
                 if (!started || generation != run || layoutRevision != version || !music) return;
-                screen.track.setText(track == null ? "Нет активного трека" :
+                screen.track.setText(track == null ? "No active track" :
                         String.join("\n", track.getTitle(), track.getArtist()));
                 main.postDelayed(poll, 2200);
             });

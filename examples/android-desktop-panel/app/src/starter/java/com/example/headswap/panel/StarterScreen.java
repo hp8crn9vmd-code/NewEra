@@ -35,15 +35,15 @@ final class StarterScreen {
         media = column(0xff173c3b);
         media.setGravity(Gravity.CENTER_VERTICAL);
         media.setPadding(dp(12), dp(8), dp(12), dp(8));
-        media.addView(label("МУЗЫКА", 14, true));
+        media.addView(label("MUSIC", 14, true));
         track = label("", 17, false);
         media.addView(track);
-        playback = button("Пуск / пауза");
+        playback = button("Play / pause");
         media.addView(playback);
         apps = column(0xff102532);
         apps.setPadding(dp(12), dp(7), dp(12), dp(5));
-        apps.addView(label("Приложения", 21, true));
-        status = label("Выберите приложение для окна рядом с панелью.", 14, false);
+        apps.addView(label("Apps", 21, true));
+        status = label("Choose an app for the window next to the panel.", 14, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         apps.addView(status);
         list = new ListView(activity);
@@ -62,8 +62,8 @@ final class StarterScreen {
             if (height > 0 && dock.getLayoutParams().height != height)
                 dock.setLayoutParams(new LinearLayout.LayoutParams(-1, height));
         });
-        home = control("Домой"); back = control("Назад"); catalog = control("Каталог ГУ");
-        music = control("Музыка"); side = control("Сторона");
+        home = control("Home"); back = control("Back"); catalog = control("Catalog");
+        music = control("Music"); side = control("Side");
     }
 
     private LinearLayout column(int color) {
