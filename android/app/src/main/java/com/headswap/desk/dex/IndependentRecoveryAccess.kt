@@ -189,7 +189,7 @@ internal object IndependentRecoveryAccess {
 
     private fun prepareInternal(context: Context, authenticated: Kadb, endpoint: DexEndpoint, ensureActive: () -> Unit): DexEndpoint {
         if (!requested(context)) return endpoint
-        check(DexPrefs(context).hasPaired) { "First pair HeadSwap over Wi-Fi. A computer key doesn't replace it." }
+        check(DexPrefs(context).hasPaired) { "First pair NewEra over Wi-Fi. A computer key doesn't replace it." }
         check(Looper.myLooper() != Looper.getMainLooper())
         synchronized(operations) {
             ensureActive()
@@ -248,7 +248,7 @@ internal object IndependentRecoveryAccess {
                         AppLog.i("Local ADB preparation failed: ${failure?.javaClass?.simpleName ?: "deadline"}", false)
                         error(if (selection.startListener)
                             "Network debugging mode requested, but access wasn't confirmed. Open “Activation → Fix activation setup” with Wi-Fi on; if debugging is unavailable, use a computer: adb usb."
-                            else "Couldn't use the already configured network debugging. Check HeadSwap pairing; the other configuration was not changed.")
+                            else "Couldn't use the already configured network debugging. Check NewEra pairing; the other configuration was not changed.")
                     }
                     ensureActive()
                     check(scope.alive()) { "Debugging setup timed out" }
@@ -360,7 +360,7 @@ internal object IndependentRecoveryAccess {
     private fun verify(adb: Kadb, endpoint: DexEndpoint, proof: String) {
         DexAccess.verifyShell(adb, endpoint.host, endpoint.port)
         check(shell(adb, "run-as ${ManualAccessPolicy.PACKAGE} --user ${Process.myUid() / 100000} cat $PROOF") == proof) {
-            "The debugging endpoint doesn't belong to this HeadSwap installation"
+            "The debugging endpoint doesn't belong to this NewEra installation"
         }
     }
 

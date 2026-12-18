@@ -138,7 +138,7 @@ internal class InstalledProfileCards(private val activity: Activity, private val
         if (activity.packageManager.canRequestPackageInstalls()) {
             open(ComponentPackages.installerIntent(activity, apk), INSTALL)
         } else {
-            message = "Allow installs from the HeadSwap source."
+            message = "Allow installs from the NewEra source."
             open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")), SOURCE)
         }
     }

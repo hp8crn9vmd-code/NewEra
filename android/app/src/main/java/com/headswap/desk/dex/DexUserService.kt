@@ -714,7 +714,7 @@ class DexUserService private constructor(private val context: Context, private v
             if (requirePrivileges) requireDelegatedPermissions()
         } else {
             check(Process.myUid() == 2000) { "Start Shizuku via USB or wireless debugging (UID 2000)" }
-            if (Binder.getCallingUid() != clientUid) throw SecurityException("UserService is only available to HeadSwap DeX")
+            if (Binder.getCallingUid() != clientUid) throw SecurityException("UserService is only available to NewEra DeX")
         }
     }
 

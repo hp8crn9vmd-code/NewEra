@@ -98,7 +98,7 @@ class DesktopAudioCapture(context: Context) {
             DesktopAudioState.status = when {
                 !enabled -> "CarLife audio is off"
                 !delegated -> "CarLife audio is available in “Access from computer” mode"
-                !ready -> "To enable audio, activate HeadSwap access"
+                !ready -> "To enable audio, activate NewEra access"
                 !permission -> "To enable audio, activate access again with the --audio option"
                 !usb -> "Audio: waiting for CarLife connection"
                 !current.isCarlifeStarted -> "Audio: waiting for CarLife to start"

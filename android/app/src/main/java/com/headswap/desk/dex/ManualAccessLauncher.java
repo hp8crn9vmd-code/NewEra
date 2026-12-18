@@ -52,10 +52,10 @@ public final class ManualAccessLauncher {
         try {
             ManualAccessPolicy.Options options = ManualAccessPolicy.Options.parse(args);
             if (options.help) {
-                System.out.println("HeadSwap ADB activation: [--audio] [--screen]\n"
+                System.out.println("NewEra ADB activation: [--audio] [--screen]\n"
                     + "Main access enables the keyboard on HeadSwap displays and control of the current music: pause when USB disconnects and resume the same session once CarLife is ready.\n"
                     + "On a new installation, USB audio is on and display control is off. Pass --audio for USB audio, and --screen for the panel control selected in settings.\n"
-                    + "Service APIs are only available in the activated HeadSwap process.");
+                    + "Service APIs are only available in the activated NewEra process.");
                 return 0;
             }
             check(Process.myUid() == 2000, "Run the command from a regular ADB shell (UID 2000), without root.");
@@ -67,38 +67,38 @@ public final class ManualAccessLauncher {
                 check(lock != null, "Another manual activation is still in progress. Wait for it to finish.");
                 int uid = packageUid();
                 String runAsUid = run(5000, "run-as", ManualAccessPolicy.PACKAGE, "--user", Integer.toString(uid / 100000), "id", "-u").trim();
-                check(runAsUid.equals(Integer.toString(uid)), "The status of this APK can't be read safely via run-as. Use the prepared HeadSwap debug build.");
+                check(runAsUid.equals(Integer.toString(uid)), "The status of this APK can't be read safely via run-as. Use the prepared NewEra debug build.");
                 boolean newActivation = activate(uid, options, phoneRequestToken);
                 if (newActivation) {
                     try {
                         String opened = run(5000, "am", "start", "--user", "current", "--display", "0", "-n", ManualAccessPolicy.ACTIVITY);
                         if (opened.contains("Error:") || opened.contains("Exception")) throw new IOException("Activity launch rejected");
                     } catch (Exception ignored) {
-                        System.out.println("Access enabled. Open HeadSwap on the phone manually.");
+                        System.out.println("Access enabled. Open NewEra on the phone manually.");
                     }
                 }
                 System.out.println("HEADSWAP_READY\nPermissions and the current desktop service are ready.\n"
                     + (Build.VERSION.SDK_INT >= 37
-                        ? "To restore automatically after USB reconnects, finish setup in HeadSwap → Settings → Activation. The current service being ready doesn't confirm that its restoration is ready.\n"
+                        ? "To restore automatically after USB reconnects, finish setup in NewEra → Settings → Activation. The current service being ready doesn't confirm that its restoration is ready.\n"
                         : "You can disconnect the computer and connect the phone to CarLife.\n")
                     + "Reactivation is required after a reboot, update, force stop or loss of access.");
             }
         } catch (Exception error) {
             result = 1;
             System.err.println("Activation not completed: " + safe(error.getMessage())
-                + "\nHeadSwap was not force-stopped. Check the setting and repeat the command.");
+                + "\nNewEra was not force-stopped. Check the setting and repeat the command.");
         }
         return result;
     }
 
     private static int packageUid() throws Exception {
         String paths = run(5000, "pm", "path", ManualAccessPolicy.PACKAGE);
-        check(paths.startsWith("package:/"), "HeadSwap Desktop is not installed.");
+        check(paths.startsWith("package:/"), "NewEra is not installed.");
         String packages = run(5000, "cmd", "package", "list", "packages", "-U", "--user", "current", ManualAccessPolicy.PACKAGE);
         Matcher match = UID_LINE.matcher(packages);
-        check(match.find(), "Couldn't verify the HeadSwap UID.");
+        check(match.find(), "Couldn't verify the NewEra UID.");
         int uid = Integer.parseInt(match.group(1));
-        check(!match.find() && uid >= 10000 && uid % 100000 >= 10000, "Ambiguous HeadSwap UID.");
+        check(!match.find() && uid >= 10000 && uid % 100000 >= 10000, "Ambiguous NewEra UID.");
         return uid;
     }
 
@@ -115,7 +115,7 @@ public final class ManualAccessLauncher {
         check(liveRecovery(uid) == null, "The active session hasn't confirmed its state yet. Repeat activation after it responds.");
         if (!options.audio && !options.screen && hudApiRequested(uid)) options = options.withHudApi();
         if (options.audio) System.out.println("Temporary USB audio route requested: music and prompts in CarLife, no microphone.");
-        if (options.screen) System.out.println("Temporary panel access and system diagnostics (DUMP) requested to read the phone's screen timeout. Before turning off the panel, HeadSwap will open its own screen for double-tap.");
+        if (options.screen) System.out.println("Temporary panel access and system diagnostics (DUMP) requested to read the phone's screen timeout. Before turning off the panel, NewEra will open its own screen for double-tap.");
         String token = phoneRequestToken != null ? phoneRequestToken : DisplayHelperRendezvous.newToken();
         try { launchDisplayHelper(uid, token, options.screen && DelegatedPanelAccess.INSTANCE.usesShellBackend(), null); }
         catch (Exception error) {
@@ -132,9 +132,9 @@ public final class ManualAccessLauncher {
             long deadline = SystemClock.elapsedRealtime() + 30_000;
             while (!output.ready) {
                 long left = deadline - SystemClock.elapsedRealtime();
-                check(left > 0, "HeadSwap didn't confirm access within 30 seconds. Check the selected options in the app.");
+                check(left > 0, "NewEra didn't confirm access within 30 seconds. Check the selected options in the app.");
                 String line = lines.poll(left, TimeUnit.MILLISECONDS);
-                check(line != null, "HeadSwap didn't confirm access within 30 seconds.");
+                check(line != null, "NewEra didn't confirm access within 30 seconds.");
                 check(!END.equals(line), "The launch process ended without READY.");
                 check(!OVERFLOW.equals(line), "Launch process response is too large.");
                 output.feed(line);
@@ -228,7 +228,7 @@ public final class ManualAccessLauncher {
         if (displayAccessReady(status)) return status;
         DisplayHelperRendezvous record = liveRecovery(uid);
         check(record != null && record.matchesHeartbeat(number(status.opt("pid")), number(status.opt("elapsedRealtimeMs")),
-                status.optString("helperSession")), "Couldn't confirm the active keyboard session. Update or reactivate HeadSwap.");
+                status.optString("helperSession")), "Couldn't confirm the active keyboard session. Update or reactivate NewEra.");
         System.out.println("Restoring the current session's keyboard…");
         long launched = SystemClock.elapsedRealtime();
         // A live helper may be waiting for the next retry on a newly registered display.
@@ -267,12 +267,12 @@ public final class ManualAccessLauncher {
 
     private static void requireCapabilities(JSONObject status, ManualAccessPolicy.Options options) throws IOException {
         check(Boolean.TRUE.equals(status.opt("mediaControl")),
-            "A previous activation without music control is running. End access in HeadSwap and activate it again. Current permissions are unchanged.");
+            "A previous activation without music control is running. End access in NewEra and activate it again. Current permissions are unchanged.");
         check(!options.audio || Boolean.TRUE.equals(status.opt("playbackAudio")),
-            "Access is already running without USB audio. Turn on USB audio in HeadSwap, end access in the app and repeat the command with --audio.");
+            "Access is already running without USB audio. Turn on USB audio in NewEra, end access in the app and repeat the command with --audio.");
         if (options.screen && !Boolean.TRUE.equals(status.opt("panelControl"))) {
             check(Boolean.TRUE.equals(status.opt("panelUnsupported")),
-                "Access is already running without screen control. Turn this option on in HeadSwap, end access in the app and repeat the command with --screen.");
+                "Access is already running without screen control. Turn this option on in NewEra, end access in the app and repeat the command with --screen.");
             System.out.println(PhoneActivationPolicy.PANEL_UNAVAILABLE + "\n" + PhoneActivationPolicy.PANEL_MESSAGE);
         }
     }
@@ -337,7 +337,7 @@ public final class ManualAccessLauncher {
         check(!reader.isAlive(), "Reading Android's response didn't finish.");
         if (failure[0] != null) throw failure[0];
         byte[] output = bytes[0] == null ? new byte[0] : bytes[0];
-        if (process.exitValue() != 0) throw new IOException(privateOutput ? "Couldn't read HeadSwap settings."
+        if (process.exitValue() != 0) throw new IOException(privateOutput ? "Couldn't read NewEra settings."
             : "Android " + command[0] + ": " + safe(new String(output, StandardCharsets.UTF_8)));
         return output;
     }

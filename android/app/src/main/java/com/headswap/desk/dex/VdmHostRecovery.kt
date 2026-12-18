@@ -95,7 +95,7 @@ internal object VdmHostRecovery {
                 }
                 if (!locked || !current()) return false
                 if (VdmHostLink.isReady) return true
-                if (!DelegatedDesktopAccess.isReady(context)) return fail("HeadSwap access ended. Activate the app again.")
+                if (!DelegatedDesktopAccess.isReady(context)) return fail("NewEra access ended. Activate the app again.")
                 val tlsPort = localTlsPort()
                 val wifiDebugging = runCatching {
                     Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", -1)
@@ -209,7 +209,7 @@ internal object VdmHostRecovery {
                             // repeat unsupported setup or expose its raw shell output in the UI.
                             failureReason = DexAccessReason.INTERNAL
                             AppLog.i("VDM bootstrap not ready: exit=${result.exitCode}; hostReady=${VdmHostLink.isReady}", false)
-                            return fail("Couldn't start the independent display service. Send the HeadSwap log.")
+                            return fail("Couldn't start the independent display service. Send the NewEra log.")
                         } finally { connection = null; adb.close() }
                     } catch (error: Exception) {
                         if (!current()) return false

@@ -41,7 +41,7 @@ object PhoneActivationStatus {
             return Snapshot(Phase.FAILED, result.optString("message", "Activation not completed").take(640), started, activationBinding = binding)
         if (!PhoneActivationPolicy.isPending(started, SystemClock.elapsedRealtime()))
             return Snapshot(Phase.FAILED, "The launch attempt ended without confirmation. Turn on wireless debugging and try again.", started, activationBinding = binding)
-        return Snapshot(Phase.PENDING, "Enabling access on the phone… HeadSwap may reopen.",
+        return Snapshot(Phase.PENDING, "Enabling access on the phone… NewEra may reopen.",
             started, started + PhoneActivationPolicy.DEADLINE_MS, binding)
     }
 

@@ -26,7 +26,7 @@ object EmbeddedGatewayPolicy {
 
     internal fun requireComponentChild(mode: Int, fullscreen: Boolean, activityDisplay: Int, parent: Int, child: Int) {
         requireParent(mode, activityDisplay, parent, ownDesktop = true)
-        check(!fullscreen) { "The DriveDeck window doesn't belong to the HeadSwap desktop" }
+        check(!fullscreen) { "The DriveDeck window doesn't belong to the NewEra desktop" }
         EmbeddedDisplayPolicy.requireChildId(child, parent)
     }
 
@@ -41,7 +41,7 @@ object EmbeddedGatewayPolicy {
 
     internal fun requireFullscreenCaller(mode: Int, uid: Int, appUid: Int) {
         if (uid != appUid || !EmbeddedDisplayPolicy.supportsChildren(mode)) {
-            throw SecurityException("A full-screen window is only available to HeadSwap in the Android Desktop or DriveDeck profile")
+            throw SecurityException("A full-screen window is only available to NewEra in the Android Desktop or DriveDeck profile")
         }
     }
 

@@ -41,7 +41,7 @@ class DpiCorrectionActivity : Activity() {
         val settings = ui.section(page)
         val correction = ui.toggle(settings, "Enable DPI fix", prefs.compactMapSymbols) { prefs.compactMapSymbols = it }
         ui.help(correction.row, "Enable DPI fix") {
-            "For apps in the list, HeadSwap increases the internal resolution and renders the image at the original size of the head unit window. The choice applies the next time Android Desktop or DriveDeck connects."
+            "For apps in the list, NewEra increases the internal resolution and renders the image at the original size of the head unit window. The choice applies the next time Android Desktop or DriveDeck connects."
         }
         val apps = ui.section(page, "Apps")
         rows = ui.group(apps)

@@ -11,7 +11,7 @@ internal object DesktopProfilePicker {
     fun name(entry: DesktopComponentEntry) = when {
         entry.modeId != "carbridge" -> entry.label
         entry.packageName == "com.example.headswap.panel.carbridgepreview" ->
-            if (entry.dashboard) "CarBridge · HeadSwap panel" else "CarBridge · SDK test"
+            if (entry.dashboard) "CarBridge · NewEra panel" else "CarBridge · SDK test"
         else -> "CarBridge"
     }
 

@@ -147,7 +147,7 @@ public final class ManualAccessPolicy {
             text.append(part);
             current = current.getCause();
         }
-        return conciseText(text.length() == 0 ? "HeadSwap activation error" : text.toString());
+        return conciseText(text.length() == 0 ? "NewEra activation error" : text.toString());
     }
 
     private static String conciseText(String text) {
@@ -173,7 +173,7 @@ public final class ManualAccessPolicy {
             } else if (line.startsWith("INSTRUMENTATION_RESULT: headswap_access_error=")
                     || line.startsWith("INSTRUMENTATION_STATUS: headswap_access_error=")) {
                 String detail = line.substring(line.indexOf('=') + 1).trim();
-                failure = conciseText(detail.isEmpty() ? "HeadSwap rejected activation" : detail);
+                failure = conciseText(detail.isEmpty() ? "NewEra rejected activation" : detail);
                 ready = false;
                 bundleReady = false;
             } else if (line.equals("INSTRUMENTATION_STATUS: headswap_access=ready")) {

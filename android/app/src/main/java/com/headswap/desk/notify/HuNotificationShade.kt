@@ -169,7 +169,7 @@ internal class HuNotificationShade(context: Context) : AutoCloseable {
             if (!reveal) {
                 root.addView(label(ctx, "Phone is locked\nUnlock it to read notifications.", 16f))
             } else if (!HuNotifications.connected) {
-                root.addView(label(ctx, "Allow HeadSwap to access notifications in the phone settings.", 16f))
+                root.addView(label(ctx, "Allow NewEra to access notifications in the phone settings.", 16f))
             } else if (items.isEmpty()) {
                 root.addView(label(ctx, "No new notifications", 17f))
             } else {
@@ -210,7 +210,7 @@ internal class HuNotificationShade(context: Context) : AutoCloseable {
                 gravity = Gravity.TOP or if (nativeEntry) Gravity.START else Gravity.CENTER_HORIZONTAL
                 x = dp(3)
                 y = dp(3)
-                title = "HeadSwapDesk notification shade"
+                title = "NewEra notification shade"
             }
         try {
             if (panel == null) {

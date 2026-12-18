@@ -66,7 +66,7 @@ class DesktopOnboardingActivity : Activity() {
             body.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
         ui.brand(header, 64)
-        ui.text(header, "HeadSwap Desktop", 27f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        ui.text(header, "NewEra", 27f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         ui.text(body, "Initial setup · ${step + 1} of 3", 15f)
         ui.text(body, "Components → Permissions → Activation", 13f)
         when (step) {
@@ -81,7 +81,7 @@ class DesktopOnboardingActivity : Activity() {
     }
     private fun permissions(parent: LinearLayout) {
         val list = DesktopPermissionList(this, ui)
-        list.headswap(ui.section(parent, "HeadSwap Desktop permissions"))
+        list.headswap(ui.section(parent, "NewEra permissions"))
         list.drivedeck(ui.section(parent, "DriveDesk permissions"))
     }
     private fun components(parent: LinearLayout) {
@@ -99,7 +99,7 @@ class DesktopOnboardingActivity : Activity() {
             else -> if (selected != null) "A compatible installed component is selected. Its updates and permissions are available in the catalog."
                 else "Android Desktop is already built in. Installing additional components is optional."
         })
-        ui.button(card, "HeadSwap Desktop components") { startActivity(Intent(this, ComponentUpdatesActivity::class.java)) }
+        ui.button(card, "NewEra components") { startActivity(Intent(this, ComponentUpdatesActivity::class.java)) }
         ui.button(card, "Choose desktop") { chooseProfile() }
         ui.text(card, if (profileAvailable()) "Desktop ready for setup ✓"
             else "Install the selected component or choose the built-in Android Desktop to continue.", 14f)
@@ -174,7 +174,7 @@ class DesktopOnboardingActivity : Activity() {
                 try { activity.startActivity(intent); return } catch (_: RuntimeException) { }
             }
             AlertDialog.Builder(activity).setTitle("Background operation")
-                .setMessage("Open phone Settings → Apps → HeadSwap Desktop → Battery and allow unrestricted usage.")
+                .setMessage("Open phone Settings → Apps → NewEra → Battery and allow unrestricted usage.")
                 .setPositiveButton("Got it", null).show()
         }
     }

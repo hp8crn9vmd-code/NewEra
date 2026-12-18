@@ -63,7 +63,7 @@ internal object DexAccessDiagnostics {
         DexAccessReason.IDENTITY_FAILURE -> "couldn't read or create the app key. Save the log; don't clear app data"
         DexAccessReason.SHELL_REJECTED -> "pairing didn't grant shell access. Check the main port and the list of paired devices"
         DexAccessReason.IO_FAILURE -> "error communicating with the phone. Save the log with the failure stage"
-        DexAccessReason.LOCAL_ADB_CONFIGURATION -> "couldn't enable restoration without Wi-Fi. HeadSwap's own pairing and a standard debugging configuration are required; another app's existing configuration won't be replaced. Send the log, or turn this option off and repeat activation"
+        DexAccessReason.LOCAL_ADB_CONFIGURATION -> "couldn't enable restoration without Wi-Fi. NewEra's own pairing and a standard debugging configuration are required; another app's existing configuration won't be replaced. Send the log, or turn this option off and repeat activation"
         DexAccessReason.LOCAL_ADB_RESTORE_REQUIRED -> "standard debugging mode not confirmed. Turn on Wi-Fi and choose “Activation → Fix activation setup”. If debugging is unavailable, run adb usb on a computer"
         DexAccessReason.USB_DEBUGGING_DISABLED -> DesktopUsbDebugging.MISSING
         DexAccessReason.INTERNAL -> "internal error preparing the connection. Save the log"

@@ -80,9 +80,9 @@ internal object DesktopActivationCoordinator {
                         DesktopReadinessPolicy.Step.READY -> return Result.READY
                         DesktopReadinessPolicy.Step.USB_DEBUGGING_REQUIRED -> throw DexAccessException(
                             DexAccessStage.PROBE_SHELL, DexAccessReason.USB_DEBUGGING_DISABLED)
-                        DesktopReadinessPolicy.Step.USER_ACTIVATION_REQUIRED -> throw DesktopPreparationException("Activate HeadSwap on the phone.")
+                        DesktopReadinessPolicy.Step.USER_ACTIVATION_REQUIRED -> throw DesktopPreparationException("Activate NewEra on the phone.")
                         DesktopReadinessPolicy.Step.RECONFIGURATION_REQUIRED -> throw DesktopPreparationException(
-                            "Audio or display permissions have changed. End the current HeadSwap access and activate the app again.")
+                            "Audio or display permissions have changed. End the current NewEra access and activate the app again.")
                         DesktopReadinessPolicy.Step.RECOVER_HOST -> {
                             if (!DexPrefs(context).hasPaired) throw PairingRequired()
                             stage(Stage.RECOVERING_DESKTOP)

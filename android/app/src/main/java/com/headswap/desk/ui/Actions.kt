@@ -113,7 +113,7 @@ object Actions {
             }
             if (DexPrefs(ctx).useDesktopService && !DesktopAccess.isReady(ctx)) {
                 usbGate.reset() // A late USB grant must not bypass the selected backend's permission.
-                return publish(UsbScanState.FAILED, if (DexPrefs(ctx).useDelegated) "Open HeadSwap and complete activation" else "Start Shizuku and grant access to HeadSwap Desktop", reason)
+                return publish(UsbScanState.FAILED, if (DexPrefs(ctx).useDelegated) "Open NewEra and complete activation" else "Start Shizuku and grant access to NewEra", reason)
             }
             val usb = ctx.getSystemService(UsbManager::class.java)
             val list = usb.accessoryList.orEmpty()

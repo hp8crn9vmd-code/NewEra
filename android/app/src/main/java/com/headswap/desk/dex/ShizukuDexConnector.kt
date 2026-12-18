@@ -121,7 +121,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         }
         main.post {
             if (!stopping.get()) try {
-                check(DexPrivilegeAccess.isReady(context)) { "Open Shizuku, start the service and grant HeadSwap access" }
+                check(DexPrivilegeAccess.isReady(context)) { "Open Shizuku, start the service and grant NewEra access" }
                 bindRequested = true
                 Shizuku.bindUserService(args, connection)
             } catch (e: Exception) { connected.countDown(); fail(e.message ?: "Shizuku unavailable") }
@@ -160,7 +160,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
                         ComponentName(DesktopModePolicy.DRIVEDECK_PACKAGE, DesktopModePolicy.DRIVEDECK_HOME_CLASS),
                         0)
                 } catch (_: PackageManager.NameNotFoundException) {
-                    error("Install the adapted DriveDeck for HeadSwap and reconnect")
+                    error("Install the adapted DriveDeck for NewEra and reconnect")
                 }
                 check(activity.exported && activity.enabled && activity.applicationInfo.enabled) {
                     "The adapted DriveDeck is disabled or unavailable"

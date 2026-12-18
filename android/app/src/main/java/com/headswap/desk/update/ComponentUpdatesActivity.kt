@@ -48,13 +48,13 @@ class ComponentUpdatesActivity : Activity() {
             root.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
         ui.button(header, "Back") { finish() }.layoutParams = LinearLayout.LayoutParams(-2, -2)
-        ui.text(header, "HeadSwap Desktop components", 22f, true).apply {
+        ui.text(header, "NewEra components", 22f, true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             setPadding(ui.dp(12), 0, 0, 0)
         }
-        val mainApp = ui.section(root, "HeadSwap Desktop")
+        val mainApp = ui.section(root, "NewEra")
         ui.text(mainApp, "Main app · ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", 15f)
-        ui.button(mainApp, "Check for HeadSwap Desktop updates") { Updater.check(this, manual = true) }
+        ui.button(mainApp, "Check for NewEra updates") { Updater.check(this, manual = true) }
         val savedCards = state?.getBundle("components")
         DesktopComponent.entries.forEachIndexed { index, spec ->
             // Retain a pending installer/picker from the former single-card screen on recreation.
@@ -198,7 +198,7 @@ class ComponentUpdatesActivity : Activity() {
                 return
             }
             if (!packageManager.canRequestPackageInstalls()) {
-                status.text = "Allow installs from the HeadSwap source, then return here."
+                status.text = "Allow installs from the NewEra source, then return here."
                 launchSystem(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), SOURCE)
                 return
             }

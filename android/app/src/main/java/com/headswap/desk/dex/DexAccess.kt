@@ -153,7 +153,7 @@ object DexAccess {
                 val path = context.applicationInfo.sourceDir
                 val installed = adb.shell("pm path ${ManualAccessPolicy.PACKAGE}")
                 check(installed.exitCode == 0 && installed.output.lineSequence().any { it.trim() == "package:$path" }) {
-                    "The installed HeadSwap version has changed; reopen the app"
+                    "The installed NewEra version has changed; reopen the app"
                 }
                 DesktopUsbDebugging.requireEnabled(context, adb)
                 val commands = adb.shell("test -x /system/bin/setsid && test -x /system/bin/nohup && test -x /system/bin/app_process")

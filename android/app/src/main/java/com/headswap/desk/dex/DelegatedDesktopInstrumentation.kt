@@ -89,16 +89,16 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             activationIdentity = activationToken ?: DisplayHelperRendezvous.newToken()
             AppLog.init(context)
             check(DexPrefs(context).desktopMode != DesktopModePolicy.SAMSUNG_DEX) {
-                "To grant HeadSwap access, choose the Android Desktop or DriveDeck profile"
+                "To grant NewEra access, choose the Android Desktop or DriveDeck profile"
             }
             AppLog.i("ACTIVATION start: audio=$requestAudio screen=$requestScreen", false)
             automation = checkNotNull(getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY or
                 UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES))
             check(!requestAudio || DexPrefs(context).usbPlaybackAudio) {
-                "First turn on “USB audio” in HeadSwap; permission not added"
+                "First turn on “USB audio” in NewEra; permission not added"
             }
             check(!requestScreen || DexPrefs(context).desktopPanelControl) {
-                "First turn on panel control in HeadSwap; permission not added"
+                "First turn on panel control in NewEra; permission not added"
             }
             val permissions = mutableListOf(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY,
                 DelegatedDesktopAccess.INJECT_EVENTS, DelegatedDesktopAccess.REAL_GET_TASKS,
@@ -117,7 +117,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             }
             automation.adoptShellPermissionIdentity(*permissions.toTypedArray())
             adoptedHere = true
-            check(DelegatedDesktopAccess.hasPermissions(context)) { "Android did not grant all desktop and music control permissions. Repeat explicit HeadSwap activation." }
+            check(DelegatedDesktopAccess.hasPermissions(context)) { "Android did not grant all desktop and music control permissions. Repeat explicit NewEra activation." }
             check(!requestAudio || DesktopAudioAccess.hasPermission(context)) { "Android did not allow capturing app audio" }
             // Some ROMs retire the helper together with the ADB process group on USB handoff.
             // The gateway can still set LOCAL using the live activation and its own display leases.
@@ -154,7 +154,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
                     permissions.remove(PhonePowerActivity.PERMISSION)
                     automation.adoptShellPermissionIdentity(*permissions.toTypedArray())
                     check(DelegatedDesktopAccess.hasPermissions(context) &&
-                        (!requestAudio || DesktopAudioAccess.hasPermission(context))) { "Couldn't save HeadSwap's main access" }
+                        (!requestAudio || DesktopAudioAccess.hasPermission(context))) { "Couldn't save NewEra's main access" }
                     DelegatedPanelAccess.unsupportedThisActivation = true
                 }
             }

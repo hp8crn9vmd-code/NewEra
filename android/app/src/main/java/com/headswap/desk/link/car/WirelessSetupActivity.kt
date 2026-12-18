@@ -38,7 +38,7 @@ class WirelessSetupActivity : Activity() {
         setContentView(scroll)
         ui.button(content, "‹ Connection") { finish() }
         ui.text(content, "CarLife over Wi-Fi", 26f, true)
-        ui.text(content, "For head units with wireless CarLife. HeadSwap activation is a separate step on the home screen.")
+        ui.text(content, "For head units with wireless CarLife. NewEra activation is a separate step on the home screen.")
         val connection = ui.section(content, "Connection")
         ui.toggle(connection, "Wireless connection", WirelessPrefs(this).enabled) {
             WirelessPrefs(this).enabled = it
@@ -53,7 +53,7 @@ class WirelessSetupActivity : Activity() {
 
         val car = ui.section(content, "My head unit")
         selectedCar = ui.text(car, "")
-        ui.text(car, "Choose the paired Bluetooth device of your head unit. When it appears, HeadSwap can start the connection automatically if desktop access is active.")
+        ui.text(car, "Choose the paired Bluetooth device of your head unit. When it appears, NewEra can start the connection automatically if desktop access is active.")
         ui.button(car, "Choose head unit") { withPermissions { CarPairing.start(this) } }
         ui.button(car, "Forget head unit") { CarPairing.forget(this); updateStatus() }
 

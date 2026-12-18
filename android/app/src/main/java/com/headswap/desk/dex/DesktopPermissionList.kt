@@ -65,9 +65,9 @@ internal class DesktopPermissionList(private val activity: Activity, private val
         row(parent, "Wireless debugging (Wi-Fi)", when (wifi) { "1" -> true; "0" -> false; else -> null },
             "For activation from the phone with a code. Wi-Fi isn't needed to stream the desktop over USB.") { settings(debug, Intent(Settings.ACTION_SETTINGS)) }
         val blocked = PhonePairingService.notificationBlock(activity, needsCode = true)
-        row(parent, "HeadSwap notifications", blocked == null, when (blocked) {
+        row(parent, "NewEra notifications", blocked == null, when (blocked) {
             PairingNotificationBlock.CODE_CHANNEL -> "Turn on the “Pairing code entry” channel."
-            PairingNotificationBlock.PROGRESS_CHANNEL -> "Turn on the “HeadSwap activation” channel."
+            PairingNotificationBlock.PROGRESS_CHANNEL -> "Turn on the “NewEra activation” channel."
             else -> "Activation status and code entry right in the notification."
         }) {
             if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -75,7 +75,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             else settings(PhonePairingService.notificationSettings(activity, blocked ?: PairingNotificationBlock.APP), details(pkg))
         }
         val component = ComponentName(activity, ClusterNavigationListener::class.java)
-        row(parent, "HeadSwap notification access",
+        row(parent, "NewEra notification access",
             activity.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component),
             "For navigation prompts on the instrument cluster and HUD.") {
             settings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)

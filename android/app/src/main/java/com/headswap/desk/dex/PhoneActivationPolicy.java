@@ -61,7 +61,7 @@ public final class PhoneActivationPolicy {
 
     public static String failureMessage(String output) {
         if (output == null || output.contains("PRIVATE KEY") || output.contains("CERTIFICATE"))
-            return "Couldn't enable access. Open HeadSwap and try again.";
+            return "Couldn't enable access. Open NewEra and try again.";
         String prefix = "Activation not completed:";
         for (String line : output.split("\\r?\\n")) {
             if (line.startsWith(prefix)) {
@@ -69,6 +69,6 @@ public final class PhoneActivationPolicy {
                 return clean.isEmpty() ? "Activation not completed" : clean.substring(0, Math.min(clean.length(), 640));
             }
         }
-        return "Couldn't confirm access. Open HeadSwap and try again.";
+        return "Couldn't confirm access. Open NewEra and try again.";
     }
 }

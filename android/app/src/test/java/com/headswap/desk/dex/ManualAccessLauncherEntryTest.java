@@ -21,7 +21,7 @@ public final class ManualAccessLauncherEntryTest {
             System.setOut(new PrintStream(output, true, "UTF-8"));
             assertEquals(0, ManualAccessLauncher.run(new String[]{"--help"}));
         } finally { System.setOut(previous); }
-        assertTrue(output.toString("UTF-8").contains("HeadSwap ADB activation"));
+        assertTrue(output.toString("UTF-8").contains("NewEra ADB activation"));
         assertFalse(output.toString("UTF-8").contains("HEADSWAP_READY"));
     }
     @Test public void invalidArgumentsReturnFailureWithoutActivation() throws Exception {

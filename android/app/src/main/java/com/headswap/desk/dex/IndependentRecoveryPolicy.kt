@@ -30,12 +30,12 @@ internal object IndependentRecoveryPolicy {
     }
 
     fun select(device: Device): Selection {
-        check(device.listenAddresses.isEmpty()) { "A different debugging address configuration was found. HeadSwap won't change it." }
+        check(device.listenAddresses.isEmpty()) { "A different debugging address configuration was found. NewEra won't change it." }
         val existing = effectivePort(device)
         if (existing > 0) return Selection(existing, false)
         // A disabled runtime override must not overwrite a persistent owner's configuration.
         check(port(device.persistent) == 0 && device.listenAddresses.isEmpty()) {
-            "A different network debugging configuration was found. HeadSwap won't change it."
+            "A different network debugging configuration was found. NewEra won't change it."
         }
         return Selection(PORT, true)
     }

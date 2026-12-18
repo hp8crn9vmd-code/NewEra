@@ -45,7 +45,7 @@ class DexExternalDisplay private constructor(
         // Only a token already recorded by this APK authorizes recovery of a stale lease.
         val previous = remoteOwner?.takeIf { it in priorJournal }
         if (remoteOwner != null && previous == null) {
-            throw IOException("A display from another HeadSwap session remains. Wait for it to close and reconnect.")
+            throw IOException("A display from another NewEra session remains. Wait for it to close and reconnect.")
         }
         val setting = adb.shell("settings get global overlay_display_devices")
         checkResult(setting.exitCode == 0, "Couldn't check system displays")
@@ -101,7 +101,7 @@ class DexExternalDisplay private constructor(
                     "READY ${owner.token}" -> { acknowledged = true; ready.countDown() }
                     "CLEANED ${owner.token}", "PRESERVED ${owner.token}" -> cleaned = true
                     "ERROR BUSY" -> error.compareAndSet(null, "The previous DeX display is still closing. Wait 15 seconds and reconnect.")
-                    "ERROR FOREIGN" -> error.compareAndSet(null, "Another simulated display is already on. HeadSwap didn't change its settings.")
+                    "ERROR FOREIGN" -> error.compareAndSet(null, "Another simulated display is already on. NewEra didn't change its settings.")
                     "ERROR RECOVERY" -> error.compareAndSet(null, "Couldn't close the previous DeX system display. Reconnect.")
                     "ERROR LOCK" -> error.compareAndSet(null, "The firmware doesn't support safely closing the system display")
                     "ERROR APPLY", "ERROR CLEANUP" -> error.compareAndSet(null, "Couldn't change the DeX system display setting")

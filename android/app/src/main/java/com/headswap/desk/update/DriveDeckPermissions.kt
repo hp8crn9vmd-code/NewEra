@@ -16,7 +16,7 @@ internal object DriveDeckPermissions {
 
     fun snapshot(context: Context): Snapshot {
         val installed = try { ComponentPackages.trustedInstalled(context, DesktopComponent.DRIVEDECK) }
-        catch (_: RuntimeException) { return Snapshot(Availability.UNTRUSTED, null, "An incompatible DriveDeck is installed. Use the adapted APK from the HeadSwap bundle.") }
+        catch (_: RuntimeException) { return Snapshot(Availability.UNTRUSTED, null, "An incompatible DriveDeck is installed. Use the adapted APK from the NewEra bundle.") }
             ?: return Snapshot(Availability.MISSING, null, "First install DriveDeck · HeadSwap from the bundle or the component catalog.")
         val service = try {
             context.packageManager.getServiceInfo(listener(), PackageManager.ComponentInfoFlags.of(0))
@@ -33,7 +33,7 @@ internal object DriveDeckPermissions {
         }.getOrNull()
         return Snapshot(Availability.READY, access, when (access) {
             true -> "Player access granted. Start a track: the title and cover art will appear if the player shares them with Android."
-            false -> "To show the song title and cover art, grant notification access to DriveDeck · HeadSwap specifically. HeadSwap's HUD permission does not replace this access."
+            false -> "To show the song title and cover art, grant notification access to DriveDeck · HeadSwap specifically. NewEra's HUD permission does not replace this access."
             null -> "Android didn't allow checking the status. Open notification access and check DriveDeck · HeadSwap."
         })
     }

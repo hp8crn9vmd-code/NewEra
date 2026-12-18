@@ -175,11 +175,11 @@ internal object ComponentPackages {
                     activity.metaData?.get(DesktopComponentPolicy.MODE_ID)) &&
                     DesktopComponentPolicy.supportsIsolatedTask(activity.launchMode, activity.documentLaunchMode,
                         activity.flags and android.content.pm.ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
-            }) { "The APK has no compatible HeadSwap Desktop profile." }
+            }) { "The APK has no compatible NewEra profile." }
         }
         check((apk.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "This version requires a newer Android." }
         val code = apk.longVersionCode
-        check(code >= spec.minCode) { "This version is not compatible with HeadSwap." }
+        check(code >= spec.minCode) { "This version is not compatible with NewEra." }
         check(current == null || code > current.longVersionCode) { if (current?.longVersionCode == code) "This version is already installed." else "A newer version is installed." }
         return PreparedComponent(apk.versionName ?: error("The APK has no version number."), code, file)
     }

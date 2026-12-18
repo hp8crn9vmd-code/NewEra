@@ -272,7 +272,7 @@ internal class DelegatedInputGateway(context: Context,
     }
 
     private fun requireCaller() {
-        check(Binder.getCallingUid() == Process.myUid()) { "The input gateway is only available to HeadSwap" }
+        check(Binder.getCallingUid() == Process.myUid()) { "The input gateway is only available to NewEra" }
     }
     private fun requireActive() { requireCaller(); check(DelegatedDesktopAccess.isReady(context)) { "Access ended" } }
     private fun requireTrustedDisplay(id: Int) {
@@ -288,7 +288,7 @@ internal class DelegatedInputGateway(context: Context,
         val family = vdmSession ?: return Process.myUid()
         check(nativeProducerLifetime?.isBinderAlive == true &&
             VdmHostLink.ownsDisplay(id, family.asBinder()) && family.ownsDisplay(id)) {
-            "The display doesn't belong to the current HeadSwap service"
+            "The display doesn't belong to the current NewEra service"
         }
         val group = family.displayGroup(id)
         check(group > 0 && DesktopDisplayIsolation.groupId(checkNotNull(displays.getDisplay(id))) == group) {

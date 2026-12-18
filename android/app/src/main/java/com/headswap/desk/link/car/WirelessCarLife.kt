@@ -69,7 +69,7 @@ object WirelessCarLife {
             "Set up a wireless head unit to connect automatically without USB"
         missingPermissions(context).isNotEmpty() -> "Allow access to nearby devices and the local network"
         com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(context) -> "Finishing desktop activation check…"
-        !DesktopAccess.isReadyForProjection(context) -> "First set up the selected access method on the HeadSwap home screen"
+        !DesktopAccess.isReadyForProjection(context) -> "First set up the selected access method on the NewEra home screen"
         else -> null
     }
 
@@ -97,7 +97,7 @@ object WirelessCarLife {
             context.startForegroundService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B))
             true
         } catch (error: RuntimeException) {
-            CarLifeState.status = "Couldn't start the Wi-Fi connection. Open HeadSwap and try again"
+            CarLifeState.status = "Couldn't start the Wi-Fi connection. Open NewEra and try again"
             AppLog.i("WIRELESS start failed: ${error.javaClass.simpleName}", false)
             false
         }

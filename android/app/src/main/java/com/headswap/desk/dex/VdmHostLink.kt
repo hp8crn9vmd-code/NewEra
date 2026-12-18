@@ -40,7 +40,7 @@ object VdmHostLink {
         runCatching { previous?.shutdown() }
     }
     @JvmStatic fun requestLaunch(): VdmHostRendezvous? = synchronized(lock) {
-        check(activationToken != null) { "Activate HeadSwap access" }
+        check(activationToken != null) { "Activate NewEra access" }
         clearDeadHostLocked()
         if (host?.asBinder()?.isBinderAlive == true) return@synchronized null
         val now = SystemClock.elapsedRealtime()

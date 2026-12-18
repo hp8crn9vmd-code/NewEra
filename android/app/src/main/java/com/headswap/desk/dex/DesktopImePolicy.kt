@@ -11,8 +11,8 @@ import android.view.WindowManager
 /** Display names also form part of Android 13/14's persisted per-display settings key.
  * Use one name per simultaneous viewport, not an increasing session or Android display ID. */
 internal object DesktopImePolicy {
-    private val tileNames = listOf("HeadSwap navigator widget A", "HeadSwap navigator widget B")
-    private const val fullscreenName = "HeadSwap fullscreen app"
+    private val tileNames = listOf("NewEra navigator widget A", "NewEra navigator widget B")
+    private const val fullscreenName = "NewEra fullscreen app"
     private val names = tileNames + fullscreenName + listOf(
         DesktopModePolicy.SAMSUNG_DEX, DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK
     ).map { "HeadSwap ${DesktopModePolicy.label(it)}" }
@@ -31,7 +31,7 @@ internal object DesktopImePolicy {
     fun requireOwned(id: Int, type: Int, flags: Int, actualUid: Int, expectedUid: Int, name: String?) {
         require(id > 0 && type == 5 /* Display.TYPE_VIRTUAL */ &&
             flags and DexUserServicePolicy.DISPLAY_TRUSTED != 0 && expectedUid > 0 &&
-            actualUid == expectedUid && name in names) { "HeadSwap's own virtual display was expected" }
+            actualUid == expectedUid && name in names) { "NewEra's own virtual display was expected" }
     }
 }
 

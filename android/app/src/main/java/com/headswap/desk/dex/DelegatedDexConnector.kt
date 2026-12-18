@@ -197,7 +197,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
                         ComponentName(DesktopModePolicy.DRIVEDECK_PACKAGE, DesktopModePolicy.DRIVEDECK_HOME_CLASS),
                         0)
                 } catch (_: PackageManager.NameNotFoundException) {
-                    error("Install the adapted DriveDeck for HeadSwap and reconnect")
+                    error("Install the adapted DriveDeck for NewEra and reconnect")
                 }
                 check(activity.exported && activity.enabled && activity.applicationInfo.enabled) {
                     "The adapted DriveDeck is disabled or unavailable"
@@ -216,7 +216,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
                 inputGateway.beginGeneration(generation, lifetime, allowFullscreen = EmbeddedDisplayPolicy.supportsChildren(desktopMode))
             }
             val id = bounded(25) {
-                check(remote.protocolVersion() == DexUserServicePolicy.PROTOCOL_VERSION) { "The desktop service version doesn't match the app. End access and activate HeadSwap again." }
+                check(remote.protocolVersion() == DexUserServicePolicy.PROTOCOL_VERSION) { "The desktop service version doesn't match the app. End access and activate NewEra again." }
                 remote.startDesktopSized(input.surface, lifetime, input.width, input.height, density, desktopMode)
             }
             check(id > 0) { "Couldn't create a separate display" }
@@ -281,7 +281,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
                 } catch (_: InterruptedException) { Thread.currentThread().interrupt(); nativeHasStopped() }
                 nativeClosed = closed || confirmedDead
                 if (!nativeClosed) {
-                    val message = "The service didn't confirm the display was closed. Quit HeadSwap before reconnecting"
+                    val message = "The service didn't confirm the display was closed. Quit NewEra before reconnecting"
                     failure = message
                     DexState.error = message
                     fail(message)
@@ -472,8 +472,8 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
     }
 
     private fun helperUnavailableMessage(): String =
-        if (DelegatedDesktopAccess.isReady(context)) "The desktop service ended; HeadSwap permissions are kept"
-        else "Access ended. Open “Activation” in HeadSwap settings"
+        if (DelegatedDesktopAccess.isReady(context)) "The desktop service ended; NewEra permissions are kept"
+        else "Access ended. Open “Activation” in NewEra settings"
 
     private fun failureKind(error: Throwable): Failure =
         if (error is DeadObjectException || error.cause is DeadObjectException ||

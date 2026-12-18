@@ -541,7 +541,7 @@ open class DexSetupActivity : Activity() {
             home.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
         ui.brand(header, 48)
-        ui.text(header, "HeadSwap Desktop", 23f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        ui.text(header, "NewEra", 23f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         ui.button(header, "Settings") { openSettings(true) }.layoutParams = LinearLayout.LayoutParams(-2, -2)
         installedVersions = ui.text(home, "", 12f)
         renderInstalledVersions()
@@ -612,10 +612,10 @@ open class DexSetupActivity : Activity() {
         accessChangeHint = ui.text(activation, "", 13f)
         phoneActivationSection = ui.group(activation)
         ui.text(phoneActivationSection,
-            "Connect the phone to Wi-Fi and turn on “Wireless debugging” in Developer options. On first launch, open “Pair device with pairing code”. Enter the 6 digits here or in the HeadSwap notification; keep the code dialog open.", 14f)
+            "Connect the phone to Wi-Fi and turn on “Wireless debugging” in Developer options. On first launch, open “Pair device with pairing code”. Enter the 6 digits here or in the NewEra notification; keep the code dialog open.", 14f)
         phoneActivationHint = ui.text(phoneActivationSection, "", 14f)
         phonePairSection = ui.group(phoneActivationSection).apply { visibility = View.GONE }
-        ui.text(phonePairSection, "Android shows the code under “Wireless debugging” → “Pair device with pairing code”. Keep that dialog open and reply in the HeadSwap notification. To enter it here, use split screen. Being connected to Wi-Fi alone is not enough.", 13f)
+        ui.text(phonePairSection, "Android shows the code under “Wireless debugging” → “Pair device with pairing code”. Keep that dialog open and reply in the NewEra notification. To enter it here, use split screen. Being connected to Wi-Fi alone is not enough.", 13f)
         phonePairCode = field(phonePairSection, "6-digit code", "", 1005, secret = true, legacyBusyControl = false)
         phoneActivationButton = ui.button(phoneActivationSection, "Activate") {
             if (PhonePairingService.replyAttempt() != null) beginPhonePair() else beginPhoneActivation()
@@ -627,13 +627,13 @@ open class DexSetupActivity : Activity() {
         computerActivationSection = ui.group(activation)
         computerActivationInstructions = ui.text(computerActivationSection, "", 14f).apply { setTextIsSelectable(true) }
         ui.text(computerActivationSection,
-            "The commands grant access to the app. On Android 17, automatic restoration after USB reconnects also requires activation via Wi-Fi: a computer key doesn't replace HeadSwap's own pairing.", 13f)
+            "The commands grant access to the app. On Android 17, automatic restoration after USB reconnects also requires activation via Wi-Fi: a computer key doesn't replace NewEra's own pairing.", 13f)
         if (wizardStep) {
             ui.text(computerActivationSection, "The button below copies the commands for a computer. Run them in a terminal and finish setup here.", 13f)
             wizardComputerAction = ui.button(computerActivationSection, "Activate") {
                 val guide = DesktopActivationGuide.instructions(prefs.usbPlaybackAudio, prefs.desktopPanelControl)
                 getSystemService(android.content.ClipboardManager::class.java)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("HeadSwap Desktop activation", guide))
+                    .setPrimaryClip(android.content.ClipData.newPlainText("NewEra activation", guide))
                 android.widget.Toast.makeText(this, "Instructions with commands copied", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
@@ -643,13 +643,13 @@ open class DexSetupActivity : Activity() {
         }
         shizukuSetup = ui.group(activation).apply { visibility = View.GONE }
 
-        shizukuHelp = ui.text(shizukuSetup, "Start Shizuku and grant HeadSwap Desktop access once. While Shizuku is running, connect CarLife using the selected method. After the phone reboots, the service must be started again.")
+        shizukuHelp = ui.text(shizukuSetup, "Start Shizuku and grant NewEra access once. While Shizuku is running, connect CarLife using the selected method. After the phone reboots, the service must be started again.")
         shizukuManagerButton = ui.button(shizukuSetup, "Open Shizuku") { openShizuku() }
         shizukuGrantButton = ui.button(shizukuSetup, "Grant Shizuku access") { beginShizuku(explicit = true) }
 
         setup = ui.group(activation)
         ui.text(setup, "DeX pairing over ADB", 16f, true)
-        ui.text(setup, "Turn on Wi-Fi and wireless debugging. Open Settings and HeadSwap Desktop in split screen, then choose “Pair device with pairing code” in debugging.")
+        ui.text(setup, "Turn on Wi-Fi and wireless debugging. Open Settings and NewEra in split screen, then choose “Pair device with pairing code” in debugging.")
         ui.text(setup, "Keep the code dialog open until finished. Only the code is needed here; the app will find the phone on its own.", 14f, true)
         ui.button(setup, "Open debugging settings") { withNetworkPermission { openDebugSettings() } }
         code = field(setup, "6-digit code", "", 1003, secret = true)
@@ -705,7 +705,7 @@ open class DexSetupActivity : Activity() {
             prefs.initialSetupInProgress = false
             finish()
         }
-        finishComputerAccess = ui.button(activation, "End access and close HeadSwap") {
+        finishComputerAccess = ui.button(activation, "End access and close NewEra") {
             finishActivationForBackendChange()
         }
         activationRepairSection = ui.section(activation, "Activation setup not finished").apply { visibility = View.GONE }
@@ -720,7 +720,7 @@ open class DexSetupActivity : Activity() {
         buildDisplaySettings()
         buildOutputSettings()
         buildPermissionSettings()
-        val components = settingsNavigator.block("HeadSwap Desktop components")
+        val components = settingsNavigator.block("NewEra components")
         ui.button(components, "Install and update components") {
             startActivity(Intent(this, com.headswap.desk.update.ComponentUpdatesActivity::class.java))
         }
@@ -823,10 +823,10 @@ open class DexSetupActivity : Activity() {
             prefs.autoMusicPlayback = it
         }
         ui.help(autoMusicChoice.row, "Automatically resume music on connection") {
-            "In “HeadSwap access” mode, music resumes once video and audio are ready. Open the player and start a track first: this feature resumes existing playback. Auto-resume isn't available in Shizuku mode yet."
+            "In “NewEra access” mode, music resumes once video and audio are ready. Open the player and start a track first: this feature resumes existing playback. Auto-resume isn't available in Shizuku mode yet."
         }
         phoneSettings = settingsNavigator.subpage("phone-display", "Phone screen control", "")
-        ui.text(phoneSettings, "When control is off, the phone manages its own screen. When on, HeadSwap turns the screen off while connected to CarLife.")
+        ui.text(phoneSettings, "When control is off, the phone manages its own screen. When on, NewEra turns the screen off while connected to CarLife.")
         panelControlChoice = ui.toggle(phoneSettings, "Phone display control", prefs.desktopPanelControl) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked()) {
                 prefs.desktopPanelControl = checked
@@ -879,7 +879,7 @@ open class DexSetupActivity : Activity() {
             renderSettingsOverview()
         }
         ui.help(navigationChoice.row, "Navigation prompts on the instrument cluster and HUD") {
-            "Allow HeadSwap notification access and start route guidance. On Android 16 and newer, HeadSwap can also take the turn and distance from the Navigator or Maps card in the open head unit window. Prompts appear if the head unit subscribes to navigation."
+            "Allow NewEra notification access and start route guidance. On Android 16 and newer, NewEra can also take the turn and distance from the Navigator or Maps card in the open head unit window. Prompts appear if the head unit subscribes to navigation."
         }
         streetNamesChoice = ui.toggle(hud, "Show street name prompts", clusterPrefs.metaNaviStreetNames) {
             clusterPrefs.metaNaviStreetNames = it
@@ -893,7 +893,7 @@ open class DexSetupActivity : Activity() {
                 "Open app notification settings on the phone and allow notifications for your navigation app.")
         }
         ui.help(appNotifications, "App notification settings") {
-            "Opens Android system settings. Allow your navigation app's route guidance notifications so HeadSwap can pass on prompts."
+            "Opens Android system settings. Allow your navigation app's route guidance notifications so NewEra can pass on prompts."
         }
 
     }
@@ -912,7 +912,7 @@ open class DexSetupActivity : Activity() {
             setSingleLine(); setText(selected.ms.toString()); selectAll()
             contentDescription = "Additional audio delay, milliseconds"
         }
-        val alert = dialog.setMessage("${selected.name}\n\nHeadSwap syncs the streams automatically. If audio from the CarLife speakers is still ahead of the picture, specify by how much: from 0 to 2000 ms. 0 means automatic only. This offset doesn't apply to Bluetooth.")
+        val alert = dialog.setMessage("${selected.name}\n\nNewEra syncs the streams automatically. If audio from the CarLife speakers is still ahead of the picture, specify by how much: from 0 to 2000 ms. 0 means automatic only. This offset doesn't apply to Bluetooth.")
             .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
         alert.setOnShowListener {
             alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -960,7 +960,7 @@ open class DexSetupActivity : Activity() {
         if (notificationBlock != null) missing += when (notificationBlock) {
             PairingNotificationBlock.CODE_CHANNEL -> "code entry notification"
             PairingNotificationBlock.PROGRESS_CHANNEL -> "activation notifications"
-            PairingNotificationBlock.APP -> "HeadSwap notifications"
+            PairingNotificationBlock.APP -> "NewEra notifications"
         }
         settingsNavigator.summary("permissions", when {
             missing.isNotEmpty() -> "Needs setup: ${missing.joinToString(", ")}"
@@ -990,7 +990,7 @@ open class DexSetupActivity : Activity() {
         if (open && settingsPage.visibility != View.VISIBLE) settingsNavigator.open(null)
         homePage.visibility = if (open) View.GONE else View.VISIBLE
         settingsPage.visibility = if (open) View.VISIBLE else View.GONE
-        setTitle(if (open) "Settings" else "HeadSwap Desktop")
+        setTitle(if (open) "Settings" else "NewEra")
         if (open) renderSettingsOverview()
     }
 
@@ -1021,7 +1021,7 @@ open class DexSetupActivity : Activity() {
 
 
     private fun accessLabel(mode: DesktopAccessMode): String = when (mode) {
-        DesktopAccessMode.COMPUTER -> "HeadSwap access"
+        DesktopAccessMode.COMPUTER -> "NewEra access"
         DesktopAccessMode.SHIZUKU -> "Shizuku"
         DesktopAccessMode.LEGACY_ADB -> "Built-in ADB (fallback)"
     }
@@ -1077,7 +1077,7 @@ open class DexSetupActivity : Activity() {
 
     private fun showBackendHandoff(next: DesktopAccessMode) {
         AlertDialog.Builder(this).setTitle("Switching to ${accessLabel(next)}")
-            .setMessage("First end the current activation. HeadSwap will close and release the desktop service. Then open the app and choose again.")
+            .setMessage("First end the current activation. NewEra will close and release the desktop service. Then open the app and choose again.")
             .setPositiveButton("End access and close") { _, _ -> finishActivationForBackendChange() }
             .setNegativeButton("Cancel", null).show()
     }
@@ -1088,8 +1088,8 @@ open class DexSetupActivity : Activity() {
             endingComputerAccess = true
             cancelContinuation()
             val recovery = if (IndependentRecoveryAccess.hasManagedState(this))
-                " HeadSwap's own additional debugging will be closed if its owner is verified. If the restore isn't confirmed, a message about unfinished setup will remain on the next launch." else ""
-            showState("Ending HeadSwap access…", "The app will close after the desktop is released.$recovery", busy = true)
+                " NewEra's own additional debugging will be closed if its owner is verified. If the restore isn't confirmed, a message about unfinished setup will remain on the next launch." else ""
+            showState("Ending NewEra access…", "The app will close after the desktop is released.$recovery", busy = true)
             renderAccessControls()
         }
     }
@@ -1199,7 +1199,7 @@ open class DexSetupActivity : Activity() {
                 showShizukuSetup(status)
                 if (!explicit) return
                 shizukuPermissionToken = flow.token
-                showState("Grant Shizuku access", "Confirm the request for HeadSwap Desktop. The connection will then continue automatically.", busy = true)
+                showState("Grant Shizuku access", "Confirm the request for NewEra. The connection will then continue automatically.", busy = true)
                 try { DexPrivilegeAccess.requestPermission(REQUEST_SHIZUKU) }
                 catch (_: Exception) {
                     shizukuPermissionToken = null
@@ -1243,7 +1243,7 @@ open class DexSetupActivity : Activity() {
         if (!canBeginWork()) return
         prepareAttempt(explicit)
         if (prefs.desktopMode == DesktopModePolicy.SAMSUNG_DEX) {
-            showState("Choose Android Desktop or DriveDeck", "HeadSwap access without Shizuku doesn't support Samsung DeX yet. Change the desktop profile.")
+            showState("Choose Android Desktop or DriveDeck", "NewEra access without Shizuku doesn't support Samsung DeX yet. Change the desktop profile.")
             return
         }
         if (DelegatedDesktopAccess.isReady(this)) readyWithDesktop() else {
@@ -1264,9 +1264,9 @@ open class DexSetupActivity : Activity() {
         setup.visibility = View.GONE
         shizukuSetup.visibility = View.GONE
         if (DelegatedDesktopAccess.isReady(this)) {
-            showState("HeadSwap access active", "Connect CarLife using the selected method. The desktop will start automatically.")
+            showState("NewEra access active", "Connect CarLife using the selected method. The desktop will start automatically.")
         } else {
-            showState("Activation required", "Activate HeadSwap, then connect CarLife using the selected method.")
+            showState("Activation required", "Activate NewEra, then connect CarLife using the selected method.")
         }
     }
 
@@ -1315,12 +1315,12 @@ open class DexSetupActivity : Activity() {
             return
         }
         if (DesktopActivationCoordinator.currentStep(this) == DesktopReadinessPolicy.Step.RECONFIGURATION_REQUIRED) {
-            showState("Access needs updating", "The selected features need additional permissions. End the current access with the button below, open HeadSwap and activate again.")
+            showState("Access needs updating", "The selected features need additional permissions. End the current access with the button below, open NewEra and activate again.")
             return
         }
         if (independentRecoveryApplicable() && !prefs.independentRecoveryWithoutWifi) {
             AlertDialog.Builder(this).setTitle("Automatic restoration")
-                .setMessage("To restore after USB disconnects, HeadSwap will enable network ADB debugging for previously authorized keys. It is reachable over network interfaces, without TLS. This mode stays on until normal ADB mode is restored or the phone reboots.")
+                .setMessage("To restore after USB disconnects, NewEra will enable network ADB debugging for previously authorized keys. It is reachable over network interfaces, without TLS. This mode stays on until normal ADB mode is restored or the phone reboots.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Allow and activate") { _, _ ->
                     if (canStartPhoneActivation()) {
@@ -1358,16 +1358,16 @@ open class DexSetupActivity : Activity() {
                 PhonePairingService.notificationBlock(this, !prefs.hasPaired)?.let { showPairingNotificationBlocked(it, openSettings) }
                 return@withNetworkPermission
             }
-            showState("Activation on the phone", "Checking access. If a new code is needed, you can enter it here or in the HeadSwap notification.", busy = true)
+            showState("Activation on the phone", "Checking access. If a new code is needed, you can enter it here or in the NewEra notification.", busy = true)
             if (openSettings) openDebugSettings()
         }
     }
 
     private fun showPairingNotificationBlocked(block: PairingNotificationBlock, openSettings: Boolean = !prefs.hasPaired) {
         val reason = when (block) {
-            PairingNotificationBlock.APP -> "HeadSwap notifications are turned off."
+            PairingNotificationBlock.APP -> "NewEra notifications are turned off."
             PairingNotificationBlock.CODE_CHANNEL -> "The “Pairing code entry” channel is turned off."
-            PairingNotificationBlock.PROGRESS_CHANNEL -> "The “HeadSwap activation” channel is turned off."
+            PairingNotificationBlock.PROGRESS_CHANNEL -> "The “NewEra activation” channel is turned off."
         }
         AlertDialog.Builder(this).setTitle("Pairing code entry")
             .setMessage("$reason Turn on notifications or continue by entering the code in the app. It's the same activation.")
@@ -1435,7 +1435,7 @@ open class DexSetupActivity : Activity() {
     private fun confirmRestoreDebugMode() {
         if (accessChoiceLocked() || !DesktopActivationUiPolicy.showRepair(IndependentRecoveryAccess.snapshot(this).kind)) return
         AlertDialog.Builder(this).setTitle("Restore normal ADB mode?")
-            .setMessage("The additional network ADB mode used by HeadSwap will be turned off. Debugging connections, including those from a computer and other apps, may be interrupted. Android's “Wireless debugging” setting will be kept. The desktop may require reactivation over Wi-Fi.")
+            .setMessage("The additional network ADB mode used by NewEra will be turned off. Debugging connections, including those from a computer and other apps, may be interrupted. Android's “Wireless debugging” setting will be kept. The desktop may require reactivation over Wi-Fi.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Restore normal mode") { _, _ -> restoreDebugMode() }.show()
     }
@@ -1480,7 +1480,7 @@ open class DexSetupActivity : Activity() {
         if (status.phase == PhoneActivationStatus.Phase.PENDING &&
             status.activationBinding != PhoneCommittedActivationPolicy.Binding.OTHER) {
             phoneLaunchCommitted = true
-            showState("Enabling HeadSwap access…", "Checking the independent display launch. Activation will continue automatically.", busy = true)
+            showState("Enabling NewEra access…", "Checking the independent display launch. Activation will continue automatically.", busy = true)
             return true
         }
         val ready = DesktopAccess.activationSetupComplete(this)
@@ -1497,7 +1497,7 @@ open class DexSetupActivity : Activity() {
             if (force || phoneStatusSeen != "live-ready") {
                 phoneStatusSeen = "live-ready"
                 cancelContinuation()
-                showState("HeadSwap access active", "Connect CarLife using the selected method. Reactivation will check access without unnecessary pairing.")
+                showState("NewEra access active", "Connect CarLife using the selected method. Reactivation will check access without unnecessary pairing.")
                 if (!setupRequested && !stopped && visible && !intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) readyWithDesktop()
                 return true
             }
@@ -1539,7 +1539,7 @@ open class DexSetupActivity : Activity() {
         when (status.phase) {
             PhoneActivationStatus.Phase.PENDING -> {
                 phoneLaunchCommitted = true
-                showState("Enabling HeadSwap access…", "Wait for the restart and the activation result.", busy = true)
+                showState("Enabling NewEra access…", "Wait for the restart and the activation result.", busy = true)
                 return true
             }
             PhoneActivationStatus.Phase.FAILED -> if (force || phoneStatusSeen != key || phoneLaunchCommitted) {
@@ -1562,9 +1562,9 @@ open class DexSetupActivity : Activity() {
         shizukuManagerButton.updateText(if (status == DexPrivilegeAccess.Status.NOT_INSTALLED) "Install Shizuku" else "Open Shizuku")
         val instruction = when (status) {
             DexPrivilegeAccess.Status.NOT_INSTALLED -> "Install Shizuku from its official page, start it and return here."
-            DexPrivilegeAccess.Status.NOT_RUNNING -> "The Shizuku service isn't running. Open it and start it; when you return, HeadSwap will continue connecting automatically."
-            DexPrivilegeAccess.Status.PERMISSION_REQUIRED -> if (denied) "Access not granted. Tap “Connect” to request it again." else "Tap “Connect” and grant HeadSwap Desktop access in the Shizuku prompt."
-            DexPrivilegeAccess.Status.DENIED_PERMANENTLY -> "Open Shizuku → “Authorized apps” and allow HeadSwap Desktop. Then return here."
+            DexPrivilegeAccess.Status.NOT_RUNNING -> "The Shizuku service isn't running. Open it and start it; when you return, NewEra will continue connecting automatically."
+            DexPrivilegeAccess.Status.PERMISSION_REQUIRED -> if (denied) "Access not granted. Tap “Connect” to request it again." else "Tap “Connect” and grant NewEra access in the Shizuku prompt."
+            DexPrivilegeAccess.Status.DENIED_PERMANENTLY -> "Open Shizuku → “Authorized apps” and allow NewEra. Then return here."
             DexPrivilegeAccess.Status.READY -> "Connect CarLife using the selected method; the desktop will start automatically. With a USB connection and the Shizuku service running, Wi-Fi isn't needed."
         }
         shizukuHelp.updateText(if (status == DexPrivilegeAccess.Status.NOT_INSTALLED)
@@ -1630,8 +1630,8 @@ open class DexSetupActivity : Activity() {
     private fun activationExplanation(status: DesktopActivationUiPolicy.Status): String = when (status.state) {
         DesktopActivationUiPolicy.State.ACTIVATING -> hint.text.toString()
         DesktopActivationUiPolicy.State.INCOMPLETE -> "Permissions are kept, but the current activation check isn't finished. Tap “Reactivate”."
-        DesktopActivationUiPolicy.State.NEEDS_ACCESS -> "Activate HeadSwap using the selected method, then connect CarLife."
-        DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "The selected features need additional permissions. End the current access with the button below, open HeadSwap and activate again."
+        DesktopActivationUiPolicy.State.NEEDS_ACCESS -> "Activate NewEra using the selected method, then connect CarLife."
+        DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "The selected features need additional permissions. End the current access with the button below, open NewEra and activate again."
         DesktopActivationUiPolicy.State.DESKTOP_UNAVAILABLE -> "App permissions are kept, but the independent display is unavailable. Reconnect; if restoration doesn't finish, reactivate."
         DesktopActivationUiPolicy.State.CONNECTED -> listOf("Video is being sent to CarLife. ${DesktopAudioState.status}", recoveryExplanation(status)).filter(String::isNotBlank).joinToString("\n")
         DesktopActivationUiPolicy.State.ACCESS_ACTIVE -> listOf("App permissions and the desktop are available.", recoveryExplanation(status)).filter(String::isNotBlank).joinToString("\n")
@@ -1671,7 +1671,7 @@ open class DexSetupActivity : Activity() {
         wirelessSetupButton.visibility = if (wirelessSelected) View.VISIBLE else View.GONE
         wirelessSetupButton.isEnabled = enabled
         accessHint.updateText(when {
-            computerReady && !DelegatedDesktopInstrumentation.keyboardRoutingReady -> "HeadSwap is waiting for a keyboard for the head unit screen."
+            computerReady && !DelegatedDesktopInstrumentation.keyboardRoutingReady -> "NewEra is waiting for a keyboard for the head unit screen."
             desktop -> "$transportLabel CarLife · ${prefs.desktopResolutionLabel}"
             else -> "$transportLabel CarLife · DeX over ADB · 1280 × 720"
         })
@@ -1722,7 +1722,7 @@ open class DexSetupActivity : Activity() {
         usbAudioChoice.setEnabled(enabled && prefs.useDelegated)
         autoMusicChoice.setEnabled(prefs.useDelegated)
         usbAudioHelp = when {
-            !prefs.useDelegated -> "Sending audio to CarLife is available in “HeadSwap access” mode. Here you can keep audio on the car's Bluetooth."
+            !prefs.useDelegated -> "Sending audio to CarLife is available in “NewEra access” mode. Here you can keep audio on the car's Bluetooth."
             !enabled -> "Stop the connection to change audio output. ${if (prefs.usbPlaybackAudio) "Music and prompts are sent via CarLife." else "Audio stays on the phone's regular output."}"
             !prefs.usbPlaybackAudio -> "Audio stays on the phone's regular output, such as the car's Bluetooth."
             !DesktopAudioAccess.hasPermission(this) -> "Audio output selected. Activate access to send the phone's music and prompts to CarLife."
@@ -1738,7 +1738,7 @@ open class DexSetupActivity : Activity() {
         applyingAccessChoice = true
         try { panelControlChoice.control.isChecked = prefs.desktopPanelControl } finally { applyingAccessChoice = false }
         panelControlChoice.setEnabled(enabled && desktop)
-        settingsNavigator.summary("phone-display", if (prefs.desktopPanelControl) "Controlled by HeadSwap Desktop" else "Controlled by the phone")
+        settingsNavigator.summary("phone-display", if (prefs.desktopPanelControl) "Controlled by NewEra" else "Controlled by the phone")
         phoneControlDetails.visibility = View.VISIBLE
         idleModeChoice.isEnabled = desktop && prefs.desktopPanelControl
         idleTimeoutChoice.isEnabled = desktop && prefs.desktopPanelControl
@@ -1746,11 +1746,11 @@ open class DexSetupActivity : Activity() {
             !desktop -> "Screen control is unavailable in DeX fallback ADB mode. Use Shizuku or the Android Desktop profile."
             !enabled -> "Stop the connection to change screen control access. The method and timer of the already enabled feature can be set below."
             !prefs.desktopPanelControl -> "Turn on screen control to change the screen-off method and timer. Saved values are shown below."
-            prefs.phoneScreenMode == PhoneIdleMode.CURTAIN -> "Keep HeadSwap open on the phone. Double-tap to remove dimming."
+            prefs.phoneScreenMode == PhoneIdleMode.CURTAIN -> "Keep NewEra open on the phone. Double-tap to remove dimming."
             PhonePanelPolicy.prefersCurtain -> "On this model, hardware power-off may blank the picture on the head unit. To keep the picture, choose “Dim screen”."
             DelegatedPanelAccess.unsupportedThisActivation -> PhoneActivationPolicy.PANEL_MESSAGE
-            !DelegatedPanelAccess.isAvailable(this) -> "For the timer and double-tap, repeat activation on the phone or with --screen on a computer. HeadSwap will request panel control and access to read the screen timeout."
-            else -> "Before turning off the panel, HeadSwap opens its own screen for double-tap. The previous phone app may pause until wake."
+            !DelegatedPanelAccess.isAvailable(this) -> "For the timer and double-tap, repeat activation on the phone or with --screen on a computer. NewEra will request panel control and access to read the screen timeout."
+            else -> "Before turning off the panel, NewEra opens its own screen for double-tap. The previous phone app may pause until wake."
         }
         panelControlStatus.updateText(when {
             DexState.phoneScreenError != null -> DexState.phoneScreenError.orEmpty()
@@ -1808,7 +1808,7 @@ open class DexSetupActivity : Activity() {
             BridgeService.alive || DexState.running -> "To reactivate, first stop the connection on the home screen."
             baseReady -> "Current access is checked first. If it's ready, no new codes or Wi-Fi connection are needed."
             prefs.hasPaired -> "The saved pairing will be checked automatically. A new code is only needed if Android removed the authorization."
-            else -> "The code is entered once. On reactivation, HeadSwap uses the saved pairing."
+            else -> "The code is entered once. On reactivation, NewEra uses the saved pairing."
         })
     }
 
@@ -1816,7 +1816,7 @@ open class DexSetupActivity : Activity() {
         if (prefs.desktopMode == DesktopModePolicy.SAMSUNG_DEX) return ""
         return "\n" + when (DexState.independentPhoneLock) {
             true -> "Locking the phone doesn't turn off the head unit screen."
-            false -> "For this firmware, use HeadSwap screen-off."
+            false -> "For this firmware, use NewEra screen-off."
             null -> "Display independence from the lock screen isn't confirmed yet."
         }
     }
@@ -1866,7 +1866,7 @@ open class DexSetupActivity : Activity() {
         idleModeChoice.updateText("Screen-off method: ${mode.label} ▾")
         idleTimeoutChoice.updateText("Turn off after: ${if (prefs.phoneTimerEnabled) prefs.phoneIdleTimeout.label else "No timer"} ▾")
         idleModeHelp = when {
-            mode == PhoneIdleMode.CURTAIN -> "The HeadSwap window on the phone is dimmed. Keep it open. Double-tap the screen to restore the picture."
+            mode == PhoneIdleMode.CURTAIN -> "The NewEra window on the phone is dimmed. Keep it open. Double-tap the screen to restore the picture."
             prefs.useDelegated && DelegatedPanelAccess.unsupportedThisActivation -> PhoneActivationPolicy.PANEL_MESSAGE
             prefs.useDelegated && !DelegatedPanelAccess.hasPermission(this) -> "For hardware panel power-off, repeat activation with screen control."
             else -> "The phone panel is powered off during projection. Double-tap to restore the picture."
@@ -1905,7 +1905,7 @@ open class DexSetupActivity : Activity() {
         }
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, prefs.accessMode)) {
             if (explicit) showBackendHandoff(prefs.accessMode)
-            else showState("End the previous activation", "Tap “End access and close HeadSwap”, then open the app to connect via ${accessLabel(prefs.accessMode)}.")
+            else showState("End the previous activation", "Tap “End access and close NewEra”, then open the app to connect via ${accessLabel(prefs.accessMode)}.")
             return
         }
         if (WirelessPrefs(this).mode != CarLifeConnectionMode.WIFI) Actions.observeUsbConnection(this)
