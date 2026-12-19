@@ -701,7 +701,11 @@ open class DexSetupActivity : Activity() {
             prefs.autoConnectUsb = checked
             Actions.observeUsbConnection(this)
             renderAccessControls()
-            if (checked) ads.onAutoConnectEnabled(carActiveForAds(), initialSetupSection.visibility == View.VISIBLE)
+            // Full screen ad on the phone only; a running car session (not a pending USB check) blocks it.
+            if (checked) ads.onAutoConnectEnabled(
+                { CarLifeState.running || BridgeService.alive },
+                { initialSetupSection.visibility == View.VISIBLE },
+            )
         }
         ui.help(autoConnect.row, "Connect automatically") {
             "On: CarLife starts as soon as the cable is connected.\n\nOff: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again."

@@ -25,6 +25,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.headswap.desk.AppLog
 import com.headswap.desk.dex.NewEraPalette
 
 private fun Context.dp(v: Int) = (resources.displayMetrics.density * v + 0.5f).toInt()
@@ -44,10 +45,13 @@ internal fun openExternal(ctx: Context, url: String) {
  * only when the user actually tapped; redirects and pop-ups without a tap are dropped.
  */
 internal object AdWeb {
-    private const val FILL_JS = "(function(){var b=document.body;return b?Math.max(b.scrollHeight,b.offsetHeight):0})()"
+    /** Filled = the tag drew an ad frame or picture, or (for inline slots) the page grew to a visible height. */
+    private fun fillJs(frameOnly: Boolean) = "(function(){var f=document.querySelectorAll('iframe,img');" +
+        "for(var i=0;i<f.length;i++){var r=f[i].getBoundingClientRect();if(r.width>=20&&r.height>=20)return 1}" +
+        (if (frameOnly) "return 0" else "var b=document.body;return b&&Math.max(b.scrollHeight,b.offsetHeight)>=20?1:0") + "})()"
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(ctx: Context, baseUrl: String, onFilled: () -> Unit): WebView = WebView(ctx).apply {
+    fun create(ctx: Context, baseUrl: String, frameOnly: Boolean = false, onFilled: () -> Unit): WebView = WebView(ctx).apply {
         setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
@@ -74,10 +78,11 @@ internal object AdWeb {
             override fun onPageFinished(view: WebView, url: String?) {
                 val h = Handler(Looper.getMainLooper())
                 var done = false
-                for (delay in longArrayOf(1_500, 4_000)) h.postDelayed({
+                val js = fillJs(frameOnly)
+                for (delay in longArrayOf(800, 1_500, 2_500, 4_000, 5_500)) h.postDelayed({
                     if (done || view.parent == null) return@postDelayed
-                    view.evaluateJavascript(FILL_JS) { v ->
-                        if (!done && (v?.toIntOrNull() ?: 0) >= 20) { done = true; onFilled() }
+                    view.evaluateJavascript(js) { v ->
+                        if (!done && v?.trim() == "1") { done = true; onFilled() }
                     }
                 }, delay)
             }
@@ -101,10 +106,11 @@ internal object AdWeb {
         }
     }
 
-    fun load(web: WebView, unit: AdUnit.Web, baseUrl: String) {
+    fun load(web: WebView, unit: AdUnit.Web, baseUrl: String, centered: Boolean = false) {
+        val layout = if (centered) "html,body{height:100%}body{display:flex;align-items:center;justify-content:center}" else ""
         val page = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-            "<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;text-align:center}</style>" +
+            "<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;text-align:center}$layout</style>" +
             "</head><body>${unit.html}</body></html>"
         web.loadDataWithBaseURL(baseUrl, page, "text/html", "utf-8", null)
     }
@@ -235,7 +241,7 @@ internal class FullscreenAd(private val activity: Activity) {
         val ctx = activity
         val root = FrameLayout(ctx).apply { setBackgroundColor(NewEraPalette.background) }
         var filled = false
-        val web = AdWeb.create(ctx, baseUrl) { filled = true; onFilled() }
+        val web = AdWeb.create(ctx, baseUrl, frameOnly = true) { filled = true; onFilled() }
         root.addView(web, FrameLayout.LayoutParams(-1, -1).apply { topMargin = ctx.dp(56) })
         root.addView(TextView(ctx).apply {
             text = "Ad"
@@ -266,8 +272,10 @@ internal class FullscreenAd(private val activity: Activity) {
         }
         dialog = d
         d.show()
-        AdWeb.load(web, unit, baseUrl)
-        Handler(Looper.getMainLooper()).postDelayed({ if (!filled && dialog === d) dismiss() }, 6_000)
+        AdWeb.load(web, unit, baseUrl, centered = true)
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!filled && dialog === d) { AppLog.i("ads: full-screen ad did not fill, closed", ui = false); dismiss() }
+        }, 6_000)
     }
 
     fun dismiss() {
