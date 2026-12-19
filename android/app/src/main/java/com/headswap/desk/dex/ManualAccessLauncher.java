@@ -53,7 +53,7 @@ public final class ManualAccessLauncher {
             ManualAccessPolicy.Options options = ManualAccessPolicy.Options.parse(args);
             if (options.help) {
                 System.out.println("NewEra ADB activation: [--audio] [--screen]\n"
-                    + "Main access enables the keyboard on HeadSwap displays and control of the current music: pause when USB disconnects and resume the same session once CarLife is ready.\n"
+                    + "Main access enables the keyboard on NewEra displays and control of the current music: pause when USB disconnects and resume the same session once CarLife is ready.\n"
                     + "On a new installation, USB audio is on and display control is off. Pass --audio for USB audio, and --screen for the panel control selected in settings.\n"
                     + "Service APIs are only available in the activated NewEra process.");
                 return 0;

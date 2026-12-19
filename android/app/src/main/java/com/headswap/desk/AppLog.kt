@@ -11,11 +11,11 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Лог в три места: logcat (тег HeadSwapDesk), файл HeadSwapDesk-<timestamp>.log в getExternalFilesDir(null)
+ * Лог в три места: logcat (тег NewEra), файл NewEra-<timestamp>.log в getExternalFilesDir(null)
  * и кольцо последних строк для экрана. Подробности (hexdump) идут только в logcat и файл.
  */
 object AppLog {
-    const val TAG = "HeadSwapDesk"
+    const val TAG = "NewEra"
     private const val RING = 200
 
     private val ring = ArrayDeque<String>()

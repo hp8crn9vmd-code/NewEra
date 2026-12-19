@@ -10,6 +10,7 @@ class LogShareWirelessTest {
         val dir = Files.createTempDirectory("headswap-log-test").toFile()
         try {
             val expected = listOf(
+                "NewEra-20240102-180000.log",
                 "HeadSwapDesk-20240102-140000.log",
                 "headswap-20240102-100000.log",
                 "HeadSwapDesk-20240101-230000.log",

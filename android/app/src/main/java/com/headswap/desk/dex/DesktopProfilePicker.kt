@@ -53,7 +53,7 @@ internal object DesktopProfilePicker {
         row(carBridgeTitle, selected?.modeId == "carbridge") {
             when (carBridge.size) {
                 0 -> AlertDialog.Builder(activity).setTitle("CarBridge profile")
-                    .setMessage("This profile requires a compatible panel APK from the CarBridge author. The standalone CarBridge Offline v0.43 app doesn't declare the HeadSwap panel interface.")
+                    .setMessage("This profile requires a compatible panel APK from the CarBridge author. The standalone CarBridge Offline v0.43 app doesn't declare the NewEra panel interface.")
                     .setPositiveButton("Got it", null).show()
                 1 -> choose(carBridge.single())
                 else -> AlertDialog.Builder(activity).setTitle("CarBridge profile · choose component")

@@ -142,7 +142,7 @@ internal class DelegatedInputGateway(context: Context,
                     else -> null
                 }
             } catch (e: Exception) {
-                android.util.Log.w("HeadSwapDesk", "IME policy unavailable on display ${entry.id}", e)
+                android.util.Log.w("NewEra", "IME policy unavailable on display ${entry.id}", e)
                 null
             } catch (_: LinkageError) { null }
             val state = if (source != null) "LOCAL confirmed ($source)" else "LOCAL unavailable, retry scheduled"

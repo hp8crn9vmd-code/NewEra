@@ -26,7 +26,7 @@ import org.json.JSONObject
 /** All connections are to the phone itself. There is no arbitrary host or shell-command UI. */
 /** The name shown in Android's paired wireless-debugging devices. Keys remain app-private. */
 internal object AdbClientIdentity {
-    const val NAME = "headswap-desk"
+    const val NAME = "NewEra"
 }
 
 object DexAccess {

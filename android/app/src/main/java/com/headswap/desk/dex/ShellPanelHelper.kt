@@ -30,7 +30,7 @@ import java.util.zip.ZipFile
  */
 @Keep
 object ShellPanelHelper {
-    private const val TAG = "HeadSwapDesk"
+    private const val TAG = "NewEra"
 
     @JvmStatic fun main(args: Array<String>) {
         try {
