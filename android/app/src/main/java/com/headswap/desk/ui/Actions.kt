@@ -68,7 +68,7 @@ object Actions {
 
     /** Observe only; never launch background work from this receiver. */
     @Synchronized fun observeUsbConnection(ctx: Context) {
-        autoConnect.manual = !(DexPrefs(ctx).autoConnectUsb && com.headswap.desk.ads.AdFeed.autoConnectAllowed(ctx))
+        autoConnect.manual = !(DexPrefs(ctx).autoConnectUsb)
         if (!observingUsb) {
             val app = ctx.applicationContext
             app.registerReceiver(object : BroadcastReceiver() {
