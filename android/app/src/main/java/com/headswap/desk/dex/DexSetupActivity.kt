@@ -271,7 +271,7 @@ open class DexSetupActivity : Activity() {
             if (stopped) {
                 observedStop = true
                 cancelContinuation()
-                showState("Stopped", "Reconnect USB or tap “Connect”.")
+                showState("Stopped", if (Actions.isManualConnect()) "Tap “Connect” to start CarLife." else "Reconnect USB or tap “Connect”.")
                 main.postDelayed(this, 500)
                 return
             }
@@ -443,7 +443,7 @@ open class DexSetupActivity : Activity() {
         if (observePhoneActivation(force = true)) return
         when {
             setupRequested && prefs.useDelegated && !DelegatedDesktopAccess.isReady(this) -> showDelegatedSetup()
-            stopped -> showState("Stopped", "Reconnect USB or tap “Connect”.")
+            stopped -> showState("Stopped", if (Actions.isManualConnect()) "Tap “Connect” to start CarLife." else "Reconnect USB or tap “Connect”.")
             WirelessPrefs(this).mode == CarLifeConnectionMode.USB && Actions.isUsbDetachedIdle() -> showUsbDetached()
             BridgeService.alive && CarLifeState.running -> { armed = true; monitorBridge = true; bridgeStartedAt = SystemClock.elapsedRealtime() }
             prefs.useDesktopService -> beginConnect(explicit = false)
@@ -608,6 +608,12 @@ open class DexSetupActivity : Activity() {
             startActivity(Intent(this, WirelessSetupActivity::class.java))
         }
         ui.text(transport, "Automatic: USB when the cable is connected, otherwise the configured wireless head unit.", 13f)
+        ui.toggle(transport, "Connect automatically", prefs.autoConnectUsb) { checked ->
+            prefs.autoConnectUsb = checked
+            Actions.observeUsbConnection(this)
+            renderAccessControls()
+        }
+        ui.text(transport, "Off: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again.", 13f)
         accessChoice = ui.button(activation, "") { chooseAccessMode() }
         accessChangeHint = ui.text(activation, "", 13f)
         phoneActivationSection = ui.group(activation)
@@ -2136,7 +2142,7 @@ open class DexSetupActivity : Activity() {
         code.text.clear()
         phonePairCode.text.clear()
         Actions.stopBridge(this)
-        showState("Stopped", "Reconnect USB or tap “Connect”.")
+        showState("Stopped", if (Actions.isManualConnect()) "Tap “Connect” to start CarLife." else "Reconnect USB or tap “Connect”.")
     }
 
     private fun usbAttached() {

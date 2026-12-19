@@ -55,6 +55,8 @@ object Actions {
 
     @Synchronized fun isUsbAutoStartStopped(): Boolean = autoConnect.stopped
 
+    @Synchronized fun isManualConnect(): Boolean = autoConnect.manual
+
     @Synchronized fun isUsbDetachedIdle(): Boolean = detachedIdle.idle
 
     @Synchronized internal fun connectDecision(explicit: Boolean, serviceAlive: Boolean, sessionReady: Boolean): DexAutoConnectPolicy.Decision {
@@ -66,6 +68,7 @@ object Actions {
 
     /** Observe only; never launch background work from this receiver. */
     @Synchronized fun observeUsbConnection(ctx: Context) {
+        autoConnect.manual = !DexPrefs(ctx).autoConnectUsb
         if (!observingUsb) {
             val app = ctx.applicationContext
             app.registerReceiver(object : BroadcastReceiver() {
@@ -105,7 +108,8 @@ object Actions {
                 return publish(UsbScanState.DETACHED, "USB disconnected. Waiting to reconnect; access retained", reason)
             }
             if (autoConnect.stopped) {
-                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Connection stopped", reason)
+                return publish(UsbScanState.WAITING_FOR_ACCESSORY,
+                    if (autoConnect.manual) "Tap “Connect” to start CarLife" else "Connection stopped", reason)
             }
             if (com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(ctx)) {
                 usbGate.reset()

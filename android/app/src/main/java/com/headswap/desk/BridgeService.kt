@@ -638,6 +638,13 @@ class BridgeService : Service() {
 
     /** ACL_CONNECTED выбранной машины: ждать по Wi-Fi, пока она рядом. Идущую сессию (USB или воздух) не трогаем. */
     private fun onCarAuto() {
+        Actions.observeUsbConnection(this)
+        if (Actions.isManualConnect() && Actions.isUsbAutoStartStopped()) {
+            // Manual connection: the car coming into range never starts CarLife by itself.
+            AppLog.i("AUTO trigger ignored: manual connection, waiting for Connect")
+            if (session == null && host == null && !linkWaiting) finish()
+            return
+        }
         if (WirelessPrefs(this).mode == CarLifeConnectionMode.AUTO && WirelessCarLife.hasCompatibleUsb(this)) {
             Actions.scan(this, "AUTO: USB before Bluetooth wireless trigger")
             return
