@@ -255,15 +255,15 @@ open class DexSetupActivity : Activity() {
                     stopped -> {
                         observedStop = true
                         cancelContinuation()
-                        showState("Stopped", "Tap “Connect” to start a wireless connection.")
+                        showState("Stopped", "Tap Connect to start.")
                     }
-                    desktopConnectionReady() -> showState("$desktopName connected", "Video is being sent to CarLife. ${DesktopAudioState.status}" + lockIsolationHint())
+                    desktopConnectionReady() -> showState(desktopName, DesktopAudioState.status)
                     BridgeService.alive -> showState("Connecting over Wi-Fi…", CarLifeState.status, busy = true)
                     workerBusy.get() || permissionAction != null || shizukuPermissionToken != null ||
                         flow.phase in setOf(DexSetupFlow.Phase.FIND_PAIRING, DexSetupFlow.Phase.PAIRING,
                             DexSetupFlow.Phase.FIND_CONNECT, DexSetupFlow.Phase.PROBING, DexSetupFlow.Phase.ACTIVATING) -> Unit
                     !DesktopAccess.isReadyForProjection(this@DexSetupActivity) -> showAccessSetup()
-                    else -> { armed = false; monitorBridge = false; showState("Ready for Wi-Fi CarLife", CarLifeState.status) }
+                    else -> { armed = false; monitorBridge = false; showState("Ready", "Wi-Fi CarLife") }
                 }
                 requestRender()
                 main.postDelayed(this, nextRefreshDelay())
@@ -273,7 +273,7 @@ open class DexSetupActivity : Activity() {
             if (stopped) {
                 observedStop = true
                 cancelContinuation()
-                showState("Stopped", if (Actions.isManualConnect()) "Tap “Connect” to start CarLife." else "Reconnect USB or tap “Connect”.")
+                showState("Stopped", if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
                 main.postDelayed(this, nextRefreshDelay())
                 return
             }
@@ -295,26 +295,25 @@ open class DexSetupActivity : Activity() {
                     DexState.error != null -> {
                         lastError = DexState.error.orEmpty()
                         armed = false
-                        showState("Desktop didn't start", "$lastError\n\nTap “Connect” to try again. If it keeps happening, tap “Send log”.")
+                        showState("Desktop didn't start", lastError)
                     }
-                    desktopConnectionReady() -> showState("$desktopName connected",
-                        "Desktop video is being sent to CarLife. " + (if (prefs.usbPlaybackAudio)
-                            DesktopAudioState.status else "Audio stays on the phone's regular output.") + lockIsolationHint())
+                    desktopConnectionReady() -> showState(desktopName,
+                        if (prefs.usbPlaybackAudio) DesktopAudioState.status else "Audio on phone")
                     DexState.running && CarLifeState.running -> showState("Waiting for CarLife…",
-                        "The head unit isn't accepting video yet. Open CarLife or stop the connection.", busy = true)
+                        "Open CarLife on the head unit.", busy = true)
                     Actions.lastUsbResult.state == Actions.UsbScanState.FAILED && !BridgeService.alive -> {
                         armed = false
                         lastError = Actions.lastUsbResult.detail.orEmpty()
-                        showState("USB didn't connect", "Check the cable, plug it in again, then tap “Connect”.")
+                        showState("USB didn't connect", "Replug the cable and tap Connect.")
                     }
                     Actions.lastUsbResult.state == Actions.UsbScanState.WAITING_FOR_ACCESSORY -> {
                         showUsbResult(Actions.lastUsbResult)
                     }
                     bridgeStartedAt != 0L && now - bridgeStartedAt > 40_000 -> {
                         armed = false
-                        showState("Desktop video didn't appear", "Tap “Connect” to try again. If it keeps happening, tap “Send log”.")
+                        showState("No video yet", "Tap Connect to retry.")
                     }
-                    BridgeService.alive -> showState("Starting $desktopName…", "Waiting for the CarLife connection and phone video.", busy = true)
+                    BridgeService.alive -> showState("Starting $desktopName…", "Waiting for CarLife.", busy = true)
                 }
             }
             // This only checks USB, never ADB. The USB gate deduplicates permission dialogs/starts.
@@ -476,13 +475,13 @@ open class DexSetupActivity : Activity() {
         if (observePhoneActivation(force = true)) return
         when {
             setupRequested && prefs.useDelegated && !DelegatedDesktopAccess.isReady(this) -> showDelegatedSetup()
-            stopped -> showState("Stopped", if (Actions.isManualConnect()) "Tap “Connect” to start CarLife." else "Reconnect USB or tap “Connect”.")
+            stopped -> showState("Stopped", if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
             WirelessPrefs(this).mode == CarLifeConnectionMode.USB && Actions.isUsbDetachedIdle() -> showUsbDetached()
             BridgeService.alive && CarLifeState.running -> { armed = true; monitorBridge = true; bridgeStartedAt = SystemClock.elapsedRealtime() }
             prefs.useDesktopService -> beginConnect(explicit = false)
             workerBusy.get() -> {
                 deferredConnect = true
-                showState("Finishing the previous check…", "The connection will continue automatically.", busy = true)
+                showState("Finishing previous check…", "", busy = true)
             }
             prefs.hasPaired -> beginConnect(explicit = false)
             else -> showSetup()
@@ -575,19 +574,21 @@ open class DexSetupActivity : Activity() {
             setPadding(0, dp(4), 0, dp(4))
             home.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        ui.brand(header, 44)
+        ui.brand(header, 36)
         val headerCopy = ui.column()
         header.addView(headerCopy, LinearLayout.LayoutParams(0, -2, 1f))
-        ui.text(headerCopy, "NewEra", 22f, true).apply {
+        ui.text(headerCopy, "NewEra", 20f, true).apply {
             setPadding(0, 0, 0, 0)
             isAccessibilityHeading = true
         }
         installedVersions = ui.text(headerCopy, "", 12f).apply { setPadding(0, 0, 0, 0) }
         renderInstalledVersions()
-        ui.iconButton(header, R.drawable.ic_settings, "Settings") { openSettings(true) }
+        ui.iconButton(header, R.drawable.ic_settings, "Settings", framed = false) { openSettings(true) }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = -dp(8)
+        }
         updateSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
         updateTitle = ui.text(updateSection, "", 18f, true)
-        ui.text(updateSection, "Download and install the new NewEra version. Your settings are kept.", 14f)
+        ui.text(updateSection, "Your settings are kept.", 14f)
         val updateActions = ui.buttonRow(updateSection)
         ui.inRow(ui.button(updateActions, "Update now", DesktopSetupViews.Emphasis.PRIMARY) {
             com.headswap.desk.update.Updater.start(this)
@@ -597,10 +598,10 @@ open class DexSetupActivity : Activity() {
             renderUpdateBanner()
         }, first = false)
         initialSetupSection = ui.section(home, highlighted = true)
-        ui.text(initialSetupSection, "Finish setting up NewEra", 18f, true)
+        ui.text(initialSetupSection, "Finish setup", 18f, true)
         initialSetupIntro = ui.group(initialSetupSection)
-        ui.text(initialSetupIntro, "Two quick steps: permissions and activation. Do this once before the first connection to the head unit.", 14f)
-        ui.button(initialSetupIntro, "Set up the app", DesktopSetupViews.Emphasis.PRIMARY) {
+        ui.text(initialSetupIntro, "Permissions and activation, once.", 14f)
+        ui.button(initialSetupIntro, "Start setup", DesktopSetupViews.Emphasis.PRIMARY) {
             startActivity(Intent(this, DesktopOnboardingActivity::class.java))
         }
         settingsNavigator = DesktopSettingsNavigator(ui, settingsPage, settings) {
@@ -637,11 +638,11 @@ open class DexSetupActivity : Activity() {
         }
         phoneScreenHint = ui.text(connection, "", 13f)
 
-        val options = ui.section(home, "Connection options")
+        val options = ui.section(home, "Options")
         desktopChoice = ui.button(options, "Profile: $desktopProfileName ▾") {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }
-        desktopChoiceHint = ui.text(options, "", 13f)
+        desktopChoiceHint = ui.text(options, "", 13f).apply { visibility = View.GONE }
         connectionModeChoice = ui.button(options, "") {
             if (!accessChoiceLocked()) {
                 val wireless = WirelessPrefs(this)
@@ -657,7 +658,7 @@ open class DexSetupActivity : Activity() {
         ui.help(connectionModeChoice, "Connection type") {
             "USB uses the cable. Wi-Fi uses the configured wireless head unit. Automatic uses USB when the cable is connected, otherwise Wi-Fi."
         }
-        wirelessSetupButton = ui.button(options, "Set up wireless head unit") {
+        wirelessSetupButton = ui.button(options, "Wireless setup") {
             startActivity(Intent(this, WirelessSetupActivity::class.java))
         }
         val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb) { checked ->
@@ -687,9 +688,9 @@ open class DexSetupActivity : Activity() {
         computerActivationSection = ui.group(activation)
         computerActivationInstructions = ui.text(computerActivationSection, "", 14f).apply { setTextIsSelectable(true) }
         ui.text(computerActivationSection,
-            "The commands grant NewEra its access. On Android 17, automatic restore after reconnecting USB also needs one Wi-Fi activation.", 13f)
+            "On Android 17, auto-restore after USB reconnect also needs one Wi-Fi activation.", 13f)
         if (wizardStep) {
-            ui.text(computerActivationSection, "The button below copies the commands for a computer. Run them in a terminal and finish setup here.", 13f)
+            ui.text(computerActivationSection, "Copies the commands to run on a computer.", 13f)
             wizardComputerAction = ui.button(computerActivationSection, "Activate", DesktopSetupViews.Emphasis.PRIMARY) {
                 val guide = DesktopActivationGuide.instructions(prefs.usbPlaybackAudio, prefs.desktopPanelControl)
                 getSystemService(android.content.ClipboardManager::class.java)
@@ -720,7 +721,7 @@ open class DexSetupActivity : Activity() {
             renderAccessControls()
         }
         adbAdvanced = ui.group(activation)
-        ui.text(adbAdvanced, "These fields usually aren't needed. Here you can manually enter this phone's details from the debugging settings.", 13f)
+        ui.text(adbAdvanced, "Usually not needed.", 13f)
         host = field(adbAdvanced, "This phone's IP", prefs.host, 1004, address = true)
         pairPort = field(adbAdvanced, "Port from the code dialog", "", 1002).apply { isSaveEnabled = false }
         connectPort = field(adbAdvanced, "Port from the main debugging screen", prefs.connectPort.takeIf { it > 0 }?.toString().orEmpty(), 1001)
@@ -886,7 +887,7 @@ open class DexSetupActivity : Activity() {
             "In “NewEra access” mode, music resumes once video and audio are ready. Open the player and start a track first: this feature resumes existing playback. Auto-resume isn't available in Shizuku mode yet."
         }
         phoneSettings = settingsNavigator.subpage("phone-display", "Phone screen control", "")
-        ui.text(phoneSettings, "When control is off, the phone manages its own screen. When on, NewEra turns the screen off while connected to CarLife.")
+        ui.text(phoneSettings, "Turn the phone screen off while connected.", 14f)
         panelControlChoice = ui.toggle(phoneSettings, "Phone display control", prefs.desktopPanelControl) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked()) {
                 prefs.desktopPanelControl = checked
@@ -1292,7 +1293,7 @@ open class DexSetupActivity : Activity() {
             if (WirelessCarLife.startReady(this)) {
                 monitorBridge = true
                 bridgeStartedAt = SystemClock.elapsedRealtime()
-                showState("Connecting over Wi-Fi…", "Open wireless CarLife on the head unit.", busy = true)
+                showState("Connecting over Wi-Fi…", "Open CarLife on the head unit.", busy = true)
             } else {
                 armed = false
                 showState("Set up Wi-Fi CarLife", WirelessCarLife.unavailableReason(this) ?: CarLifeState.status)
@@ -1325,9 +1326,9 @@ open class DexSetupActivity : Activity() {
         setup.visibility = View.GONE
         shizukuSetup.visibility = View.GONE
         if (DelegatedDesktopAccess.isReady(this)) {
-            showState("NewEra access active", "Connect CarLife using the selected method. The desktop will start automatically.")
+            showState("Ready", "Tap Connect to start.")
         } else {
-            showState("Activation required", "Activate NewEra, then connect CarLife using the selected method.")
+            showState("Activation needed", "Activate NewEra once to connect.")
         }
     }
 
@@ -1755,7 +1756,7 @@ open class DexSetupActivity : Activity() {
         if (version != updateShown) {
             updateShown = version
             updateSection.visibility = if (version == null) View.GONE else View.VISIBLE
-            if (version != null) updateTitle.updateText("NewEra $version is available")
+            if (version != null) updateTitle.updateText("Update $version available")
         }
         if (settingsShown && ::updateStatus.isInitialized) {
             val available = com.headswap.desk.update.Updater.available(this)
@@ -1897,14 +1898,6 @@ open class DexSetupActivity : Activity() {
         })
     }
 
-    private fun lockIsolationHint(): String {
-        if (prefs.desktopMode == DesktopModePolicy.SAMSUNG_DEX) return ""
-        return "\n" + when (DexState.independentPhoneLock) {
-            true -> "Locking the phone doesn't turn off the head unit screen."
-            false -> "For this firmware, use NewEra screen-off."
-            null -> "Display independence from the lock screen isn't confirmed yet."
-        }
-    }
 
     private fun renderConnectionControl() {
         val wireless = !WirelessCarLife.preferUsb(this)
@@ -1936,8 +1929,7 @@ open class DexSetupActivity : Activity() {
         connectButton.isEnabled = !phoneLaunchCommitted && !PhonePairingService.active
         connectButton.contentDescription = state.label
         connectButton.tooltipText = null
-        connectButtonHint.updateText("The connection isn't ready yet. You can stop waiting.")
-        connectButtonHint.visibility = if (state == DesktopConnectionButtonPolicy.State.CONNECTING && !phoneLaunchCommitted) View.VISIBLE else View.GONE
+        connectButtonHint.visibility = View.GONE
 
     }
 
@@ -1973,7 +1965,9 @@ open class DexSetupActivity : Activity() {
         })
         val enabled = (canBlankPanel || DexState.phoneScreenOff) && !DexState.phoneScreenBusy
         if (phoneScreenButton.isEnabled != enabled) phoneScreenButton.isEnabled = enabled
-        phoneScreenHint.updateText(DexState.phoneScreenError ?: idleModeHelp)
+        // The method explanation lives behind ⓘ in Settings; home shows only errors.
+        phoneScreenHint.updateText(DexState.phoneScreenError.orEmpty())
+        if (phoneScreenHint.text.isEmpty()) phoneScreenHint.visibility = View.GONE
     }
 
     private fun togglePhoneScreen() {
@@ -2005,9 +1999,9 @@ open class DexSetupActivity : Activity() {
                 monitorBridge = true
                 if (bridgeStartedAt == 0L) bridgeStartedAt = SystemClock.elapsedRealtime()
                 if (desktopConnectionReady()) {
-                    showState("$desktopName connected", "Video is already being sent via CarLife.")
+                    showState(desktopName, "")
                 } else {
-                    showState("Starting $desktopName…", "Connection already in progress. Wait for the picture.", busy = true)
+                    showState("Starting $desktopName…", "", busy = true)
                 }
                 return
             }
@@ -2015,7 +2009,7 @@ open class DexSetupActivity : Activity() {
                 Actions.stopBridge(this, userInitiated = false)
                 cancelContinuation()
                 restartAt = SystemClock.elapsedRealtime()
-                showState("Restarting connection…", "This will take a few seconds.", busy = true)
+                showState("Restarting…", "", busy = true)
                 return
             }
             DexAutoConnectPolicy.Decision.CONNECT -> Unit
@@ -2041,7 +2035,7 @@ open class DexSetupActivity : Activity() {
                 beginConnect(explicit = true)
             } else if (SystemClock.elapsedRealtime() - restartAt > 5_000) {
                 restartAt = 0
-                showState("Couldn't stop the desktop", "Tap “Stop” and reconnect.")
+                showState("Couldn't stop", "Tap Disconnect and try again.")
             }
         } else if (deferredConnect && !workerBusy.get()) {
             deferredConnect = false
@@ -2222,7 +2216,7 @@ open class DexSetupActivity : Activity() {
         code.text.clear()
         phonePairCode.text.clear()
         Actions.stopBridge(this)
-        showState("Stopped", if (Actions.isManualConnect()) "Tap “Connect” to start CarLife." else "Reconnect USB or tap “Connect”.")
+        showState("Stopped", if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
     }
 
     private fun usbAttached() {
@@ -2258,20 +2252,18 @@ open class DexSetupActivity : Activity() {
             Actions.UsbScanState.WAITING_FOR_ACCESSORY -> {
                 monitorBridge = false
                 bridgeStartedAt = 0
-                showState("Ready to connect automatically", if (prefs.useDesktopService)
-                    "Open CarLife on the head unit and connect the USB cable. The desktop will start automatically; Wi-Fi and pairing aren't needed to connect."
-                else "Open CarLife on the head unit and connect a USB data cable.")
+                showState("Ready", "Open CarLife on the head unit and plug in USB.")
             }
-            Actions.UsbScanState.PERMISSION_REQUESTED -> showState("Allow USB access", "Confirm the system prompt on the phone. The desktop will then start automatically.")
+            Actions.UsbScanState.PERMISSION_REQUESTED -> showState("Allow USB access", "Confirm the prompt on the phone.")
             Actions.UsbScanState.STARTING, Actions.UsbScanState.ALREADY_RUNNING -> {
                 monitorBridge = true
                 if (bridgeStartedAt == 0L) bridgeStartedAt = SystemClock.elapsedRealtime()
-                showState("Starting $desktopName…", "Waiting for the CarLife connection and phone video.", busy = true)
+                showState("Starting $desktopName…", "Waiting for CarLife.", busy = true)
             }
             Actions.UsbScanState.FAILED -> {
                 armed = false
                 lastError = result.detail.orEmpty()
-                showState("USB didn't connect", "Allow USB access or reconnect the cable, then tap “Connect”.")
+                showState("USB didn't connect", "Allow USB access or replug, then tap Connect.")
             }
         }
     }
@@ -2281,9 +2273,9 @@ open class DexSetupActivity : Activity() {
         bridgeStartedAt = 0
         lastError = ""
         if (BridgeService.alive) {
-            showState("USB disconnected", "A short pause to reconnect. If the cable isn't reconnected, the session will end automatically.")
+            showState("USB disconnected", "Waiting briefly for the cable.")
         } else {
-            showState("Session stopped", "You can connect the phone to a computer. The next time it connects to CarLife, the desktop will start automatically if access is active.")
+            showState("Session stopped", "")
         }
     }
 
@@ -2299,6 +2291,8 @@ open class DexSetupActivity : Activity() {
         val panelWarning = prefs.useDelegated && DelegatedPanelAccess.unsupportedThisActivation &&
             !explanation.contains(PhoneActivationPolicy.PANEL_MESSAGE)
         hint.updateText(if (panelWarning) explanation + "\n" + PhoneActivationPolicy.PANEL_MESSAGE else explanation)
+        val hintVisibility = if (hint.text.isEmpty()) View.GONE else View.VISIBLE
+        if (hint.visibility != hintVisibility) hint.visibility = hintVisibility
         screenBusy = busy
         val visibility = if (busy) View.VISIBLE else View.GONE
         if (progress.visibility != visibility) progress.visibility = visibility

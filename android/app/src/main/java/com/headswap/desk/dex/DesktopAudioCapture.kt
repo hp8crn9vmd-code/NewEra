@@ -18,7 +18,7 @@ object DesktopAudioAccess {
 }
 
 object DesktopAudioState {
-    @Volatile var status = "CarLife audio is off"
+    @Volatile var status = "Audio on phone"
     @Volatile var running = false
     @Volatile var error: String? = null
     @Volatile var pcmBytes = 0L
@@ -72,7 +72,7 @@ class DesktopAudioCapture(context: Context) {
         canCaptureOutput = null
         usb = false
         DesktopAudioState.running = false
-        DesktopAudioState.status = if (DexPrefs(context).usbPlaybackAudio) "Audio: waiting for CarLife connection" else "CarLife audio is off"
+        DesktopAudioState.status = if (DexPrefs(context).usbPlaybackAudio) "Audio: waiting for CarLife" else "Audio on phone"
     }
 
     fun close() { detach(); closed = true }
@@ -96,12 +96,12 @@ class DesktopAudioCapture(context: Context) {
             failed = false // a user setting/access/session transition allows a fresh attempt
             DesktopAudioState.running = false
             DesktopAudioState.status = when {
-                !enabled -> "CarLife audio is off"
-                !delegated -> "CarLife audio is available in “Access from computer” mode"
-                !ready -> "To enable audio, activate NewEra access"
-                !permission -> "To enable audio, activate access again with the --audio option"
-                !usb -> "Audio: waiting for CarLife connection"
-                !current.isCarlifeStarted -> "Audio: waiting for CarLife to start"
+                !enabled -> "Audio on phone"
+                !delegated -> "Audio on phone"
+                !ready -> "Audio needs activation"
+                !permission -> "Audio needs reactivation"
+                !usb -> "Audio: waiting for CarLife"
+                !current.isCarlifeStarted -> "Audio: waiting for CarLife"
                 !current.audioViaUsb -> "The head unit requested audio over Bluetooth"
                 !outputFresh -> "Audio paused: the head unit isn't accepting the stream"
                 else -> "Audio: connection closed"
@@ -112,7 +112,7 @@ class DesktopAudioCapture(context: Context) {
             DesktopAudioState.error = null
             DesktopAudioState.pcmBytes = 0
             DesktopAudioState.nonSilentBuffers = 0
-            DesktopAudioState.status = "Connecting CarLife audio…"
+            DesktopAudioState.status = "Audio: connecting…"
             Thread({ runCapture(capture) }, "headswap-playback-audio").start()
         }
     }
@@ -120,8 +120,8 @@ class DesktopAudioCapture(context: Context) {
     private fun updateSignalStatus(capture: Capture, hasSignal: Boolean) {
         main.post {
             if (worker === capture && !capture.cancelled.get()) {
-                DesktopAudioState.status = if (hasSignal) "Audio is being sent to CarLife"
-                    else "CarLife audio connected. Waiting for music or a prompt"
+                DesktopAudioState.status = if (hasSignal) "Audio via CarLife"
+                    else "Audio via CarLife · idle"
             }
         }
     }
@@ -147,7 +147,7 @@ class DesktopAudioCapture(context: Context) {
             }
             main.post { if (worker === capture && !capture.cancelled.get()) {
                 DesktopAudioState.running = true
-                DesktopAudioState.status = "CarLife audio connected. Waiting for music or a prompt"
+                DesktopAudioState.status = "Audio via CarLife · idle"
             } }
             AppLog.i("DESKTOP AUDIO: registered AudioMix LOOP_BACK media/navigation/assistant; PCM 48000 Hz stereo16 started")
             var nextReport = SystemClock.elapsedRealtime() + 10_000L

@@ -153,20 +153,24 @@ internal class DesktopSetupViews(private val context: Context) {
     }
 
     /** Square icon-only button (48 dp target, outlined) with a tinted vector icon. */
-    fun iconButton(parent: LinearLayout, icon: Int, description: String, action: () -> Unit): android.widget.ImageButton =
+    fun iconButton(parent: LinearLayout, icon: Int, description: String, framed: Boolean = true,
+        action: () -> Unit): android.widget.ImageButton =
         android.widget.ImageButton(context).apply {
             setImageResource(icon)
-            imageTintList = ColorStateList.valueOf(primary)
-            scaleType = ImageView.ScaleType.CENTER
+            imageTintList = ColorStateList.valueOf(if (framed) primary else secondary)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = description
             tooltipText = description
-            val shape = GradientDrawable().apply {
+            val frame = if (framed) GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
                 setColor(NewEraPalette.surface)
                 setStroke(dp(1), NewEraPalette.outline)
-            }
-            background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), shape, null)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            } else null
+            // Unframed: a quiet 22 dp glyph with a round ripple, still a 48 dp touch target.
+            background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), frame,
+                if (framed) null else GradientDrawable().apply { setShape(GradientDrawable.OVAL); setColor(Color.WHITE) })
+            val inset = dp(if (framed) 12 else 13)
+            setPadding(inset, inset, inset, inset)
             setOnClickListener { action() }
             parent.addView(this, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
@@ -177,7 +181,7 @@ internal class DesktopSetupViews(private val context: Context) {
             gravity = Gravity.CENTER_VERTICAL
             parent.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        iconButton(row, com.headswap.desk.R.drawable.ic_back, backLabel, back)
+        iconButton(row, com.headswap.desk.R.drawable.ic_back, backLabel, action = back)
         return text(row, title, 22f, true).apply {
             isAccessibilityHeading = true
             setPadding(dp(12), 0, 0, 0)
