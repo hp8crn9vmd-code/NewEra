@@ -55,8 +55,8 @@ object AdFeed {
     }
 
 
-    fun lastFullscreen(ctx: Context): Long = prefs(ctx).getLong("fullscreenAt", 0)
-    fun markFullscreen(ctx: Context) = prefs(ctx).edit().putLong("fullscreenAt", System.currentTimeMillis()).apply()
+    fun lastFullscreen(ctx: Context): Long = prefs(ctx).getLong("fullscreenShownAt", 0)
+    fun markFullscreen(ctx: Context) = prefs(ctx).edit().putLong("fullscreenShownAt", System.currentTimeMillis()).apply()
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
