@@ -100,7 +100,6 @@ open class DexSetupActivity : Activity() {
     private lateinit var activationRepairHint: TextView
     private lateinit var activationRepairButton: Button
     private var phoneLaunchCommitted = false
-    private var geminiDimPending = false
     private var endingComputerAccess = false
     private var restoringDebugMode = false
     private var phoneStatusSeen = ""
@@ -253,8 +252,6 @@ open class DexSetupActivity : Activity() {
         const val EXTRA_SHOW_ACTIVATION = "com.headswap.desk.SHOW_ACTIVATION"
         const val EXTRA_COMPUTER_ACTIVATION = "com.headswap.desk.COMPUTER_ACTIVATION"
         const val EXTRA_SHOW_PERMISSIONS = "com.headswap.desk.SHOW_PERMISSIONS"
-        /** Sent by GeminiLive once a Live session started: show the black curtain over the phone. */
-        const val EXTRA_DIM_FOR_GEMINI_LIVE = "com.headswap.desk.DIM_FOR_GEMINI_LIVE"
         const val EXTRA_RETURN_TO_SETUP = "com.headswap.desk.RETURN_TO_SETUP"
         private const val REQUEST_NETWORK = 2
         private const val REQUEST_PAIRING_NOTIFICATIONS = 21
@@ -452,7 +449,6 @@ open class DexSetupActivity : Activity() {
         prefs.enabled = true
         setupRequested = savedInstanceState?.getBoolean("setup_requested") == true || intent.getBooleanExtra(EXTRA_SHOW_ACTIVATION, false)
         manualAdbOpen = savedInstanceState?.getBoolean("manual_adb_open") == true
-        geminiDimPending = savedInstanceState == null && takeGeminiDim(intent)
         buildView()
         openSettings(savedInstanceState?.getBoolean("settings_open") == true)
         settingsNavigator.restore(savedInstanceState)
@@ -489,14 +485,6 @@ open class DexSetupActivity : Activity() {
         if (intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false)) openPermissionSettings()
         if (intent.getBooleanExtra(EXTRA_COMPUTER_ACTIVATION, false)) showComputerActivationHelp()
         if (intent.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED && visible) usbAttached()
-        if (takeGeminiDim(intent)) geminiDimPending = true
-    }
-
-    /** Consumes the extra so a recreated Activity never dims again on its own. */
-    private fun takeGeminiDim(intent: Intent?): Boolean {
-        if (intent?.getBooleanExtra(EXTRA_DIM_FOR_GEMINI_LIVE, false) != true) return false
-        intent.removeExtra(EXTRA_DIM_FOR_GEMINI_LIVE)
-        return true
     }
 
     override fun onStart() {
@@ -556,17 +544,6 @@ open class DexSetupActivity : Activity() {
         navigationChoice.control.isChecked = clusterPrefs.metaNavi
         streetNamesChoice.control.isChecked = clusterPrefs.metaNaviStreetNames
         phoneIdle.onStart()
-        if (geminiDimPending) {
-            geminiDimPending = false
-            // Gemini Live keeps listening in the background; the curtain keeps the phone awake but black.
-            // Double-tap still returns, and the user's own dim/panel settings still decide what happens.
-            main.postDelayed({
-                if (!isFinishing && !isDestroyed && com.headswap.desk.gemini.GeminiLive.session != null) {
-                    val shown = phoneIdle.showNow(manualCurtain = true)
-                    AppLog.i("GEMINI LIVE: phone curtain=$shown", false)
-                }
-            }, 400L)
-        }
         ads.reset()
         refreshAds()
         // A 7-day unlock that ran out turns the setting off, visibly.
@@ -778,15 +755,6 @@ open class DexSetupActivity : Activity() {
             "On: CarLife starts as soon as the cable is connected.\n\nOff: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again."
         }
         autoConnectHint = ui.text(options, "", 13f).apply { visibility = View.GONE }
-        ui.choice(options, "Gemini widget on car screen ▾") {
-            startActivity(Intent(this, com.headswap.desk.gemini.GeminiWidgetSetupActivity::class.java))
-        }
-        val geminiDim = ui.toggle(options, "Dim phone during Gemini Live", prefs.geminiLiveDim) { checked ->
-            prefs.geminiLiveDim = checked
-        }
-        ui.help(geminiDim.row, "Dim phone during Gemini Live") {
-            "On: when Gemini Live starts while connected to the car, the phone returns to NewEra's black screen. Live keeps listening and answers through the car. Double-tap the phone screen to wake it.\n\nOff: Gemini stays open on the phone."
-        }
         val quickActions = ui.buttonRow(home).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) }
         updateTile = ui.tile(quickActions, R.drawable.ic_refresh, "Check for updates", first = true) {
             if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
