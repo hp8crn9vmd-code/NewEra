@@ -9,7 +9,7 @@ Status: Integration in progress. Legacy runtime entry points disconnected; AdMob
 - [ ] 01.05 Implement reserve accounting: 12 hours per verified reward, maximum 60 hours; no duplicate grants, no overflow, no clock rollback benefit.
 - [ ] 01.06 Implement premium automotive five-segment reserve UI on phone only.
 - [ ] 01.07 Keep normal app usage available when users decline ads; reserve unlocks optional enhancements only. No ads during connection, driving or active sessions.
-- [ ] 01.08 Implement signed server-side reward verification, idempotency and offline entitlement recovery. Production grants blocked until backend is configured and verified.
+- [ ] 01.08 Implement device-local encrypted reward ledger using Android Keystore, SDK reward callbacks, atomic deduplication, monotonic countdown and conservative reboot recovery. No server or account required.
 - [ ] 01.09 Test no-fill, cancellation, duplicate callbacks, expiry, reconnect, process death, offline and safety.
 - [ ] 01.10 Build one test APK after checks pass.
 
@@ -27,7 +27,7 @@ Android rewarded test unit: ca-app-pub-3940256099942544/5224354917
 Production serving remains subject to Google review and limits for unpublished apps.
 No changes to CarLife protocol, video, audio, touch or USB/Wi-Fi transport unless a verified regression requires a fix.
 No release or completion claim without test evidence. No production ads for developer self-testing.
-Open decisions: exact optional premium features, entitlement time semantics, verification backend hosting and privacy configuration.
+Open decisions: exact optional premium features, entitlement time semantics, privacy configuration and conservative reboot recovery policy.
 
 ## Implementation evidence
 - 7adb7ab: legacy remote configuration disabled.
@@ -40,4 +40,7 @@ Open decisions: exact optional premium features, entitlement time semantics, ver
 - 132b972 / eb7dd20 / 211e9f0 / bd9d906: backend schema, SSV contract, verifier and disabled callback endpoint.
 - cbc4461 / d9608d7: signing and Android verification primitives.
 - bc46770 / a98a1b6: deployment template and SQLite regression test source.
-Next: execute tests, resolve SDK dependencies, implement authenticated account/recharge/entitlement endpoints, fix delayed callback and concurrent request handling, provision hosting and keys. Production remains disabled. No acceptance gates marked complete without evidence.
+## Architecture decision — local only
+User approved device-local accounting. Cloudflare/SSV code is retained as inactive research, not a deployment dependency. GitHub Pages may host static privacy documentation only. Production rewards use the AdMob SDK earned-reward callback, not a custom server. Test and production ledgers must remain separate. Local storage cannot guarantee tamper resistance on rooted or modified devices. No core functionality is gated. Production remains disabled pending consent, safety, accounting and regression validation.
+
+Next: implement Keystore-backed local ledger, wire reward callback and lifecycle safety, execute tests and resolve dependencies before the first APK. No acceptance gates marked complete without evidence.
