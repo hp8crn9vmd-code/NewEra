@@ -612,8 +612,15 @@ open class DexSetupActivity : Activity() {
         }
         restrictedSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
         ui.text(restrictedSection, "Allow restricted settings", 18f, true)
-        ui.text(restrictedSection, "Android locks notification access until this is on.", 14f)
-        ui.button(restrictedSection, "Show me how", DesktopSetupViews.Emphasis.PRIMARY) { RestrictedSettings.guide(this) }
+        ui.text(restrictedSection, "Needed before notification access can be turned on.", 14f)
+        val restrictedActions = ui.buttonRow(restrictedSection)
+        ui.inRow(ui.button(restrictedActions, "Show me how", DesktopSetupViews.Emphasis.PRIMARY) {
+            RestrictedSettings.guide(this) { settingsNavigatorOpenPermissions() }
+        }, first = true)
+        ui.inRow(ui.button(restrictedActions, "Hide", DesktopSetupViews.Emphasis.QUIET) {
+            RestrictedSettings.hideCard(this)
+            restrictedSection.visibility = View.GONE
+        }, first = false)
         settingsNavigator = DesktopSettingsNavigator(ui, settingsPage, settings) {
             if (wizardStep) returnToWizardPermissions() else if (intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) finish() else openSettings(false)
         }
@@ -941,8 +948,7 @@ open class DexSetupActivity : Activity() {
         ui.help(idleTimeoutChoice, "Phone screen timeout") {
             "Choose the idle time while connected to CarLife. “Same as phone” uses the system timeout; “No timer” disables automatic screen-off.\n\n$idleModeHelp"
         }
-        // The shade is disabled for now: keep its controls built but out of sight instead of a dead block.
-        val notices = settingsNavigator.block("Notifications on the head unit screen").apply { visibility = View.GONE }
+        val notices = settingsNavigator.block("Notifications on the head unit screen")
         val shade = ui.toggle(notices, "Show notification shade", false) {}
         shade.setEnabled(false)
         ui.help(shade.row, "Show notification shade") {
@@ -1008,7 +1014,6 @@ open class DexSetupActivity : Activity() {
         ui.help(ui.text(permissions, "Permission status", 16f, true), "Permission status") {
             "A green check means access is granted, a red cross means it isn't. Tap a row to set up the permission. The status updates when you return."
         }
-        activationAccessRow = ui.permission(permissions, "Desktop access") { openActivationSetup() }
         appPermissionList = ui.group(permissions)
         refreshPermissionList()
     }
@@ -1016,7 +1021,11 @@ open class DexSetupActivity : Activity() {
     private fun refreshPermissionList() {
         if (!::appPermissionList.isInitialized) return
         appPermissionList.removeAllViews()
-        DesktopPermissionList(this, ui).headswap(appPermissionList)
+        DesktopPermissionList(this, ui).headswap(appPermissionList) { parent ->
+            activationAccessRow = ui.permission(parent, "Desktop access") { openActivationSetup() }
+            val access = DesktopAccess.isReady(this)
+            activationAccessRow.update(access, if (access) "Permissions granted" else "App activation required")
+        }
     }
 
     private fun hasNotificationAccess(): Boolean = runCatching {
@@ -1047,7 +1056,8 @@ open class DexSetupActivity : Activity() {
             else -> "All set"
         })
         val access = DesktopAccess.isReady(this)
-        activationAccessRow.update(access, if (access) "Permissions granted" else "App activation required")
+        if (::activationAccessRow.isInitialized)
+            activationAccessRow.update(access, if (access) "Permissions granted" else "App activation required")
     }
 
     private fun openNotificationSettings(primary: Intent, fallback: String, instructions: String) {
@@ -1366,6 +1376,8 @@ open class DexSetupActivity : Activity() {
         startActivity(Intent(this, DesktopOnboardingActivity::class.java))
         finish()
     }
+
+    private fun settingsNavigatorOpenPermissions() = openPermissionSettings()
 
     private fun openPermissionSettings() {
         openSettings(true)

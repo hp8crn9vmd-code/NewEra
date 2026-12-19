@@ -19,4 +19,11 @@ class RestrictedSettingsPolicyTest {
         assertFalse(RestrictedSettingsPolicy.blocking(allowed = true, notificationAccessGranted = false))
         assertFalse(RestrictedSettingsPolicy.blocking(allowed = null, notificationAccessGranted = false))
     }
+
+    @Test fun allowedOpWithoutNotificationAccessIsUnknownNotDone() {
+        assertTrue(RestrictedSettingsPolicy.status(allowed = true, notificationAccessGranted = true) == true)
+        assertTrue(RestrictedSettingsPolicy.status(allowed = true, notificationAccessGranted = false) == null)
+        assertTrue(RestrictedSettingsPolicy.status(allowed = null, notificationAccessGranted = false) == null)
+        assertTrue(RestrictedSettingsPolicy.status(allowed = false, notificationAccessGranted = false) == false)
+    }
 }

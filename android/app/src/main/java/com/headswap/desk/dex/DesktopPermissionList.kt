@@ -51,50 +51,61 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             }
         }
     }
-    fun headswap(parent: LinearLayout) {
+    /**
+     * Ordered by what activation needs first: debugging, then [afterDebugging] (e.g. desktop access),
+     * notifications, restricted settings before the notification access they unlock, then the rest.
+     */
+    fun headswap(parent: LinearLayout, afterDebugging: ((LinearLayout) -> Unit)? = null) {
         val pkg = activity.packageName
         val debug = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         val wireless = PhonePairingService.wirelessDebuggingIntent()
         val wifi = runCatching { Settings.Global.getString(activity.contentResolver, "adb_wifi_enabled") }.getOrNull()
         row(parent, "Wireless debugging (Wi-Fi)", when (wifi) { "1" -> true; "0" -> false; else -> null },
-            "For activation from the phone with a code. Wi-Fi isn't needed to stream the desktop over USB.") { settings(wireless, debug, Intent(Settings.ACTION_SETTINGS)) }
+            "For activation from the phone with a 6-digit code.") { settings(wireless, debug, Intent(Settings.ACTION_SETTINGS)) }
+        val usb = DesktopUsbDebugging.state(activity)
+        row(parent, "USB debugging", when (usb) {
+            DesktopUsbDebuggingPolicy.State.ENABLED -> true
+            DesktopUsbDebuggingPolicy.State.DISABLED -> false
+            else -> null
+        }, "For activation from a computer and restoring the display over cable.") { settings(debug, Intent(Settings.ACTION_SETTINGS)) }
+        afterDebugging?.invoke(parent)
         val blocked = PhonePairingService.notificationBlock(activity, needsCode = true)
         row(parent, "NewEra notifications", blocked == null, when (blocked) {
             PairingNotificationBlock.CODE_CHANNEL -> "Turn on the “Pairing code entry” channel."
             PairingNotificationBlock.PROGRESS_CHANNEL -> "Turn on the “NewEra activation” channel."
-            else -> "Activation status and code entry right in the notification."
+            else -> "Activation status and code entry in the notification."
         }) {
             if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                 activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST)
             else settings(PhonePairingService.notificationSettings(activity, blocked ?: PairingNotificationBlock.APP), details(pkg))
         }
         val component = ComponentName(activity, ClusterNavigationListener::class.java)
-        val restricted = RestrictedSettings.allowed(activity)
         val listenerGranted = activity.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
-        if (restricted != null) row(parent, "Allow restricted settings", restricted || listenerGranted,
-            "Android requires this before notification access can be turned on. App info → ⋮ → Allow restricted settings.") {
-            if (restricted) RestrictedSettings.openAppInfo(activity) else RestrictedSettings.guide(activity)
-        }
-        row(parent, "NewEra notification access", listenerGranted,
-            "For navigation prompts on the instrument cluster and HUD.") {
-            if (RestrictedSettingsPolicy.blocking(restricted, listenerGranted)) { RestrictedSettings.guide(activity); return@row }
+        val openListener = {
             settings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                 .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString()), Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+        val restricted = RestrictedSettings.status(activity)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) row(parent, "Allow restricted settings", restricted,
+            if (restricted == true) "Allowed." else "Needed first, or notification access stays blocked. App info → ⋮ → Allow restricted settings.") {
+            if (restricted == true) RestrictedSettings.openAppInfo(activity) else RestrictedSettings.guide(activity) { openListener() }
+        }
+        row(parent, "NewEra notification access", listenerGranted,
+            "For navigation prompts on the instrument cluster and HUD.") {
+            if (!listenerGranted && restricted == false) RestrictedSettings.guide(activity) { openListener() } else openListener()
+        }
+        row(parent, "Display over other apps", Settings.canDrawOverlays(activity),
+            "For the notification shade on the head unit screen.") {
+            settings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri(pkg)), details(pkg))
+        }
         val battery = DesktopOnboardingActivity.batteryExempt(activity)
-        row(parent, "Unrestricted battery usage", battery, "Helps keep the connection to the head unit in the background.") {
+        row(parent, "Unrestricted battery usage", battery, "Keeps the connection to the head unit alive in the background.") {
             if (battery) settings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details(pkg))
             else DesktopOnboardingActivity.requestBatteryExemption(activity)
         }
         row(parent, "Install updates", pm.canRequestPackageInstalls(), "Needed to install NewEra updates from inside the app.") {
             settings(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri(pkg)), details(pkg))
         }
-        val usb = DesktopUsbDebugging.state(activity)
-        row(parent, "USB debugging", when (usb) {
-            DesktopUsbDebuggingPolicy.State.ENABLED -> true
-            DesktopUsbDebuggingPolicy.State.DISABLED -> false
-            else -> null
-        }, "For activation from a computer and restoring the independent display over cable on Android 17.") { settings(debug, Intent(Settings.ACTION_SETTINGS)) }
         runtime(parent, pkg)
     }
     companion object {
