@@ -8,7 +8,8 @@ import android.widget.*
 import java.util.Locale
 
 /** Phone-only sandbox UI; never grants access to production features. */
-class ReserveCard(private val activity: Activity, private val safe: () -> Boolean) : LinearLayout(activity) {
+class ReserveCard(private val activity: Activity, private val blockedReason: () -> String?) : LinearLayout(activity) {
+    private val safe: () -> Boolean = { blockedReason() == null }
     private val store = ReserveTestStore(activity)
     private val localStore = LocalReserveStore(activity)
     private val gauge = Gauge()
@@ -124,6 +125,8 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         recharge.isEnabled = !controller.isBusy() && safe() &&
             if (ReserveTestAds.PRODUCTION_ENABLED) localStore.canRecharge()
             else seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+        val reason = blockedReason()
+        if (!controller.isBusy() && reason != null) status.text = reason
         recharge.alpha = if (recharge.isEnabled) 1f else .58f
         recharge.contentDescription = if (recharge.isEnabled) "Watch a reward video to add twelve hours" else "Recharge currently unavailable"
     }
