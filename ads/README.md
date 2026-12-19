@@ -6,9 +6,9 @@ Ads appear on the **phone only**. They never appear on the head unit, during a C
 
 | Slot | Where | When |
 | --- | --- | --- |
-| `hero` | Under the connection card | From day `quietDays`. A live sponsor takes it first, otherwise the web tag |
-| `bottom` | End of the home page | From day `fullDays`. Loads only when scrolled into view |
-| `fullscreen` | Full screen, with a Close button that works at once | Right after the user turns on "Connect automatically", at most once per `fullscreenEveryHours`. Closes itself if the tag does not fill within 6 s |
+| `hero` | Card at the end of the home page, after the quick actions | From day `quietDays`. A live sponsor takes it first, otherwise the web tag |
+| `bottom` | Slim banner under the connection card, below Connect | From day `fullDays` |
+| `fullscreen` | Full screen: a "Connect automatically is on" confirmation with the ad in a card, Close and Continue work at once | Right after the user turns on "Connect automatically", at most once per `fullscreenEveryHours`. Closes itself if the tag does not fill within 6 s |
 
 A web slot takes no space until its ad has actually loaded, so an empty network never leaves a gap. Ad links open in the user's browser, and only after a real tap.
 

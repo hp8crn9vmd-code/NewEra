@@ -672,7 +672,8 @@ open class DexSetupActivity : Activity() {
             phoneIdle.showNow(manualCurtain = true)
         }
         phoneScreenHint = ui.text(connection, "", 13f)
-        ads.attachHero(home)
+        // Ads sit below the controls: a slim banner after the status card, the larger card at the end.
+        ads.attachBottom(home)
 
         val options = ui.section(home, "Options")
         desktopChoice = ui.choice(options, "Profile: $desktopProfileName ▾") {
@@ -716,7 +717,7 @@ open class DexSetupActivity : Activity() {
             else com.headswap.desk.update.Updater.check(this, manual = true)
         }
         ui.tile(quickActions, R.drawable.ic_settings, "Settings", first = false) { openSettings(true) }
-        ads.attachBottom(home)
+        ads.attachHero(home)
         accessChoice = ui.choice(activation, "") { chooseAccessMode() }
         accessChangeHint = ui.text(activation, "", 13f)
         phoneActivationSection = ui.group(activation)

@@ -4,10 +4,10 @@ import org.json.JSONObject
 
 /** Ad placements on the phone's home screen. Nothing here is ever drawn on the head unit. */
 enum class AdSlot(val key: String) {
-    /** Under the connection card. A direct sponsor takes it first. */
+    /** The larger card at the end of the home page, after the quick actions. A direct sponsor takes it first. */
     HERO("hero"),
 
-    /** At the end of the home page, under the quick actions. */
+    /** A slim banner under the connection card, below the Connect button. */
     BOTTOM("bottom"),
 
     /** Full screen, once, right after the user turns on "Connect automatically". */

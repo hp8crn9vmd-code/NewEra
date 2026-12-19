@@ -51,7 +51,8 @@ internal class HomeAds(private val activity: Activity) {
                 return@postDelayed
             }
             val unit = cfg.unitFor(AdSlot.FULLSCREEN, c.today) as? AdUnit.Web ?: return@postDelayed
-            fullscreen.show(unit, cfg.webBaseUrl) { AdFeed.markFullscreen(activity) }
+            fullscreen.show(unit, cfg.webBaseUrl, "Connect automatically is on",
+                "CarLife will start as soon as you plug in the cable.") { AdFeed.markFullscreen(activity) }
         }, 350)
     }
 
@@ -66,5 +67,5 @@ internal class HomeAds(private val activity: Activity) {
         fullscreen.dismiss()
     }
 
-    private fun label(unit: AdUnit) = if (unit is AdUnit.Sponsor) "SPONSORED" else "AD"
+    private fun label(unit: AdUnit) = if (unit is AdUnit.Sponsor) "SPONSORED" else "SPONSORED · AD"
 }
