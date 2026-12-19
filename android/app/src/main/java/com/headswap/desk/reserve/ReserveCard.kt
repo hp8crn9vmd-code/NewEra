@@ -19,8 +19,10 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
     private val bars = LinearLayout(activity)
     private val recharge = Button(activity)
     private val privacy = Button(activity)
+    private var lastStatus = if (ReserveTestAds.PRODUCTION_ENABLED) "Local reserve" else "Test mode · no commercial rewards"
+    private var renderedSeconds = -1L
     private val controller = ReserveTestAds(activity, safe) { message ->
-        status.text = message
+        lastStatus = message
         refresh()
     }
     private val ticker = object : Runnable {
@@ -68,14 +70,24 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
         modules.letterSpacing = .12f
         addView(modules, LayoutParams(-1, dp(32)))
         bars.orientation = HORIZONTAL
-        repeat(5) { bars.addView(View(activity), LayoutParams(0, dp(5), 1f).apply { marginEnd = dp(5) }) }
+        repeat(5) { index ->
+            val bar = View(activity).apply {
+                background = GradientDrawable().apply { cornerRadius = dp(3).toFloat() }
+            }
+            bars.addView(bar, LayoutParams(0, dp(5), 1f).apply {
+                if (index < 4) marginEnd = dp(5)
+            })
+        }
         addView(bars, LayoutParams(-1, dp(18)))
         status.apply {
-            text = if (ReserveTestAds.PRODUCTION_ENABLED) "Local reserve" else "Test mode · no commercial rewards"
+            text = lastStatus
             setTextColor(0xffb6cbd8.toInt())
+            textSize = 13f
             gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(10))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        addView(status)
+        addView(status, LayoutParams(-1, -2))
         recharge.text = "Recharge Reserve +12H"
         recharge.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, PlayMark(), null)
         recharge.compoundDrawablePadding = dp(8)
@@ -109,26 +121,36 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
 
     fun refresh() {
         val seconds = if (ReserveTestAds.PRODUCTION_ENABLED) localStore.remainingSeconds() else store.remaining()
-        capacity.text = "${seconds * 100 / ReservePolicy.CAPACITY_SECONDS}% RESERVE CAPACITY"
-        modules.text = "${seconds / ReservePolicy.REWARD_SECONDS} / 5  RESERVE MODULES"
-        for (i in 0..4) {
-            val fraction = ((seconds - i * ReservePolicy.REWARD_SECONDS).toFloat() / ReservePolicy.REWARD_SECONDS).coerceIn(0f, 1f)
-            bars.getChildAt(i).background = GradientDrawable().apply {
-                cornerRadius = dp(3).toFloat()
-                setColor(Color.rgb((48 + 144 * fraction).toInt(), (62 + 151 * fraction).toInt(), (72 + 151 * fraction).toInt()))
+        if (renderedSeconds != seconds) {
+            renderedSeconds = seconds
+            capacity.text = "${seconds * 100 / ReservePolicy.CAPACITY_SECONDS}% RESERVE CAPACITY"
+            modules.text = "${seconds / ReservePolicy.REWARD_SECONDS} / 5  RESERVE MODULES"
+            for (i in 0..4) {
+                val fraction = ((seconds - i * ReservePolicy.REWARD_SECONDS).toFloat() / ReservePolicy.REWARD_SECONDS).coerceIn(0f, 1f)
+                (bars.getChildAt(i).background as GradientDrawable).setColor(Color.rgb(
+                    (48 + 144 * fraction).toInt(), (62 + 151 * fraction).toInt(), (72 + 151 * fraction).toInt()))
             }
+            gauge.seconds = seconds
+            gauge.contentDescription = "Drive Reserve: ${seconds / 3600} hours, ${seconds / 60 % 60} minutes remaining"
+            gauge.invalidate()
         }
-        gauge.seconds = seconds
-        gauge.invalidate()
-        privacy.visibility = if (controller.privacyOptionsRequired()) View.VISIBLE else View.GONE
-        privacy.isEnabled = !controller.isBusy() && safe()
-        recharge.isEnabled = !controller.isBusy() && safe() &&
-            if (ReserveTestAds.PRODUCTION_ENABLED) localStore.canRecharge()
-            else seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+        val busy = controller.isBusy()
         val reason = blockedReason()
-        if (!controller.isBusy() && reason != null) status.text = reason
+        val room = if (ReserveTestAds.PRODUCTION_ENABLED) localStore.canRecharge()
+            else seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+        privacy.visibility = if (controller.privacyOptionsRequired()) View.VISIBLE else View.GONE
+        privacy.isEnabled = !busy && reason == null
+        recharge.isEnabled = !busy && reason == null && room
+        val message = when {
+            busy -> lastStatus
+            reason != null -> reason
+            !room -> "Reserve full"
+            else -> lastStatus
+        }
+        if (status.text.toString() != message) status.text = message
         recharge.alpha = if (recharge.isEnabled) 1f else .58f
         recharge.contentDescription = if (recharge.isEnabled) "Watch a reward video to add twelve hours" else "Recharge currently unavailable"
+
     }
 
     override fun onAttachedToWindow() {
@@ -205,6 +227,13 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
     private inner class Gauge : View(activity) {
         var seconds = 0L
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val lightTypeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+
+        private fun fitText(text: String, maxSize: Float, maxWidth: Float) {
+            paint.textSize = maxSize
+            val measured = paint.measureText(text)
+            if (measured > maxWidth && measured > 0f) paint.textSize = maxSize * maxWidth / measured
+        }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width / 2f
@@ -239,16 +268,22 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
             paint.style = Paint.Style.FILL
             paint.textAlign = Paint.Align.CENTER
             paint.color = Color.WHITE
-            paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            paint.textSize = dp(12).toFloat()
-            canvas.drawText("D R I V E  R E S E R V E", cx, cy-dp(35), paint)
-            paint.textSize = minOf(dp(32).toFloat(), radius * .34f)
-            canvas.drawText(String.format(Locale.US, "%02d:%02d:%02d", seconds/3600,
-                seconds/60%60, seconds%60), cx, cy+dp(4), paint)
-            paint.textSize = dp(11).toFloat()
+            paint.typeface = lightTypeface
+            val labelWidth = radius * 1.6f
+            val scale = minOf(1f, radius / dp(100))
+            val brand = "D R I V E  R E S E R V E"
+            fitText(brand, dp(12) * scale, labelWidth)
+            canvas.drawText(brand, cx, cy-dp(35)*scale, paint)
+            val timer = String.format(Locale.US, "%02d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
+            fitText(timer, minOf(dp(32).toFloat(), radius * .34f), labelWidth)
+            canvas.drawText(timer, cx, cy+dp(4)*scale, paint)
             paint.color = 0xffa9becb.toInt()
-            canvas.drawText("T I M E  R E M A I N I N G", cx, cy+dp(24), paint)
-            canvas.drawText(if (seconds > 0) if (ReserveTestAds.PRODUCTION_ENABLED) "RESERVE ACTIVE" else "TEST RESERVE ACTIVE" else "RECHARGE REQUIRED", cx, cy+dp(47), paint)
+            val remainingLabel = "T I M E  R E M A I N I N G"
+            fitText(remainingLabel, dp(11)*scale, labelWidth)
+            canvas.drawText(remainingLabel, cx, cy+dp(24)*scale, paint)
+            val state = if (seconds > 0) if (ReserveTestAds.PRODUCTION_ENABLED) "RESERVE ACTIVE" else "TEST RESERVE ACTIVE" else "RECHARGE REQUIRED"
+            fitText(state, dp(11)*scale, labelWidth)
+            canvas.drawText(state, cx, cy+dp(47)*scale, paint)
         }
     }
 }
