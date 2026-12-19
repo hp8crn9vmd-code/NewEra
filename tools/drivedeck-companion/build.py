@@ -51,7 +51,14 @@ with zipfile.ZipFile(unsigned,'a',compression=zipfile.ZIP_DEFLATED) as z:
 aligned=work/f'DriveDeck-HeadSwap-{profile.version}-aligned.apk'
 run(bt/'zipalign','-f','-p','4',unsigned,aligned)
 final=work/f'DriveDeck-HeadSwap-{profile.version}-code{profile.code}.apk'
-run(java,'-jar',bt/'lib/apksigner.jar','sign','--ks',a.keystore,'--ks-key-alias','androiddebugkey','--ks-pass','pass:android','--key-pass','pass:android','--out',final,aligned)
+# The companion must share the host app's signature. CI passes the NewEra key through the
+# environment (never on the command line); without it the standard debug key is used.
+import os
+if os.environ.get('DRIVEDECK_KEY_ALIAS'):
+    signing=['--ks-key-alias',os.environ['DRIVEDECK_KEY_ALIAS'],'--ks-pass','env:DRIVEDECK_STORE_PASSWORD','--key-pass','env:DRIVEDECK_KEY_PASSWORD']
+else:
+    signing=['--ks-key-alias','androiddebugkey','--ks-pass','pass:android','--key-pass','pass:android']
+run(java,'-jar',bt/'lib/apksigner.jar','sign','--ks',a.keystore,*signing,'--out',final,aligned)
 run(java,'-jar',bt/'lib/apksigner.jar','verify','--verbose','--print-certs',final)
 run(bt/'zipalign','-c','-p','4',final)
 badging=subprocess.check_output([str(bt/'aapt'),'dump','badging',str(final)],text=True)

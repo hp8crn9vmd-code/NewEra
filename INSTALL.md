@@ -1,6 +1,6 @@
 # Installing and activating NewEra
 
-The current NewEra release is **0.0.2 (code 58)**, based on HeadSwap Desktop 0.6.13. Get `NewEra-0.0.2.apk` from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or from the **NewEra-apk** artifact of the latest [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml). The adapted DriveDeck, `DriveDeck-HeadSwap-0.6.9-code334.apk`, is published in the [HeadSwap Desktop 0.6.13 release](https://github.com/SadykovIV/headswap_desk/releases/tag/v0.6.13). Installing over a previous version keeps your settings. Activate access again after every update. [What changed since 0.6.3](docs/CHANGES-0.6.13.md).
+The current NewEra release is **0.0.3 (code 59)**, based on HeadSwap Desktop 0.6.13. Get `NewEra-0.0.3.apk` from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or from the **NewEra-apk** artifact of the latest [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml). The adapted DriveDeck, `DriveDeck-HeadSwap-0.6.9-code334.apk`, is published in the same NewEra release, signed with the NewEra key. DriveDeck only works with a host app that has the same signature, so the copy from the HeadSwap Desktop release does not work with NewEra: uninstall it first, then install the NewEra copy from the release or from **NewEra components**. Installing over a previous version keeps your settings. Activate access again after every update. [What changed since 0.6.3](docs/CHANGES-0.6.13.md).
 
 Android 13 or newer is required. **Wi-Fi** activation needs a Wi-Fi network for a short time. **From computer** activation uses USB debugging. To connect to the head unit, use USB CarLife, or wireless CarLife if your head unit supports it.
 
@@ -63,7 +63,7 @@ The `HEADSWAP_READY` response confirms that permissions were granted and that th
 
 ## 3. Connect your car
 
-Under the home screen title, NewEra shows its own version and the versions of installed components, for example **Version 0.0.2 · DriveDeck 0.6.9 (334)**. The number in parentheses is the component's build number. The line updates after a component is installed or updated.
+Under the home screen title, NewEra shows its own version and the versions of installed components, for example **Version 0.0.3 · DriveDeck 0.6.9 (334)**. The number in parentheses is the component's build number. The line updates after a component is installed or updated.
 
 Unlock the phone, open **Baidu CarLife** on the head unit and connect the cable. On the first connection, confirm NewEra's access to the USB accessory on the phone. If the session is stopped, tap **Connect**. When the desktop appears, open an app by tapping it on the head unit.
 

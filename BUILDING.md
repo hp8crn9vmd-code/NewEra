@@ -1,6 +1,6 @@
 # Building NewEra
 
-NewEra **0.0.2 (versionCode 58)** is based on **HeadSwap Desktop 0.6.13 (versionCode 56)** and ships with the adapted **DriveDeck 0.6.9 code334**. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
+NewEra **0.0.3 (versionCode 59)** is based on **HeadSwap Desktop 0.6.13 (versionCode 56)** and ships with the adapted **DriveDeck 0.6.9 code334**. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
 
 Building the APK requires JDK 17 or newer (CI uses JDK 21) and the Android SDK with API 37 and Build Tools 36.0.0. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. Gradle downloads dependencies on the first run. The repository includes Gradle Wrapper 9.8.0.
 

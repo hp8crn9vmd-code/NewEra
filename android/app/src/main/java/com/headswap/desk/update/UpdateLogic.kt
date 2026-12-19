@@ -6,8 +6,11 @@ import org.json.JSONArray
 object UpdateLogic {
     /** App updates come only from NewEra's own releases, signed with the NewEra key. */
     const val REPO = "hp8crn9vmd-code/NewEra"
-    /** Default repository for DriveDeck component downloads (the upstream HeadSwap Desktop releases). */
-    const val COMPONENT_REPO = "SadykovIV/headswap_desk"
+    /**
+     * DriveDeck component downloads also come from NewEra's releases: the companion only talks to a
+     * host with the same signature, so it is rebuilt and signed with the NewEra key for each release.
+     */
+    const val COMPONENT_REPO = REPO
     const val API_RELEASES = "https://api.github.com/repos/$REPO/releases"
     const val CHECK_INTERVAL_MS = 6 * 3600_000L
     const val RETRY_MS = 3600_000L
