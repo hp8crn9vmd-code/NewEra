@@ -93,7 +93,9 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         }
         gauge.seconds = seconds
         gauge.invalidate()
-        recharge.isEnabled = !controller.isBusy() && safe() && seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+        recharge.isEnabled = !controller.isBusy() && safe() &&
+            if (ReserveTestAds.PRODUCTION_ENABLED) localStore.canRecharge()
+            else seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
     }
 
     override fun onAttachedToWindow() {
@@ -133,6 +135,12 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
                 close()
             }
             canvas.drawPath(outline,p)
+            val check = Path().apply {
+                moveTo(w*.33f,h*.48f)
+                lineTo(w*.46f,h*.61f)
+                lineTo(w*.68f,h*.36f)
+            }
+            canvas.drawPath(check,p)
         }
     }
 
