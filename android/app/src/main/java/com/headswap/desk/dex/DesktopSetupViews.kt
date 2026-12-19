@@ -44,6 +44,39 @@ internal class NewEraButton(context: Context) : Button(context) {
     }
 }
 
+/**
+ * A setting that opens a list of choices. Callers keep writing "Label: Value ▾"; the row shows the
+ * label small, the value prominent and a chevron, left-aligned like every other settings row.
+ */
+internal class ChoiceButton(context: Context) : Button(context) {
+    private val secondary = NewEraPalette.textSecondary
+    private var shown: String? = null
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else 0.42f
+    }
+    override fun setText(text: CharSequence?, type: BufferType?) {
+        val raw = text?.toString().orEmpty().removeSuffix("▾").trimEnd()
+        // Screens refresh every second with the same "Label: Value ▾"; skip identical relayouts.
+        if (raw == shown) return
+        shown = raw
+        contentDescription = raw.ifEmpty { null }
+        val split = raw.indexOf(": ")
+        if (split <= 0) { super.setText(raw, type); return }
+        val label = raw.substring(0, split)
+        val value = raw.substring(split + 2)
+        val styled = android.text.SpannableStringBuilder(label).apply {
+            setSpan(android.text.style.ForegroundColorSpan(secondary), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.RelativeSizeSpan(0.82f), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append("\n")
+            val start = length
+            append(value)
+            setSpan(android.text.style.StyleSpan(Typeface.BOLD), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        super.setText(styled, BufferType.SPANNABLE)
+    }
+}
+
 /** Shared spacing and controls for the phone's connection and settings screens. */
 internal class DesktopSetupViews(private val context: Context) {
     val background = NewEraPalette.background
@@ -55,11 +88,12 @@ internal class DesktopSetupViews(private val context: Context) {
     enum class Emphasis { PRIMARY, SECONDARY, QUIET }
 
     /** Connection state as the user reads it, independent of the button label. */
-    enum class Tone { NEUTRAL, PROGRESS, SUCCESS, ATTENTION }
+    enum class Tone { NEUTRAL, PROGRESS, SUCCESS, WARNING, ATTENTION }
 
     fun toneColor(tone: Tone) = when (tone) {
         Tone.NEUTRAL -> NewEraPalette.neutral
-        Tone.PROGRESS -> NewEraPalette.warning
+        Tone.PROGRESS -> NewEraPalette.accent
+        Tone.WARNING -> NewEraPalette.warning
         Tone.SUCCESS -> NewEraPalette.success
         Tone.ATTENTION -> NewEraPalette.danger
     }
@@ -284,6 +318,29 @@ internal class DesktopSetupViews(private val context: Context) {
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(2) })
     }
 
+    /** A left-aligned row for a list choice; see [ChoiceButton]. */
+    fun choice(parent: LinearLayout, label: String, action: () -> Unit): Button = ChoiceButton(context).apply {
+        isAllCaps = false
+        textSize = 16f
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        minHeight = dp(56)
+        stateListAnimator = null
+        setSingleLine(false)
+        setLineSpacing(dp(2).toFloat(), 1f)
+        setPaddingRelative(dp(14), dp(8), dp(12), dp(8))
+        backgroundTintList = null
+        setEmphasis(Emphasis.SECONDARY)
+        val chevron = context.getDrawable(com.headswap.desk.R.drawable.ic_chevron)?.mutate()?.apply {
+            setTint(secondary); setBounds(0, 0, dp(18), dp(18))
+        }
+        setCompoundDrawablesRelative(null, null, chevron, null)
+        compoundDrawablePadding = dp(8)
+        text = label
+        setOnClickListener { action() }
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(2) })
+    }
+
     /** Restyles a button in place; [fill] overrides the primary color (e.g. red for Disconnect). */
     fun Button.setEmphasis(emphasis: Emphasis, fill: Int? = null) {
         val enabledColor = when (emphasis) {
@@ -372,20 +429,32 @@ internal class DesktopSetupViews(private val context: Context) {
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
         text(copy, label, 16f, true)
         val detail = text(copy, summary, 13f)
-        row.addView(TextView(context).apply {
-            text = "›"; textSize = 24f; setTextColor(secondary)
-            setPadding(dp(10), 0, 0, 0)
+        row.addView(ImageView(context).apply {
+            setImageResource(com.headswap.desk.R.drawable.ic_chevron)
+            imageTintList = ColorStateList.valueOf(secondary)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(-2, -2))
+        }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(10) })
         parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         return NavigationRow(row, detail).also { it.updateSummary(summary) }
     }
 
-    class PermissionRow(private val row: NavigationRow, private val mark: TextView) {
+    class PermissionRow(private val row: NavigationRow, private val mark: ImageView) {
         val view: View get() = row.view
+        private var shown: Boolean? = null
+        private var first = true
         fun update(granted: Boolean?, detail: String) {
-            mark.text = when (granted) { true -> "✓"; false -> "✕"; null -> "?" }
-            mark.setTextColor(when (granted) { true -> NewEraPalette.success; false -> NewEraPalette.danger; null -> NewEraPalette.neutral })
+            if (first || shown != granted) {
+                first = false
+                shown = granted
+                mark.setImageResource(when (granted) {
+                    true -> com.headswap.desk.R.drawable.ic_check
+                    false -> com.headswap.desk.R.drawable.ic_close
+                    null -> com.headswap.desk.R.drawable.ic_minus
+                })
+                mark.imageTintList = ColorStateList.valueOf(when (granted) {
+                    true -> NewEraPalette.success; false -> NewEraPalette.danger; null -> NewEraPalette.neutral
+                })
+            }
             row.updateSummary(detail)
             view.stateDescription = (when (granted) { true -> "Access granted. "; false -> "No access. "; null -> "Check in Android. " }) + detail
         }
@@ -394,12 +463,10 @@ internal class DesktopSetupViews(private val context: Context) {
     /** Read-only permission state; tapping the row opens the real Android permission flow. */
     fun permission(parent: LinearLayout, label: String, action: () -> Unit): PermissionRow {
         val row = navigation(parent, label, action = action)
-        val mark = TextView(context).apply {
-            textSize = 26f
-            gravity = Gravity.CENTER
+        val mark = ImageView(context).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        (row.view as LinearLayout).addView(mark, 0, LinearLayout.LayoutParams(dp(36), -2).apply { marginEnd = dp(8) })
+        (row.view as LinearLayout).addView(mark, 0, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
         return PermissionRow(row, mark)
     }
 

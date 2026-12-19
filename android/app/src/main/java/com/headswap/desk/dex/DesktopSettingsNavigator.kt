@@ -34,13 +34,22 @@ internal class DesktopSettingsNavigator(
 
     fun block(title: String): LinearLayout = ui.section(index, title)
 
-    fun subpage(id: String, title: String, summary: String): LinearLayout {
+    fun subpage(id: String, title: String, summary: String, icon: Int? = null): LinearLayout {
         check(id.isNotEmpty() && id !in pages)
-        val detail = ui.navigation(index, title, summary) { open(id) }
+        val detail = ui.navigation(index, title, summary, icon) { open(id) }
         (detail.view.layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(12)
         val body = ui.group(content).apply { visibility = View.GONE }
         pages[id] = Page(title, body, detail)
         return ui.section(body)
+    }
+
+    /** Puts these pages first, in this order: what to set up before what to tune. */
+    fun pinFirst(vararg ids: String) {
+        ids.reversed().forEach { id ->
+            val row = checkNotNull(pages[id]).summary.view
+            index.removeView(row)
+            index.addView(row, 0)
+        }
     }
 
     fun summary(id: String, text: String) {
