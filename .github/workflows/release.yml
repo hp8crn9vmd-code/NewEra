@@ -61,6 +61,12 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
           rm -f "$SIGNING_STORE_FILE"
+      - name: Check the APK is debuggable
+        # Phone activation and access recovery verify ADB ownership with run-as,
+        # which Android refuses for non-debuggable packages.
+        run: |
+          aapt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt"
+          "$aapt" dump badging app/build/outputs/apk/release/app-release.apk | grep -qx "application-debuggable"
       - name: Upload APK to the release
         env:
           GH_TOKEN: ${{ github.token }}

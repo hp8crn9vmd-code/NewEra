@@ -63,7 +63,7 @@ internal object ShellPanelClient {
             }
             session.startReader {
                 if (synchronized(this) { generation == ticket && connection === session }) {
-                    Log.w("HeadSwapDesk", "Display helper disconnected; restoring the activation channel")
+                    Log.w("NewEra", "Display helper disconnected; restoring the activation channel")
                     executor.execute {
                         if (synchronized(this) { generation == ticket && connection === session }) {
                             try { open(token, ticket) }
@@ -96,7 +96,7 @@ internal object ShellPanelClient {
         require(displayId > 0)
         if (!isConnected) return RemotePanelWire.UNAVAILABLE
         return try { command(op, displayId.toLong()) }
-        catch (e: IOException) { Log.w("HeadSwapDesk", "Display IME helper unavailable", e); RemotePanelWire.UNAVAILABLE }
+        catch (e: IOException) { Log.w("NewEra", "Display IME helper unavailable", e); RemotePanelWire.UNAVAILABLE }
     }
     @Synchronized fun close() {
         generation++

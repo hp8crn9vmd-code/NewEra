@@ -87,7 +87,7 @@ object LogShare {
 
     /** Sort by the timestamp after either prefix so an update keeps the latest sessions first. */
     internal fun logFiles(dir: File): List<File> = dir.listFiles { f ->
-        f.isFile && f.name.endsWith(".log") && (f.name.startsWith("${AppLog.TAG}-") || f.name.startsWith("headswap-"))
+        f.isFile && f.name.endsWith(".log") && (f.name.startsWith("${AppLog.TAG}-") || f.name.startsWith("HeadSwapDesk-") || f.name.startsWith("headswap-"))
     }?.sortedWith(compareByDescending<File> { it.name.substringAfter('-') }.thenBy { it.name }) ?: emptyList()
 
     fun uriFor(f: File): Uri = Uri.parse("content://$AUTHORITY/${Uri.encode(f.name)}")

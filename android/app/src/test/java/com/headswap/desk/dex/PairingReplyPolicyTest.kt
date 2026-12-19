@@ -19,6 +19,6 @@ class PairingReplyPolicyTest {
         assertFalse(PairingReplyPolicy.accepts("", "", true))
     }
     @Test fun pairingUsesOurOwnPublicIdentity() {
-        assertEquals("headswap-desk", AdbClientIdentity.NAME)
+        assertEquals("NewEra", AdbClientIdentity.NAME)
     }
 }
