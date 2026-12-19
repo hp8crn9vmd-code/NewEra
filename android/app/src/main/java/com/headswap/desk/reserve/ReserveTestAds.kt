@@ -27,6 +27,7 @@ class ReserveTestAds(
     private val testStore = ReserveTestStore(activity)
     private val localStore = LocalReserveStore(activity)
     private fun remaining() = if (PRODUCTION_ENABLED) localStore.remainingSeconds() else testStore.remaining()
+    private fun canRecharge() = if (PRODUCTION_ENABLED) localStore.canRecharge() else remaining() <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
     private fun credit(id: String) = if (PRODUCTION_ENABLED) localStore.recordEarnedReward(id) else testStore.recordTestReward(id)
     fun isBusy(): Boolean = busy
     private val consent = UserMessagingPlatform.getConsentInformation(activity)
@@ -60,7 +61,7 @@ class ReserveTestAds(
         check(Looper.myLooper() == Looper.getMainLooper())
         if (busy || closed) return
         if (!safe()) { onStatus("Recharge unavailable"); return }
-        if (remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) {
+        if (!canRecharge()) {
             onStatus("Reserve full"); return
         }
         busy = true
@@ -98,7 +99,7 @@ class ReserveTestAds(
                 override fun onAdLoaded(ad: RewardedAd) {
                     if (!current(attempt)) return
                     if (!safe() || !consent.canRequestAds() ||
-                        remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) {
+                        !canRecharge()) {
                         finish("Recharge cancelled"); return
                     }
                     main.removeCallbacks(timeout)
