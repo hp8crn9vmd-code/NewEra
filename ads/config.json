@@ -1,7 +1,7 @@
 {
   "enabled": true,
-  "quietDays": 7,
-  "fullDays": 14,
+  "quietDays": 0,
+  "fullDays": 0,
   "fullscreenEveryHours": 24,
   "webBaseUrl": "https://hp8crn9vmd-code.github.io/NewEra/",
   "sponsors": [],
