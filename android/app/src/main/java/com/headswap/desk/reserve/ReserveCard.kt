@@ -76,7 +76,18 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         recharge.setTextColor(0xff14212c.toInt())
         recharge.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xffdce7ee.toInt(), 0xffaebfcc.toInt())).apply { cornerRadius = dp(18).toFloat() }
         recharge.minHeight = dp(56)
-        recharge.setOnClickListener { controller.recharge() }
+        recharge.setOnClickListener {
+            if (safe() && !controller.isBusy()) {
+                android.app.AlertDialog.Builder(activity)
+                    .setTitle("Recharge Reserve")
+                    .setMessage("Only watch a reward video while safely parked. Keep the car disconnected until the video ends.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("I am parked") { _, _ ->
+                        recharge.post { if (safe()) controller.recharge() }
+                    }
+                    .show()
+            }
+        }
         addView(recharge, LayoutParams(-1, -2))
         privacy.text = "Privacy options"
         privacy.isAllCaps = false
