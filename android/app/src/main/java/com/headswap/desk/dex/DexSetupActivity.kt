@@ -148,6 +148,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var shizukuGrantButton: Button
     private lateinit var shizukuManagerButton: Button
     private val ui by lazy { DesktopSetupViews(this) }
+    private val ads by lazy { com.headswap.desk.ads.HomeAds(this) }
     private lateinit var homePage: ScrollView
     private lateinit var settingsPage: ScrollView
     private lateinit var settingsNavigator: DesktopSettingsNavigator
@@ -240,6 +241,7 @@ open class DexSetupActivity : Activity() {
         override fun run() {
             if (!visible) return
             phoneIdle.refresh()
+            refreshAds()
             if (activationStopPending || permissionAction != null) {
                 requestRender()
                 main.postDelayed(this, nextRefreshDelay())
@@ -517,6 +519,21 @@ open class DexSetupActivity : Activity() {
         navigationChoice.control.isChecked = clusterPrefs.metaNavi
         streetNamesChoice.control.isChecked = clusterPrefs.metaNaviStreetNames
         phoneIdle.onStart()
+        ads.reset()
+        refreshAds()
+    }
+
+    /** Ads live on the phone's home page only, never during a car session, setup or the wizard. */
+    private fun carActiveForAds(): Boolean =
+        CarLifeState.running || DexState.running || progress.visibility == View.VISIBLE
+
+    private fun refreshAds() {
+        if (!::prefs.isInitialized || !::homePage.isInitialized || !::progress.isInitialized || !::initialSetupSection.isInitialized) return
+        ads.refresh(
+            carActive = carActiveForAds(),
+            homeVisible = !wizardStep && homePage.visibility == View.VISIBLE,
+            setupIncomplete = initialSetupSection.visibility == View.VISIBLE,
+        )
     }
 
     override fun onPause() {
@@ -552,6 +569,7 @@ open class DexSetupActivity : Activity() {
             Shizuku.removeRequestPermissionResultListener(shizukuPermissionResult)
         }
         if (receiverRegistered) unregisterReceiver(usbReceiver)
+        ads.destroy()
         super.onDestroy()
     }
 
@@ -654,6 +672,7 @@ open class DexSetupActivity : Activity() {
             phoneIdle.showNow(manualCurtain = true)
         }
         phoneScreenHint = ui.text(connection, "", 13f)
+        ads.attachHero(home)
 
         val options = ui.section(home, "Options")
         desktopChoice = ui.choice(options, "Profile: $desktopProfileName ▾") {
@@ -682,6 +701,7 @@ open class DexSetupActivity : Activity() {
             prefs.autoConnectUsb = checked
             Actions.observeUsbConnection(this)
             renderAccessControls()
+            if (checked) ads.onAutoConnectEnabled(carActiveForAds(), initialSetupSection.visibility == View.VISIBLE)
         }
         ui.help(autoConnect.row, "Connect automatically") {
             "On: CarLife starts as soon as the cable is connected.\n\nOff: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again."
@@ -692,6 +712,7 @@ open class DexSetupActivity : Activity() {
             else com.headswap.desk.update.Updater.check(this, manual = true)
         }
         ui.tile(quickActions, R.drawable.ic_settings, "Settings", first = false) { openSettings(true) }
+        ads.attachBottom(home)
         accessChoice = ui.choice(activation, "") { chooseAccessMode() }
         accessChangeHint = ui.text(activation, "", 13f)
         phoneActivationSection = ui.group(activation)
