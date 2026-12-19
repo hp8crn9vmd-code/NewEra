@@ -129,6 +129,62 @@ internal class DesktopSetupViews(private val context: Context) {
         return StatusBadge(view, dot, this)
     }
 
+    /** Segmented progress for multi-step flows: done and current steps use the accent color. */
+    fun stepper(parent: LinearLayout, labels: List<String>, current: Int) {
+        val row = LinearLayout(context).apply {
+            contentDescription = "Step ${current + 1} of ${labels.size}: ${labels[current]}"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        labels.forEachIndexed { index, label ->
+            val cell = column().apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+            cell.addView(View(context).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(2).toFloat()
+                    setColor(if (index <= current) NewEraPalette.accent else NewEraPalette.outline)
+                }
+            }, LinearLayout.LayoutParams(-1, dp(4)))
+            text(cell, "${index + 1}. $label", 12f, index == current).apply {
+                if (index < current) setTextColor(NewEraPalette.accent)
+                setPadding(0, dp(6), 0, 0)
+            }
+            row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { if (index > 0) marginStart = dp(8) })
+        }
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
+    }
+
+    /** Back control and page title on one line, for secondary screens. */
+    fun pageHeader(parent: LinearLayout, title: String, backLabel: String = "Back", back: () -> Unit): TextView {
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            parent.addView(this, LinearLayout.LayoutParams(-1, -2))
+        }
+        button(row, "‹", Emphasis.QUIET, back).apply {
+            contentDescription = backLabel
+            tooltipText = backLabel
+            textSize = 22f
+            minWidth = 0
+            minimumWidth = dp(48)
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        }
+        return text(row, title, 22f, true).apply {
+            isAccessibilityHeading = true
+            setPadding(dp(12), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+    }
+
+    /** Two side-by-side buttons, e.g. Back and Close at the bottom of a wizard. */
+    fun buttonRow(parent: LinearLayout): LinearLayout = LinearLayout(context).apply {
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    fun inRow(button: Button, first: Boolean) {
+        button.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+            topMargin = dp(6); if (!first) marginStart = dp(8)
+        }
+    }
+
     /** Wraps a page column so wide head-unit or tablet screens keep a readable line length. */
     fun readableWidth(content: LinearLayout, maxDp: Int = 720): View = object : android.widget.FrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

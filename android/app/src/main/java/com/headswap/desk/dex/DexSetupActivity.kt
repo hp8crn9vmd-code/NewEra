@@ -647,10 +647,10 @@ open class DexSetupActivity : Activity() {
         phonePairSection = ui.group(phoneActivationSection).apply { visibility = View.GONE }
         ui.text(phonePairSection, "Android shows the code under “Wireless debugging” → “Pair device with pairing code”. Keep that dialog open and reply in the NewEra notification. To enter it here, use split screen. Being connected to Wi-Fi alone is not enough.", 13f)
         phonePairCode = field(phonePairSection, "6-digit code", "", 1005, secret = true, legacyBusyControl = false)
-        phoneActivationButton = ui.button(phoneActivationSection, "Activate") {
+        phoneActivationButton = ui.button(phoneActivationSection, "Activate", DesktopSetupViews.Emphasis.PRIMARY) {
             if (PhonePairingService.replyAttempt() != null) beginPhonePair() else beginPhoneActivation()
         }
-        cancelPhoneActivationButton = ui.button(phoneActivationSection, "Cancel activation") {
+        cancelPhoneActivationButton = ui.button(phoneActivationSection, "Cancel activation", DesktopSetupViews.Emphasis.QUIET) {
             PhonePairingService.snapshot.attempt?.let { PhonePairingService.cancel(this, it) }
             renderAccessControls()
         }
@@ -660,7 +660,7 @@ open class DexSetupActivity : Activity() {
             "The commands grant access to the app. On Android 17, automatic restoration after USB reconnects also requires activation via Wi-Fi: a computer key doesn't replace NewEra's own pairing.", 13f)
         if (wizardStep) {
             ui.text(computerActivationSection, "The button below copies the commands for a computer. Run them in a terminal and finish setup here.", 13f)
-            wizardComputerAction = ui.button(computerActivationSection, "Activate") {
+            wizardComputerAction = ui.button(computerActivationSection, "Activate", DesktopSetupViews.Emphasis.PRIMARY) {
                 val guide = DesktopActivationGuide.instructions(prefs.usbPlaybackAudio, prefs.desktopPanelControl)
                 getSystemService(android.content.ClipboardManager::class.java)
                     .setPrimaryClip(android.content.ClipData.newPlainText("NewEra activation", guide))
@@ -675,7 +675,7 @@ open class DexSetupActivity : Activity() {
 
         shizukuHelp = ui.text(shizukuSetup, "Start Shizuku and grant NewEra access once. While Shizuku is running, connect CarLife using the selected method. After the phone reboots, the service must be started again.")
         shizukuManagerButton = ui.button(shizukuSetup, "Open Shizuku") { openShizuku() }
-        shizukuGrantButton = ui.button(shizukuSetup, "Grant Shizuku access") { beginShizuku(explicit = true) }
+        shizukuGrantButton = ui.button(shizukuSetup, "Grant Shizuku access", DesktopSetupViews.Emphasis.PRIMARY) { beginShizuku(explicit = true) }
 
         setup = ui.group(activation)
         ui.text(setup, "DeX pairing over ADB", 16f, true)
@@ -683,7 +683,7 @@ open class DexSetupActivity : Activity() {
         ui.text(setup, "Keep the code dialog open until finished. Only the code is needed here; the app will find the phone on its own.", 14f, true)
         ui.button(setup, "Open debugging settings") { withNetworkPermission { openDebugSettings() } }
         code = field(setup, "6-digit code", "", 1003, secret = true)
-        ui.button(setup, "Pair and connect") { beginPair(manual = false) }.also(inputViews::add)
+        ui.button(setup, "Pair and connect", DesktopSetupViews.Emphasis.PRIMARY) { beginPair(manual = false) }.also(inputViews::add)
 
         adbOptions = ui.button(activation, "Enter address and ports manually") {
             manualAdbOpen = !manualAdbOpen
@@ -712,7 +712,7 @@ open class DexSetupActivity : Activity() {
         }.also(inputViews::add)
         ui.button(adbAdvanced, "Open debugging settings") { withNetworkPermission { openDebugSettings() } }
 
-        setupDoneButton = ui.button(activation, "To home screen") {
+        setupDoneButton = ui.button(activation, "To home screen", DesktopSetupViews.Emphasis.QUIET) {
             if (wizardStep) {
                 wizardProfileAvailable = DesktopOnboardingActivity.profileAvailable(this, prefs)
                 if (wizardCanFinish()) {
@@ -731,7 +731,7 @@ open class DexSetupActivity : Activity() {
             openSettings(false)
             renderAccessControls()
         }
-        if (wizardStep) ui.button(activation, "Close setup") {
+        if (wizardStep) ui.button(activation, "Close setup", DesktopSetupViews.Emphasis.QUIET) {
             prefs.initialSetupInProgress = false
             finish()
         }

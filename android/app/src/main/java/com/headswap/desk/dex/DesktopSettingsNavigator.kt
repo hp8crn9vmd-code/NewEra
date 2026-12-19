@@ -1,7 +1,6 @@
 package com.headswap.desk.dex
 
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,17 +25,7 @@ internal class DesktopSettingsNavigator(
     private var revision = 0
 
     init {
-        val header = LinearLayout(container.context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            container.addView(this, LinearLayout.LayoutParams(-1, -2))
-        }
-        ui.button(header, "‹ Back", DesktopSetupViews.Emphasis.QUIET, ::back).apply {
-            contentDescription = "Back"
-            layoutParams = LinearLayout.LayoutParams(-2, -2)
-        }
-        heading = ui.text(header, "Settings", 23f, true).apply {
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            setPadding(ui.dp(12), 0, 0, 0)
+        heading = ui.pageHeader(container, "Settings", back = ::back).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         index = ui.group(container)
