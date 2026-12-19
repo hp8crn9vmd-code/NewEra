@@ -83,7 +83,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
                     .setMessage("Only watch a reward video while safely parked. Keep the car disconnected until the video ends.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("I am parked") { _, _ ->
-                        recharge.post { if (safe()) controller.recharge() }
+                        recharge.post { controller.rechargeWhenFocused() }
                     }
                     .show()
             }
