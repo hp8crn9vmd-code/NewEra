@@ -36,3 +36,7 @@ Legacy ui/HomeScreen, SettingsScreen, OnboardingScreen, DevScreen, DiagScreen an
 6. Release readiness beyond UI: real signer upgrade compatibility, verified update path, privacy policy and commercial-ad configuration/consent acceptance, server-side entitlement/SSV and retention requirements, signed release and privacy/security review. These are independent of visual quality; not enabled by this revision.
 
 Record device evidence and any defects before packaging or promotion. Existing APK build budget remains 2/2; no new APK until the user authorizes a release candidate.
+
+## First preflight and follow-up
+- Commit 8164f72: Android compilation and unit-test execution succeeded (1,411 recorded tests: 1,384 passed, 27 skipped, zero failures/errors). The standalone Reserve checks reported 15 passing tests. The new device-test compile gate exposed two pre-existing source issues: FirstRunProbe imported removed component-permission classes and ReserveCipherTest extended a legacy class absent from the selected SDK.
+- Port FirstRunProbe to the actual launcher, built-in Android Desktop, current permission labels, activation navigation and legacy profile migration. Keep permission grants untouched. Port all four Keystore checks to the existing opt-in instrumentation runner using `-e probe reserve-cipher` on a disposable emulator. Neither change is proof of an executed device test.

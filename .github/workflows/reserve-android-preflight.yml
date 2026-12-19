@@ -40,7 +40,7 @@ jobs:
           fi
       - name: Compile Android and run unit tests without packaging APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest
-      - name: Compile device UI probes (no APK packaging)
+      - name: Compile current first-run, settings and device probes (no APK packaging)
         run: ./gradlew --no-daemon :app:compileDebugAndroidTestKotlin :app:compileDebugAndroidTestJavaWithJavac
       - name: Summarize test counts
         if: always()

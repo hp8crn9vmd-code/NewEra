@@ -12,13 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.Button
-import android.widget.ListView
 import android.widget.TextView
-import com.headswap.desk.MainActivity
 import com.headswap.desk.dex.*
-import com.headswap.desk.update.ComponentPermissionsActivity
-import com.headswap.desk.update.DriveDeckPermissionPolicy
-import com.headswap.desk.update.DriveDeckPermissions
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -47,94 +42,65 @@ internal object FirstRunProbe {
                 checkNotNull(test.waitForMonitorWithTimeout(monitor, 6000)) { "Expected Activity did not open" }
                     .also { activities.add(it); awaitWindow(test, it.window.decorView) }
 
-            val mainMonitor = monitor(DexSetupActivity::class.java)
             val wizardMonitor = monitor(DesktopOnboardingActivity::class.java)
-            val componentMonitor = monitor(ComponentPermissionsActivity::class.java)
-            // Use the actual launcher entry, not a direct wizard launch, to test the automatic gate.
-            test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                ?.let(activities::add)
-            val main = checkNotNull(test.waitForMonitorWithTimeout(mainMonitor, 6000)).also(activities::add)
+            // Exercise the actual phone launcher, including automatic first-run routing.
+            val main = test.startActivitySync(Intent(context, DexSetupActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)).also(activities::add)
             var wizard = opened(wizardMonitor)
             val prefs = DexPrefs(context)
-            check(prefs.desktopMode == DesktopModePolicy.DRIVEDECK)
+            check(prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP)
             check(prefs.initialSetupInProgress && !prefs.initialSetupAutoPending && !prefs.initialSetupCompleted)
             onUi(test) {
-                check(wizard.window.decorView.hasText("1. Компоненты"))
-                check(wizard.window.decorView.hasText("Рабочий стол: DriveDeck"))
+                val root = wizard.window.decorView
+                check(root.hasText("Set up NewEra"))
+                check(root.nodes().any { it.isShown && it.contentDescription?.toString() == "Desktop: Android Desktop" })
+                check(root.button("Continue to permissions").isEnabled)
             }
-            result.putString("firstLaunch", "MainActivity automatically opens Components; clean default is DriveDeck")
+            result.putString("firstLaunch", "Actual launcher automatically opens setup; clean default is built-in Android Desktop")
 
             val listenersBefore = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-            val component = DriveDeckPermissions.snapshot(context)
-            val packagePresent = runCatching { context.packageManager.getPackageInfo(DriveDeckPermissionPolicy.PACKAGE, 0) }.isSuccess
-            if (!packagePresent) check(component.availability == DriveDeckPermissions.Availability.MISSING)
-            onUi(test) { DriveDeckPermissions.open(wizard) }
-            val componentPage = opened(componentMonitor)
-            onUi(test) {
-                val root = componentPage.window.decorView
-                check(root.hasText("Разрешения DriveDeck"))
-                if (component.availability == DriveDeckPermissions.Availability.READY) {
-                    check(root.hasText("Приблизительное местоположение") && root.hasText("Контакты"))
-                    val row = root.nodes().first { it.contentDescription == "Доступ DriveDeck к музыкальным данным" }
-                    check(row.stateDescription.toString().startsWith(if (component.musicAccess == true) "Доступ есть." else "Нет доступа."))
-                } else check(root.button("Установить компоненты").isShown)
-                root.button("Назад").performClick()
-            }
-            awaitWindow(test, wizard.window.decorView)
-            check(Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") == listenersBefore) {
-                "Opening the component page must not grant notification access"
-            }
-            result.putString("driveDeckPermissions", "${component.availability}; music=${component.musicAccess}; read-only exact listener state")
-
-            // Instrumentation.waitForMonitorWithTimeout removes its monitor after the wait.
-            // Each expected launch therefore owns a new monitor, registered before the click.
             val activationMonitor = monitor(DesktopWizardActivationActivity::class.java)
-            // Choose the built-in profile through the real picker so this probe works without a DD APK.
             onUi(test) {
-                wizard.window.decorView.button("Выбрать рабочий стол").performClick()
-                val list = android.view.inspector.WindowInspector.getGlobalWindowViews()
-                    .flatMap { it.nodes().toList() }.filterIsInstance<ListView>().last()
-                val index = (0 until list.count).first { list.getItemAtPosition(it).toString() == "Android Desktop" }
-                list.performItemClick(null, index, list.getItemIdAtPosition(index))
-                check(prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP)
-                check(wizard.window.decorView.button("Далее").isEnabled)
-                wizard.window.decorView.button("Далее").performClick()
+                wizard.window.decorView.button("Continue to permissions").performClick()
                 val page = wizard.window.decorView
-                check(page.hasText("Разрешения HeadSwap Desktop") && page.hasText("Разрешения DriveDesk"))
-                check(page.hasText("Отладка по USB") && page.hasText("Беспроводная отладка (Wi-Fi)"))
-                check(!page.hasText("Доступ к рабочему столу") && !page.hasText("Открыть активацию"))
-                if (component.availability == DriveDeckPermissions.Availability.READY) {
-                    for (name in listOf("Доступ DriveDeck к музыкальным данным", "Контакты", "Точное местоположение",
-                        "Приблизительное местоположение", "Состояние телефона", "Поиск устройств Bluetooth"))
-                        check(page.hasText(name)) { name }
-                }
-                page.button("Далее").performClick()
+                check(page.hasText("Permissions"))
+                check(page.hasText("Wireless debugging (Wi-Fi)") && page.hasText("USB debugging"))
+                check(page.hasText("NewEra notifications"))
+                check(page.hasText("Other feature permissions can be managed later in Settings."))
+                check(!page.hasText("NewEra notification access") && !page.hasText("Install updates"))
+                check(!page.hasText("Existing overlay access"))
+                check(page.button("Back").isEnabled)
+                page.button("Continue to activation").performClick()
             }
+            check(Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") == listenersBefore) {
+                "Viewing setup permissions must not grant notification listener access"
+            }
+            result.putString("permissions", "Required setup steps visible, optional grants deferred; listener state unchanged")
+
             var activation = opened(activationMonitor)
             val backMonitor = monitor(DesktopOnboardingActivity::class.java)
             onUi(test) {
                 val page = activation.window.decorView
-                check(page.hasText("Первоначальная настройка · 3 из 3") && page.hasText("Активация"))
-                check(!page.button("Завершить настройку").isEnabled)
-                check(!page.hasText("Завершить доступ и закрыть HeadSwap"))
-                check(page.button("Активировать").isShown)
-                page.button("Назад").performClick()
+                check(page.hasText("Initial setup · 3 of 3") && page.hasText("Activation"))
+                check(!page.button("Finish setup").isEnabled)
+                check(page.button("Close setup").isShown)
+                page.nodes().first { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
             }
             wizard = opened(backMonitor)
             check(prefs.initialSetupStep == 1 && !prefs.initialSetupCompleted)
             val again = monitor(DesktopWizardActivationActivity::class.java)
-            onUi(test) { wizard.window.decorView.button("Далее").performClick() }
+            onUi(test) { wizard.window.decorView.button("Continue to activation").performClick() }
             activation = opened(again)
             check(prefs.initialSetupStep == 2 && prefs.initialSetupReviewed && prefs.initialSetupInProgress)
-            result.putString("flow", "Inline package permissions, both debugging settings, activation methods and finish on step 3; Back returns to step 2")
+            result.putString("flow", "Required permissions, activation finish gate and Back to permissions")
             onUi(test) { activation.finish() }
             awaitWindow(test, main.window.decorView)
             val resumed = monitor(DesktopWizardActivationActivity::class.java)
             onUi(test) { main.startActivity(Intent(context, DesktopOnboardingActivity::class.java)) }
             activation = opened(resumed)
             onUi(test) {
-                check(!activation.window.decorView.button("Завершить настройку").isEnabled)
-                activation.window.decorView.button("Закрыть настройку").performClick()
+                check(!activation.window.decorView.button("Finish setup").isEnabled)
+                activation.window.decorView.button("Close setup").performClick()
             }
             check(!prefs.initialSetupInProgress && !prefs.initialSetupCompleted)
             result.putString("resume", "Activation step survives Activity replacement; explicit close does not claim completion")
@@ -147,9 +113,10 @@ internal object FirstRunProbe {
             check(!DexPrefs(context).initialSetupAutoPending)
             for (mode in listOf(DesktopModePolicy.SAMSUNG_DEX, DesktopModePolicy.DRIVEDECK, DesktopModePolicy.ANDROID_DESKTOP)) {
                 check(store.edit().clear().putInt("desktop_mode", mode).commit())
-                check(DexPrefs(context).desktopMode == mode && !DexPrefs(context).initialSetupAutoPending)
+                val expected = if (mode == DesktopModePolicy.SAMSUNG_DEX) mode else DesktopModePolicy.ANDROID_DESKTOP
+                check(DexPrefs(context).desktopMode == expected && !DexPrefs(context).initialSetupAutoPending)
             }
-            result.putString("migration", "Implicit old Android Desktop and all explicit profiles preserved")
+            result.putString("migration", "Implicit and explicit built-in profiles preserved; removed DriveDeck safely maps to Android Desktop")
             outcome = Activity.RESULT_OK
         } catch (error: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(error))
@@ -179,7 +146,7 @@ internal object FirstRunProbe {
         yield(this@nodes)
         if (this@nodes is ViewGroup) for (i in 0 until childCount) yieldAll(getChildAt(i).nodes())
     }
-    private fun View.hasText(value: String) = nodes().filterIsInstance<TextView>().any { it.isShown && it.text == value }
+    private fun View.hasText(value: String) = nodes().filterIsInstance<TextView>().any { it.isShown && it.text.toString() == value }
     private fun View.button(value: String) = nodes().filterIsInstance<Button>().first { it.isShown && it.text == value }
     private fun onUi(test: Instrumentation, action: () -> Unit) {
         var failure: Throwable? = null
