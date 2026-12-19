@@ -2,6 +2,7 @@ package com.headswap.desk.reserve
 
 import android.app.Activity
 import android.os.Looper
+import android.os.Handler
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -31,12 +32,18 @@ class ReserveTestAds(
     private val consent = UserMessagingPlatform.getConsentInformation(activity)
     private var busy = false
     private var closed = false
+    private val main = Handler(Looper.getMainLooper())
+    private var generation = 0L
+    private val timeout = Runnable { if (busy && !closed) finish("Recharge timed out") }
+    private fun current(attempt: Long) = !closed && busy && generation == attempt
 
     private fun safe(): Boolean =
         !closed && !activity.isFinishing && !activity.isDestroyed &&
             activity.hasWindowFocus() && safeToShow()
 
     private fun finish(status: String) {
+        main.removeCallbacks(timeout)
+        generation++
         busy = false
         if (!closed) onStatus(status)
     }
@@ -44,6 +51,9 @@ class ReserveTestAds(
     fun close() {
         check(Looper.myLooper() == Looper.getMainLooper())
         closed = true
+        generation++
+        busy = false
+        main.removeCallbacks(timeout)
     }
 
     fun recharge() {
@@ -54,49 +64,56 @@ class ReserveTestAds(
             onStatus("Reserve full"); return
         }
         busy = true
+        val attempt = ++generation
+        main.postDelayed(timeout, 60_000L)
         onStatus("Checking privacy settings")
         consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
-            if (!safe()) finish("Recharge cancelled")
+            if (!current(attempt)) Unit
+            else if (!safe()) finish("Recharge cancelled")
             else UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
-                if (error != null || !consent.canRequestAds() || !safe()) finish("Recharge unavailable")
-                else initialize()
+                if (!current(attempt)) Unit
+                else if (error != null || !consent.canRequestAds() || !safe()) finish("Recharge unavailable")
+                else initialize(attempt)
             }
-        }, { finish("Privacy check unavailable") })
+        }, { if (current(attempt)) finish("Privacy check unavailable") })
     }
 
-    private fun initialize() {
+    private fun initialize(attempt: Long) {
         MobileAds.initialize(activity) {
             activity.runOnUiThread {
-                if (!safe() || !consent.canRequestAds()) finish("Recharge cancelled")
-                else load()
+                if (!current(attempt)) Unit
+                else if (!safe() || !consent.canRequestAds()) finish("Recharge cancelled")
+                else load(attempt)
             }
         }
     }
 
-    private fun load() {
+    private fun load(attempt: Long) {
         onStatus(if (PRODUCTION_ENABLED) "Loading reward video" else "Loading test video")
         RewardedAd.load(activity, if (PRODUCTION_ENABLED) PRODUCTION_UNIT else TEST_UNIT, AdRequest.Builder().build(),
             object : RewardedAdLoadCallback() {
                 override fun onAdFailedToLoad(error: LoadAdError) {
-                    finish("No test video available")
+                    if (current(attempt)) finish("No test video available")
                 }
                 override fun onAdLoaded(ad: RewardedAd) {
+                    if (!current(attempt)) return
                     if (!safe() || !consent.canRequestAds() ||
                         remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) {
                         finish("Recharge cancelled"); return
                     }
+                    main.removeCallbacks(timeout)
                     val requestId = UUID.randomUUID().toString()
                     var credited = false
                     ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                         override fun onAdDismissedFullScreenContent() {
-                            finish(if (credited) "Test reserve recharged" else "No reward recorded")
+                            if (current(attempt)) finish(if (credited) "Reserve recharged" else "No reward recorded")
                         }
                         override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                            finish("Test video unavailable")
+                            if (current(attempt)) finish("Video unavailable")
                         }
                     }
                     ad.show(activity) {
-                        if (!closed && !credited) {
+                        if (current(attempt) && !credited) {
                             credited = credit(requestId)
                         }
                     }
