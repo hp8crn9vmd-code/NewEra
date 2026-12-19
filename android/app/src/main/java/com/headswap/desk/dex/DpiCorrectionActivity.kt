@@ -11,7 +11,6 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -44,7 +43,7 @@ class DpiCorrectionActivity : Activity() {
         }
         val apps = ui.section(page, "Apps")
         rows = ui.group(apps)
-        add = ui.button(apps, "+ Add app", DesktopSetupViews.Emphasis.PRIMARY) { chooseApp() }
+        add = ui.button(apps, "Add app") { chooseApp() }
         renderRows()
     }
 
@@ -94,14 +93,10 @@ class DpiCorrectionActivity : Activity() {
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             ui.text(labels, label(pkg), 16f, true)
             ui.text(labels, pkg, 12f)
-            row.addView(ImageButton(this).apply {
-                contentDescription = "Remove ${label(pkg)} from the list"
-                setImageResource(android.R.drawable.ic_menu_delete)
-                setOnClickListener {
-                    prefs.dpiCorrectionPackages = prefs.dpiCorrectionPackages - pkg
-                    renderRows()
-                }
-            }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
+            ui.iconButton(row, com.headswap.desk.R.drawable.ic_close, "Remove ${label(pkg)} from the list", framed = false) {
+                prefs.dpiCorrectionPackages = prefs.dpiCorrectionPackages - pkg
+                renderRows()
+            }
         }
     }
 
