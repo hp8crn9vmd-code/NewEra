@@ -36,7 +36,6 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
 import com.headswap.desk.BridgeService
-import com.headswap.desk.ads.AdFeed
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.CarLifeState
@@ -150,21 +149,12 @@ open class DexSetupActivity : Activity() {
     private lateinit var shizukuGrantButton: Button
     private lateinit var shizukuManagerButton: Button
     private val ui by lazy { DesktopSetupViews(this) }
-    private val ads by lazy { com.headswap.desk.ads.HomeAds(this) }
     private var autoConnectSwitch: android.widget.Switch? = null
     private var autoConnectHint: TextView? = null
     private var autoConnectReverting = false
 
-    /** "On for 5 more days" under the switch while a sponsor unlock is running; hidden otherwise. */
     private fun renderAutoConnectHint() {
-        val hint = autoConnectHint ?: return
-        val days = if (prefs.autoConnectUsb) AdFeed.autoConnectDaysLeft(this) else null
-        hint.text = when (days) {
-            null -> ""
-            1 -> "On for 1 more day. Turning it on again shows a short sponsor message."
-            else -> "On for $days more days. Turning it on again shows a short sponsor message."
-        }
-        hint.visibility = if (days == null) View.GONE else View.VISIBLE
+        autoConnectHint?.visibility = View.GONE
     }
 
     /** Moves the switch without treating it as the user's choice. */
@@ -269,7 +259,7 @@ open class DexSetupActivity : Activity() {
         override fun run() {
             if (!visible) return
             phoneIdle.refresh()
-            refreshAds()
+
             if (activationStopPending || permissionAction != null) {
                 requestRender()
                 main.postDelayed(this, nextRefreshDelay())
@@ -567,32 +557,10 @@ open class DexSetupActivity : Activity() {
                 }
             }, 400L)
         }
-        ads.reset()
-        refreshAds()
-        // A 7-day unlock that ran out turns the setting off, visibly.
-        if (prefs.autoConnectUsb && !AdFeed.autoConnectAllowed(this)) {
-            prefs.autoConnectUsb = false
-            Actions.observeUsbConnection(this)
-            setAutoConnectSwitch(false)
-            renderAccessControls()
-            android.widget.Toast.makeText(this, "Connect automatically turned off after 7 days. Turn it on again to renew.",
-                android.widget.Toast.LENGTH_LONG).show()
-        }
         renderAutoConnectHint()
     }
 
-    /** Ads live on the phone's home page only, never during a car session, setup or the wizard. */
-    private fun carActiveForAds(): Boolean =
-        CarLifeState.running || DexState.running || progress.visibility == View.VISIBLE
 
-    private fun refreshAds() {
-        if (!::prefs.isInitialized || !::homePage.isInitialized || !::progress.isInitialized || !::initialSetupSection.isInitialized) return
-        ads.refresh(
-            carActive = carActiveForAds(),
-            homeVisible = !wizardStep && homePage.visibility == View.VISIBLE,
-            setupIncomplete = initialSetupSection.visibility == View.VISIBLE,
-        )
-    }
 
     override fun onPause() {
         phoneIdle.onStop()
@@ -627,7 +595,7 @@ open class DexSetupActivity : Activity() {
             Shizuku.removeRequestPermissionResultListener(shizukuPermissionResult)
         }
         if (receiverRegistered) unregisterReceiver(usbReceiver)
-        ads.destroy()
+
         super.onDestroy()
     }
 
@@ -730,8 +698,8 @@ open class DexSetupActivity : Activity() {
             phoneIdle.showNow(manualCurtain = true)
         }
         phoneScreenHint = ui.text(connection, "", 13f)
-        // Ads sit below the controls: a slim banner after the status card, the larger card at the end.
-        ads.attachBottom(home)
+
+
 
         val options = ui.section(home, "Options")
         desktopChoice = ui.choice(options, "Profile: $desktopProfileName ▾") {
@@ -762,16 +730,9 @@ open class DexSetupActivity : Activity() {
             renderAccessControls()
             renderAutoConnectHint()
         }
-        val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb && AdFeed.autoConnectAllowed(this)) { checked ->
+        val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb) { checked ->
             if (autoConnectReverting) return@toggle
-            if (!checked) { applyAutoConnect(false); return@toggle }
-            // A sponsor screen may unlock it for 7 days; the phone only, never during a car session.
-            ads.requestAutoConnect(
-                { CarLifeState.running || BridgeService.alive },
-                { initialSetupSection.visibility == View.VISIBLE },
-                granted = { applyAutoConnect(true) },
-                declined = { setAutoConnectSwitch(false); renderAutoConnectHint() },
-            )
+            applyAutoConnect(checked)
         }
         autoConnectSwitch = autoConnect.control
         ui.help(autoConnect.row, "Connect automatically") {
@@ -793,7 +754,7 @@ open class DexSetupActivity : Activity() {
             else com.headswap.desk.update.Updater.check(this, manual = true)
         }
         ui.tile(quickActions, R.drawable.ic_settings, "Settings", first = false) { openSettings(true) }
-        ads.attachHero(home)
+
         accessChoice = ui.choice(activation, "") { chooseAccessMode() }
         accessChangeHint = ui.text(activation, "", 13f)
         phoneActivationSection = ui.group(activation)
