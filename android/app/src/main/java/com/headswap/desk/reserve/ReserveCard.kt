@@ -41,11 +41,20 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         gravity = android.view.Gravity.CENTER_HORIZONTAL
         setPadding(dp(18), dp(18), dp(18), dp(18))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xff10161d.toInt(), 0xff0c1117.toInt())).apply {
+            intArrayOf(0xff0c1117.toInt(), 0xff0c1117.toInt())).apply {
             cornerRadius = dp(24).toFloat()
-            setStroke(dp(1), 0xff607583.toInt())
+            setStroke(dp(1), 0xff202a32.toInt())
         }
-        addView(label("N E W E R A", 23f, Color.WHITE).apply { gravity = android.view.Gravity.END }, LayoutParams(-1, -2))
+        val brandRow = LinearLayout(activity).apply {
+            orientation = HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        brandRow.addView(Shield(), LayoutParams(dp(22), dp(24)))
+        brandRow.addView(label("N E W E R A", 23f, Color.WHITE).apply {
+            gravity = android.view.Gravity.END
+        }, LayoutParams(0, -2, 1f))
+        addView(brandRow, LayoutParams(-1, -2))
         addView(gauge, LayoutParams(-1, dp(250)))
         capacity.setTextColor(0xffa9becb.toInt())
         capacity.gravity = android.view.Gravity.CENTER
@@ -68,7 +77,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         recharge.minHeight = dp(56)
         recharge.setOnClickListener { controller.recharge() }
         addView(recharge, LayoutParams(-1, -2))
-        addView(label("Recharge. Connect. Drive.", 12f, 0xffa9becb.toInt()))
+        addView(label("Local reserve · Offline countdown", 12f, 0xffa9becb.toInt()).apply { setPadding(0, dp(14), 0, 0) })
     }
 
     fun refresh() {
@@ -103,6 +112,30 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         controller.close()
     }
 
+    private inner class Shield : View(activity) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xff92b8b2.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+        }
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val outline = Path().apply {
+                moveTo(w*.5f,h*.12f)
+                lineTo(w*.85f,h*.27f)
+                lineTo(w*.82f,h*.58f)
+                quadTo(w*.76f,h*.79f,w*.5f,h*.9f)
+                quadTo(w*.24f,h*.79f,w*.18f,h*.58f)
+                lineTo(w*.15f,h*.27f)
+                close()
+            }
+            canvas.drawPath(outline,p)
+        }
+    }
+
     private inner class Gauge : View(activity) {
         var seconds = 0L
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -132,8 +165,9 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
                 val fraction = ((seconds - i * ReservePolicy.REWARD_SECONDS).toFloat() /
                     ReservePolicy.REWARD_SECONDS).coerceIn(0f, 1f)
                 if (fraction > 0f) {
-                    paint.color = 0xffb8e0ed.toInt()
+                    paint.shader = LinearGradient(cx-radius, cy-radius, cx+radius, cy+radius, intArrayOf(0xffedf5f9.toInt(), 0xff91a8b7.toInt(), 0xffd1e0e9.toInt()), null, Shader.TileMode.CLAMP)
                     canvas.drawArc(rect, start, 42f * fraction, false, paint)
+                    paint.shader = null
                 }
             }
             paint.style = Paint.Style.FILL
