@@ -1,0 +1,13 @@
+name = "newera-drive-reserve"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[vars]
+ENABLE_SSV = "false"
+
+# Provision a D1 database and replace the placeholder before deployment.
+[[d1_databases]]
+binding = "DB"
+database_name = "newera-drive-reserve"
+database_id = "00000000-0000-0000-0000-000000000000"
