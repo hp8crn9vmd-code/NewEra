@@ -39,6 +39,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
 
     init {
         orientation = VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         gravity = android.view.Gravity.CENTER_HORIZONTAL
         setPadding(dp(18), dp(18), dp(18), dp(18))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -60,7 +61,10 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         capacity.setTextColor(0xffa9becb.toInt())
         capacity.gravity = android.view.Gravity.CENTER
         addView(capacity, LayoutParams(-1, dp(42)))
-        modules.setTextColor(Color.WHITE)
+        modules.setTextColor(0xffb6cbd8.toInt())
+        modules.gravity = android.view.Gravity.CENTER
+        modules.textSize = 12f
+        modules.letterSpacing = .12f
         addView(modules, LayoutParams(-1, dp(32)))
         bars.orientation = HORIZONTAL
         repeat(5) { bars.addView(View(activity), LayoutParams(0, dp(5), 1f).apply { marginEnd = dp(5) }) }
@@ -78,6 +82,9 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         recharge.setTextColor(0xff14212c.toInt())
         recharge.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xffdce7ee.toInt(), 0xffaebfcc.toInt())).apply { cornerRadius = dp(18).toFloat() }
         recharge.minHeight = dp(56)
+        recharge.textSize = 16f
+        recharge.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        recharge.stateListAnimator = null
         recharge.setOnClickListener {
             if (safe() && !controller.isBusy()) {
                 android.app.AlertDialog.Builder(activity)
@@ -102,12 +109,12 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
     fun refresh() {
         val seconds = if (ReserveTestAds.PRODUCTION_ENABLED) localStore.remainingSeconds() else store.remaining()
         capacity.text = "${seconds * 100 / ReservePolicy.CAPACITY_SECONDS}% RESERVE CAPACITY"
-        modules.text = "${seconds / ReservePolicy.REWARD_SECONDS} / 5    Reserve modules"
+        modules.text = "${seconds / ReservePolicy.REWARD_SECONDS} / 5  RESERVE MODULES"
         for (i in 0..4) {
-            val filled = seconds >= (i + 1) * ReservePolicy.REWARD_SECONDS
+            val fraction = ((seconds - i * ReservePolicy.REWARD_SECONDS).toFloat() / ReservePolicy.REWARD_SECONDS).coerceIn(0f, 1f)
             bars.getChildAt(i).background = GradientDrawable().apply {
                 cornerRadius = dp(3).toFloat()
-                setColor(if (filled) 0xffc0d5df.toInt() else 0xff303e48.toInt())
+                setColor(Color.rgb((48 + 144 * fraction).toInt(), (62 + 151 * fraction).toInt(), (72 + 151 * fraction).toInt()))
             }
         }
         gauge.seconds = seconds
@@ -117,6 +124,8 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         recharge.isEnabled = !controller.isBusy() && safe() &&
             if (ReserveTestAds.PRODUCTION_ENABLED) localStore.canRecharge()
             else seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+        recharge.alpha = if (recharge.isEnabled) 1f else .58f
+        recharge.contentDescription = if (recharge.isEnabled) "Watch a reward video to add twelve hours" else "Recharge currently unavailable"
     }
 
     override fun onAttachedToWindow() {
@@ -230,7 +239,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
             paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             paint.textSize = dp(12).toFloat()
             canvas.drawText("D R I V E  R E S E R V E", cx, cy-dp(35), paint)
-            paint.textSize = dp(32).toFloat()
+            paint.textSize = minOf(dp(32).toFloat(), radius * .34f)
             canvas.drawText(String.format(Locale.US, "%02d:%02d:%02d", seconds/3600,
                 seconds/60%60, seconds%60), cx, cy+dp(4), paint)
             paint.textSize = dp(11).toFloat()
