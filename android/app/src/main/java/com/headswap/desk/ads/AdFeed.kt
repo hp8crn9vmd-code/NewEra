@@ -74,6 +74,17 @@ object AdFeed {
         return !AdPolicy.autoConnectNeedsUnlock(config(ctx), c, until)
     }
 
+    /** Whole days left on a running unlock, or null when no unlock applies (ads off, quiet days, none yet). */
+    fun autoConnectDaysLeft(ctx: Context): Int? {
+        val until = autoConnectUnlockedUntil(ctx)
+        val now = System.currentTimeMillis()
+        if (until <= now) return null
+        val cfg = config(ctx) ?: return null
+        val c = context(ctx, carActive = false, homeVisible = true, setupIncomplete = false)
+        if (!AdPolicy.autoConnectNeedsUnlock(cfg, c, 0)) return null
+        return (((until - now) + AdPolicy.DAY_MS - 1) / AdPolicy.DAY_MS).toInt()
+    }
+
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun download(url: String): String {

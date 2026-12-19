@@ -3,7 +3,6 @@ package com.headswap.desk.ads
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import com.headswap.desk.AppLog
 import android.widget.LinearLayout
 
 /**
@@ -45,6 +44,9 @@ internal class HomeAds(private val activity: Activity) {
         val c = AdFeed.context(activity, carActive(), homeVisible = true, setupIncomplete = setupIncomplete())
         val unit = cfg?.unitFor(AdSlot.FULLSCREEN, c.today) as? AdUnit.Web
         if (cfg == null || unit == null || !AdPolicy.autoConnectNeedsUnlock(cfg, c, AdFeed.autoConnectUnlockedUntil(activity))) {
+            // In the car or during setup no ad may be shown: give the week rather than a setting that
+            // silently turns itself off again.
+            if (c.carActive || c.setupIncomplete) AdFeed.unlockAutoConnect(activity)
             granted()
             return
         }
@@ -57,6 +59,8 @@ internal class HomeAds(private val activity: Activity) {
                 subtitle = "A short message from a sponsor turns it on for 7 days. Ads keep NewEra free.",
                 primary = "Turn on for 7 days",
                 primaryAfterSeconds = 5,
+                doneTitle = "Connect automatically is on",
+                doneSubtitle = "CarLife will start as soon as you plug in the cable. On for 7 days.",
                 onFilled = { AdFeed.markFullscreen(activity) },
                 onPrimary = unlock,
                 onClose = declined,

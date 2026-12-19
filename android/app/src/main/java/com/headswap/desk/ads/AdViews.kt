@@ -52,13 +52,25 @@ internal object AdWeb {
         "for(var i=0;i<e.length;i++){var r=e[i].getBoundingClientRect();if(r.width>0&&r.height>0&&r.bottom>m)m=r.bottom}" +
         "return Math.ceil(m)})()"
 
-    /** Filled = the tag drew an ad frame or picture, or (for inline slots) the page grew to a visible height. */
-    private fun fillJs(frameOnly: Boolean) = "(function(){var f=document.querySelectorAll('iframe,img');" +
-        "for(var i=0;i<f.length;i++){var r=f[i].getBoundingClientRect();if(r.width>=20&&r.height>=20)return 1}" +
-        (if (frameOnly) "return 0" else "var b=document.body;return b&&Math.max(b.scrollHeight,b.offsetHeight)>=20?1:0") + "})()"
+    /**
+     * Filled = the tag drew something sizeable: an ad frame or picture, or any other element of at least
+     * [minSide] px each way (Social Bar draws plain elements). Inline slots also count a page that grew.
+     */
+    private fun fillJs(frameOnly: Boolean): String {
+        val minSide = if (frameOnly) 120 else 20
+        return "(function(){var e=document.body?document.body.getElementsByTagName('*'):[];" +
+            "for(var i=0;i<e.length;i++){var t=e[i].tagName;if(t=='SCRIPT'||t=='STYLE'||t=='NOSCRIPT')continue;" +
+            "var r=e[i].getBoundingClientRect();if(r.width>=$minSide&&r.height>=$minSide)return 1;" +
+            "if((t=='IFRAME'||t=='IMG')&&r.width>=20&&r.height>=20)return 1}" +
+            (if (frameOnly) "return 0" else "var b=document.body;return b&&Math.max(b.scrollHeight,b.offsetHeight)>=20?1:0") + "})()"
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun create(ctx: Context, baseUrl: String, frameOnly: Boolean = false, onFilled: () -> Unit): WebView = WebView(ctx).apply {
+        // A tag may finish loading more than once (document.write, redirects); report the fill only once.
+        var filled = false
+        val js = fillJs(frameOnly)
+        val h = Handler(Looper.getMainLooper())
         setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
@@ -83,13 +95,10 @@ internal object AdWeb {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                val h = Handler(Looper.getMainLooper())
-                var done = false
-                val js = fillJs(frameOnly)
-                for (delay in longArrayOf(800, 1_500, 2_500, 4_000, 5_500)) h.postDelayed({
-                    if (done || view.parent == null) return@postDelayed
+                for (delay in longArrayOf(800, 1_500, 2_500, 4_000, 5_500, 7_000)) h.postDelayed({
+                    if (filled || view.parent == null) return@postDelayed
                     view.evaluateJavascript(js) { v ->
-                        if (!done && v?.trim() == "1") { done = true; onFilled() }
+                        if (!filled && v?.trim() == "1") { filled = true; onFilled() }
                     }
                 }, delay)
             }
@@ -108,6 +117,8 @@ internal object AdWeb {
                 }
                 (resultMsg.obj as WebView.WebViewTransport).webView = sink
                 resultMsg.sendToTarget()
+                // A window that never navigates is discarded too.
+                Handler(Looper.getMainLooper()).postDelayed({ runCatching { sink.destroy() } }, 10_000)
                 return true
             }
         }
@@ -270,11 +281,12 @@ internal class FullscreenAd(private val activity: Activity) {
     fun show(
         unit: AdUnit.Web, baseUrl: String, title: String, subtitle: String,
         primary: String, primaryAfterSeconds: Int,
+        doneTitle: String, doneSubtitle: String,
         onFilled: () -> Unit, onPrimary: () -> Unit, onClose: () -> Unit, onNoFill: () -> Unit,
     ) {
         if (showing || activity.isFinishing) { onClose(); return }
         var outcome: (() -> Unit)? = null
-        val finish = { then: () -> Unit -> outcome = then; dismiss() }
+        val finish = { then: () -> Unit -> if (outcome == null) outcome = then; dismiss() }
         val ctx = activity
         val column = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -291,21 +303,24 @@ internal class FullscreenAd(private val activity: Activity) {
         column.addView(bar, LinearLayout.LayoutParams(-1, -2))
 
         // Confirmation of the setting the user just turned on.
-        column.addView(TextView(ctx).apply {
+        val icon = TextView(ctx)
+        column.addView(icon.apply {
             text = "⚡"
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(NewEraPalette.success)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(NewEraPalette.surfaceRaised) }
         }, LinearLayout.LayoutParams(ctx.dp(48), ctx.dp(48)).apply { topMargin = ctx.dp(24); gravity = Gravity.CENTER_HORIZONTAL })
-        column.addView(TextView(ctx).apply {
+        val titleView = TextView(ctx)
+        column.addView(titleView.apply {
             text = title
             textSize = 20f
             gravity = Gravity.CENTER
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(NewEraPalette.textPrimary)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(12) })
-        column.addView(TextView(ctx).apply {
+        val subtitleView = TextView(ctx)
+        column.addView(subtitleView.apply {
             text = subtitle
             textSize = 14f
             gravity = Gravity.CENTER
@@ -329,7 +344,19 @@ internal class FullscreenAd(private val activity: Activity) {
             isEnabled = false
             alpha = 0.5f
             text = "$primary · $primaryAfterSeconds"
-            setOnClickListener { finish(onPrimary) }
+            // Granting keeps the sponsor on screen: the page turns into a confirmation with a Done button,
+            // and the user leaves when they choose.
+            var granted = false
+            setOnClickListener {
+                if (granted) { dismiss(); return@setOnClickListener }
+                granted = true
+                onPrimary()
+                outcome = {}
+                icon.text = "✓"
+                titleView.text = doneTitle
+                subtitleView.text = doneSubtitle
+                text = "Done"
+            }
         }
         val web = AdWeb.create(ctx, baseUrl, frameOnly = true) {
             filled = true
@@ -363,7 +390,7 @@ internal class FullscreenAd(private val activity: Activity) {
         AdWeb.load(web, unit, baseUrl, centered = true)
         handler.postDelayed({
             if (!filled && dialog === d) { AppLog.i("ads: full-screen ad did not fill, closed", ui = false); finish(onNoFill) }
-        }, 6_000)
+        }, 8_000)
     }
 
     private fun caption(ctx: Context, value: String) = TextView(ctx).apply {
