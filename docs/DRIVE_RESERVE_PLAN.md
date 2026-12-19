@@ -1,5 +1,5 @@
 # NewEra Drive Reserve
-Status: Phase 01.01 complete (isolated branch); implementation pending.
+Status: Integration in progress. Legacy runtime entry points disconnected; AdMob dependencies and test accounting added. No build or test execution yet.
 
 ## Release 1 — Integration
 - [x] 01.01 Isolate development from main.
@@ -28,3 +28,11 @@ Production serving remains subject to Google review and limits for unpublished a
 No changes to CarLife protocol, video, audio, touch or USB/Wi-Fi transport unless a verified regression requires a fix.
 No release or completion claim without test evidence. No production ads for developer self-testing.
 Open decisions: exact optional premium features, entitlement time semantics, verification backend hosting and privacy configuration.
+
+## Implementation evidence
+- 7adb7ab: legacy remote configuration disabled.
+- 44ca0d8 / 3c3e6c3: legacy home ads and auto-connect gates disconnected.
+- b973f2c / c3a6290: SDK dependencies and application ID added; dependency resolution pending.
+- 84ae41d / 261008e: accounting policy and unit test source added; tests not run.
+- 1367af0: isolated test-only persistent ledger; duplicate request IDs rejected; reboot invalidates test balance. Not a production entitlement source.
+Next: consent-aware test ad controller, safety integration, UI, and signed backend entitlement. No production reward grants until verification is implemented.
