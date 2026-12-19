@@ -6,3 +6,6 @@ Environment: Kotlin JVM 1.9.0, Java 21.
 Method: manually transcribed pure ReservePolicy and AdIntegrity decision logic into a standalone Kotlin smoke harness; compiled and executed locally. This was not the repository Gradle/JUnit suite and does not establish Android compatibility.
 Result: 16 assertions passed, 0 failed. 11 accounting/countdown assertions and 5 ad classification assertions.
 Pending: actual repository Gradle tests, Android Keystore and AtomicFile tests, reboot recovery, UMP/AdMob callbacks, USB/Wi-Fi safety, visual reference comparison and APK build. Production remains disabled.
+
+## Independent exhaustive accounting smoke test
+Executed a standalone Kotlin transcription of ReservePolicy using kotlinc and Java 21. Checked every integer balance 0 through 216000 against the full reward capacity rule (216001 assertions), and elapsed milliseconds 0 through 100000 against a 100-second countdown (100001 assertions). Actual process output: PASS 316002 assertions. No APK built. This is not a repository Gradle test or Android runtime validation.
