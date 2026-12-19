@@ -17,12 +17,52 @@ import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 
+/** One palette for every NewEra screen, so state colors mean the same thing everywhere. */
+internal object NewEraPalette {
+    val background = Color.rgb(11, 15, 22)
+    val surface = Color.rgb(22, 29, 40)
+    val surfaceRaised = Color.rgb(33, 43, 58)
+    val surfaceDisabled = Color.rgb(27, 34, 45)
+    val outline = Color.rgb(48, 60, 78)
+    val textPrimary = Color.rgb(238, 243, 250)
+    val textSecondary = Color.rgb(165, 179, 198)
+    val accent = Color.rgb(64, 156, 255)
+    val success = Color.rgb(52, 199, 120)
+    val warning = Color.rgb(255, 184, 64)
+    val danger = Color.rgb(239, 83, 80)
+    val neutral = Color.rgb(120, 134, 153)
+    val onAccent = Color.WHITE
+    val successFill = Color.rgb(26, 128, 72)
+    val dangerFill = Color.rgb(176, 42, 46)
+}
+
+/** A button whose disabled look is a uniform fade, independent of its background drawable. */
+internal class NewEraButton(context: Context) : Button(context) {
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else 0.42f
+    }
+}
+
 /** Shared spacing and controls for the phone's connection and settings screens. */
 internal class DesktopSetupViews(private val context: Context) {
-    val background = Color.rgb(16, 21, 30)
-    private val cardColor = Color.rgb(28, 36, 49)
-    private val primary = Color.rgb(238, 243, 250)
-    private val secondary = Color.rgb(183, 197, 214)
+    val background = NewEraPalette.background
+    private val cardColor = NewEraPalette.surface
+    private val primary = NewEraPalette.textPrimary
+    private val secondary = NewEraPalette.textSecondary
+
+    /** Visual weight of a button: one filled action per card, the rest quiet. */
+    enum class Emphasis { PRIMARY, SECONDARY, QUIET }
+
+    /** Connection state as the user reads it, independent of the button label. */
+    enum class Tone { NEUTRAL, PROGRESS, SUCCESS, ATTENTION }
+
+    fun toneColor(tone: Tone) = when (tone) {
+        Tone.NEUTRAL -> NewEraPalette.neutral
+        Tone.PROGRESS -> NewEraPalette.warning
+        Tone.SUCCESS -> NewEraPalette.success
+        Tone.ATTENTION -> NewEraPalette.danger
+    }
 
     fun dp(value: Int) = (context.resources.displayMetrics.density * value + 0.5f).toInt()
     fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -34,14 +74,73 @@ internal class DesktopSetupViews(private val context: Context) {
         parent.addView(this, LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(10) })
     }
 
-    fun section(parent: LinearLayout, heading: String? = null): LinearLayout = column().apply {
-        setPadding(dp(14), dp(10), dp(14), dp(12))
+    fun section(parent: LinearLayout, heading: String? = null, highlighted: Boolean = false): LinearLayout = column().apply {
+        setPadding(dp(16), dp(12), dp(16), dp(14))
         background = GradientDrawable().apply {
             setColor(cardColor)
-            cornerRadius = dp(14).toFloat()
+            cornerRadius = dp(16).toFloat()
+            setStroke(dp(1), if (highlighted) NewEraPalette.accent else NewEraPalette.outline)
         }
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        if (heading != null) text(this, heading, 18f, true)
+        if (heading != null) caption(this, heading)
+    }
+
+    /** Small uppercase section label: lighter than a title, so the state stays the focus. */
+    fun caption(parent: LinearLayout, value: String) = text(parent, value.uppercase(), 12f, true).apply {
+        setTextColor(secondary)
+        letterSpacing = 0.08f
+        setPadding(0, dp(2), 0, dp(6))
+        isAllCaps = false
+        isAccessibilityHeading = true
+        contentDescription = value
+    }
+
+    /** A colored dot and short state word, e.g. "● Connected". */
+    class StatusBadge(private val view: TextView, private val dot: GradientDrawable, private val ui: DesktopSetupViews) {
+        private var shown: Pair<String, Tone>? = null
+        fun show(label: String, tone: Tone) {
+            if (shown == label to tone) return
+            shown = label to tone
+            view.text = label
+            val color = ui.toneColor(tone)
+            view.setTextColor(color)
+            dot.setColor(color)
+            view.stateDescription = label
+        }
+    }
+
+    fun statusBadge(parent: LinearLayout): StatusBadge {
+        val dot = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setSize(dp(10), dp(10))
+            setColor(NewEraPalette.neutral)
+        }
+        val view = TextView(context).apply {
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.04f
+            compoundDrawablePadding = dp(8)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(4))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        parent.addView(view, LinearLayout.LayoutParams(-2, -2))
+        return StatusBadge(view, dot, this)
+    }
+
+    /** Wraps a page column so wide head-unit or tablet screens keep a readable line length. */
+    fun readableWidth(content: LinearLayout, maxDp: Int = 720): View = object : android.widget.FrameLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val available = MeasureSpec.getSize(widthMeasureSpec)
+            val cap = dp(maxDp)
+            val lp = content.layoutParams as LayoutParams
+            val target = if (available > cap) cap else LayoutParams.MATCH_PARENT
+            if (lp.width != target) { lp.width = target; content.layoutParams = lp }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }.apply {
+        addView(content, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL))
     }
 
     fun group(parent: LinearLayout): LinearLayout = column().apply {
@@ -57,23 +156,36 @@ internal class DesktopSetupViews(private val context: Context) {
         parent.addView(this, LinearLayout.LayoutParams(-1, -2))
     }
 
-    fun button(parent: LinearLayout, label: String, action: () -> Unit) = Button(context).apply {
+    fun button(parent: LinearLayout, label: String, emphasis: Emphasis = Emphasis.SECONDARY, action: () -> Unit): Button = NewEraButton(context).apply {
         text = label
         isAllCaps = false
-        textSize = 15f
-        minHeight = dp(48)
+        textSize = if (emphasis == Emphasis.PRIMARY) 16f else 15f
+        if (emphasis == Emphasis.PRIMARY) setTypeface(typeface, Typeface.BOLD)
+        minHeight = dp(if (emphasis == Emphasis.PRIMARY) 56 else 48)
+        stateListAnimator = null
         setSingleLine(false)
-        setPadding(dp(12), dp(8), dp(12), dp(8))
-        val shape = GradientDrawable().apply {
-            cornerRadius = dp(8).toFloat()
-            setColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(Color.rgb(36, 45, 58), Color.rgb(46, 60, 78))))
-        }
+        setPadding(dp(14), dp(8), dp(14), dp(8))
         backgroundTintList = null
-        background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), shape, null)
-        setTextColor(primary)
+        setEmphasis(emphasis)
         setOnClickListener { action() }
-        parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(2) })
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(2) })
+    }
+
+    /** Restyles a button in place; [fill] overrides the primary color (e.g. red for Disconnect). */
+    fun Button.setEmphasis(emphasis: Emphasis, fill: Int? = null) {
+        val enabledColor = when (emphasis) {
+            Emphasis.PRIMARY -> fill ?: NewEraPalette.accent
+            Emphasis.SECONDARY -> NewEraPalette.surfaceRaised
+            Emphasis.QUIET -> Color.TRANSPARENT
+        }
+        // Disabled state is shown by NewEraButton's alpha, so the fill never depends on drawable state.
+        val shape = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(enabledColor)
+            if (emphasis == Emphasis.QUIET) setStroke(dp(1), NewEraPalette.outline)
+        }
+        background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), shape, null)
+        setTextColor(if (emphasis == Emphasis.PRIMARY) NewEraPalette.onAccent else primary)
     }
 
     class HelpRow(val view: LinearLayout, val info: Button)
@@ -127,7 +239,9 @@ internal class DesktopSetupViews(private val context: Context) {
             isFocusable = true
             contentDescription = label
             background = RippleDrawable(ColorStateList.valueOf(Color.argb(45, 255, 255, 255)),
-                GradientDrawable().apply { setColor(cardColor); cornerRadius = dp(10).toFloat() }, null)
+                GradientDrawable().apply {
+                    setColor(cardColor); cornerRadius = dp(16).toFloat(); setStroke(dp(1), NewEraPalette.outline)
+                }, null)
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
@@ -153,7 +267,7 @@ internal class DesktopSetupViews(private val context: Context) {
         val view: View get() = row.view
         fun update(granted: Boolean?, detail: String) {
             mark.text = when (granted) { true -> "✓"; false -> "✕"; null -> "?" }
-            mark.setTextColor(when (granted) { true -> Color.rgb(106, 230, 157); false -> Color.rgb(255, 119, 119); null -> Color.LTGRAY })
+            mark.setTextColor(when (granted) { true -> NewEraPalette.success; false -> NewEraPalette.danger; null -> NewEraPalette.neutral })
             row.updateSummary(detail)
             view.stateDescription = (when (granted) { true -> "Access granted. "; false -> "No access. "; null -> "Check in Android. " }) + detail
         }
@@ -200,11 +314,11 @@ internal class DesktopSetupViews(private val context: Context) {
             gravity = Gravity.CENTER
             thumbTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.rgb(106, 230, 157), Color.rgb(190, 201, 215))
+            intArrayOf(NewEraPalette.success, Color.rgb(190, 201, 215))
             )
             trackTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(Color.rgb(49, 118, 82), Color.rgb(96, 108, 123))
+            intArrayOf(NewEraPalette.successFill, Color.rgb(96, 108, 123))
             )
             isChecked = checked
             setOnCheckedChangeListener { _, on -> change(on) }

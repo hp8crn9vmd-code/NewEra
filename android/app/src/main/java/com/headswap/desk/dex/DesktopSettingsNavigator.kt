@@ -14,7 +14,7 @@ internal class DesktopSettingsNavigator(
     container: LinearLayout,
     private val exit: () -> Unit,
 ) {
-    private data class Page(val title: String, val body: LinearLayout, val summary: TextView)
+    private data class Page(val title: String, val body: LinearLayout, val summary: DesktopSetupViews.NavigationRow)
     private val pages = linkedMapOf<String, Page>()
     private val positions = mutableMapOf<String, Int>()
     private val history = mutableListOf<String?>()
@@ -30,7 +30,10 @@ internal class DesktopSettingsNavigator(
             gravity = Gravity.CENTER_VERTICAL
             container.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        ui.button(header, "Back", ::back).layoutParams = LinearLayout.LayoutParams(-2, -2)
+        ui.button(header, "‹ Back", DesktopSetupViews.Emphasis.QUIET, ::back).apply {
+            contentDescription = "Back"
+            layoutParams = LinearLayout.LayoutParams(-2, -2)
+        }
         heading = ui.text(header, "Settings", 23f, true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             setPadding(ui.dp(12), 0, 0, 0)
@@ -44,16 +47,15 @@ internal class DesktopSettingsNavigator(
 
     fun subpage(id: String, title: String, summary: String): LinearLayout {
         check(id.isNotEmpty() && id !in pages)
-        val entry = ui.section(index)
-        ui.button(entry, title) { open(id) }
-        val detail = ui.text(entry, summary, 13f)
+        val detail = ui.navigation(index, title, summary) { open(id) }
+        (detail.view.layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(12)
         val body = ui.group(content).apply { visibility = View.GONE }
         pages[id] = Page(title, body, detail)
         return ui.section(body)
     }
 
     fun summary(id: String, text: String) {
-        pages[id]?.summary?.let { if (it.text.toString() != text) it.text = text }
+        pages[id]?.summary?.updateSummary(text)
     }
     fun open(id: String?) {
         require(id == null || id in pages)
