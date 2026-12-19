@@ -37,4 +37,17 @@ object AdPolicy {
         if (cfg.unitFor(AdSlot.FULLSCREEN, c.today) == null) return false
         return c.nowMs - lastShownMs >= cfg.fullscreenEveryHours * 60L * 60 * 1000
     }
+
+    const val UNLOCK_MS = 7 * DAY_MS
+
+    /**
+     * Whether turning on "Connect automatically" first asks for the sponsor screen. Never when ads are off,
+     * during the quiet days, in the car or during setup, or while an earlier unlock is still running.
+     */
+    fun autoConnectNeedsUnlock(cfg: AdConfig?, c: Context, unlockedUntilMs: Long): Boolean {
+        if (cfg == null || !cfg.enabled || c.carActive || c.setupIncomplete) return false
+        if (c.daysSinceInstall < cfg.quietDays) return false
+        if (cfg.unitFor(AdSlot.FULLSCREEN, c.today) == null) return false
+        return c.nowMs >= unlockedUntilMs
+    }
 }

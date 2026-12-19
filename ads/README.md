@@ -8,7 +8,7 @@ Ads appear on the **phone only**. They never appear on the head unit, during a C
 | --- | --- | --- |
 | `hero` | Card at the end of the home page, after the quick actions | From day `quietDays`. A live sponsor takes it first, otherwise the web tag |
 | `bottom` | Slim banner under the connection card, below Connect | From day `fullDays` |
-| `fullscreen` | Full screen: a "Connect automatically is on" confirmation with the ad in a card, Close and Continue work at once | Right after the user turns on "Connect automatically", at most once per `fullscreenEveryHours`. Closes itself if the tag does not fill within 6 s |
+| `fullscreen` | Full screen, when the user turns on "Connect automatically": watching it for 5 s unlocks the setting for 7 days. Close works at once and leaves it off; if nothing loads, the setting turns on anyway | Right after the user turns on "Connect automatically", at most once per `fullscreenEveryHours`. Closes itself if the tag does not fill within 6 s |
 
 A web slot takes no space until its ad has actually loaded, so an empty network never leaves a gap. Ad links open in the user's browser, and only after a real tap.
 

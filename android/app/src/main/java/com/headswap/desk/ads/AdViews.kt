@@ -267,8 +267,14 @@ internal class FullscreenAd(private val activity: Activity) {
      * [title] and [subtitle] confirm what the user just did, so the screen reads as a confirmation with a
      * sponsor rather than an interruption.
      */
-    fun show(unit: AdUnit.Web, baseUrl: String, title: String, subtitle: String, onFilled: () -> Unit) {
-        if (showing || activity.isFinishing) return
+    fun show(
+        unit: AdUnit.Web, baseUrl: String, title: String, subtitle: String,
+        primary: String, primaryAfterSeconds: Int,
+        onFilled: () -> Unit, onPrimary: () -> Unit, onClose: () -> Unit, onNoFill: () -> Unit,
+    ) {
+        if (showing || activity.isFinishing) { onClose(); return }
+        var outcome: (() -> Unit)? = null
+        val finish = { then: () -> Unit -> outcome = then; dismiss() }
         val ctx = activity
         val column = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -280,13 +286,13 @@ internal class FullscreenAd(private val activity: Activity) {
         bar.addView(caption(ctx, "AD"), LinearLayout.LayoutParams(0, -2, 1f))
         bar.addView(pill(ctx, "Close  ✕", NewEraPalette.surfaceRaised, NewEraPalette.textPrimary).apply {
             contentDescription = "Close ad"
-            setOnClickListener { dismiss() }
+            setOnClickListener { finish(onClose) }
         }, LinearLayout.LayoutParams(-2, ctx.dp(44)))
         column.addView(bar, LinearLayout.LayoutParams(-1, -2))
 
         // Confirmation of the setting the user just turned on.
         column.addView(TextView(ctx).apply {
-            text = "✓"
+            text = "⚡"
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(NewEraPalette.success)
@@ -317,30 +323,46 @@ internal class FullscreenAd(private val activity: Activity) {
             alpha = 0f
         }
         var filled = false
+        val handler = Handler(Looper.getMainLooper())
+        val primaryButton = pill(ctx, primary, NewEraPalette.accent, NewEraPalette.onAccent).apply {
+            // The reward needs the sponsor on screen for a few seconds; Close is never held back.
+            isEnabled = false
+            alpha = 0.5f
+            text = "$primary · $primaryAfterSeconds"
+            setOnClickListener { finish(onPrimary) }
+        }
         val web = AdWeb.create(ctx, baseUrl, frameOnly = true) {
             filled = true
             card.animate().alpha(1f).setDuration(220).start()
             onFilled()
+            for (left in primaryAfterSeconds downTo 0) handler.postDelayed({
+                if (left > 0) primaryButton.text = "$primary · $left"
+                else { primaryButton.text = primary; primaryButton.isEnabled = true; primaryButton.alpha = 1f }
+            }, (primaryAfterSeconds - left) * 1_000L)
         }
         card.addView(web, FrameLayout.LayoutParams(-1, -1))
         column.addView(FrameLayout(ctx).apply {
             addView(card, FrameLayout.LayoutParams(-1, ctx.dp(282), Gravity.CENTER))
         }, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        column.addView(pill(ctx, "Continue", NewEraPalette.accent, NewEraPalette.onAccent).apply {
-            setOnClickListener { dismiss() }
-        }, LinearLayout.LayoutParams(-1, ctx.dp(52)))
+        column.addView(primaryButton, LinearLayout.LayoutParams(-1, ctx.dp(52)))
 
         val d = Dialog(ctx, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen).apply {
             setContentView(column)
             setCancelable(true)
-            setOnDismissListener { web.destroy(); dialog = null }
+            // Back, or anything else that closes the screen, counts as Close.
+            setOnDismissListener {
+                handler.removeCallbacksAndMessages(null)
+                web.destroy()
+                dialog = null
+                (outcome ?: onClose)()
+            }
         }
         dialog = d
         d.show()
         AdWeb.load(web, unit, baseUrl, centered = true)
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (!filled && dialog === d) { AppLog.i("ads: full-screen ad did not fill, closed", ui = false); dismiss() }
+        handler.postDelayed({
+            if (!filled && dialog === d) { AppLog.i("ads: full-screen ad did not fill, closed", ui = false); finish(onNoFill) }
         }, 6_000)
     }
 

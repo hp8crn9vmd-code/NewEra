@@ -61,4 +61,17 @@ class AdPolicyTest {
         assertEquals("كابل", AdConfig.pick(mapOf("en" to "Cable", "ar" to "كابل"), "ar"))
         assertEquals("Cable", AdConfig.pick(mapOf("en" to "Cable", "ar" to "كابل"), "ru"))
     }
+
+    @Test fun autoConnectUnlockLastsSevenDaysAndNeverBlocksInTheCar() {
+        val now = ctx(30)
+        assertTrue(AdPolicy.autoConnectNeedsUnlock(cfg, now, unlockedUntilMs = 0))
+        assertFalse(AdPolicy.autoConnectNeedsUnlock(cfg, now, unlockedUntilMs = now.nowMs + 1))
+        assertTrue(AdPolicy.autoConnectNeedsUnlock(cfg, now, unlockedUntilMs = now.nowMs))
+        assertFalse(AdPolicy.autoConnectNeedsUnlock(cfg, ctx(30, car = true), 0))
+        assertFalse(AdPolicy.autoConnectNeedsUnlock(cfg, ctx(30, setup = true), 0))
+        assertFalse(AdPolicy.autoConnectNeedsUnlock(cfg, ctx(3), 0))
+        assertFalse(AdPolicy.autoConnectNeedsUnlock(cfg.copy(enabled = false), now, 0))
+        assertFalse(AdPolicy.autoConnectNeedsUnlock(null, now, 0))
+        assertEquals(7 * AdPolicy.DAY_MS, AdPolicy.UNLOCK_MS)
+    }
 }
