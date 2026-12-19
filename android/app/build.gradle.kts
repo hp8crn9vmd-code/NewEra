@@ -117,6 +117,8 @@ androidComponents {
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-ads:24.9.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation(project(":desktop-panel-sdk"))
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs
     implementation("androidx.annotation:annotation:1.8.1")
