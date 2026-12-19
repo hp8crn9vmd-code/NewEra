@@ -9,6 +9,7 @@ internal class DexAutoConnectPolicy {
     private var observed = false
     private var accessoryKey: String? = null
     private var configured = false
+    private var userStopped = false
 
     /**
      * Manual mode (the default): connecting a USB cable never starts CarLife by itself. Only an
@@ -18,6 +19,7 @@ internal class DexAutoConnectPolicy {
         set(value) {
             // At process start no session exists yet, so manual mode begins stopped.
             if (value && !configured) stopped = true
+            if (!value && configured && field && !userStopped) stopped = false
             configured = true
             field = value
         }
@@ -26,13 +28,13 @@ internal class DexAutoConnectPolicy {
     fun observeAccessory(key: String?) {
         if (manual) {
             if (observed && key == null && accessoryKey != null) stopped = true
-        } else if (observed && key != null && key != accessoryKey) stopped = false
+        } else if (observed && key != null && key != accessoryKey) { stopped = false; userStopped = false }
         accessoryKey = key
         observed = true
     }
 
-    fun stop() { stopped = true }
-    fun resume() { stopped = false }
+    fun stop() { stopped = true; userStopped = true }
+    fun resume() { stopped = false; userStopped = false }
 
     fun decide(explicit: Boolean, serviceAlive: Boolean, sessionReady: Boolean): Decision {
         if (explicit) resume()

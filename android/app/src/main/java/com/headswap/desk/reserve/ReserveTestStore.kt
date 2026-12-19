@@ -5,8 +5,8 @@ import android.os.SystemClock
 import android.provider.Settings
 
 /**
- * Sandbox ledger for official test ads only. Never an authorization source for
- * premium features. Production requires a signed server entitlement.
+ * Sandbox ledger for official test ads only. Test builds use it for tier verification;
+ * commercial builds exclusively use the separate encrypted production ledger.
  */
 class ReserveTestStore(context: Context) {
     private val app = context.applicationContext

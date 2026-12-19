@@ -156,7 +156,13 @@ open class DexSetupActivity : Activity() {
     private var autoConnectReverting = false
 
     private fun renderAutoConnectHint() {
-        autoConnectHint?.visibility = View.GONE
+        val pro = com.headswap.desk.reserve.ReserveTierAccess.isPro(this)
+        setAutoConnectSwitch(pro && prefs.autoConnectUsb)
+        autoConnectSwitch?.isEnabled = pro
+        autoConnectHint?.apply {
+            text = "Basic · Manual connection, Maps & Phone. Recharge to unlock all apps and automatic connection."
+            visibility = if (pro) View.GONE else View.VISIBLE
+        }
     }
 
     private fun reserveBlockReason(): ReserveBlock? = ReserveBlock.reason(
@@ -165,10 +171,11 @@ open class DexSetupActivity : Activity() {
         phoneDisplay = display?.displayId == android.view.Display.DEFAULT_DISPLAY,
         activeOrPending = accessChoiceLocked() || CarLifeState.running,
         disconnected = runCatching { getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() }.getOrDefault(false),
-        autoConnect = prefs.autoConnectUsb
+        autoConnect = com.headswap.desk.reserve.ReserveTierAccess.automatic(this)
     )
 
     private fun applyAutoConnectSetting(on: Boolean) {
+        if (on && !com.headswap.desk.reserve.ReserveTierAccess.isPro(this)) { renderAutoConnectHint(); return }
         prefs.autoConnectUsb = on
         setAutoConnectSwitch(on)
         Actions.observeUsbConnection(this)
@@ -323,6 +330,7 @@ open class DexSetupActivity : Activity() {
                 return
             }
             Actions.observeUsbConnection(this@DexSetupActivity)
+            renderAutoConnectHint()
             if (stopped) {
                 observedStop = true
                 cancelContinuation()
@@ -1367,6 +1375,8 @@ open class DexSetupActivity : Activity() {
             showState("Access active", "Tap “Finish setup”, then connect the head unit.")
             return
         }
+        if (!Actions.mayStart(this)) { showState("Ready", "Tap Connect for Maps and Phone."); return }
+        com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this)?.let { showState("Choose Android Desktop", it); return }
         setup.visibility = View.GONE
         shizukuSetup.visibility = View.GONE
         armed = true
@@ -1377,7 +1387,7 @@ open class DexSetupActivity : Activity() {
                 WirelessCarLife.start(this)
                 return
             }
-            if (WirelessCarLife.startReady(this)) {
+            if (WirelessCarLife.startReady(this, explicit = Actions.hasManualConnectionRequest())) {
                 monitorBridge = true
                 bridgeStartedAt = SystemClock.elapsedRealtime()
                 showState("Connecting over Wi-Fi…", "Open CarLife on the head unit.", busy = true)
@@ -1889,7 +1899,7 @@ open class DexSetupActivity : Activity() {
      * so the persistent notification guides the user to Wireless debugging (and a code only if needed).
      */
     private fun maybeAutoReactivate() {
-        if (wizardStep || !visible) return
+        if (wizardStep || !visible || !com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) return
         val key = "boot${runCatching { Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT) }.getOrDefault(0)}-v${BuildConfig.VERSION_CODE}"
         val start = AutoReactivationPolicy.shouldStart(
             useWifiActivation = prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI,
@@ -2161,7 +2171,14 @@ open class DexSetupActivity : Activity() {
             else showState("End the previous activation", "Tap “End access and close NewEra”, then open the app to connect via ${accessLabel(prefs.accessMode)}.")
             return
         }
-        if (WirelessPrefs(this).mode != CarLifeConnectionMode.WIFI) Actions.observeUsbConnection(this)
+        Actions.observeUsbConnection(this)
+        if (!CarLifeState.running && !explicit && !Actions.mayStart(this)) {
+            showState("Ready", "Tap Connect for Maps and Phone.")
+            return
+        }
+        if (!CarLifeState.running) com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this)?.let {
+            showState("Choose Android Desktop", it); return
+        }
         // A deliberate retry must not be superseded by the next refresh noticing
         // the previous Stop (especially while a permission dialog is open).
         if (explicit || !stopped) observedStop = false

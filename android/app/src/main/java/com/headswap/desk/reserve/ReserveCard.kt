@@ -156,7 +156,7 @@ internal class ReserveCard(
             if (safe() && !controller.isBusy()) {
                 android.app.AlertDialog.Builder(activity)
                     .setTitle("Recharge Reserve")
-                    .setMessage("Watch only while safely parked. Keep the car disconnected until the video ends. Complete the video to receive 12 hours; closing it early does not earn a reward.")
+                    .setMessage("Watch only while safely parked. Keep the car disconnected until the video ends. Complete the video to receive 12 hours of all apps and optional automatic connection; closing it early does not earn a reward. Manual Maps and Phone are always available.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("I am parked") { _, _ ->
                         recharge.post { controller.rechargeWhenFocused() }
@@ -214,7 +214,7 @@ internal class ReserveCard(
             if (accessibleLayout) {
                 nativeTimer.text = time
                 nativeTimer.contentDescription = spoken
-                val state = if (seconds == 0L) "Recharge required" else if (ReserveTestAds.PRODUCTION_ENABLED) "Reserve active" else "Test reserve active"
+                val state = if (seconds == 0L) "Basic · Maps & Phone" else if (ReserveTestAds.PRODUCTION_ENABLED) "Reserve active" else "Test reserve active"
                 if (nativeState.text.toString() != state) nativeState.text = state
             } else {
                 gauge.seconds = seconds
@@ -233,7 +233,7 @@ internal class ReserveCard(
         val message = when {
             busy -> lastStatus
             reason != null -> reason.message
-            !room -> ReserveBlock.noSpaceMessage(seconds)
+            !room -> if (seconds > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) ReserveBlock.noSpaceMessage(seconds) else "Reserve storage unavailable (LEDGER)"
             else -> lastStatus
         }
         if (status.text.toString() != message) status.text = message
@@ -379,7 +379,7 @@ internal class ReserveCard(
             val remainingLabel = "T I M E  R E M A I N I N G"
             fitText(remainingLabel, dp(11)*scale, labelWidth)
             canvas.drawText(remainingLabel, cx, cy+dp(24)*scale, paint)
-            val state = if (seconds > 0) if (ReserveTestAds.PRODUCTION_ENABLED) "RESERVE ACTIVE" else "TEST RESERVE ACTIVE" else "RECHARGE REQUIRED"
+            val state = if (seconds > 0) if (ReserveTestAds.PRODUCTION_ENABLED) "RESERVE ACTIVE" else "TEST RESERVE ACTIVE" else "BASIC · MAPS & PHONE"
             fitText(state, dp(11)*scale, labelWidth)
             canvas.drawText(state, cx, cy+dp(47)*scale, paint)
         }

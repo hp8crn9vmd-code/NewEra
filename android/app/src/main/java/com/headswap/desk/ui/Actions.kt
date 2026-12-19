@@ -47,6 +47,14 @@ object Actions {
     private val autoConnect = DexAutoConnectPolicy()
     private val detachedIdle = UsbDetachedIdle()
     private var observingUsb = false
+    private var manualRequest = false
+    private var observedAccessory: String? = null
+
+    @Synchronized fun hasManualConnectionRequest() = manualRequest
+    @Synchronized fun clearManualConnectionRequest() { manualRequest = false }
+    @Synchronized fun mayStart(ctx: Context): Boolean = com.headswap.desk.reserve.ReserveTierPolicy.mayStart(
+        com.headswap.desk.reserve.ReserveTierAccess.automatic(ctx) && !autoConnect.stopped, manualRequest, CarLifeState.running)
+
     private const val USB_PERMISSION_TOKEN = "headswap.usb.permission.token"
 
     fun isCompatibleAccessory(accessory: UsbAccessory): Boolean = UsbAccessoryPolicy.accepts(accessory.manufacturer, accessory.model)
@@ -60,15 +68,18 @@ object Actions {
     @Synchronized fun isUsbDetachedIdle(): Boolean = detachedIdle.idle
 
     @Synchronized internal fun connectDecision(explicit: Boolean, serviceAlive: Boolean, sessionReady: Boolean): DexAutoConnectPolicy.Decision {
-        if (explicit) detachedIdle.explicitConnect()
+        if (explicit) { manualRequest = true; detachedIdle.explicitConnect() }
         return autoConnect.decide(explicit, serviceAlive, sessionReady)
     }
 
-    @Synchronized fun resumeUsbAutoStart() { detachedIdle.explicitConnect(); autoConnect.resume() }
+    @Synchronized fun resumeUsbAutoStart(explicit: Boolean = true) {
+        if (explicit) manualRequest = true
+        detachedIdle.explicitConnect(); autoConnect.resume()
+    }
 
     /** Observe only; never launch background work from this receiver. */
     @Synchronized fun observeUsbConnection(ctx: Context) {
-        autoConnect.manual = !(DexPrefs(ctx).autoConnectUsb)
+        autoConnect.manual = !com.headswap.desk.reserve.ReserveTierAccess.automatic(ctx)
         if (!observingUsb) {
             val app = ctx.applicationContext
             app.registerReceiver(object : BroadcastReceiver() {
@@ -88,6 +99,8 @@ object Actions {
             ctx.getSystemService(UsbManager::class.java).accessoryList.orEmpty()
                 .firstOrNull(::isCompatibleAccessory)?.let(::accessoryKey)
         }.onSuccess { key ->
+            if (observedAccessory != null && key == null) manualRequest = false
+            observedAccessory = key
             val reconnected = detachedIdle.idle && key != null
             autoConnect.observeAccessory(key)
             detachedIdle.observeCompatibleAccessory(key != null)
@@ -103,6 +116,11 @@ object Actions {
             if (WirelessPrefs(ctx).mode == CarLifeConnectionMode.WIFI) {
                 usbGate.reset()
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY, "CarLife over Wi-Fi selected", reason)
+            }
+            if (!CarLifeState.running) {
+                val block = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(ctx)
+                if (block != null) return publish(UsbScanState.FAILED, block, reason)
+                if (!mayStart(ctx)) return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Tap Connect for manual access", reason)
             }
             if (detachedIdle.idle) {
                 return publish(UsbScanState.DETACHED, "USB disconnected. Waiting to reconnect; access retained", reason)
@@ -199,6 +217,7 @@ object Actions {
     }
 
     @Synchronized fun onUsbSessionClosed() {
+        manualRequest = false
         usbGate.reset()
         if (detachedIdle.idle) publish(UsbScanState.DETACHED, "USB disconnected. Waiting to reconnect; access retained", "session closed after USB detach")
         else publish(UsbScanState.WAITING_FOR_ACCESSORY, "Phone ready. Waiting for USB CarLife", "session closed")
@@ -206,6 +225,7 @@ object Actions {
 
     /** Only BridgeService calls this after confirming physical accessory absence. No privilege teardown. */
     @Synchronized fun onUsbDetached() {
+        manualRequest = false
         detachedIdle.detached()
         autoConnect.observeAccessory(null)
         usbGate.reset() // Late USB grants cannot restart an absent accessory.
@@ -223,6 +243,7 @@ object Actions {
 
     @Synchronized fun stopBridge(ctx: Context, userInitiated: Boolean = true) {
         if (userInitiated) {
+            manualRequest = false
             com.headswap.desk.dex.DesktopMusicPlayback.cancel("explicit Stop")
             observeUsbConnection(ctx)
             autoConnect.stop()

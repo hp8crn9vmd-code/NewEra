@@ -177,6 +177,7 @@ class AndroidDesktopActivity : Activity() {
     private val loader = Executors.newSingleThreadExecutor { task ->
         Thread(task, "headswap-app-catalog").apply { isDaemon = true }
     }
+    private val pro: Boolean get() = com.headswap.desk.reserve.ReserveTierAccess.drivingPro(this)
     private var entries: List<DesktopAppCatalog.Entry> = emptyList()
     private var icons: Map<String, Drawable> = emptyMap()
     private var loading = false
@@ -449,7 +450,7 @@ class AndroidDesktopActivity : Activity() {
             setOnItemClickListener { _, _, position, _ -> entries.getOrNull(position)?.let { launchApp(it) } }
             setOnItemLongClickListener { _, card, position, _ ->
                 val entry = entries.getOrNull(position)
-                if (entry != null && ownsDisplay()) {
+                if (pro && entry != null && ownsDisplay()) {
                     val icon = icons[entry.key] ?: packageManager.defaultActivityIcon
                     if (dashboard) showPinMenu(card, entry) else railDrag.begin(card, entry, icon)
                 }
@@ -544,7 +545,8 @@ class AndroidDesktopActivity : Activity() {
                         runCatching { info.loadLabel(packageManager).toString() }.getOrDefault(activity.packageName),
                         enabled = activity.enabled && activity.applicationInfo.enabled, exported = activity.exported)
                 }
-                val selected = DesktopAppCatalog.select(candidates, packageName)
+                val all = DesktopAppCatalog.select(candidates, packageName)
+                val selected = if (pro) all else com.headswap.desk.reserve.ReserveTierAccess.basicApps(this, all)
                 // OEM and Google app icons can be slow on a cold boot. The launcher is usable
                 // as soon as its entries are known, while the worker fetches the actual icons.
                 main.post { if (!isDestroyed && visible && ownsDisplay()) showEntries(selected) }
@@ -578,13 +580,13 @@ class AndroidDesktopActivity : Activity() {
         grid.visibility = View.VISIBLE
         catalogRetry.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
         if (status.text == "Loading apps…" || status.text == "Connecting desktop…" || status.text == "Couldn't load the app list. Reload when parked.") {
-            status.text = if (entries.isEmpty()) "No apps found" else catalogHint()
+            status.text = if (entries.isEmpty() && !pro) "Install a supported Maps or Phone app" else if (entries.isEmpty()) "No apps found" else catalogHint()
             status.setTextColor(NewEraPalette.textSecondary)
         }
     }
 
     private fun refreshPins() {
-        val selected = pins.entries(entries)
+        val selected = if (pro) pins.entries(entries) else emptyList()
         if (pinnedEntries != selected) {
             pinnedEntries = selected
             railAdapter.notifyDataSetChanged()
@@ -611,14 +613,14 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun dropOnRail(entry: DesktopAppCatalog.Entry, insertion: Int) {
-        if (!ownsDisplay()) return
+        if (!pro || !ownsDisplay()) return
         val oldIndex = pinnedEntries.indexOfFirst { it.key == entry.key }
         val index = if (oldIndex in 0 until insertion) insertion - 1 else insertion
         if (pins.pin(entries, entry.key, index)) refreshPins()
     }
 
     private fun showPinMenu(anchor: View, entry: DesktopAppCatalog.Entry) {
-        if (!ownsDisplay() || !anchor.isAttachedToWindow) return
+        if (!pro || !ownsDisplay() || !anchor.isAttachedToWindow) return
         pinMenu?.dismiss()
         val pinned = pinnedEntries.any { it.key == entry.key }
         val popup = PopupMenu(this, anchor)
@@ -639,6 +641,12 @@ class AndroidDesktopActivity : Activity() {
 
     private fun refreshPanelChoice() {
         val generation = ++choiceQuery
+        if (!pro) {
+            autoOpenPanel = false
+            panelChoice = null
+            panelButton.visibility = View.GONE
+            return
+        }
         loader.execute {
             val choice = runCatching { DesktopComponents.selected(this) }.getOrNull()
             main.post {
@@ -663,7 +671,7 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun openPanel(entry: DesktopComponentEntry) {
-        if (!ownsDisplay()) return
+        if (!pro || !ownsDisplay()) return
         autoOpenPanel = false
         revokePanel()
         if (entry.profileChrome && !dashboard) enterDashboard()
@@ -722,6 +730,10 @@ class AndroidDesktopActivity : Activity() {
         allowTaskMove: Boolean = false) {
         if (!ownsDisplay()) {
             showError("The desktop connection is not ready yet or has already ended")
+            return
+        }
+        if (!pro && entries.none { it.key == entry.key }) {
+            showError("Recharge Reserve on the phone to use more apps.")
             return
         }
         autoOpenPanel = false
@@ -841,7 +853,7 @@ class AndroidDesktopActivity : Activity() {
             }.create())
     }
 
-    private fun catalogHint() = if (dashboard) "Choose an app for the second window." else CATALOG_HINT
+    private fun catalogHint() = if (!pro) "Basic · Maps & Phone" else if (dashboard) "Choose an app for the second window." else CATALOG_HINT
 
     private fun ownedHardwareDialog(): AlertDialog? {
         if (!visible || isDestroyed || !ownsDisplay()) return null
@@ -948,6 +960,7 @@ class AndroidDesktopActivity : Activity() {
 
     /** Android-defined application categories, with explicit user choice if there is no default. */
     private fun openHardwareCategory(category: String) {
+        if (!pro && category != Intent.CATEGORY_APP_MAPS) return
         val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
         val choices = DesktopAppCatalog.select(packageManager.queryIntentActivities(intent, 0).mapNotNull {
             val info = it.activityInfo ?: return@mapNotNull null

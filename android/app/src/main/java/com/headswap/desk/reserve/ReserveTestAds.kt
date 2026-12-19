@@ -18,9 +18,9 @@ import com.google.android.ump.UserMessagingPlatform
 import java.util.UUID
 
 /**
- * Test-only controller. SDK calls and state transitions run on the main thread.
+ * Reward controller. SDK calls and state transitions run on the main thread.
  * The host must supply a conservative, live phone/connection safety predicate.
- * Production remains disabled pending acceptance tests.
+ * Build-time selection keeps sample and production units and ledgers separate.
  */
 class ReserveTestAds(
     private val activity: Activity,
@@ -94,7 +94,7 @@ class ReserveTestAds(
         check(Looper.myLooper() == Looper.getMainLooper())
         if (busy || !alive()) return
         if (!canRecharge()) {
-            onStatus("Reserve full")
+            onStatus(if (remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) "Reserve full" else "Reserve storage unavailable (LEDGER)")
             return
         }
         busy = true
@@ -188,13 +188,17 @@ class ReserveTestAds(
             finish("Recharge cancelled")
             return
         }
+        if (PRODUCTION_ENABLED && (ad.rewardItem.amount != 12 || !ad.rewardItem.type.equals("Access Hours", ignoreCase = true))) {
+            finish("Reward unit configuration mismatch (AD-REWARD)")
+            return
+        }
         main.removeCallbacks(timeout)
         val requestId = UUID.randomUUID().toString()
         var creditAttempted = false
         var credited = false
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
-                if (current(attempt)) finish(if (credited) "Reserve recharged" else "No reward recorded")
+                if (current(attempt)) finish(if (credited) "Reserve recharged · all apps unlocked" else if (creditAttempted) "Reward storage failed (LEDGER)" else "No reward recorded")
             }
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                 if (current(attempt)) {
@@ -204,16 +208,22 @@ class ReserveTestAds(
             }
         }
         onStatus("Reward video playing")
-        ad.show(activity) {
-            if (!creditAttempted) {
-                creditAttempted = true
-                credited = credit(requestId)
+        try {
+            ad.show(activity) {
+                if (!creditAttempted) {
+                    creditAttempted = true
+                    credited = credit(requestId)
+                    if (!closed && !current(attempt) && credited) onStatus("Reserve recharged · all apps unlocked")
+                }
             }
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Ad show threw ${error.javaClass.simpleName}")
+            if (current(attempt)) finish("Video unavailable (SHOW)")
         }
     }
 
     companion object {
-        internal const val PRODUCTION_ENABLED = false
+        internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
         private const val TAG = "DriveReserveAds"
         private const val PRODUCTION_UNIT = "ca-app-pub-3607960472847022/7531375076"
         private const val TEST_UNIT = "ca-app-pub-3940256099942544/5224354917"

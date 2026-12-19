@@ -84,7 +84,11 @@ object WirelessCarLife {
     }
 
     /** Also used by the explicit notification action; never grants permissions itself. */
-    fun startReady(context: Context): Boolean {
+    fun startReady(context: Context, explicit: Boolean = true): Boolean {
+        if (!explicit && !Actions.mayStart(context)) return false
+        if (!CarLifeState.running) com.headswap.desk.reserve.ReserveTierAccess.profileBlock(context)?.let {
+            CarLifeState.status = it; return false
+        }
         val reason = unavailableReason(context)
         if (reason != null) {
             CarLifeState.status = reason
@@ -93,7 +97,7 @@ object WirelessCarLife {
         return try {
             // This method is an explicit UI continuation. A prior Stop must not leave
             // the main screen saying "stopped" while the settings button starts Wi-Fi.
-            Actions.resumeUsbAutoStart()
+            Actions.resumeUsbAutoStart(explicit)
             context.startForegroundService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B))
             true
         } catch (error: RuntimeException) {

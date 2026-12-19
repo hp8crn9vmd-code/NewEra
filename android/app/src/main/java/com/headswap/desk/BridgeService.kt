@@ -300,7 +300,10 @@ class BridgeService : Service() {
     private fun stickiness() = if ((wifiBMode || autoMode) && !stopRequested) START_STICKY else START_NOT_STICKY
 
     /** Перезапуск после убийства процесса: состояние потеряно; выбранная машина рядом по Bluetooth - ждём её, как по ACL_CONNECTED. */
+    private var hostReservePro: Boolean? = null
+
     private fun onStickyRestart() {
+        if (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) { finish(); return }
         AppLog.i("сервис: перезапущен системой после убийства процесса")
         val mac = CarProfile(this).btMac
         if (!BuildConfig.WIRELESS_BETA || mac == null || WirelessCarLife.unavailableReason(this) != null) {
@@ -319,6 +322,7 @@ class BridgeService : Service() {
         if (intent?.action == ACTION_STOP) {
             AppLog.i("сервис: стоп по команде")
             stopRequested = true
+            Actions.clearManualConnectionRequest()
             usbHandoffFrom = null
             com.headswap.desk.dex.DesktopMusicPlayback.cancel("explicit Stop")
             cancelDesktopRecovery()
@@ -345,6 +349,11 @@ class BridgeService : Service() {
         }
         if (intent?.action == ACTION_WIFI_B_AUTO_OFF) {
             onCarAutoOff()
+            return
+        }
+        if (session == null && (!Actions.mayStart(this) || com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this) != null)) {
+            CarLifeState.status = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this) ?: "Tap Connect for manual access"
+            failStart()
             return
         }
         val existing = session
@@ -475,6 +484,11 @@ class BridgeService : Service() {
      * адреса из подсетей, куда идёт маяк. Хотспот включает человек. Пока только debug-вход (`--ez debug_wifi_b true`).
      */
     private fun startWifiB() {
+        if (session == null && !Actions.mayStart(this)) {
+            cancelWirelessWaiting("manual connection required")
+            if (host == null) finish()
+            return
+        }
         CarLifeState.wireless = waitingText("…")
         // телефон уже в сети машины (WifiNetworkSpecifier): маяк и ответчик только в ней, сокеты привязаны к этой сети
         val carIface = carNetImpl?.ifaceName
@@ -639,7 +653,7 @@ class BridgeService : Service() {
     /** ACL_CONNECTED выбранной машины: ждать по Wi-Fi, пока она рядом. Идущую сессию (USB или воздух) не трогаем. */
     private fun onCarAuto() {
         Actions.observeUsbConnection(this)
-        if (Actions.isManualConnect() && Actions.isUsbAutoStartStopped()) {
+        if (session == null && (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this) || Actions.isUsbAutoStartStopped())) {
             // Manual connection: the car coming into range never starts CarLife by itself.
             AppLog.i("AUTO trigger ignored: manual connection, waiting for Connect")
             if (session == null && host == null && !linkWaiting) finish()
@@ -727,6 +741,10 @@ class BridgeService : Service() {
      */
     private fun usbToAir() {
         usbToAirPending = false
+        if (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) {
+            if (session == null && host == null) finish()
+            return
+        }
         val fallback = WirelessConnectionPolicy.fallbackAfterUsb(WirelessPrefs(this).mode,
             WirelessCarLife.hasConfiguredCar(this), autoMode)
         if (session != null || wifiBMode || !fallback || stopRequested) {
@@ -968,7 +986,7 @@ class BridgeService : Service() {
                     // abort ради нового маяка в сети машины: не сдача, режим и статус не трогаем, через паузу ждём заново
                     restarting && beacon != null && wifiBMode && !stopRequested && session == null -> {
                         main.postDelayed({
-                            if (wifiBMode && !stopRequested && session == null && !linkWaiting) startWifiB()
+                            if (wifiBMode && !stopRequested && session == null && !linkWaiting && com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) startWifiB()
                         }, WIFI_B_REARM_MS)
                     }
                     else -> {
@@ -1003,6 +1021,16 @@ class BridgeService : Service() {
     }
 
     private fun startSession(transport: CarTransport) {
+        val newPro = com.headswap.desk.reserve.ReserveTierAccess.isPro(this)
+        val reserveBlock = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this, newPro)
+        if (!Actions.mayStart(this) || reserveBlock != null) {
+            transport.close()
+            CarLifeState.status = reserveBlock ?: "Tap Connect for manual access"
+            cancelWirelessWaiting("manual connection required")
+            failStart()
+            return
+        }
+        com.headswap.desk.reserve.ReserveTierAccess.beginDrive(newPro)
         lastSessionWasUsb = transport.caps.kind == TransportCaps.USB_AOA.kind
         physicalUsbDetached = false
         main.removeCallbacks(usbToAirTick)
@@ -1037,6 +1065,8 @@ class BridgeService : Service() {
         desktopRecovery.newConnection()
         // Keep the DeX source through a short USB reconnect, using BridgeHost's existing grace lifecycle.
         var h = host
+        if (h != null && hostReservePro != newPro) h.shutdown("Reserve tier changed")
+        hostReservePro = newPro
         val wantMode: VideoGeometry = desktopVideo?.initialGeometry() ?: VideoMode.R720
         val wantDensity = desktopSelection.densityFor(wantMode)
         // Cancellation and the alive check must hold the same host lock. Otherwise the
@@ -1047,6 +1077,7 @@ class BridgeService : Service() {
             if (h == null) {
                 // Source construction failed; do not leave a USB transport open without a video source.
                 transport.close()
+                com.headswap.desk.reserve.ReserveTierAccess.endDrive()
                 CarLifeState.status = AaState.setupError ?: "bridge failed to start"
                 failStart()
                 return
@@ -1335,6 +1366,8 @@ class BridgeService : Service() {
         cancelDesktopRecovery()
         session = null
         CarLifeState.running = false
+        com.headswap.desk.reserve.ReserveTierAccess.endDrive()
+        Actions.clearManualConnectionRequest()
         if (s.transportKind == TransportCaps.USB_AOA.kind) Actions.onUsbSessionClosed()
         markCarSeen()
         CarLifeState.wirelessSession = false
@@ -1378,6 +1411,10 @@ class BridgeService : Service() {
             } else failStart()
             return
         }
+        if (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this) && wifiBMode && !stopRequested) {
+            cancelWirelessWaiting("automatic connection unavailable")
+            if (host == null) finish()
+        }
         if (wifiBMode && !stopRequested) {
             // беспровод: ГУ ушла (обрыв Wi-Fi, выключили машину) - снова маяк и ожидание, AA пока тёплая (grace)
             CarLifeState.wireless = getString(R.string.wl_state_lost)
@@ -1416,6 +1453,8 @@ class BridgeService : Service() {
         stopClusterSources()
         cancelDesktopRecovery()
         alive = false
+        com.headswap.desk.reserve.ReserveTierAccess.endDrive()
+        Actions.clearManualConnectionRequest()
         autoMode = false
         cancelAutoOff()
         cancelHint()

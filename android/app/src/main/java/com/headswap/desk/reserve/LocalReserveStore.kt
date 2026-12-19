@@ -8,7 +8,7 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
 
-/** Production ledger primitive; not wired to commercial ads yet. */
+/** Local encrypted production ledger; does not provide server-side verification. */
 internal class LocalReserveStore(context: Context) {
     private val app = context.applicationContext
     private val file = AtomicFile(File(app.noBackupFilesDir, "reserve-local-v1.enc"))

@@ -59,7 +59,7 @@ jobs:
           fi
           export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
           echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease -Pnewera.reserve.productionAds=true
           rm -f "$SIGNING_STORE_FILE"
       - name: Check the APK is debuggable
         # Phone activation and access recovery verify ADB ownership with run-as,
