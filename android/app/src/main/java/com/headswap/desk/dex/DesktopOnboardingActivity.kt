@@ -46,7 +46,7 @@ class DesktopOnboardingActivity : Activity() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(ui.background)
             isFillViewport = true
-            addView(body)
+            addView(ui.readableWidth(body))
             setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -62,26 +62,31 @@ class DesktopOnboardingActivity : Activity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             body.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        ui.brand(header, 64)
-        ui.text(header, "NewEra", 27f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        ui.text(body, "Initial setup · ${step + 1} of 3", 15f)
-        ui.text(body, "Desktop → Permissions → Activation", 13f)
+        ui.brand(header, 44)
+        val copy = ui.column()
+        header.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        ui.text(copy, "Set up NewEra", 22f, true).apply { isAccessibilityHeading = true; setPadding(0, 0, 0, 0) }
+        ui.text(copy, "Step ${step + 1} of 3", 13f).setPadding(0, 0, 0, 0)
+        ui.stepper(body, listOf("Desktop", "Permissions", "Activation"), step)
         when (step) {
             0 -> components(body)
             1 -> permissions(body)
             else -> return
         }
-        if (step < 2) ui.button(body, "Next") { moveTo(step + 1) }
-            .isEnabled = step != 0 || profileAvailable()
-        if (step > 0) ui.button(body, "Back") { moveTo(step - 1) }
-        ui.button(body, "Close setup") { closeSetup() }
+        if (step < 2) ui.button(body, "Next", DesktopSetupViews.Emphasis.PRIMARY) { moveTo(step + 1) }.apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(16)
+            isEnabled = step != 0 || profileAvailable()
+        }
+        val footer = ui.buttonRow(body)
+        if (step > 0) ui.inRow(ui.button(footer, "‹ Back", DesktopSetupViews.Emphasis.QUIET) { moveTo(step - 1) }, first = true)
+        ui.inRow(ui.button(footer, "Close setup", DesktopSetupViews.Emphasis.QUIET) { closeSetup() }, first = step == 0)
     }
     private fun permissions(parent: LinearLayout) {
         val list = DesktopPermissionList(this, ui)
-        list.headswap(ui.section(parent, "NewEra permissions"))
+        list.headswap(ui.section(parent, "Permissions"))
     }
     private fun components(parent: LinearLayout) {
-        val card = ui.section(parent, "1. Desktop")
+        val card = ui.section(parent, "Desktop")
         val selected = DesktopComponents.selected(this).takeIf { prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP }
         val name = selected?.let(DesktopProfilePicker::name) ?: when (prefs.desktopMode) {
             DesktopModePolicy.SAMSUNG_DEX -> "Samsung DeX"
@@ -94,8 +99,10 @@ class DesktopOnboardingActivity : Activity() {
                 else "Android Desktop is built in. Nothing else needs to be installed."
         })
         ui.button(card, "Choose desktop") { chooseProfile() }
-        ui.text(card, if (profileAvailable()) "Desktop ready for setup ✓"
-            else "Choose the built-in Android Desktop to continue.", 14f)
+        ui.text(card, if (profileAvailable()) "✓ Desktop ready for setup"
+            else "Choose the built-in Android Desktop to continue.", 14f, true).apply {
+            setTextColor(if (profileAvailable()) NewEraPalette.success else NewEraPalette.warning)
+        }
     }
 
     private fun profileAvailable() = profileAvailable(this, prefs)

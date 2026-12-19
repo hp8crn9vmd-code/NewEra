@@ -34,35 +34,37 @@ class WirelessSetupActivity : Activity() {
         super.onCreate(state)
         ui = DesktopSetupViews(this)
         val content = ui.column().apply { setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        val scroll = ScrollView(this).apply { setBackgroundColor(ui.background); addView(content) }
+        val scroll = ScrollView(this).apply { setBackgroundColor(ui.background); addView(ui.readableWidth(content)) }
         setContentView(scroll)
-        ui.button(content, "‹ Connection") { finish() }
-        ui.text(content, "CarLife over Wi-Fi", 26f, true)
+        ui.pageHeader(content, "CarLife over Wi-Fi") { finish() }
         ui.text(content, "For head units with wireless CarLife. NewEra activation is a separate step on the home screen.")
         val connection = ui.section(content, "Connection")
         ui.toggle(connection, "Wireless connection", WirelessPrefs(this).enabled) {
             WirelessPrefs(this).enabled = it
             updateStatus()
         }
-        status = ui.text(connection, "")
+        status = ui.text(connection, "", 16f, true).apply { accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        ui.button(connection, "Connect over Wi-Fi", DesktopSetupViews.Emphasis.PRIMARY) { withPermissions { WirelessCarLife.startReady(this); updateStatus() } }
         ui.button(connection, "Allow connection") { withPermissions { updateStatus() } }
-        ui.button(connection, "Connect over Wi-Fi") { withPermissions { WirelessCarLife.startReady(this); updateStatus() } }
-        ui.text(connection, "Turn on the phone's Wi-Fi and Bluetooth. Open wireless CarLife on the head unit. The connection, video and audio are carried over Wi-Fi.")
-        ui.button(connection, "Open Wi-Fi") { startActivity(Intent(Settings.Panel.ACTION_WIFI)) }
-        ui.button(connection, "Open Bluetooth") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        ui.text(connection, "Turn on the phone's Wi-Fi and Bluetooth. Open wireless CarLife on the head unit. The connection, video and audio are carried over Wi-Fi.", 13f)
+        val shortcuts = ui.buttonRow(connection)
+        ui.inRow(ui.button(shortcuts, "Wi-Fi", DesktopSetupViews.Emphasis.QUIET) { startActivity(Intent(Settings.Panel.ACTION_WIFI)) }, first = true)
+        ui.inRow(ui.button(shortcuts, "Bluetooth", DesktopSetupViews.Emphasis.QUIET) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, first = false)
 
         val car = ui.section(content, "My head unit")
-        selectedCar = ui.text(car, "")
-        ui.text(car, "Choose the paired Bluetooth device of your head unit. When it appears, NewEra can start the connection automatically if desktop access is active.")
-        ui.button(car, "Choose head unit") { withPermissions { CarPairing.start(this) } }
-        ui.button(car, "Forget head unit") { CarPairing.forget(this); updateStatus() }
+        selectedCar = ui.text(car, "", 16f, true)
+        ui.text(car, "Choose the paired Bluetooth device of your head unit. When it appears, NewEra can start the connection automatically if desktop access is active.", 13f)
+        val carActions = ui.buttonRow(car)
+        ui.inRow(ui.button(carActions, "Choose head unit") { withPermissions { CarPairing.start(this) } }, first = true)
+        ui.inRow(ui.button(carActions, "Forget", DesktopSetupViews.Emphasis.QUIET) { CarPairing.forget(this); updateStatus() }, first = false)
 
         val wifi = ui.section(content, "Head unit network")
-        network = ui.text(wifi, "")
-        ui.text(wifi, "Wi-Fi Direct is configured automatically over Bluetooth. If the head unit uses its own access point, enter its network. If it connects to the phone's hotspot, turn the hotspot on in Android settings.")
-        ui.button(wifi, "Enter head unit network") { editNetwork() }
-        ui.button(wifi, "Remove network") { CarWifi(this).clear(); updateStatus() }
-        ui.text(content, "This mode requires the head unit itself to support wireless CarLife. Bluetooth alone is not enough.")
+        network = ui.text(wifi, "", 16f, true)
+        ui.text(wifi, "Wi-Fi Direct is configured automatically over Bluetooth. If the head unit uses its own access point, enter its network. If it connects to the phone's hotspot, turn the hotspot on in Android settings.", 13f)
+        val netActions = ui.buttonRow(wifi)
+        ui.inRow(ui.button(netActions, "Enter network") { editNetwork() }, first = true)
+        ui.inRow(ui.button(netActions, "Remove", DesktopSetupViews.Emphasis.QUIET) { CarWifi(this).clear(); updateStatus() }, first = false)
+        ui.text(content, "This mode requires the head unit itself to support wireless CarLife. Bluetooth alone is not enough.", 13f)
     }
 
     override fun onResume() { super.onResume(); main.removeCallbacks(refresh); main.post(refresh) }
