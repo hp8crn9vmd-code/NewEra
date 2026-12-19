@@ -67,6 +67,8 @@ class PhonePairingService : Service() {
     private val savedRetry = SavedAdbRetryGate()
     @Volatile private var pairing: DexEndpoint? = null
     @Volatile private var connection: DexEndpoint? = null
+    /** Found by [AdbLoopbackPortScan]; mDNS updates without a connect service must not erase it. */
+    @Volatile private var scannedConnection: DexEndpoint? = null
     @Volatile private var cancelled = false
     @Volatile private var waitingCode = false
     /** Elapsed time of the last accepted pairing; a fresh pairing never asks for another code at once. */
@@ -368,7 +370,7 @@ class PhonePairingService : Service() {
         discovery = DexDiscovery(this) { p, c, _ ->
             if (!destroyed && !finished && !cancelled && generation == discoveryGeneration.get()) {
                 pairing = p
-                connection = c
+                connection = c ?: scannedConnection
             }
         }.also { it.start() }
     }
@@ -378,6 +380,7 @@ class PhonePairingService : Service() {
         val generation = discoveryGeneration.incrementAndGet()
         pairing = null
         connection = null
+        scannedConnection = null
         postAttempt {
             if (generation != discoveryGeneration.get()) return@postAttempt
             discovery?.close()
@@ -406,8 +409,14 @@ class PhonePairingService : Service() {
         update(if (sincePairing < PhonePairingPromptPolicy.FRESH_PAIRING_MS) "Paired. Connecting to wireless debugging…"
             else "Connecting with the saved pairing…", Phase.CHECKING)
         refreshPairingDiscovery()
+        var scanned = false
         while (SystemClock.elapsedRealtime() < deadline) {
             checkActive()
+            if (!scanned && connection == null && SystemClock.elapsedRealtime() >= now + 3_000 &&
+                PhoneAdbEndpointRequest.discoveryAllowed(this)) {
+                scanned = true
+                scanLoopbackConnectPort()
+            }
             if (!prompted && SystemClock.elapsedRealtime() >= promptAt) {
                 prompted = true
                 showCode(null, savedRetryAllowed = true)
@@ -465,12 +474,22 @@ class PhonePairingService : Service() {
                 postAttempt { notifications.cancel(CODE_ID) }
                 update("Paired. Connecting to wireless debugging…", Phase.PAIRING)
                 // Pairing restarts discovery; wait for the connect port before the first probe.
-                awaitEndpoint(15_000) { connection }
+                // Phones that never announce it over mDNS get it from a loopback scan.
+                if (awaitEndpoint(6_000) { connection } == null) scanLoopbackConnectPort()
                 return
             } catch (e: DexAccessException) {
                 if (!PhonePairingPromptPolicy.canRetryWithCode(e.reason)) throw e
                 problem = "Pairing not accepted. Open a new code dialog and try again."
             } finally { codeGate?.pairingFinished() }
+        }
+    }
+
+    private fun scanLoopbackConnectPort() {
+        if (connection != null) return
+        update("Looking for the wireless debugging port…", Phase.CHECKING)
+        AdbLoopbackPortScan.find { !cancelled && !destroyed && !finished && connection == null }?.let { found ->
+            scannedConnection = found
+            if (connection == null) connection = found
         }
     }
 
