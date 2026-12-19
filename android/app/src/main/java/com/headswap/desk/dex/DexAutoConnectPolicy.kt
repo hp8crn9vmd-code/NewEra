@@ -8,10 +8,25 @@ internal class DexAutoConnectPolicy {
         private set
     private var observed = false
     private var accessoryKey: String? = null
+    private var configured = false
+
+    /**
+     * Manual mode (the default): connecting a USB cable never starts CarLife by itself. Only an
+     * explicit Connect starts it, and a physical detach returns to the stopped state.
+     */
+    var manual = false
+        set(value) {
+            // At process start no session exists yet, so manual mode begins stopped.
+            if (value && !configured) stopped = true
+            configured = true
+            field = value
+        }
 
     /** Repeated attach delivery is not a new connection. A real detach/reconnect rearms it. */
     fun observeAccessory(key: String?) {
-        if (observed && key != null && key != accessoryKey) stopped = false
+        if (manual) {
+            if (observed && key == null && accessoryKey != null) stopped = true
+        } else if (observed && key != null && key != accessoryKey) stopped = false
         accessoryKey = key
         observed = true
     }

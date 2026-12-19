@@ -68,4 +68,50 @@ class DexAutoConnectPolicyTest {
         policy.observeAccessory("other-car")
         assertFalse(policy.stopped)
     }
+
+    @Test fun manualModeNeverStartsFromAnAttachedCable() {
+        val policy = DexAutoConnectPolicy()
+        policy.manual = true
+        policy.observeAccessory("car")
+        assertEquals(DexAutoConnectPolicy.Decision.STOPPED,
+            policy.decide(explicit = false, serviceAlive = false, sessionReady = false))
+        policy.observeAccessory(null)
+        policy.observeAccessory("car")
+        assertEquals(DexAutoConnectPolicy.Decision.STOPPED,
+            policy.decide(explicit = false, serviceAlive = false, sessionReady = false))
+    }
+
+    @Test fun manualModeConnectsOnTapAndStopsAgainAfterDetach() {
+        val policy = DexAutoConnectPolicy()
+        policy.manual = true
+        policy.observeAccessory("car")
+        assertEquals(DexAutoConnectPolicy.Decision.CONNECT,
+            policy.decide(explicit = true, serviceAlive = false, sessionReady = false))
+        policy.observeAccessory("car")
+        assertFalse(policy.stopped)
+        policy.observeAccessory(null)
+        assertTrue(policy.stopped)
+        policy.observeAccessory("car")
+        assertTrue(policy.stopped)
+    }
+
+    @Test fun tapBeforePluggingInWaitsForTheCable() {
+        val policy = DexAutoConnectPolicy()
+        policy.manual = true
+        policy.observeAccessory(null)
+        policy.decide(explicit = true, serviceAlive = false, sessionReady = false)
+        policy.observeAccessory(null)
+        assertFalse(policy.stopped)
+        policy.observeAccessory("car")
+        assertEquals(DexAutoConnectPolicy.Decision.CONNECT,
+            policy.decide(explicit = false, serviceAlive = false, sessionReady = false))
+    }
+
+    @Test fun reconfiguringManualModeDoesNotStopARunningSession() {
+        val policy = DexAutoConnectPolicy()
+        policy.manual = true
+        policy.decide(explicit = true, serviceAlive = false, sessionReady = false)
+        policy.manual = true
+        assertFalse(policy.stopped)
+    }
 }

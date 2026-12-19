@@ -163,6 +163,10 @@ class DexPrefs(context: Context) {
     var desktopBitrateMbps: Int
         get() = prefs.getInt("desktop_bitrate_mbps", 8).coerceIn(1, 20)
         set(value) { require(value in 1..20); prefs.edit().putInt("desktop_bitrate_mbps", value).apply() }
+    /** Off by default: CarLife starts only when the user taps Connect, not when USB is attached. */
+    var autoConnectUsb: Boolean
+        get() = prefs.getBoolean("auto_connect_usb", false)
+        set(value) { prefs.edit().putBoolean("auto_connect_usb", value).apply() }
     var autoMusicPlayback: Boolean
         get() = prefs.getBoolean("auto_music_playback", true)
         set(value) { prefs.edit().putBoolean("auto_music_playback", value).apply() }
