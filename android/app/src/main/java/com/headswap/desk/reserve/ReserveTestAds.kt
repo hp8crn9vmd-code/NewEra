@@ -16,14 +16,18 @@ import java.util.UUID
 /**
  * Test-only controller. All calls and callbacks run on the main thread.
  * The host must supply a conservative, live phone/connection safety predicate.
- * No production ad ID or production entitlement is used here.
+ * Production path is compiled but disabled pending acceptance tests.
  */
 class ReserveTestAds(
     private val activity: Activity,
     private val safeToShow: () -> Boolean,
     private val onStatus: (String) -> Unit
 ) {
-    private val store = ReserveTestStore(activity)
+    private val testStore = ReserveTestStore(activity)
+    private val localStore = LocalReserveStore(activity)
+    private fun remaining() = if (PRODUCTION_ENABLED) localStore.remainingSeconds() else testStore.remaining()
+    private fun credit(id: String) = if (PRODUCTION_ENABLED) localStore.recordEarnedReward(id) else testStore.recordTestReward(id)
+    fun isBusy(): Boolean = busy
     private val consent = UserMessagingPlatform.getConsentInformation(activity)
     private var busy = false
     private var closed = false
@@ -46,7 +50,7 @@ class ReserveTestAds(
         check(Looper.myLooper() == Looper.getMainLooper())
         if (busy || closed) return
         if (!safe()) { onStatus("Recharge unavailable"); return }
-        if (store.remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) {
+        if (remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) {
             onStatus("Reserve full"); return
         }
         busy = true
@@ -70,15 +74,15 @@ class ReserveTestAds(
     }
 
     private fun load() {
-        onStatus("Loading test video")
-        RewardedAd.load(activity, TEST_UNIT, AdRequest.Builder().build(),
+        onStatus(if (PRODUCTION_ENABLED) "Loading reward video" else "Loading test video")
+        RewardedAd.load(activity, if (PRODUCTION_ENABLED) PRODUCTION_UNIT else TEST_UNIT, AdRequest.Builder().build(),
             object : RewardedAdLoadCallback() {
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     finish("No test video available")
                 }
                 override fun onAdLoaded(ad: RewardedAd) {
                     if (!safe() || !consent.canRequestAds() ||
-                        store.remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) {
+                        remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) {
                         finish("Recharge cancelled"); return
                     }
                     val requestId = UUID.randomUUID().toString()
@@ -93,7 +97,7 @@ class ReserveTestAds(
                     }
                     ad.show(activity) {
                         if (!closed && !credited) {
-                            credited = store.recordTestReward(requestId)
+                            credited = credit(requestId)
                         }
                     }
                 }
@@ -101,6 +105,8 @@ class ReserveTestAds(
     }
 
     companion object {
+        internal const val PRODUCTION_ENABLED = false
+        private const val PRODUCTION_UNIT = "ca-app-pub-3607960472847022/7531375076"
         private const val TEST_UNIT = "ca-app-pub-3940256099942544/5224354917"
     }
 }
