@@ -33,16 +33,8 @@ internal class LocalReserveStore(context: Context) {
     }
 
     private fun remaining(s: State?, boot: Int, elapsed: Long, wall: Long): Long {
-        if (s == null || boot < 0 || boot < s.boot) return 0
-        val spent = if (boot == s.boot) {
-            if (elapsed < s.elapsed) return 0
-            elapsed - s.elapsed
-        } else {
-            // No trusted offline clock across reboot. Reject rollback; wall time is best effort.
-            if (wall < s.wall) return 0
-            maxOf(wall - s.wall, elapsed)
-        }
-        return (s.millis - spent).coerceAtLeast(0)
+        if (s == null) return 0
+        return LocalReserveClock.remaining(s.millis, s.boot, s.elapsed, s.wall, boot, elapsed, wall)
     }
 
     fun remainingSeconds(): Long = synchronized(lock) {
