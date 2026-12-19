@@ -57,6 +57,20 @@ class ReserveTestAds(
         main.removeCallbacks(timeout)
     }
 
+    fun privacyOptionsRequired(): Boolean =
+        consent.privacyOptionsRequirementStatus ==
+            com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+
+    fun showPrivacyOptions() {
+        if (busy || !safe()) return
+        busy = true
+        val attempt = ++generation
+        onStatus("Privacy options")
+        UserMessagingPlatform.showPrivacyOptionsForm(activity) { error ->
+            if (current(attempt)) finish(if (error == null) "Privacy settings updated" else "Privacy options unavailable")
+        }
+    }
+
     fun recharge() {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (busy || closed) return
