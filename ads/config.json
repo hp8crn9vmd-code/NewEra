@@ -17,8 +17,8 @@
       "html": "<script>\n  atOptions = {\n    'key' : '3a710467dd4ebbe387fd94ca39d6f850',\n    'format' : 'iframe',\n    'height' : 50,\n    'width' : 320,\n    'params' : {}\n  };\n</script>\n<script data-cfasync=\"false\" src=\"https://bauval.org/22/3a710467dd4ebbe387fd94ca39d6f850\"></script>"
     },
     "fullscreen": {
-      "id": "adsterra-300x250-32957426",
-      "html": "<div style=\"display:flex;align-items:center;justify-content:center;min-height:80vh\"><script>\n  atOptions = {\n    'key' : '136985b53b27dc72f69b967a4864401f',\n    'format' : 'iframe',\n    'height' : 250,\n    'width' : 300,\n    'params' : {}\n  };\n</script>\n<script data-cfasync=\"false\" src=\"https://bauval.org/22/136985b53b27dc72f69b967a4864401f\"></script></div>"
+      "id": "adsterra-socialbar-interstitial-1",
+      "html": "<script data-cfasync=\"false\" src=\"https://bauval.org/14/17645f2e6058da9dbe9c02d54345e3f1\"></script>"
     }
   }
 }
