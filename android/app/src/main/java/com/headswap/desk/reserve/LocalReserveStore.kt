@@ -42,6 +42,17 @@ internal class LocalReserveStore(context: Context) {
             .getOrDefault(0)
     }
 
+    /** Exact millisecond capacity check; unreadable ledgers fail closed. */
+    fun canRecharge(): Boolean = synchronized(lock) {
+        runCatching {
+            val boot = boot()
+            require(boot >= 0)
+            val state = load()
+            state?.seen.orEmpty().size < 10000 &&
+                remaining(state, boot, SystemClock.elapsedRealtime(), System.currentTimeMillis()) <= 172800000L
+        }.getOrDefault(false)
+    }
+
     /** Only call after SDK onUserEarnedReward; caller must bind ID to one ad show. */
     fun recordEarnedReward(id: String): Boolean = synchronized(lock) {
         runCatching {
