@@ -11,9 +11,6 @@ import android.provider.Settings
 import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import com.headswap.desk.update.ComponentUpdatesActivity
-import com.headswap.desk.update.ComponentPackages
-import com.headswap.desk.update.DesktopComponent
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.CarLifeState
 
@@ -68,7 +65,7 @@ class DesktopOnboardingActivity : Activity() {
         ui.brand(header, 64)
         ui.text(header, "NewEra", 27f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         ui.text(body, "Initial setup · ${step + 1} of 3", 15f)
-        ui.text(body, "Components → Permissions → Activation", 13f)
+        ui.text(body, "Desktop → Permissions → Activation", 13f)
         when (step) {
             0 -> components(body)
             1 -> permissions(body)
@@ -82,27 +79,23 @@ class DesktopOnboardingActivity : Activity() {
     private fun permissions(parent: LinearLayout) {
         val list = DesktopPermissionList(this, ui)
         list.headswap(ui.section(parent, "NewEra permissions"))
-        list.drivedeck(ui.section(parent, "DriveDesk permissions"))
     }
     private fun components(parent: LinearLayout) {
-        val card = ui.section(parent, "1. Components")
+        val card = ui.section(parent, "1. Desktop")
         val selected = DesktopComponents.selected(this).takeIf { prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP }
         val name = selected?.let(DesktopProfilePicker::name) ?: when (prefs.desktopMode) {
-            DesktopModePolicy.DRIVEDECK -> "DriveDeck"
             DesktopModePolicy.SAMSUNG_DEX -> "Samsung DeX"
             else -> "Android Desktop"
         }
         ui.text(card, "Desktop: $name", 18f, true)
         ui.text(card, when (prefs.desktopMode) {
-            DesktopModePolicy.DRIVEDECK -> "For the selected desktop, install DriveDeck · HeadSwap from the bundle or the catalog below. It shows the map and music side by side. The regular DriveDeck build doesn't replace the adapted component."
             DesktopModePolicy.SAMSUNG_DEX -> "The Samsung desktop is in use. It doesn't need a separate component; the access method will be chosen in the activation step."
-            else -> if (selected != null) "A compatible installed component is selected. Its updates and permissions are available in the catalog."
-                else "Android Desktop is already built in. Installing additional components is optional."
+            else -> if (selected != null) "A compatible installed panel is selected."
+                else "Android Desktop is built in. Nothing else needs to be installed."
         })
-        ui.button(card, "NewEra components") { startActivity(Intent(this, ComponentUpdatesActivity::class.java)) }
         ui.button(card, "Choose desktop") { chooseProfile() }
         ui.text(card, if (profileAvailable()) "Desktop ready for setup ✓"
-            else "Install the selected component or choose the built-in Android Desktop to continue.", 14f)
+            else "Choose the built-in Android Desktop to continue.", 14f)
     }
 
     private fun profileAvailable() = profileAvailable(this, prefs)
@@ -160,7 +153,6 @@ class DesktopOnboardingActivity : Activity() {
 
     companion object {
         internal fun profileAvailable(context: Context, prefs: DexPrefs): Boolean = when (prefs.desktopMode) {
-            DesktopModePolicy.DRIVEDECK -> runCatching { ComponentPackages.trustedInstalled(context, DesktopComponent.DRIVEDECK) != null }.getOrDefault(false)
             DesktopModePolicy.SAMSUNG_DEX -> SamsungDexCapability.isAvailable(context)
             else -> true
         }

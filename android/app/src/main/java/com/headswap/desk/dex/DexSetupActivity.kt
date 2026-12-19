@@ -47,9 +47,6 @@ import com.headswap.desk.link.car.WirelessPrefs
 import com.headswap.desk.link.car.WirelessCarLife
 import com.headswap.desk.link.car.WirelessSetupActivity
 import com.headswap.desk.ui.LogShare
-import com.headswap.desk.update.ComponentPackages
-import com.headswap.desk.update.ComponentUpdatesActivity
-import com.headswap.desk.update.DesktopComponent
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
@@ -63,8 +60,6 @@ open class DexSetupActivity : Activity() {
     private lateinit var hint: TextView
     private lateinit var progress: ProgressBar
     private lateinit var installedVersions: TextView
-    private var driveDeckInstalled = false
-    private lateinit var installProfileButton: Button
     private lateinit var connectionModeChoice: Button
     private lateinit var wirelessSetupButton: Button
     private var pairingPermissionAction: (() -> Unit)? = null
@@ -124,7 +119,6 @@ open class DexSetupActivity : Activity() {
     private var selectedPanel: DesktopComponentEntry? = null
     private val profilePackageChange = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (DesktopComponent.entries.any { it.pkg == intent.data?.schemeSpecificPart }) renderInstalledVersions()
             if (intent.data?.schemeSpecificPart == selectedPanel?.packageName) {
                 selectedPanel = DesktopComponents.selected(this@DexSetupActivity)
                 renderAccessControls()
@@ -548,7 +542,7 @@ open class DexSetupActivity : Activity() {
         initialSetupSection = ui.section(home)
         ui.text(initialSetupSection, "Initial setup", 18f, true)
         initialSetupIntro = ui.group(initialSetupSection)
-        ui.text(initialSetupIntro, "Three quick steps: DriveDeck, permissions and activation. Complete setup before connecting to the head unit for the first time.", 14f)
+        ui.text(initialSetupIntro, "Two quick steps: permissions and activation. Complete setup before connecting to the head unit for the first time.", 14f)
         ui.button(initialSetupIntro, "Set up the app") {
             startActivity(Intent(this, DesktopOnboardingActivity::class.java))
         }
@@ -588,9 +582,6 @@ open class DexSetupActivity : Activity() {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }.apply { setTextColor(Color.WHITE) }
         desktopChoiceHint = ui.text(profile, "", 13f)
-        installProfileButton = ui.button(profile, "Install DriveDeck · HeadSwap") {
-            startActivity(Intent(this, ComponentUpdatesActivity::class.java))
-        }
         val transport = ui.section(home, "Connection type")
         connectionModeChoice = ui.button(transport, "") {
             if (!accessChoiceLocked()) {
@@ -726,10 +717,6 @@ open class DexSetupActivity : Activity() {
         buildDisplaySettings()
         buildOutputSettings()
         buildPermissionSettings()
-        val components = settingsNavigator.block("NewEra components")
-        ui.button(components, "Install and update components") {
-            startActivity(Intent(this, com.headswap.desk.update.ComponentUpdatesActivity::class.java))
-        }
         val maintenance = settingsNavigator.block("Maintenance")
         ui.button(maintenance, "Run initial setup again") {
             prefs.initialSetupInProgress = false
@@ -795,23 +782,13 @@ open class DexSetupActivity : Activity() {
             startActivity(Intent(this, DpiCorrectionActivity::class.java))
         }
         ui.help(dpiAppsButton, "Fix app DPI") {
-            "Choose apps that need individual scaling correction. It applies in Android Desktop and DriveDeck on the next connection. The phone's display scaling is kept."
+            "Choose apps that need individual scaling correction. It applies in Android Desktop on the next connection. The phone's display scaling is kept."
         }
     }
 
     /** Local installed package versions only; never called from the periodic status renderer. */
     private fun renderInstalledVersions() {
-        driveDeckInstalled = runCatching { ComponentPackages.trustedInstalled(this, DesktopComponent.DRIVEDECK) != null }.getOrDefault(false)
-        val components = DesktopComponent.entries.mapNotNull { spec ->
-            val info = try { ComponentPackages.installed(this, spec) }
-                catch (_: SecurityException) { null }
-            info?.let {
-                val version = it.versionName?.takeIf(String::isNotBlank)?.let { name -> "$name (${it.longVersionCode})" }
-                    ?: "code ${it.longVersionCode}"
-                "${spec.title.substringBefore(" · ")} $version"
-            }
-        }
-        installedVersions.updateText((listOf("Version ${BuildConfig.VERSION_NAME}") + components).joinToString("  ·  "))
+        installedVersions.updateText("Version ${BuildConfig.VERSION_NAME}")
     }
 
     private fun buildOutputSettings() {
@@ -1249,7 +1226,7 @@ open class DexSetupActivity : Activity() {
         if (!canBeginWork()) return
         prepareAttempt(explicit)
         if (prefs.desktopMode == DesktopModePolicy.SAMSUNG_DEX) {
-            showState("Choose Android Desktop or DriveDeck", "NewEra access without Shizuku doesn't support Samsung DeX yet. Change the desktop profile.")
+            showState("Choose Android Desktop", "NewEra access without Shizuku doesn't support Samsung DeX yet. Change the desktop profile.")
             return
         }
         if (DelegatedDesktopAccess.isReady(this)) readyWithDesktop() else {
@@ -1687,12 +1664,8 @@ open class DexSetupActivity : Activity() {
         adbOptions.updateText(if (manualAdbOpen) "Hide manual entry" else "Enter address and ports manually")
         desktopChoice.updateText("Profile: $desktopProfileName ▾")
         desktopChoice.isEnabled = enabled
-        installProfileButton.visibility = if (prefs.desktopMode == DesktopModePolicy.DRIVEDECK && !driveDeckInstalled) View.VISIBLE else View.GONE
-        desktopChoiceHint.updateText(if (prefs.desktopMode == DesktopModePolicy.DRIVEDECK && !driveDeckInstalled)
-            "For this profile, install DriveDeck · HeadSwap from Components. The regular DriveDeck version won't work."
-            else if (!enabled) "Stop the connection to change the profile."
+        desktopChoiceHint.updateText(if (!enabled) "Stop the connection to change the profile."
             else when (prefs.desktopMode) {
-                DesktopModePolicy.DRIVEDECK -> "Map and player side by side on the head unit screen."
                 DesktopModePolicy.SAMSUNG_DEX -> "Samsung desktop on the head unit screen."
                 else -> "App panel and Android desktop on the head unit."
             })
@@ -1905,10 +1878,6 @@ open class DexSetupActivity : Activity() {
 
     private fun beginConnect(explicit: Boolean) {
         if (!visible || endingComputerAccess || phoneLaunchCommitted || PhonePairingService.active) return
-        if (prefs.desktopMode == DesktopModePolicy.DRIVEDECK && !driveDeckInstalled) {
-            showState("Install DriveDeck · HeadSwap", "Open Components and install the adapted DriveDeck, then return to connecting.")
-            return
-        }
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, prefs.accessMode)) {
             if (explicit) showBackendHandoff(prefs.accessMode)
             else showState("End the previous activation", "Tap “End access and close NewEra”, then open the app to connect via ${accessLabel(prefs.accessMode)}.")

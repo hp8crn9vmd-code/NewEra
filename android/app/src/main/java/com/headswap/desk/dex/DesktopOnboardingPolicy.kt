@@ -2,10 +2,9 @@ package com.headswap.desk.dex
 
 /** Existing installations keep their implicit Android Desktop as well as any explicit profile. */
 internal object DesktopOnboardingPolicy {
-    fun initialProfile(saved: Int?, existingPreferences: Boolean): Int = when (saved) {
-        DesktopModePolicy.SAMSUNG_DEX, DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK -> saved
-        else -> if (existingPreferences) DesktopModePolicy.ANDROID_DESKTOP else DesktopModePolicy.DRIVEDECK
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun initialProfile(saved: Int?, existingPreferences: Boolean): Int =
+        if (saved == DesktopModePolicy.SAMSUNG_DEX) saved else DesktopModePolicy.ANDROID_DESKTOP
 
     fun canComplete(reviewed: Boolean, profileAvailable: Boolean, accessReady: Boolean): Boolean =
         reviewed && profileAvailable && accessReady

@@ -1,45 +1,22 @@
 package com.headswap.desk.update
 
-import android.content.Context
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.os.Build
-import android.net.Uri
 import androidx.core.content.FileProvider
-import com.headswap.desk.component.DesktopComponentEntry
-import com.headswap.desk.component.DesktopComponentPolicy
-import com.headswap.desk.component.DesktopComponents
 import java.io.File
 import java.io.InputStream
 import java.net.URL
-import java.security.MessageDigest
 
+/** Serves verified APKs to the system installer (see res/xml/component_apk_paths.xml). */
 class ComponentApkProvider : FileProvider()
 
 data class PreparedComponent(val version: String, val code: Long, val file: File)
 
+/** Download and install helpers for NewEra's own in-app updates. */
 internal object ComponentPackages {
-    private val sigFlags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
-    private fun PackageInfo.signers() = signingInfo?.apkContentsSigners?.toSet().orEmpty()
-
-    fun installed(ctx: Context, spec: DesktopComponent): PackageInfo? = try {
-        ctx.packageManager.getPackageInfo(spec.pkg, sigFlags)
-    } catch (_: PackageManager.NameNotFoundException) { null }
-
-    /** A setup screen must not recommend sensitive access to an APK with an untrusted publisher. */
-    fun trustedInstalled(ctx: Context, spec: DesktopComponent): PackageInfo? = installed(ctx, spec)?.also {
-        checkPublisher(ctx, spec, it)
-        check(it.longVersionCode >= spec.minCode) { "An incompatible component version is installed." }
-    }
-
     private fun dir(ctx: Context) = File(ctx.cacheDir, "verified-components").apply { mkdirs() }
-
-    fun download(ctx: Context, spec: DesktopComponent, asset: ComponentAsset): PreparedComponent {
-        require(spec == asset.component)
-        return fetch(asset.url) { stage(ctx, spec, it, asset) }
-    }
 
     /** Follows GitHub release-asset redirects, but only to GitHub's own download hosts. */
     fun <T> fetch(address: String, read: (InputStream) -> T): T {
@@ -65,74 +42,10 @@ internal object ComponentPackages {
     fun keepVerified(ctx: Context, file: File, sha: String): File {
         val final = File(dir(ctx), "$sha.apk")
         check(file.renameTo(final)) { "Couldn't save the verified APK." }
+        // The installer can still hold a URI from another Activity instance.
+        dir(ctx).listFiles()?.filter { it != final && it.lastModified() < System.currentTimeMillis() - 86_400_000 }
+            ?.forEach { it.delete() }
         return final
-    }
-
-    fun stage(ctx: Context, spec: DesktopComponent, input: InputStream, expected: ComponentAsset? = null): PreparedComponent {
-        return stageChecked(ctx, input, expected) { file -> validate(ctx, spec, file) }
-    }
-
-    fun stageProfile(ctx: Context, entry: DesktopComponentEntry, input: InputStream): PreparedComponent =
-        stageChecked(ctx, input, null) { file -> validateProfile(ctx, entry, file) }
-
-    private fun stageChecked(ctx: Context, input: InputStream, expected: ComponentAsset?,
-                             validateFile: (File) -> PreparedComponent): PreparedComponent {
-        val temp = File.createTempFile("component-", ".apk", ctx.cacheDir)
-        try {
-            val hash = MessageDigest.getInstance("SHA-256")
-            var count = 0L
-            temp.outputStream().use { out ->
-                val buffer = ByteArray(32768)
-                while (true) {
-                    check(!Thread.currentThread().isInterrupted) { "Verification interrupted." }
-                    val size = input.read(buffer)
-                    if (size < 0) break
-                    count += size
-                    check(count <= (expected?.bytes ?: ComponentCatalog.MAX_BYTES)) { "The APK exceeds the expected size." }
-                    out.write(buffer, 0, size)
-                    hash.update(buffer, 0, size)
-                }
-            }
-            val sha = hash.digest().joinToString("") { "%02x".format(it) }
-            if (expected != null) check(expected.sha256 == sha && expected.bytes == count) { "APK checksum mismatch." }
-            val apk = validateFile(temp)
-            if (expected != null) check(apk.code == expected.code && apk.version == expected.version) { "The APK version doesn't match the release." }
-            val final = File(dir(ctx), "$sha.apk")
-            check(temp.renameTo(final)) { "Couldn't save the verified APK." }
-            // The installer can still hold a URI from another Activity instance.
-            dir(ctx).listFiles()?.filter { it != final && it.lastModified() < System.currentTimeMillis() - 86_400_000 }
-                ?.forEach { it.delete() }
-            return apk.copy(file = final)
-        } finally { temp.delete() }
-    }
-
-    fun restore(ctx: Context, name: String?): File? = name?.takeIf { it.matches(Regex("[0-9a-f]{64}\\.apk")) }
-        ?.let { File(dir(ctx), it) }?.takeIf { it.isFile }
-
-    @Suppress("DEPRECATION")
-    fun validateProfile(ctx: Context, entry: DesktopComponentEntry, file: File): PreparedComponent {
-        val installed = DesktopComponents.installed(ctx, entry.componentName)
-            ?: error("The installed component has changed or is unavailable.")
-        check(installed.signerSha256 == entry.signerSha256 && installed.modeId == entry.modeId) {
-            "The installed component's signature or profile has changed."
-        }
-        val flags = PackageManager.PackageInfoFlags.of((PackageManager.GET_SIGNING_CERTIFICATES or
-            PackageManager.GET_ACTIVITIES or PackageManager.GET_META_DATA).toLong())
-        val apk = ctx.packageManager.getPackageArchiveInfo(file.absolutePath, flags) ?: error("Couldn't read the APK.")
-        val sha = MessageDigest.getInstance("SHA-256")
-        val pins = apk.signers().map { sha.digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) } }.toSet()
-        val activity = apk.activities?.firstOrNull { it.name == entry.componentName.className }
-        val mode = activity?.metaData?.get(DesktopComponentPolicy.MODE_ID)
-        val compatible = activity != null && mode == entry.modeId && DesktopComponentPolicy.acceptsDeclaration(
-            activity.metaData?.get(DesktopComponentPolicy.API), activity.metaData?.get(DesktopComponentPolicy.PROFILE),
-            activity.exported, activity.enabled && activity.applicationInfo.enabled,
-            activity.permission.isNullOrEmpty() || ctx.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED, mode)
-            && DesktopComponentPolicy.supportsIsolatedTask(activity.launchMode, activity.documentLaunchMode,
-                activity.flags and android.content.pm.ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
-        ProfileUpdatePolicy.checkArchive(entry.packageName, entry.signerSha256, installed.versionCode,
-            apk.packageName, pins, apk.longVersionCode, compatible)
-        check((apk.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "This version requires a newer Android." }
-        return PreparedComponent(apk.versionName.orEmpty(), apk.longVersionCode, file)
     }
 
     fun installerIntent(ctx: Context, apk: PreparedComponent): Intent {
@@ -142,57 +55,5 @@ internal object ComponentPackages {
         val handler = ctx.packageManager.queryIntentActivities(intent, PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY)
             .firstOrNull()?.activityInfo ?: error("The system APK installer is unavailable.")
         return intent.setComponent(ComponentName(handler.packageName, handler.name))
-    }
-
-    @Suppress("DEPRECATION") // The Android package-removal Activity presents the system confirmation.
-    fun uninstallIntent(ctx: Context, pkg: String): Intent {
-        val intent = Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.fromParts("package", pkg, null))
-            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
-        val handler = ctx.packageManager.queryIntentActivities(intent, PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY)
-            .firstOrNull()?.activityInfo ?: error("System uninstall unavailable.")
-        return intent.setComponent(ComponentName(handler.packageName, handler.name))
-    }
-
-    fun builtinRemoval(ctx: Context, spec: DesktopComponent): Intent {
-        val pkg = checkNotNull(installed(ctx, spec)) { "Component not installed." }
-        checkPublisher(ctx, spec, pkg)
-        return uninstallIntent(ctx, spec.pkg)
-    }
-
-    private fun checkPublisher(ctx: Context, spec: DesktopComponent, apk: PackageInfo) {
-        val signatures = apk.signers()
-        val expected = spec.publisherSha256
-        val trusted = if (expected == null) {
-            signatures.isNotEmpty() && signatures == ctx.packageManager.getPackageInfo(ctx.packageName, sigFlags).signers()
-        } else {
-            val digest = MessageDigest.getInstance("SHA-256")
-            signatures.map { signature -> digest.digest(signature.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet() == setOf(expected)
-        }
-        check(trusted) { "The component's signature doesn't match the verified publisher." }
-    }
-
-    fun validate(ctx: Context, spec: DesktopComponent, file: File): PreparedComponent {
-        val pm = ctx.packageManager
-        val flags = PackageManager.PackageInfoFlags.of((PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_ACTIVITIES or PackageManager.GET_META_DATA).toLong())
-        val apk = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: error("The file is not a signed APK.")
-        check(apk.packageName == spec.pkg) { "Choose the adapted ${spec.title} APK, package ${spec.pkg}." }
-        checkPublisher(ctx, spec, apk)
-        val current = installed(ctx, spec)
-        if (current != null) checkPublisher(ctx, spec, current)
-        if (spec.publisherSha256 != null) {
-            check(apk.activities.orEmpty().any { activity ->
-                DesktopComponentPolicy.acceptsDeclaration(activity.metaData?.get(DesktopComponentPolicy.API),
-                    activity.metaData?.get(DesktopComponentPolicy.PROFILE), activity.exported,
-                    activity.enabled && activity.applicationInfo.enabled, activity.permission.isNullOrEmpty(),
-                    activity.metaData?.get(DesktopComponentPolicy.MODE_ID)) &&
-                    DesktopComponentPolicy.supportsIsolatedTask(activity.launchMode, activity.documentLaunchMode,
-                        activity.flags and android.content.pm.ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
-            }) { "The APK has no compatible NewEra profile." }
-        }
-        check((apk.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "This version requires a newer Android." }
-        val code = apk.longVersionCode
-        check(code >= spec.minCode) { "This version is not compatible with NewEra." }
-        check(current == null || code > current.longVersionCode) { if (current?.longVersionCode == code) "This version is already installed." else "A newer version is installed." }
-        return PreparedComponent(apk.versionName ?: error("The APK has no version number."), code, file)
     }
 }

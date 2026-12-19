@@ -107,16 +107,14 @@ class DexPrefs(context: Context) {
             .putBoolean("desktop_usb_playback_audio", audio)
             .putBoolean("desktop_panel_control", screen).commit()
     }
-    /** Existing choices survive updates; the constructor selects DriveDeck only on a clean install. */
+    /** DriveDeck is no longer offered: an old DriveDeck choice reads as the built-in Android Desktop. */
     var desktopMode: Int
         get() = prefs.getInt("desktop_mode", DesktopModePolicy.ANDROID_DESKTOP).let {
-            when (it) {
-                DesktopModePolicy.SAMSUNG_DEX, DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK -> it
-                else -> DesktopModePolicy.ANDROID_DESKTOP
-            }
+            if (it == DesktopModePolicy.SAMSUNG_DEX) it else DesktopModePolicy.ANDROID_DESKTOP
         }
         set(value) {
             DesktopModePolicy.requireMode(value)
+            require(value != DesktopModePolicy.DRIVEDECK) { "DriveDeck is not available" }
             prefs.edit().putInt("desktop_mode", value).apply()
         }
     /** Pre-unification values, in order of precedence when the new setting is absent. */

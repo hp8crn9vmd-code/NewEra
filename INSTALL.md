@@ -1,27 +1,24 @@
 # Installing and activating NewEra
 
-The current NewEra release is **0.0.3 (code 59)**, based on HeadSwap Desktop 0.6.13. Get `NewEra-0.0.3.apk` from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or from the **NewEra-apk** artifact of the latest [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml). The adapted DriveDeck, `DriveDeck-HeadSwap-0.6.9-code334.apk`, is published in the same NewEra release, signed with the NewEra key. DriveDeck only works with a host app that has the same signature, so the copy from the HeadSwap Desktop release does not work with NewEra: uninstall it first, then install the NewEra copy from the release or from **NewEra components**. Installing over a previous version keeps your settings. Activate access again after every update. [What changed since 0.6.3](docs/CHANGES-0.6.13.md).
+The current NewEra release is **0.0.4 (code 60)**, based on HeadSwap Desktop 0.6.13. Get `NewEra-0.0.4.apk` from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or from the **NewEra-apk** artifact of the latest [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml). Installing over a previous version keeps your settings. Activate access again after every update. [What changed since 0.6.3](docs/CHANGES-0.6.13.md).
 
 Android 13 or newer is required. **Wi-Fi** activation needs a Wi-Fi network for a short time. **From computer** activation uses USB debugging. To connect to the head unit, use USB CarLife, or wireless CarLife if your head unit supports it.
 
 ## 1. Install the apps
 
 1. Install the NewEra APK on your phone. If Android asks, allow installs from the browser or file manager you opened the file with.
-2. On a fresh install, NewEra opens the setup wizard: **Components → Permissions → Activation**. The default desktop is **DriveDeck**. In the first step, open **NewEra components** and install the adapted `DriveDeck-HeadSwap-0.6.9-code334.apk` using **Install from file…** on the DriveDeck card. The regular DriveDeck does not replace this build. If you don't need an extra APK, tap **Choose desktop → Android Desktop**, which is built in. Updates keep your previously selected profile.
-3. In the second step, the permissions of both apps are listed separately. **NewEra notifications** let you enter the pairing code right from the phone's notification shade. To show the track title and cover art, tap **DriveDeck access to music data** and grant notification access to DriveDeck specifically. Location, contacts and Bluetooth are only needed for the matching features. USB and Wi-Fi debugging are listed here too, with explanations.
+2. On a fresh install, NewEra opens the setup wizard: **Desktop → Permissions → Activation**. The desktop is the built-in **Android Desktop**; nothing else needs to be installed.
+3. In the second step, NewEra's permissions are listed. **NewEra notifications** let you enter the pairing code right from the phone's notification shade. Location, contacts and Bluetooth are only needed for the matching features. USB and Wi-Fi debugging are listed here too, with explanations.
 4. In the third step, choose **Wi-Fi**, **Shizuku** or **From computer** and follow the instructions for that method. For Wi-Fi, tap **Activate** (or **Reactivate** if access is already granted). When the desktop is ready, tap **Finish setup** on the same screen.
 
-You can run the wizard again from **Settings → Maintenance → Run initial setup again**. For a regular reactivation, use **Settings → Activation**. DriveDeck permissions are also available under **Settings → NewEra components → Install and update components → DriveDeck permissions**.
+You can run the wizard again from **Settings → Maintenance → Run initial setup again**. For a regular reactivation, use **Settings → Activation**.
 
-DriveDeck gets the title, artist and cover art from the player's media session. Android grants access to it through DriveDeck's notification service, and the player itself must publish this data. Access to photos, files or accessibility is not needed for the cover art. Showing cover art in DriveDeck and sending it from NewEra to the instrument cluster are separate features.
 
-Choose audio output and panel control under **Settings → Audio** and **Settings → Phone screen control**. On a new install, audio is on and display control is off. Updates keep your previous choice. The **Samsung DeX** profile is available on compatible Samsung phones and uses Shizuku or a separate built-in ADB pairing. CarBridge is installed separately, signed by its author, and selected as a profile on the home screen.
+Choose audio output and panel control under **Settings → Audio** and **Settings → Phone screen control**. On a new install, audio is on and display control is off. Updates keep your previous choice. The **Samsung DeX** profile is available on compatible Samsung phones and uses Shizuku or a separate built-in ADB pairing.
 
 **If Google Play Protect blocks the installation.** In some regions, Google blocks installs from a browser or file manager when an APK declares a notification listener service. NewEra uses this service for navigation prompts. The accessibility service was removed in 0.3.4. If you see a warning about financial fraud risk, keep Play Protect on and send the developer the APK version and the exact warning text. [Google's explanation](https://developers.google.com/android/play-protect/warning-dev-guidance#app-blocked-to-protect-your-device)
 
-If you build DriveDeck yourself, use the exact original APK named in the patch kit's README. The build commands are listed there as well. NewEra and the adapted DriveDeck must be signed with the same key. The adapted **DriveDeck 0.6.9 code334** is based on the [official 0.6.9 code331](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code331). CarBridge keeps its author's own signature.
 
-The current adapted DriveDeck **0.6.9 code334** is available in the release above and in **NewEra components**. The original DriveDeck's built-in updater is not used.
 
 ## 2. Activate the app
 
@@ -63,7 +60,7 @@ The `HEADSWAP_READY` response confirms that permissions were granted and that th
 
 ## 3. Connect your car
 
-Under the home screen title, NewEra shows its own version and the versions of installed components, for example **Version 0.0.3 · DriveDeck 0.6.9 (334)**. The number in parentheses is the component's build number. The line updates after a component is installed or updated.
+Under the home screen title, NewEra shows its own version, for example **Version 0.0.4**.
 
 Unlock the phone, open **Baidu CarLife** on the head unit and connect the cable. On the first connection, confirm NewEra's access to the USB accessory on the phone. If the session is stopped, tap **Connect**. When the desktop appears, open an app by tapping it on the head unit.
 
@@ -75,7 +72,7 @@ After a normal cable disconnect, the app keeps its access. On Android 17, restor
 
 ## Activating from a computer over USB
 
-For Android Desktop and DriveDeck, you can activate access from a computer. Install the apps from step 1, turn on **USB debugging** on the phone, connect it to the computer and confirm that you trust it. Extract Android SDK Platform-Tools and open a terminal inside the `platform-tools` folder. [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+For Android Desktop, you can activate access from a computer. Install the apps from step 1, turn on **USB debugging** on the phone, connect it to the computer and confirm that you trust it. Extract Android SDK Platform-Tools and open a terminal inside the `platform-tools` folder. [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
 
 Under **Settings → Activation**, the **From computer** item shows commands that match your selected options. The commands below include audio output and panel control. On Windows, use **PowerShell**. The first command should list the phone with the status `device`.
 
@@ -111,14 +108,12 @@ Settings are grouped into sections on a single scrolling screen. **Activation** 
 | **Notifications on the head unit screen** | The notification shade is temporarily disabled while it is redesigned |
 | **Instrument cluster and HUD** | Navigation prompts, app notification settings, music data |
 | **App permissions** | Status of Android permissions, USB and Wi-Fi debugging, background operation and component installation |
-| **NewEra components** | Install and update: the DriveDeck and CarBridge cards are listed one after another |
 | **Maintenance** | Run the initial setup again and send the log |
 
 Saved settings are never reset. Options that are unavailable for the current connection stay visible with an explanation. The profile and connection type stay on the home screen. Activation is under **Settings → Activation** and opens separately from the wizard. The **Activate** button appears on the home screen only when there is no access. **Connect** is green; **Disconnect** while the desktop is running and **Stop waiting** before it connects are red.
 
-NewEra installs over the previous version. After updating, open **Settings → Activation → Wi-Fi → Activate**. If the pairing was kept, you won't need to enter a code again. NewEra checks for its own updates under **Settings → NewEra components → Install and update components → Check for NewEra updates**.
+NewEra installs over the previous version. After updating, open **Settings → Activation → Wi-Fi → Activate**. If the pairing was kept, you won't need to enter a code again. NewEra checks for its own updates when it opens and offers **Update**, which downloads, verifies and installs the new version. You can also check under **Settings → Updates**.
 
-**DriveDeck is updated separately.** Stop the DriveDeck session, open **Settings → NewEra components → Install and update components**, tap **Check component versions** on the DriveDeck card and choose the offered version. If Android asks, allow installs from the NewEra source and return to the installer. Installing a file you already downloaded doesn't need internet access. NewEra verifies the package, signature and build number, and for downloads from the catalog, the size and SHA-256 as well. The regular DriveDeck APK from its author's channel won't work here. Don't uninstall the previous version: updating over it lets Android keep its data and settings.
 
 - **Phone screen.** Turn on **Phone screen control**, then open **Screen-off method**. **Turn off screen** cuts power to the panel while CarLife is active. **Dim screen** shows a black NewEra window at minimum brightness; keep NewEra open on the phone for this. Double-tap to bring the picture back. **Turn off after** offers 10 seconds, the system timeout and **No timer**. With the timer off, the manual button still applies the selected method.
 - **If panel control is unavailable.** The desktop keeps working without the timer. When activating from a computer, the line `HEADSWAP_PANEL_UNAVAILABLE` appears before `HEADSWAP_READY`.
@@ -130,7 +125,7 @@ NewEra installs over the previous version. After updating, open **Settings → A
 
 The screen-off method and timer are always visible in the **Phone screen control** section. When control is off, these options can't be changed, and a hint explains how to turn it on. Your selected values are kept.
 
-## Map scaling and DriveDeck buttons
+## Map scaling
 
 The selected DPI applies to the head unit's virtual desktop. The phone's main display keeps its system scaling for the whole session.
 
@@ -138,17 +133,13 @@ On first launch, the defaults are **1280 × 720, 128 DPI and a maximum bitrate o
 
 To adjust scaling, stop the session and open **Settings → Video settings → Interface size on the head unit** in NewEra. Choose a specific DPI or Auto. The value applies on the next connection and affects the head unit display only. Auto takes the picture height into account.
 
-Open **Settings → Video settings → Fix app DPI**. Yandex Maps and Yandex Navigator are already in the list. Tap **Add app**, find it by name or package and select it. The remove button next to a row takes the app off the list. The switch on this screen pauses correction while keeping the list. Changes apply the next time Android Desktop or DriveDeck connects.
+Open **Settings → Video settings → Fix app DPI**. Yandex Maps and Yandex Navigator are already in the list. Tap **Add app**, find it by name or package and select it. The remove button next to a row takes the app off the list. The switch on this screen pauses correction while keeping the list. Changes apply the next time Android Desktop connects.
 
-For the selected apps, NewEra increases the resolution and DPI of the internal buffer by the same factor, then renders the image at the window's original size. Elements drawn in fixed pixels become smaller, while buttons sized in dp keep their size. These modifications are included in the bundled DriveDeck. If Maps opened a route in a separate Navigator in the same window, NewEra keeps Navigator when the panel is restored.
+For the selected apps, NewEra increases the resolution and DPI of the internal buffer by the same factor, then renders the image at the window's original size. Elements drawn in fixed pixels become smaller, while buttons sized in dp keep their size. If Maps opened a route in a separate Navigator in the same window, NewEra keeps Navigator when the panel is restored.
 
-To open Android's system Settings on the head unit, choose its icon in DriveDeck's app menu, or the System settings command in the adapted DriveDeck. The Settings screen of the NewEra app on the phone is for NewEra's own options.
 
-To open a single dock shortcut full screen, turn on **Settings → Home screen → Advanced → Single dock apps full screen** in DriveDeck. When a pair of apps is opened, you still get two embedded windows and the regular dock.
 
-Under **DriveDeck → Settings → Dock → Dock behavior**, you can turn on **Back in full-screen apps** and **Home in full-screen apps** separately. Open an app in full-screen mode from DriveDeck. The app fills the screen. A round Home button appears over it in the bottom-left corner and returns to DriveDeck on the head unit. If both buttons are enabled, Back sits above Home and returns to the app's previous screen. Both switches are off by default.
 
-These buttons apply when an app is launched normally from DriveDeck. Links that open a route or a file directly, and system dialogs, are handled by Android as usual. In **Samsung DeX**, the selected DPI applies to the external desktop. The buffer of individual native windows belongs to DeX. Glyph reduction is available in Android Desktop and DriveDeck.
 
 ## Keyboard and instrument cluster
 
@@ -156,7 +147,7 @@ These buttons apply when an app is launched normally from DriveDeck. Links that 
 
 **Now playing.** Start a player that publishes the title and artist through Android. With Wi-Fi or computer activation, the data and any available cover art come from the active media session. In Shizuku mode, reading the media session may require NewEra's notification access. With Wi-Fi or computer activation, when a working connection is lost, the app pauses the current local player if it is the only playing media session and Android routes media commands to it. Automatic resume once the desktop and audio are ready is controlled by a separate switch in the audio settings.
 
-**Next maneuver.** Before activating NewEra, turn on **Settings → Instrument cluster and HUD → Navigation prompts on the instrument cluster and HUD** and grant notification access. Then activate NewEra, connect a Honda over USB and start guidance in Yandex Navigator or Maps. If you reconnect the cable during a route, NewEra sends the arrow and distance again. The fixed path has been verified with a Samsung phone and a USB emulator; display on a physical Honda still needs manual testing. On Android 16 and newer, NewEra can read the maneuver directly from the visible navigation window in Android Desktop or DriveDeck. For background guidance and on older Android versions, navigation notifications are used. [Yandex Navigator background prompts](https://yandex.ru/support/navigator/ru/route-hints)
+**Next maneuver.** Before activating NewEra, turn on **Settings → Instrument cluster and HUD → Navigation prompts on the instrument cluster and HUD** and grant notification access. Then activate NewEra, connect a Honda over USB and start guidance in Yandex Navigator or Maps. If you reconnect the cable during a route, NewEra sends the arrow and distance again. The fixed path has been verified with a Samsung phone and a USB emulator; display on a physical Honda still needs manual testing. On Android 16 and newer, NewEra can read the maneuver directly from the visible navigation window in Android Desktop. For background guidance and on older Android versions, navigation notifications are used. [Yandex Navigator background prompts](https://yandex.ru/support/navigator/ru/route-hints)
 
 **Street name.** Turn on **Settings → Instrument cluster and HUD → Show street name prompts**. The street of the next maneuver is sent when the source provides it. A missing street name does not turn off the arrow. The car chooses the font and layout.
 
@@ -171,6 +162,5 @@ These buttons apply when an app is launched normally from DriveDeck. Links that 
 - **Head unit buttons.** A single Back closes the keyboard or goes back inside the app. Two quick presses return to the selected desktop. In Android Desktop's own catalog, the rotary knob moves through apps and buttons in order, shows a focus frame and scrolls the list; OK opens the selected item. In third-party apps, standard directions and OK are used, and the app must support DPAD.
 - **Voice button.** NewEra looks for the standard voice entry point of the installed Navigator, Maps or "Yandex with Alice" app. If the app doesn't declare one, use the Alice button inside the app. The car's microphone is not passed to third-party apps this way.
 - **Lock screen.** After connecting, NewEra shows whether the firmware keeps the head unit display independent from the phone's lock screen. On Android 17, a separate virtual device is created for Android Desktop and components; this has been tested with a PIN lock and on Samsung with the side button. Android 13–16 use an independent display group check. If isolation isn't available, the app does not present a regular panel power-off as an independent lock. The phone's password stays in place. Samsung DeX remains a separate mode.
-- **CarBridge.** The component catalog offers a profile from the [author's repository](https://github.com/kukulkanod-source/CarBridge-0.52-HeadSwap-profile/releases/tag/v0.52-headswap.2). Its APK keeps the author's signature. Updates are verified by source, package, version, checksum and certificate.
 
 [Changes in 0.6.13](docs/CHANGES-0.6.13.md) · [0.6.13 test results and sync measurements](docs/TESTING-0.6.13.md)
