@@ -65,6 +65,8 @@ open class DexSetupActivity : Activity() {
     private var updateShown: String? = null
     private lateinit var updateStatus: TextView
     private lateinit var updateTile: DesktopSetupViews.Tile
+    private lateinit var setupMissingList: LinearLayout
+    private var setupMissingShown: List<InitialSetupStatusPolicy.Item>? = null
     private var updateIconAvailable: Boolean? = null
     private var connectFill = 0
     private lateinit var hint: TextView
@@ -411,6 +413,7 @@ open class DexSetupActivity : Activity() {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
         prefs = DexPrefs(this)
+        completeInitialSetupIfReady()
         launchInitialSetup = savedInstanceState == null && prefs.initialSetupAutoPending &&
             !prefs.initialSetupCompleted && !intent.getBooleanExtra(EXTRA_SHOW_ACTIVATION, false) &&
             !intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false) &&
@@ -506,6 +509,7 @@ open class DexSetupActivity : Activity() {
         selectedPanel = DesktopComponents.selected(this)
         com.headswap.desk.update.Updater.maybeCheck(this)
         renderInstalledVersions()
+        main.post { if (!isFinishing) maybeAutoReactivate() }
         if (wizardStep) wizardProfileAvailable = DesktopOnboardingActivity.profileAvailable(this, prefs)
         refreshPermissionList()
         renderAccessControls()
@@ -597,11 +601,13 @@ open class DexSetupActivity : Activity() {
             renderUpdateBanner()
         }, first = false)
         initialSetupSection = ui.section(home, highlighted = true)
-        ui.text(initialSetupSection, "Finish setup", 18f, true)
+        ui.text(initialSetupSection, "Setup incomplete", 18f, true)
         initialSetupIntro = ui.group(initialSetupSection)
-        ui.text(initialSetupIntro, "Permissions and activation, once.", 14f)
-        ui.button(initialSetupIntro, "Start setup", DesktopSetupViews.Emphasis.PRIMARY) {
-            startActivity(Intent(this, DesktopOnboardingActivity::class.java))
+        setupMissingList = ui.group(initialSetupIntro)
+        ui.button(initialSetupIntro, "Finish setup", DesktopSetupViews.Emphasis.PRIMARY) {
+            val missing = setupMissing()
+            if (missing == listOf(InitialSetupStatusPolicy.Item.ACTIVATION)) openActivationSetup()
+            else startActivity(Intent(this, DesktopOnboardingActivity::class.java))
         }
         settingsNavigator = DesktopSettingsNavigator(ui, settingsPage, settings) {
             if (wizardStep) returnToWizardPermissions() else if (intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) finish() else openSettings(false)
@@ -1558,6 +1564,9 @@ open class DexSetupActivity : Activity() {
             if (!setupResumeScheduled && prefs.initialSetupInProgress && prefs.initialSetupStep == 2 &&
                 !intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) {
                 setupResumeScheduled = true
+                // Activation finished while the wizard was interrupted: finish setup here instead of
+                // reopening the activation page on every launch.
+                if (!wizardStep && completeInitialSetupIfReady()) return false
                 startActivity(Intent(this, DesktopOnboardingActivity::class.java))
                 return true
             }
@@ -1712,7 +1721,7 @@ open class DexSetupActivity : Activity() {
         val enabled = !accessChoiceLocked()
         val computerReady = prefs.useDelegated && DelegatedDesktopAccess.isReady(this)
         val accessReady = DesktopAccess.isReady(this)
-        initialSetupSection.visibility = if (prefs.initialSetupCompleted) View.GONE else View.VISIBLE
+        renderSetupStatus()
         renderUpdateBanner()
         setupDoneButton.visibility = if (wizardStep || !PhonePairingService.active && !phoneLaunchCommitted) View.VISIBLE else View.GONE
         setupDoneButton.isEnabled = !wizardStep || (!PhonePairingService.active && !phoneLaunchCommitted && wizardCanFinish())
@@ -1752,6 +1761,58 @@ open class DexSetupActivity : Activity() {
         if (settingsShown) renderPhoneActivationControls()
         renderPhoneScreenControl()
         renderSettingsOverview()
+    }
+
+    private fun setupMissing(): List<InitialSetupStatusPolicy.Item> = InitialSetupStatusPolicy.missing(
+        desktopAvailable = DesktopOnboardingActivity.profileAvailable(this, prefs),
+        notificationsAllowed = PhonePairingService.notificationBlock(this, needsCode = true) == null,
+        activationReady = DesktopAccess.activationSetupComplete(this))
+
+    /** Marks first-run setup done once nothing is missing; returns true if it is (now) complete. */
+    private fun completeInitialSetupIfReady(): Boolean {
+        if (prefs.initialSetupCompleted) return true
+        if (!InitialSetupStatusPolicy.complete(setupMissing())) return false
+        prefs.initialSetupReviewed = true
+        prefs.initialSetupCompleted = true
+        prefs.initialSetupAutoPending = false
+        prefs.initialSetupInProgress = false
+        return true
+    }
+
+    /** The setup card lists exactly what is still missing and disappears when nothing is. */
+    private fun renderSetupStatus() {
+        if (wizardStep || completeInitialSetupIfReady()) {
+            if (initialSetupSection.visibility != View.GONE) initialSetupSection.visibility = View.GONE
+            return
+        }
+        initialSetupSection.visibility = View.VISIBLE
+        val missing = setupMissing()
+        if (missing == setupMissingShown) return
+        setupMissingShown = missing
+        setupMissingList.removeAllViews()
+        missing.forEach { item ->
+            ui.text(setupMissingList, "✕  ${item.label}", 15f).setTextColor(NewEraPalette.textPrimary)
+        }
+    }
+
+    /**
+     * After a reboot or an app update Wi-Fi activation is lost. Start the saved-pairing check once,
+     * so the persistent notification guides the user to Wireless debugging (and a code only if needed).
+     */
+    private fun maybeAutoReactivate() {
+        if (wizardStep || !visible) return
+        val key = "boot${runCatching { Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT) }.getOrDefault(0)}-v${BuildConfig.VERSION_CODE}"
+        val start = AutoReactivationPolicy.shouldStart(
+            useWifiActivation = prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI,
+            pairedBefore = prefs.hasPaired, setupCompleted = prefs.initialSetupCompleted,
+            accessReady = DesktopAccess.isReady(this), activationRunning = PhonePairingService.active || phoneLaunchCommitted,
+            notificationsAllowed = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+                PhonePairingService.notificationBlock(this, needsCode = true) == null,
+            lastAttemptKey = prefs.autoReactivationKey, currentKey = key)
+        if (!start || !canStartPhoneActivation()) return
+        prefs.autoReactivationKey = key
+        AppLog.i("Auto reactivation after reboot/update ($key)")
+        startNotificationActivation(openSettings = false)
     }
 
     /** The update card is hidden during a car session so it never competes with driving controls. */

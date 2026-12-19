@@ -184,6 +184,10 @@ class DexPrefs(context: Context) {
         get() = prefs.getInt("initial_setup_step", 0).coerceIn(0, 2)
         set(value) { prefs.edit().putInt("initial_setup_step", value.coerceIn(0, 2)).apply() }
 
+    /** Boot count + version code of the last automatic reactivation, so it runs at most once per boot/update. */
+    var autoReactivationKey: String?
+        get() = prefs.getString("auto_reactivation_key", null)
+        set(value) { prefs.edit().putString("auto_reactivation_key", value).apply() }
     var initialSetupCompleted: Boolean
         get() = prefs.getBoolean("initial_setup_completed", false)
         set(value) { prefs.edit().putBoolean("initial_setup_completed", value).apply() }
