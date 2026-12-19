@@ -74,6 +74,7 @@ class AndroidDesktopActivity : Activity() {
     private var phoneConfirmation: AlertDialog? = null
     private var confirmMove: AlertDialog? = null
     private lateinit var pane: DesktopAppPane
+    private lateinit var gemini: com.headswap.desk.gemini.GeminiCarCard
     private lateinit var rail: ListView
     private lateinit var railDrag: DesktopRailDrag
     private var pinMenu: PopupMenu? = null
@@ -243,6 +244,7 @@ class AndroidDesktopActivity : Activity() {
         if (currentDisplayId() <= 0) { finish(); return }
         visible = true
         DesktopHardwareUi.register(currentDisplayId(), hardwareUi)
+        gemini.start()
         if (dashboard) updateTargetGuidance()
         if (!ownsDisplay()) {
             layout.visibility = View.INVISIBLE
@@ -259,6 +261,7 @@ class AndroidDesktopActivity : Activity() {
 
     override fun onPause() {
         visible = false
+        if (::gemini.isInitialized) gemini.stop()
         DesktopHardwareUi.unregister(currentDisplayId(), hardwareUi)
         knobFocus.touch()
         paintKnobFocus()
@@ -433,6 +436,8 @@ class AndroidDesktopActivity : Activity() {
                 true
             }
         }
+        gemini = com.headswap.desk.gemini.GeminiCarCard(this)
+        body.addView(gemini.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         body.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         menu = body
         appsWindow.addView(menu, FrameLayout.LayoutParams(-1, -1))
