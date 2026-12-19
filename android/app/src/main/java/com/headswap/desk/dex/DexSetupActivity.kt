@@ -34,6 +34,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
+import com.headswap.desk.R
 import com.headswap.desk.BridgeService
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.DesktopResolution
@@ -59,6 +60,10 @@ open class DexSetupActivity : Activity() {
     private lateinit var title: TextView
     private lateinit var connectionBadge: DesktopSetupViews.StatusBadge
     private lateinit var statusLogButton: Button
+    private lateinit var updateSection: LinearLayout
+    private lateinit var updateTitle: TextView
+    private var updateShown: String? = null
+    private lateinit var updateStatus: TextView
     private var connectFill = 0
     private lateinit var hint: TextView
     private lateinit var progress: ProgressBar
@@ -498,6 +503,7 @@ open class DexSetupActivity : Activity() {
     override fun onResume() {
         super.onResume()
         selectedPanel = DesktopComponents.selected(this)
+        com.headswap.desk.update.Updater.maybeCheck(this)
         renderInstalledVersions()
         if (wizardStep) wizardProfileAvailable = DesktopOnboardingActivity.profileAvailable(this, prefs)
         refreshPermissionList()
@@ -578,15 +584,18 @@ open class DexSetupActivity : Activity() {
         }
         installedVersions = ui.text(headerCopy, "", 12f).apply { setPadding(0, 0, 0, 0) }
         renderInstalledVersions()
-        ui.button(header, "⚙", DesktopSetupViews.Emphasis.QUIET) { openSettings(true) }.apply {
-            contentDescription = "Settings"
-            tooltipText = "Settings"
-            textSize = 20f
-            minWidth = 0
-            minimumWidth = dp(52)
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
-        }
+        ui.iconButton(header, R.drawable.ic_settings, "Settings") { openSettings(true) }
+        updateSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
+        updateTitle = ui.text(updateSection, "", 18f, true)
+        ui.text(updateSection, "Download and install the new NewEra version. Your settings are kept.", 14f)
+        val updateActions = ui.buttonRow(updateSection)
+        ui.inRow(ui.button(updateActions, "Update now", DesktopSetupViews.Emphasis.PRIMARY) {
+            com.headswap.desk.update.Updater.start(this)
+        }, first = true)
+        ui.inRow(ui.button(updateActions, "Later", DesktopSetupViews.Emphasis.QUIET) {
+            updateShown?.let { com.headswap.desk.update.Updater.dismiss(this, it) }
+            renderUpdateBanner()
+        }, first = false)
         initialSetupSection = ui.section(home, highlighted = true)
         ui.text(initialSetupSection, "Finish setting up NewEra", 18f, true)
         initialSetupIntro = ui.group(initialSetupSection)
@@ -778,6 +787,20 @@ open class DexSetupActivity : Activity() {
             startActivity(Intent(this, DesktopOnboardingActivity::class.java))
         }
         ui.button(maintenance, "Send log") { LogShare.shareLog(this) }
+        val updates = settingsNavigator.block("Updates")
+        updateStatus = ui.text(updates, "", 14f)
+        val autoUpdate = ui.toggle(updates, "Check for updates automatically",
+            com.headswap.desk.update.UpdatePrefs(this).enabled) { on ->
+            com.headswap.desk.update.UpdatePrefs(this).enabled = on
+            if (on) com.headswap.desk.update.Updater.maybeCheck(this)
+        }
+        ui.help(autoUpdate.row, "Check for updates automatically") {
+            "NewEra checks its GitHub releases when the app opens. Updates are verified (checksum, package name and signature) before Android's installer opens."
+        }
+        ui.button(updates, "Check for updates") {
+            if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
+            else com.headswap.desk.update.Updater.check(this, manual = true)
+        }
         renderAccessControls()
     }
 
@@ -1684,6 +1707,7 @@ open class DexSetupActivity : Activity() {
         val computerReady = prefs.useDelegated && DelegatedDesktopAccess.isReady(this)
         val accessReady = DesktopAccess.isReady(this)
         initialSetupSection.visibility = if (prefs.initialSetupCompleted) View.GONE else View.VISIBLE
+        renderUpdateBanner()
         setupDoneButton.visibility = if (wizardStep || !PhonePairingService.active && !phoneLaunchCommitted) View.VISIBLE else View.GONE
         setupDoneButton.isEnabled = !wizardStep || (!PhonePairingService.active && !phoneLaunchCommitted && wizardCanFinish())
         setupDoneButton.updateText(if (wizardStep) "Finish setup" else if (intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) "Back to setup" else "To home screen")
@@ -1722,6 +1746,25 @@ open class DexSetupActivity : Activity() {
         if (settingsShown) renderPhoneActivationControls()
         renderPhoneScreenControl()
         renderSettingsOverview()
+    }
+
+    /** The update card is hidden during a car session so it never competes with driving controls. */
+    private fun renderUpdateBanner() {
+        val release = if (CarLifeState.running || wizardStep) null else com.headswap.desk.update.Updater.banner(this)
+        val version = release?.version
+        if (version != updateShown) {
+            updateShown = version
+            updateSection.visibility = if (version == null) View.GONE else View.VISIBLE
+            if (version != null) updateTitle.updateText("NewEra $version is available")
+        }
+        if (settingsShown && ::updateStatus.isInitialized) {
+            val available = com.headswap.desk.update.Updater.available(this)
+            updateStatus.updateText(when {
+                com.headswap.desk.update.Updater.step == com.headswap.desk.update.Updater.Step.CHECKING -> "Checking…"
+                available != null -> "Version ${available.version} is available"
+                else -> "Installed: ${BuildConfig.VERSION_NAME}"
+            })
+        }
     }
 
     private fun renderActivationPage(activationUi: DesktopActivationUiPolicy.Status, activationInProgress: Boolean) {

@@ -152,21 +152,32 @@ internal class DesktopSetupViews(private val context: Context) {
         parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
     }
 
+    /** Square icon-only button (48 dp target, outlined) with a tinted vector icon. */
+    fun iconButton(parent: LinearLayout, icon: Int, description: String, action: () -> Unit): android.widget.ImageButton =
+        android.widget.ImageButton(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(primary)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = description
+            tooltipText = description
+            val shape = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(NewEraPalette.surface)
+                setStroke(dp(1), NewEraPalette.outline)
+            }
+            background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), shape, null)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener { action() }
+            parent.addView(this, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }
+
     /** Back control and page title on one line, for secondary screens. */
     fun pageHeader(parent: LinearLayout, title: String, backLabel: String = "Back", back: () -> Unit): TextView {
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             parent.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        button(row, "‹", Emphasis.QUIET, back).apply {
-            contentDescription = backLabel
-            tooltipText = backLabel
-            textSize = 22f
-            minWidth = 0
-            minimumWidth = dp(48)
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-        }
+        iconButton(row, com.headswap.desk.R.drawable.ic_back, backLabel, back)
         return text(row, title, 22f, true).apply {
             isAccessibilityHeading = true
             setPadding(dp(12), 0, 0, 0)
