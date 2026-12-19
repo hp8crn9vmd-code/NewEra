@@ -9,6 +9,14 @@ internal object AdIntegrity {
         INTERNAL("Video temporarily unavailable")
     }
 
+    // Google UMP FormError.ErrorCode, distinct from Mobile Ads SDK errors.
+    fun privacyMessage(code: Int): String = when (code) {
+        2 -> "Privacy network error · check internet (UMP-2)"
+        3 -> "Privacy configuration unavailable (UMP-3)"
+        4 -> "Privacy check timed out (UMP-4)"
+        else -> "Privacy check unavailable (UMP-$code)"
+    }
+
     fun classify(domain: String, code: Int): Failure {
         if (domain != "com.google.android.gms.ads") return Failure.INTERNAL
         return when (code) {
