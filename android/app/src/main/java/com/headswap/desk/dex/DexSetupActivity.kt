@@ -55,6 +55,8 @@ import rikka.shizuku.Shizuku
 
 /** USB desktop setup; local ADB activation is a separate, explicit action. */
 open class DexSetupActivity : Activity() {
+    private var reserveCard: com.headswap.desk.reserve.ReserveCard? = null
+    private var reserveResumed = false
     private lateinit var prefs: DexPrefs
     private val clusterPrefs by lazy { AaPrefs(this) }
     private lateinit var title: TextView
@@ -536,6 +538,7 @@ open class DexSetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        reserveResumed = true
         selectedPanel = DesktopComponents.selected(this)
         com.headswap.desk.update.Updater.maybeCheck(this)
         renderInstalledVersions()
@@ -563,6 +566,7 @@ open class DexSetupActivity : Activity() {
 
 
     override fun onPause() {
+        reserveResumed = false
         phoneIdle.onStop()
         super.onPause()
     }
@@ -588,6 +592,8 @@ open class DexSetupActivity : Activity() {
     }
 
     override fun onDestroy() {
+        reserveCard?.dispose()
+        reserveCard = null
         closeDiscovery()
         if (shizukuListenersRegistered) {
             Shizuku.removeBinderReceivedListener(shizukuReceived)
@@ -701,6 +707,15 @@ open class DexSetupActivity : Activity() {
 
 
 
+        reserveCard?.dispose()
+        reserveCard = com.headswap.desk.reserve.ReserveCard(this) {
+            reserveResumed && !wizardStep && homePage.visibility == View.VISIBLE &&
+                homePage.isShown && display?.displayId == android.view.Display.DEFAULT_DISPLAY &&
+                !accessChoiceLocked() && !CarLifeState.running &&
+                runCatching { getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() }.getOrDefault(false)
+        }.also { card ->
+            home.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
+        }
         val options = ui.section(home, "Options")
         desktopChoice = ui.choice(options, "Profile: $desktopProfileName ▾") {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
