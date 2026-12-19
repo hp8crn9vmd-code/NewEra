@@ -151,7 +151,20 @@ open class DexSetupActivity : Activity() {
     private val ui by lazy { DesktopSetupViews(this) }
     private val ads by lazy { com.headswap.desk.ads.HomeAds(this) }
     private var autoConnectSwitch: android.widget.Switch? = null
+    private var autoConnectHint: TextView? = null
     private var autoConnectReverting = false
+
+    /** "On for 5 more days" under the switch while a sponsor unlock is running; hidden otherwise. */
+    private fun renderAutoConnectHint() {
+        val hint = autoConnectHint ?: return
+        val days = if (prefs.autoConnectUsb) AdFeed.autoConnectDaysLeft(this) else null
+        hint.text = when (days) {
+            null -> ""
+            1 -> "On for 1 more day. Turning it on again shows a short sponsor message."
+            else -> "On for $days more days. Turning it on again shows a short sponsor message."
+        }
+        hint.visibility = if (days == null) View.GONE else View.VISIBLE
+    }
 
     /** Moves the switch without treating it as the user's choice. */
     private fun setAutoConnectSwitch(on: Boolean) {
@@ -540,6 +553,7 @@ open class DexSetupActivity : Activity() {
             setAutoConnectSwitch(false)
             renderAccessControls()
         }
+        renderAutoConnectHint()
     }
 
     /** Ads live on the phone's home page only, never during a car session, setup or the wizard. */
@@ -721,6 +735,7 @@ open class DexSetupActivity : Activity() {
             prefs.autoConnectUsb = on
             Actions.observeUsbConnection(this)
             renderAccessControls()
+            renderAutoConnectHint()
         }
         val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb && AdFeed.autoConnectAllowed(this)) { checked ->
             if (autoConnectReverting) return@toggle
@@ -730,13 +745,14 @@ open class DexSetupActivity : Activity() {
                 { CarLifeState.running || BridgeService.alive },
                 { initialSetupSection.visibility == View.VISIBLE },
                 granted = { applyAutoConnect(true) },
-                declined = { setAutoConnectSwitch(false) },
+                declined = { setAutoConnectSwitch(false); renderAutoConnectHint() },
             )
         }
         autoConnectSwitch = autoConnect.control
         ui.help(autoConnect.row, "Connect automatically") {
             "On: CarLife starts as soon as the cable is connected.\n\nOff: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again."
         }
+        autoConnectHint = ui.text(options, "", 13f).apply { visibility = View.GONE }
         val quickActions = ui.buttonRow(home).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) }
         updateTile = ui.tile(quickActions, R.drawable.ic_refresh, "Check for updates", first = true) {
             if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)

@@ -52,13 +52,25 @@ internal object AdWeb {
         "for(var i=0;i<e.length;i++){var r=e[i].getBoundingClientRect();if(r.width>0&&r.height>0&&r.bottom>m)m=r.bottom}" +
         "return Math.ceil(m)})()"
 
-    /** Filled = the tag drew an ad frame or picture, or (for inline slots) the page grew to a visible height. */
-    private fun fillJs(frameOnly: Boolean) = "(function(){var f=document.querySelectorAll('iframe,img');" +
-        "for(var i=0;i<f.length;i++){var r=f[i].getBoundingClientRect();if(r.width>=20&&r.height>=20)return 1}" +
-        (if (frameOnly) "return 0" else "var b=document.body;return b&&Math.max(b.scrollHeight,b.offsetHeight)>=20?1:0") + "})()"
+    /**
+     * Filled = the tag drew something sizeable: an ad frame or picture, or any other element of at least
+     * [minSide] px each way (Social Bar draws plain elements). Inline slots also count a page that grew.
+     */
+    private fun fillJs(frameOnly: Boolean): String {
+        val minSide = if (frameOnly) 120 else 20
+        return "(function(){var e=document.body?document.body.getElementsByTagName('*'):[];" +
+            "for(var i=0;i<e.length;i++){var t=e[i].tagName;if(t=='SCRIPT'||t=='STYLE'||t=='NOSCRIPT')continue;" +
+            "var r=e[i].getBoundingClientRect();if(r.width>=$minSide&&r.height>=$minSide)return 1;" +
+            "if((t=='IFRAME'||t=='IMG')&&r.width>=20&&r.height>=20)return 1}" +
+            (if (frameOnly) "return 0" else "var b=document.body;return b&&Math.max(b.scrollHeight,b.offsetHeight)>=20?1:0") + "})()"
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun create(ctx: Context, baseUrl: String, frameOnly: Boolean = false, onFilled: () -> Unit): WebView = WebView(ctx).apply {
+        // A tag may finish loading more than once (document.write, redirects); report the fill only once.
+        var filled = false
+        val js = fillJs(frameOnly)
+        val h = Handler(Looper.getMainLooper())
         setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
@@ -83,13 +95,10 @@ internal object AdWeb {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                val h = Handler(Looper.getMainLooper())
-                var done = false
-                val js = fillJs(frameOnly)
-                for (delay in longArrayOf(800, 1_500, 2_500, 4_000, 5_500)) h.postDelayed({
-                    if (done || view.parent == null) return@postDelayed
+                for (delay in longArrayOf(800, 1_500, 2_500, 4_000, 5_500, 7_000)) h.postDelayed({
+                    if (filled || view.parent == null) return@postDelayed
                     view.evaluateJavascript(js) { v ->
-                        if (!done && v?.trim() == "1") { done = true; onFilled() }
+                        if (!filled && v?.trim() == "1") { filled = true; onFilled() }
                     }
                 }, delay)
             }
@@ -108,6 +117,8 @@ internal object AdWeb {
                 }
                 (resultMsg.obj as WebView.WebViewTransport).webView = sink
                 resultMsg.sendToTarget()
+                // A window that never navigates is discarded too.
+                Handler(Looper.getMainLooper()).postDelayed({ runCatching { sink.destroy() } }, 10_000)
                 return true
             }
         }
@@ -363,7 +374,7 @@ internal class FullscreenAd(private val activity: Activity) {
         AdWeb.load(web, unit, baseUrl, centered = true)
         handler.postDelayed({
             if (!filled && dialog === d) { AppLog.i("ads: full-screen ad did not fill, closed", ui = false); finish(onNoFill) }
-        }, 6_000)
+        }, 8_000)
     }
 
     private fun caption(ctx: Context, value: String) = TextView(ctx).apply {
