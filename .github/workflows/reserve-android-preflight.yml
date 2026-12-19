@@ -24,7 +24,20 @@ jobs:
         with:
           packages: "platforms;android-37.0 build-tools;36.0.0"
       - name: Verify pilot safety configuration
-        run: grep -q 'const val PRODUCTION_ENABLED = false' app/src/main/java/com/headswap/desk/reserve/ReserveTestAds.kt
+        run: |
+          set -euo pipefail
+          ads=app/src/main/java/com/headswap/desk/reserve/ReserveTestAds.kt
+          grep -q 'const val PRODUCTION_ENABLED = false' "$ads"
+          grep -q 'ca-app-pub-3940256099942544/5224354917' "$ads"
+          test ! -d app/src/main/java/com/headswap/desk/gemini
+          test ! -d app/src/test/java/com/headswap/desk/gemini
+          if git grep -nE 'com\.headswap\.desk\.gemini|GeminiCarCard|GeminiLivePolicy|GeminiWidgetSetupActivity|EXTRA_DIM_FOR_GEMINI_LIVE|geminiLiveDim' -- app/src; then
+            echo "Removed Gemini implementation is still referenced"
+            exit 1
+          else
+            result=$?
+            test "$result" -eq 1
+          fi
       - name: Compile Android and run unit tests without packaging APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Summarize test counts
