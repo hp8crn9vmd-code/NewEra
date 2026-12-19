@@ -175,6 +175,48 @@ internal class DesktopSetupViews(private val context: Context) {
             parent.addView(this, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
+    class Tile(val view: LinearLayout, val icon: ImageView, val label: TextView)
+
+    /** Equal-width icon + label tile for a row of quick actions (e.g. Updates, Settings). */
+    fun tile(parent: LinearLayout, icon: Int, label: String, first: Boolean, action: () -> Unit): Tile {
+        val view = column().apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(76)
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+            isClickable = true
+            isFocusable = true
+            contentDescription = label
+            background = RippleDrawable(ColorStateList.valueOf(Color.argb(45, 255, 255, 255)),
+                GradientDrawable().apply {
+                    setColor(cardColor); cornerRadius = dp(16).toFloat(); setStroke(dp(1), NewEraPalette.outline)
+                }, null)
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = Button::class.java.name
+                }
+            }
+            setOnClickListener { action() }
+        }
+        val image = ImageView(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(primary)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        view.addView(image, LinearLayout.LayoutParams(dp(24), dp(24)))
+        val text = TextView(context).apply {
+            this.text = label
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(primary)
+            setPadding(0, dp(8), 0, 0)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        view.addView(text, LinearLayout.LayoutParams(-2, -2))
+        parent.addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply { if (!first) marginStart = dp(10) })
+        return Tile(view, image, text)
+    }
+
     /** Back control and page title on one line, for secondary screens. */
     fun pageHeader(parent: LinearLayout, title: String, backLabel: String = "Back", back: () -> Unit): TextView {
         val row = LinearLayout(context).apply {

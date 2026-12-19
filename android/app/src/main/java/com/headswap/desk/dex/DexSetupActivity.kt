@@ -64,7 +64,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var updateTitle: TextView
     private var updateShown: String? = null
     private lateinit var updateStatus: TextView
-    private lateinit var updateIcon: android.widget.ImageButton
+    private lateinit var updateTile: DesktopSetupViews.Tile
     private var updateIconAvailable: Boolean? = null
     private var connectFill = 0
     private lateinit var hint: TextView
@@ -585,12 +585,6 @@ open class DexSetupActivity : Activity() {
         }
         installedVersions = ui.text(headerCopy, "", 12f).apply { setPadding(0, 0, 0, 0) }
         renderInstalledVersions()
-        updateIcon = ui.iconButton(header, R.drawable.ic_refresh, "Check for updates", framed = false) {
-            if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
-            else com.headswap.desk.update.Updater.check(this, manual = true)
-        }.apply {
-            (layoutParams as LinearLayout.LayoutParams).marginEnd = -dp(8)
-        }
         updateSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
         updateTitle = ui.text(updateSection, "", 18f, true)
         ui.text(updateSection, "Your settings are kept.", 14f)
@@ -674,8 +668,12 @@ open class DexSetupActivity : Activity() {
         ui.help(autoConnect.row, "Connect automatically") {
             "On: CarLife starts as soon as the cable is connected.\n\nOff: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again."
         }
-        ui.navigation(home, "Settings", "Video, audio, activation, permissions", R.drawable.ic_settings) { openSettings(true) }
-            .view.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) }
+        val quickActions = ui.buttonRow(home).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) }
+        updateTile = ui.tile(quickActions, R.drawable.ic_refresh, "Check for updates", first = true) {
+            if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
+            else com.headswap.desk.update.Updater.check(this, manual = true)
+        }
+        ui.tile(quickActions, R.drawable.ic_settings, "Settings", first = false) { openSettings(true) }
         accessChoice = ui.button(activation, "") { chooseAccessMode() }
         accessChangeHint = ui.text(activation, "", 13f)
         phoneActivationSection = ui.group(activation)
@@ -1759,11 +1757,13 @@ open class DexSetupActivity : Activity() {
     /** The update card is hidden during a car session so it never competes with driving controls. */
     private fun renderUpdateBanner() {
         val hasUpdate = com.headswap.desk.update.Updater.available(this) != null
-        if (::updateIcon.isInitialized && updateIconAvailable != hasUpdate) {
+        if (::updateTile.isInitialized && updateIconAvailable != hasUpdate) {
             updateIconAvailable = hasUpdate
-            updateIcon.imageTintList = ColorStateList.valueOf(if (hasUpdate) NewEraPalette.accent else NewEraPalette.textSecondary)
-            updateIcon.contentDescription = if (hasUpdate) "Update available" else "Check for updates"
-            updateIcon.tooltipText = updateIcon.contentDescription
+            val label = if (hasUpdate) "Update available" else "Check for updates"
+            updateTile.icon.imageTintList = ColorStateList.valueOf(if (hasUpdate) NewEraPalette.accent else NewEraPalette.textPrimary)
+            updateTile.label.text = label
+            updateTile.label.setTextColor(if (hasUpdate) NewEraPalette.accent else NewEraPalette.textPrimary)
+            updateTile.view.contentDescription = label
         }
         val release = if (CarLifeState.running || wizardStep) null else com.headswap.desk.update.Updater.banner(this)
         val version = release?.version
