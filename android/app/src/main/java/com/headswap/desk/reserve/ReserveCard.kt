@@ -10,6 +10,7 @@ import java.util.Locale
 /** Phone-only sandbox UI; never grants access to production features. */
 class ReserveCard(private val activity: Activity, private val safe: () -> Boolean) : LinearLayout(activity) {
     private val store = ReserveTestStore(activity)
+    private val localStore = LocalReserveStore(activity)
     private val gauge = Gauge()
     private val status = TextView(activity)
     private val capacity = TextView(activity)
@@ -55,7 +56,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         repeat(5) { bars.addView(View(activity), LayoutParams(0, dp(5), 1f).apply { marginEnd = dp(5) }) }
         addView(bars, LayoutParams(-1, dp(18)))
         status.apply {
-            text = "Test mode · no commercial rewards"
+            text = if (ReserveTestAds.PRODUCTION_ENABLED) "Local reserve" else "Test mode · no commercial rewards"
             setTextColor(0xffb6cbd8.toInt())
             gravity = android.view.Gravity.CENTER
         }
@@ -71,7 +72,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
     }
 
     fun refresh() {
-        val seconds = store.remaining()
+        val seconds = if (ReserveTestAds.PRODUCTION_ENABLED) localStore.remainingSeconds() else store.remaining()
         capacity.text = "${seconds * 100 / ReservePolicy.CAPACITY_SECONDS}% RESERVE CAPACITY"
         modules.text = "${seconds / ReservePolicy.REWARD_SECONDS} / 5    Reserve modules"
         for (i in 0..4) {
@@ -83,7 +84,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         }
         gauge.seconds = seconds
         gauge.invalidate()
-        recharge.isEnabled = safe() && seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+        recharge.isEnabled = !controller.isBusy() && safe() && seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
     }
 
     override fun onAttachedToWindow() {
@@ -132,7 +133,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
                     ReservePolicy.REWARD_SECONDS).coerceIn(0f, 1f)
                 if (fraction > 0f) {
                     paint.color = 0xffb8e0ed.toInt()
-                    canvas.drawArc(rect, start, 64f * fraction, false, paint)
+                    canvas.drawArc(rect, start, 42f * fraction, false, paint)
                 }
             }
             paint.style = Paint.Style.FILL
@@ -147,7 +148,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
             paint.textSize = dp(11).toFloat()
             paint.color = 0xffa9becb.toInt()
             canvas.drawText("T I M E  R E M A I N I N G", cx, cy+dp(24), paint)
-            canvas.drawText(if (seconds > 0) "TEST RESERVE ACTIVE" else "RECHARGE REQUIRED", cx, cy+dp(47), paint)
+            canvas.drawText(if (seconds > 0) if (ReserveTestAds.PRODUCTION_ENABLED) "RESERVE ACTIVE" else "TEST RESERVE ACTIVE" else "RECHARGE REQUIRED", cx, cy+dp(47), paint)
         }
     }
 }
