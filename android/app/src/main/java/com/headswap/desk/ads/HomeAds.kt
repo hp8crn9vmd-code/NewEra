@@ -35,24 +35,34 @@ internal class HomeAds(private val activity: Activity) {
     }
 
     /**
-     * The user just turned on "Connect automatically". Runs a moment later, after the switch has redrawn,
-     * and only while no car session is actually running.
+     * The user turned on "Connect automatically". If the sponsor screen applies, it is shown first: watching
+     * it unlocks the setting for 7 days, closing it leaves the setting off. With no ad to show (ads off,
+     * quiet days, nothing loaded, an ad blocker) the setting simply turns on.
      */
-    fun onAutoConnectEnabled(carActive: () -> Boolean, setupIncomplete: () -> Boolean) {
+    fun requestAutoConnect(carActive: () -> Boolean, setupIncomplete: () -> Boolean, granted: () -> Unit, declined: () -> Unit) {
+        AdFeed.maybeRefresh(activity)
+        val cfg = AdFeed.config(activity)
+        val c = AdFeed.context(activity, carActive(), homeVisible = true, setupIncomplete = setupIncomplete())
+        val unit = cfg?.unitFor(AdSlot.FULLSCREEN, c.today) as? AdUnit.Web
+        if (cfg == null || unit == null || !AdPolicy.autoConnectNeedsUnlock(cfg, c, AdFeed.autoConnectUnlockedUntil(activity))) {
+            granted()
+            return
+        }
+        val unlock = { AdFeed.unlockAutoConnect(activity); granted() }
         main.postDelayed({
-            if (activity.isFinishing || activity.isDestroyed) return@postDelayed
-            AdFeed.maybeRefresh(activity)
-            val cfg = AdFeed.config(activity)
-            if (cfg == null) { AppLog.i("ads: full-screen skipped: no ad settings yet", ui = false); return@postDelayed }
-            val c = AdFeed.context(activity, carActive(), homeVisible = true, setupIncomplete = setupIncomplete())
-            if (!AdPolicy.fullscreen(cfg, c, AdFeed.lastFullscreen(activity))) {
-                AppLog.i("ads: full-screen skipped: car=${c.carActive} setup=${c.setupIncomplete} " +
-                    "days=${c.daysSinceInstall}/${cfg.quietDays} enabled=${cfg.enabled}", ui = false)
-                return@postDelayed
-            }
-            val unit = cfg.unitFor(AdSlot.FULLSCREEN, c.today) as? AdUnit.Web ?: return@postDelayed
-            fullscreen.show(unit, cfg.webBaseUrl) { AdFeed.markFullscreen(activity) }
-        }, 350)
+            if (activity.isFinishing || activity.isDestroyed) { declined(); return@postDelayed }
+            fullscreen.show(
+                unit, cfg.webBaseUrl,
+                title = "Unlock Connect automatically",
+                subtitle = "A short message from a sponsor turns it on for 7 days. Ads keep NewEra free.",
+                primary = "Turn on for 7 days",
+                primaryAfterSeconds = 5,
+                onFilled = { AdFeed.markFullscreen(activity) },
+                onPrimary = unlock,
+                onClose = declined,
+                onNoFill = unlock,
+            )
+        }, 250)
     }
 
     /** A new visit to the home page gets fresh ads instead of the ones loaded last time. */
@@ -66,5 +76,5 @@ internal class HomeAds(private val activity: Activity) {
         fullscreen.dismiss()
     }
 
-    private fun label(unit: AdUnit) = if (unit is AdUnit.Sponsor) "SPONSORED" else "AD"
+    private fun label(unit: AdUnit) = if (unit is AdUnit.Sponsor) "SPONSORED" else "SPONSORED · AD"
 }

@@ -45,6 +45,8 @@ internal fun openExternal(ctx: Context, url: String) {
  * only when the user actually tapped; redirects and pop-ups without a tap are dropped.
  */
 internal object AdWeb {
+    private val TEXT = String.format("%06X", NewEraPalette.textPrimary and 0xFFFFFF)
+
     /** Height in CSS px (= dp here) of everything the tag drew. */
     const val HEIGHT_JS = "(function(){var m=0,e=document.body.getElementsByTagName('*');" +
         "for(var i=0;i<e.length;i++){var r=e[i].getBoundingClientRect();if(r.width>0&&r.height>0&&r.bottom>m)m=r.bottom}" +
@@ -113,9 +115,10 @@ internal object AdWeb {
 
     fun load(web: WebView, unit: AdUnit.Web, baseUrl: String, centered: Boolean = false) {
         val layout = if (centered) "html,body{height:100%}body{display:flex;align-items:center;justify-content:center}"
-            // Native (tall) ads style their text for a light page; give them one, so they stay readable in the
-            // dark theme. Plain banners are pictures and keep the transparent page.
-            else if (unit.heightDp >= 120) "body{background:#ffffff;color:#111;border-radius:10px}" else ""
+            // Native ads render their own text in this page: give it the app's type and colours so the card
+            // reads as part of NewEra's dark theme. Banners are pictures in their own frame and are unaffected.
+            else "body,body *{font-family:sans-serif!important;color:#$TEXT!important;background-color:transparent!important}" +
+                "body a{text-decoration:none!important}body img{border-radius:10px;max-width:100%}"
         val page = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
             "<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;text-align:center}$layout</style>" +
@@ -223,17 +226,23 @@ internal class AdSlotView(ctx: Context, private val labelFor: (AdUnit) -> String
     }
 
     private fun reveal() {
-        setPadding(context.dp(16), context.dp(10), context.dp(16), context.dp(14))
+        val wasHidden = visibility != VISIBLE || alpha < 1f
+        setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(14))
         (layoutParams as? MarginLayoutParams)?.let {
             it.height = ViewGroup.LayoutParams.WRAP_CONTENT
             it.topMargin = context.dp(12)
             layoutParams = it
         }
-        alpha = 1f
         visibility = VISIBLE
+        if (wasHidden) { alpha = 0f; animate().alpha(1f).setDuration(220).start() } else alpha = 1f
     }
 
-    private fun addLabel(unit: AdUnit) = addText(labelFor(unit), 11f, false).apply { letterSpacing = 0.06f }
+    /** Same look as the home page's section captions ("OPTIONS"), so the ad reads as a labelled card. */
+    private fun addLabel(unit: AdUnit) = addText(labelFor(unit), 12f, true).apply {
+        setTextColor(NewEraPalette.textSecondary)
+        letterSpacing = 0.08f
+        setPadding(0, context.dp(2), 0, context.dp(6))
+    }
 
     private fun addText(value: String, size: Float, bold: Boolean): TextView = TextView(context).apply {
         text = value
@@ -254,46 +263,126 @@ internal class FullscreenAd(private val activity: Activity) {
 
     val showing: Boolean get() = dialog?.isShowing == true
 
-    fun show(unit: AdUnit.Web, baseUrl: String, onFilled: () -> Unit) {
-        if (showing || activity.isFinishing) return
+    /**
+     * [title] and [subtitle] confirm what the user just did, so the screen reads as a confirmation with a
+     * sponsor rather than an interruption.
+     */
+    fun show(
+        unit: AdUnit.Web, baseUrl: String, title: String, subtitle: String,
+        primary: String, primaryAfterSeconds: Int,
+        onFilled: () -> Unit, onPrimary: () -> Unit, onClose: () -> Unit, onNoFill: () -> Unit,
+    ) {
+        if (showing || activity.isFinishing) { onClose(); return }
+        var outcome: (() -> Unit)? = null
+        val finish = { then: () -> Unit -> outcome = then; dismiss() }
         val ctx = activity
-        val root = FrameLayout(ctx).apply { setBackgroundColor(NewEraPalette.background) }
-        var filled = false
-        val web = AdWeb.create(ctx, baseUrl, frameOnly = true) { filled = true; onFilled() }
-        root.addView(web, FrameLayout.LayoutParams(-1, -1).apply { topMargin = ctx.dp(56) })
-        root.addView(TextView(ctx).apply {
-            text = "Ad"
-            textSize = 12f
-            setTextColor(NewEraPalette.textSecondary)
-            gravity = Gravity.CENTER_VERTICAL
-        }, FrameLayout.LayoutParams(-2, ctx.dp(56), Gravity.TOP or Gravity.START).apply { marginStart = ctx.dp(20) })
-        root.addView(Button(ctx).apply {
-            text = "Close  ✕"
-            isAllCaps = false
-            textSize = 15f
-            setTextColor(NewEraPalette.textPrimary)
-            stateListAnimator = null
-            backgroundTintList = null
-            background = GradientDrawable().apply {
-                cornerRadius = ctx.dp(20).toFloat()
-                setColor(NewEraPalette.surfaceRaised)
-            }
+        val column = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(NewEraPalette.background)
+            setPadding(ctx.dp(20), ctx.dp(12), ctx.dp(20), ctx.dp(20))
+        }
+        // Top bar: what this is, and a Close that works from the first moment.
+        val bar = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(caption(ctx, "AD"), LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(pill(ctx, "Close  ✕", NewEraPalette.surfaceRaised, NewEraPalette.textPrimary).apply {
             contentDescription = "Close ad"
-            setOnClickListener { dismiss() }
-        }, FrameLayout.LayoutParams(-2, ctx.dp(44), Gravity.TOP or Gravity.END).apply {
-            topMargin = ctx.dp(6); marginEnd = ctx.dp(12)
-        })
+            setOnClickListener { finish(onClose) }
+        }, LinearLayout.LayoutParams(-2, ctx.dp(44)))
+        column.addView(bar, LinearLayout.LayoutParams(-1, -2))
+
+        // Confirmation of the setting the user just turned on.
+        column.addView(TextView(ctx).apply {
+            text = "⚡"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(NewEraPalette.success)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(NewEraPalette.surfaceRaised) }
+        }, LinearLayout.LayoutParams(ctx.dp(48), ctx.dp(48)).apply { topMargin = ctx.dp(24); gravity = Gravity.CENTER_HORIZONTAL })
+        column.addView(TextView(ctx).apply {
+            text = title
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(NewEraPalette.textPrimary)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(12) })
+        column.addView(TextView(ctx).apply {
+            text = subtitle
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(NewEraPalette.textSecondary)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(4) })
+
+        // The sponsor, in a card like the rest of the app.
+        val card = FrameLayout(ctx).apply {
+            background = GradientDrawable().apply {
+                setColor(NewEraPalette.surface)
+                cornerRadius = ctx.dp(16).toFloat()
+                setStroke(ctx.dp(1), NewEraPalette.outline)
+            }
+            setPadding(ctx.dp(8), ctx.dp(8), ctx.dp(8), ctx.dp(8))
+            alpha = 0f
+        }
+        var filled = false
+        val handler = Handler(Looper.getMainLooper())
+        val primaryButton = pill(ctx, primary, NewEraPalette.accent, NewEraPalette.onAccent).apply {
+            // The reward needs the sponsor on screen for a few seconds; Close is never held back.
+            isEnabled = false
+            alpha = 0.5f
+            text = "$primary · $primaryAfterSeconds"
+            setOnClickListener { finish(onPrimary) }
+        }
+        val web = AdWeb.create(ctx, baseUrl, frameOnly = true) {
+            filled = true
+            card.animate().alpha(1f).setDuration(220).start()
+            onFilled()
+            for (left in primaryAfterSeconds downTo 0) handler.postDelayed({
+                if (left > 0) primaryButton.text = "$primary · $left"
+                else { primaryButton.text = primary; primaryButton.isEnabled = true; primaryButton.alpha = 1f }
+            }, (primaryAfterSeconds - left) * 1_000L)
+        }
+        card.addView(web, FrameLayout.LayoutParams(-1, -1))
+        column.addView(FrameLayout(ctx).apply {
+            addView(card, FrameLayout.LayoutParams(-1, ctx.dp(282), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        column.addView(primaryButton, LinearLayout.LayoutParams(-1, ctx.dp(52)))
+
         val d = Dialog(ctx, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen).apply {
-            setContentView(root)
+            setContentView(column)
             setCancelable(true)
-            setOnDismissListener { web.destroy(); dialog = null }
+            // Back, or anything else that closes the screen, counts as Close.
+            setOnDismissListener {
+                handler.removeCallbacksAndMessages(null)
+                web.destroy()
+                dialog = null
+                (outcome ?: onClose)()
+            }
         }
         dialog = d
         d.show()
         AdWeb.load(web, unit, baseUrl, centered = true)
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (!filled && dialog === d) { AppLog.i("ads: full-screen ad did not fill, closed", ui = false); dismiss() }
+        handler.postDelayed({
+            if (!filled && dialog === d) { AppLog.i("ads: full-screen ad did not fill, closed", ui = false); finish(onNoFill) }
         }, 6_000)
+    }
+
+    private fun caption(ctx: Context, value: String) = TextView(ctx).apply {
+        text = value
+        textSize = 12f
+        letterSpacing = 0.08f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(NewEraPalette.textSecondary)
+    }
+
+    private fun pill(ctx: Context, label: String, fill: Int, textColor: Int) = Button(ctx).apply {
+        text = label
+        isAllCaps = false
+        textSize = 15f
+        setTextColor(textColor)
+        stateListAnimator = null
+        backgroundTintList = null
+        setPadding(ctx.dp(18), 0, ctx.dp(18), 0)
+        background = GradientDrawable().apply { cornerRadius = ctx.dp(22).toFloat(); setColor(fill) }
     }
 
     fun dismiss() {

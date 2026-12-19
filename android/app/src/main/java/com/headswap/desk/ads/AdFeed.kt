@@ -58,6 +58,22 @@ object AdFeed {
     fun lastFullscreen(ctx: Context): Long = prefs(ctx).getLong("fullscreenShownAt", 0)
     fun markFullscreen(ctx: Context) = prefs(ctx).edit().putLong("fullscreenShownAt", System.currentTimeMillis()).apply()
 
+    /** Until when "Connect automatically" is unlocked; 0 = never unlocked on this install. */
+    fun autoConnectUnlockedUntil(ctx: Context): Long = prefs(ctx).getLong("autoConnectUntil", 0)
+    fun unlockAutoConnect(ctx: Context, nowMs: Long = System.currentTimeMillis()) =
+        prefs(ctx).edit().putLong("autoConnectUntil", nowMs + AdPolicy.UNLOCK_MS).apply()
+
+    /**
+     * Whether a saved "Connect automatically" may act now. Ads off, quiet days or a running unlock all
+     * allow it. Someone who had it on before this rule existed gets a first week without asking.
+     */
+    fun autoConnectAllowed(ctx: Context): Boolean {
+        val until = autoConnectUnlockedUntil(ctx)
+        if (until == 0L) { unlockAutoConnect(ctx); return true }
+        val c = context(ctx, carActive = false, homeVisible = true, setupIncomplete = false)
+        return !AdPolicy.autoConnectNeedsUnlock(config(ctx), c, until)
+    }
+
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun download(url: String): String {

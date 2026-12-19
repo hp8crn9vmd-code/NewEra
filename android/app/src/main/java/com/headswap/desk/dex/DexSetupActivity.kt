@@ -36,6 +36,7 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
 import com.headswap.desk.BridgeService
+import com.headswap.desk.ads.AdFeed
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.CarLifeState
@@ -149,6 +150,17 @@ open class DexSetupActivity : Activity() {
     private lateinit var shizukuManagerButton: Button
     private val ui by lazy { DesktopSetupViews(this) }
     private val ads by lazy { com.headswap.desk.ads.HomeAds(this) }
+    private var autoConnectSwitch: android.widget.Switch? = null
+    private var autoConnectReverting = false
+
+    /** Moves the switch without treating it as the user's choice. */
+    private fun setAutoConnectSwitch(on: Boolean) {
+        val sw = autoConnectSwitch ?: return
+        if (sw.isChecked == on) return
+        autoConnectReverting = true
+        sw.isChecked = on
+        autoConnectReverting = false
+    }
     private lateinit var homePage: ScrollView
     private lateinit var settingsPage: ScrollView
     private lateinit var settingsNavigator: DesktopSettingsNavigator
@@ -521,6 +533,13 @@ open class DexSetupActivity : Activity() {
         phoneIdle.onStart()
         ads.reset()
         refreshAds()
+        // A 7-day unlock that ran out turns the setting off, visibly.
+        if (prefs.autoConnectUsb && !AdFeed.autoConnectAllowed(this)) {
+            prefs.autoConnectUsb = false
+            Actions.observeUsbConnection(this)
+            setAutoConnectSwitch(false)
+            renderAccessControls()
+        }
     }
 
     /** Ads live on the phone's home page only, never during a car session, setup or the wizard. */
@@ -672,7 +691,8 @@ open class DexSetupActivity : Activity() {
             phoneIdle.showNow(manualCurtain = true)
         }
         phoneScreenHint = ui.text(connection, "", 13f)
-        ads.attachHero(home)
+        // Ads sit below the controls: a slim banner after the status card, the larger card at the end.
+        ads.attachBottom(home)
 
         val options = ui.section(home, "Options")
         desktopChoice = ui.choice(options, "Profile: $desktopProfileName ▾") {
@@ -697,16 +717,23 @@ open class DexSetupActivity : Activity() {
         wirelessSetupButton = ui.button(options, "Wireless setup") {
             startActivity(Intent(this, WirelessSetupActivity::class.java))
         }
-        val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb) { checked ->
-            prefs.autoConnectUsb = checked
+        val applyAutoConnect = { on: Boolean ->
+            prefs.autoConnectUsb = on
             Actions.observeUsbConnection(this)
             renderAccessControls()
-            // Full screen ad on the phone only; a running car session (not a pending USB check) blocks it.
-            if (checked) ads.onAutoConnectEnabled(
+        }
+        val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb && AdFeed.autoConnectAllowed(this)) { checked ->
+            if (autoConnectReverting) return@toggle
+            if (!checked) { applyAutoConnect(false); return@toggle }
+            // A sponsor screen may unlock it for 7 days; the phone only, never during a car session.
+            ads.requestAutoConnect(
                 { CarLifeState.running || BridgeService.alive },
                 { initialSetupSection.visibility == View.VISIBLE },
+                granted = { applyAutoConnect(true) },
+                declined = { setAutoConnectSwitch(false) },
             )
         }
+        autoConnectSwitch = autoConnect.control
         ui.help(autoConnect.row, "Connect automatically") {
             "On: CarLife starts as soon as the cable is connected.\n\nOff: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again."
         }
@@ -716,7 +743,7 @@ open class DexSetupActivity : Activity() {
             else com.headswap.desk.update.Updater.check(this, manual = true)
         }
         ui.tile(quickActions, R.drawable.ic_settings, "Settings", first = false) { openSettings(true) }
-        ads.attachBottom(home)
+        ads.attachHero(home)
         accessChoice = ui.choice(activation, "") { chooseAccessMode() }
         accessChangeHint = ui.text(activation, "", 13f)
         phoneActivationSection = ui.group(activation)
