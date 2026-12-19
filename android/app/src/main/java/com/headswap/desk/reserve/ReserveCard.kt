@@ -17,6 +17,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
     private val modules = TextView(activity)
     private val bars = LinearLayout(activity)
     private val recharge = Button(activity)
+    private val privacy = Button(activity)
     private val controller = ReserveTestAds(activity, safe) { message ->
         status.text = message
         refresh()
@@ -77,6 +78,11 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         recharge.minHeight = dp(56)
         recharge.setOnClickListener { controller.recharge() }
         addView(recharge, LayoutParams(-1, -2))
+        privacy.text = "Privacy options"
+        privacy.isAllCaps = false
+        privacy.visibility = View.GONE
+        privacy.setOnClickListener { controller.showPrivacyOptions() }
+        addView(privacy, LayoutParams(-1, -2))
         addView(label("Local reserve · Offline countdown", 12f, 0xffa9becb.toInt()).apply { setPadding(0, dp(14), 0, 0) })
     }
 
@@ -93,6 +99,8 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         }
         gauge.seconds = seconds
         gauge.invalidate()
+        privacy.visibility = if (controller.privacyOptionsRequired()) View.VISIBLE else View.GONE
+        privacy.isEnabled = !controller.isBusy() && safe()
         recharge.isEnabled = !controller.isBusy() && safe() &&
             if (ReserveTestAds.PRODUCTION_ENABLED) localStore.canRecharge()
             else seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
