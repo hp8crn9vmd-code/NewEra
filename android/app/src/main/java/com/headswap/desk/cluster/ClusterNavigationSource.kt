@@ -6,7 +6,6 @@ import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.headswap.desk.notify.HuNotifications
-import com.headswap.desk.gemini.GeminiLive
 import com.headswap.desk.AppLog
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.embed.EmbeddedSessionRegistry
@@ -21,28 +20,25 @@ class ClusterNavigationListener : NotificationListenerService() {
         connected = this
         source?.refresh(this)
         HuNotifications.listenerConnected()
-        GeminiLive.resync(this)
     }
     override fun onListenerDisconnected() {
-        if (connected === this) { connected = null; source?.disconnected(); HuNotifications.listenerDisconnected(); GeminiLive.listenerDisconnected() }
+        if (connected === this) { connected = null; source?.disconnected(); HuNotifications.listenerDisconnected() }
         super.onListenerDisconnected()
     }
     override fun onDestroy() {
-        if (connected === this) { connected = null; source?.disconnected(); HuNotifications.listenerDisconnected(); GeminiLive.listenerDisconnected() }
+        if (connected === this) { connected = null; source?.disconnected(); HuNotifications.listenerDisconnected() }
         super.onDestroy()
     }
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (connected === this) {
             if (accepts(sbn)) source?.posted(sbn)
             HuNotifications.posted(sbn)
-            GeminiLive.posted(this, sbn)
         }
     }
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (connected === this) {
             if (accepts(sbn)) source?.removed(sbn.key)
             HuNotifications.removed(sbn)
-            GeminiLive.removed(sbn)
         }
     }
     companion object {
