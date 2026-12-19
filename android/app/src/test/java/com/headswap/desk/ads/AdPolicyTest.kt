@@ -74,4 +74,10 @@ class AdPolicyTest {
         assertFalse(AdPolicy.autoConnectNeedsUnlock(null, now, 0))
         assertEquals(7 * AdPolicy.DAY_MS, AdPolicy.UNLOCK_MS)
     }
+
+    @Test fun settingTheClockBackDoesNotExtendTheUnlock() {
+        val now = ctx(30)
+        assertFalse(AdPolicy.autoConnectNeedsUnlock(cfg, now, now.nowMs + AdPolicy.UNLOCK_MS))
+        assertTrue(AdPolicy.autoConnectNeedsUnlock(cfg, now, now.nowMs + AdPolicy.UNLOCK_MS + 1))
+    }
 }

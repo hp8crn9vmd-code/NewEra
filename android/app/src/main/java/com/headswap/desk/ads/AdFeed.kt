@@ -78,7 +78,7 @@ object AdFeed {
     fun autoConnectDaysLeft(ctx: Context): Int? {
         val until = autoConnectUnlockedUntil(ctx)
         val now = System.currentTimeMillis()
-        if (until <= now) return null
+        if (until <= now || until - now > AdPolicy.UNLOCK_MS) return null
         val cfg = config(ctx) ?: return null
         val c = context(ctx, carActive = false, homeVisible = true, setupIncomplete = false)
         if (!AdPolicy.autoConnectNeedsUnlock(cfg, c, 0)) return null

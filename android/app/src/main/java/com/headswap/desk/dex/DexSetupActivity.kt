@@ -552,6 +552,8 @@ open class DexSetupActivity : Activity() {
             Actions.observeUsbConnection(this)
             setAutoConnectSwitch(false)
             renderAccessControls()
+            android.widget.Toast.makeText(this, "Connect automatically turned off after 7 days. Turn it on again to renew.",
+                android.widget.Toast.LENGTH_LONG).show()
         }
         renderAutoConnectHint()
     }
