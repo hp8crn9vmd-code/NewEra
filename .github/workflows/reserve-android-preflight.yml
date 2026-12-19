@@ -1,0 +1,32 @@
+name: Drive Reserve Android preflight
+on:
+  push:
+    branches: [feature/drive-reserve]
+    paths:
+      - '.github/workflows/reserve-android-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+      - name: Compile Android and run unit tests without packaging APK
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reserve-unit-test-results
+          path: android/app/build/test-results/testDebugUnitTest/
