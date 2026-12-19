@@ -281,11 +281,12 @@ internal class FullscreenAd(private val activity: Activity) {
     fun show(
         unit: AdUnit.Web, baseUrl: String, title: String, subtitle: String,
         primary: String, primaryAfterSeconds: Int,
+        doneTitle: String, doneSubtitle: String,
         onFilled: () -> Unit, onPrimary: () -> Unit, onClose: () -> Unit, onNoFill: () -> Unit,
     ) {
         if (showing || activity.isFinishing) { onClose(); return }
         var outcome: (() -> Unit)? = null
-        val finish = { then: () -> Unit -> outcome = then; dismiss() }
+        val finish = { then: () -> Unit -> if (outcome == null) outcome = then; dismiss() }
         val ctx = activity
         val column = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -302,21 +303,24 @@ internal class FullscreenAd(private val activity: Activity) {
         column.addView(bar, LinearLayout.LayoutParams(-1, -2))
 
         // Confirmation of the setting the user just turned on.
-        column.addView(TextView(ctx).apply {
+        val icon = TextView(ctx)
+        column.addView(icon.apply {
             text = "⚡"
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(NewEraPalette.success)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(NewEraPalette.surfaceRaised) }
         }, LinearLayout.LayoutParams(ctx.dp(48), ctx.dp(48)).apply { topMargin = ctx.dp(24); gravity = Gravity.CENTER_HORIZONTAL })
-        column.addView(TextView(ctx).apply {
+        val titleView = TextView(ctx)
+        column.addView(titleView.apply {
             text = title
             textSize = 20f
             gravity = Gravity.CENTER
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(NewEraPalette.textPrimary)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(12) })
-        column.addView(TextView(ctx).apply {
+        val subtitleView = TextView(ctx)
+        column.addView(subtitleView.apply {
             text = subtitle
             textSize = 14f
             gravity = Gravity.CENTER
@@ -340,7 +344,19 @@ internal class FullscreenAd(private val activity: Activity) {
             isEnabled = false
             alpha = 0.5f
             text = "$primary · $primaryAfterSeconds"
-            setOnClickListener { finish(onPrimary) }
+            // Granting keeps the sponsor on screen: the page turns into a confirmation with a Done button,
+            // and the user leaves when they choose.
+            var granted = false
+            setOnClickListener {
+                if (granted) { dismiss(); return@setOnClickListener }
+                granted = true
+                onPrimary()
+                outcome = {}
+                icon.text = "✓"
+                titleView.text = doneTitle
+                subtitleView.text = doneSubtitle
+                text = "Done"
+            }
         }
         val web = AdWeb.create(ctx, baseUrl, frameOnly = true) {
             filled = true

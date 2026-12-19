@@ -59,6 +59,8 @@ internal class HomeAds(private val activity: Activity) {
                 subtitle = "A short message from a sponsor turns it on for 7 days. Ads keep NewEra free.",
                 primary = "Turn on for 7 days",
                 primaryAfterSeconds = 5,
+                doneTitle = "Connect automatically is on",
+                doneSubtitle = "CarLife will start as soon as you plug in the cable. On for 7 days.",
                 onFilled = { AdFeed.markFullscreen(activity) },
                 onPrimary = unlock,
                 onClose = declined,
