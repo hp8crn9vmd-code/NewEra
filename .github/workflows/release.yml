@@ -67,34 +67,21 @@ jobs:
         run: |
           aapt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt"
           "$aapt" dump badging app/build/outputs/apk/release/app-release.apk | grep -qx "application-debuggable"
-      - name: DriveDeck companion signed with the NewEra key
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          DRIVEDECK_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          DRIVEDECK_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          DRIVEDECK_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          ../tools/drivedeck-companion/ci-build.sh "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/drivedeck"
-          rm -f "$RUNNER_TEMP/release.jks"
       - name: Upload APK to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           name="NewEra-${{ steps.version.outputs.version }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$name"
-          dd=$(cd "$RUNNER_TEMP/drivedeck" && ls DriveDeck-HeadSwap-*.apk)
-          cp "$RUNNER_TEMP/drivedeck/$dd" "$RUNNER_TEMP/$dd"
-          (cd "$RUNNER_TEMP" && sha256sum "$name" "$dd" > SHA256SUMS.txt)
+          (cd "$RUNNER_TEMP" && sha256sum "$name" > SHA256SUMS.txt)
           tag="${{ steps.version.outputs.tag }}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             notes="../docs/release-notes/${{ steps.version.outputs.version }}.md"
             if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-            gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/$dd" "$RUNNER_TEMP/SHA256SUMS.txt" \
+            gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
               --repo "${{ github.repository }}" --target "${{ github.sha }}" \
               --title "NewEra ${{ steps.version.outputs.version }}" "$@"
           else
-            gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/$dd" "$RUNNER_TEMP/SHA256SUMS.txt" \
+            gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
               --repo "${{ github.repository }}" --clobber
           fi

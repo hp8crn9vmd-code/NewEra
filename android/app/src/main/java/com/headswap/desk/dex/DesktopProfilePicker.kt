@@ -8,17 +8,11 @@ import com.headswap.desk.component.DesktopComponents
 
 /** Profile names belong to the phone UI. Independent profiles run on the Android Desktop engine. */
 internal object DesktopProfilePicker {
-    fun name(entry: DesktopComponentEntry) = when {
-        entry.modeId != "carbridge" -> entry.label
-        entry.packageName == "com.example.headswap.panel.carbridgepreview" ->
-            if (entry.dashboard) "CarBridge · NewEra panel" else "CarBridge · SDK test"
-        else -> "CarBridge"
-    }
+    fun name(entry: DesktopComponentEntry) = entry.label
 
     fun show(activity: Activity, currentMode: Int, unlocked: () -> Boolean, apply: (Int, DesktopComponentEntry?, Boolean) -> Unit) {
         val installed = DesktopComponents.list(activity)
         val selected = DesktopComponents.selected(activity).takeIf { currentMode == DesktopModePolicy.ANDROID_DESKTOP }
-        val carBridge = installed.filter { it.modeId == "carbridge" }
         val labels = mutableListOf<String>()
         val actions = mutableListOf<() -> Unit>()
         var checked = -1
@@ -45,23 +39,6 @@ internal object DesktopProfilePicker {
             dialog.show()
         }
         builtin("Android Desktop", DesktopModePolicy.ANDROID_DESKTOP)
-        val carBridgeTitle = when (carBridge.size) {
-            0 -> "CarBridge · not installed"
-            1 -> name(carBridge.single())
-            else -> "CarBridge"
-        }
-        row(carBridgeTitle, selected?.modeId == "carbridge") {
-            when (carBridge.size) {
-                0 -> AlertDialog.Builder(activity).setTitle("CarBridge profile")
-                    .setMessage("This profile requires a compatible panel APK from the CarBridge author. The standalone CarBridge Offline v0.43 app doesn't declare the NewEra panel interface.")
-                    .setPositiveButton("Got it", null).show()
-                1 -> choose(carBridge.single())
-                else -> AlertDialog.Builder(activity).setTitle("CarBridge profile · choose component")
-                    .setItems(carBridge.map { "${it.appLabel}\n${it.componentName.flattenToShortString()}" }.toTypedArray()) { _, index -> choose(carBridge[index]) }
-                    .setNegativeButton("Cancel", null).show()
-            }
-        }
-        builtin("DriveDeck", DesktopModePolicy.DRIVEDECK)
         if (SamsungDexCapability.isAvailable(activity)) builtin("Samsung DeX · Shizuku", DesktopModePolicy.SAMSUNG_DEX)
         for (entry in installed.filterNot { it.modeId == "carbridge" }) {
             row("${name(entry)} · ${entry.packageName}", selected?.componentName == entry.componentName) { choose(entry) }

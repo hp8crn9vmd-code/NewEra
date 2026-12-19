@@ -6,11 +6,6 @@ import org.json.JSONArray
 object UpdateLogic {
     /** App updates come only from NewEra's own releases, signed with the NewEra key. */
     const val REPO = "hp8crn9vmd-code/NewEra"
-    /**
-     * DriveDeck component downloads also come from NewEra's releases: the companion only talks to a
-     * host with the same signature, so it is rebuilt and signed with the NewEra key for each release.
-     */
-    const val COMPONENT_REPO = REPO
     const val API_RELEASES = "https://api.github.com/repos/$REPO/releases"
     const val CHECK_INTERVAL_MS = 6 * 3600_000L
     const val RETRY_MS = 3600_000L
@@ -52,7 +47,7 @@ object UpdateLogic {
         return false
     }
 
-    /** Include published prereleases. A lone DriveDeck, upstream HeadSwap, or renamed APK is not an update. */
+    /** Include published prereleases. Upstream HeadSwap or a renamed APK is not an update. */
     fun newestInPage(page: JSONArray, previous: Release? = null): Release? {
         var best = previous
         for (i in 0 until page.length()) {

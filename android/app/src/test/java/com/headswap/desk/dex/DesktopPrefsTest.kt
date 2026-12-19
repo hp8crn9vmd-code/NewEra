@@ -34,20 +34,23 @@ class DesktopPrefsTest {
         } as SharedPreferences
         override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = prefs
     }
-    @Test fun onlyEmptyInstallDefaultsToDriveDeckAndSchedulesSetup() {
+    @Test fun emptyInstallDefaultsToAndroidDesktopAndSchedulesSetup() {
         val fresh = MemoryPrefs()
-        assertEquals(DesktopModePolicy.DRIVEDECK, DexPrefs(fresh).desktopMode)
+        assertEquals(DesktopModePolicy.ANDROID_DESKTOP, DexPrefs(fresh).desktopMode)
         assertTrue(DexPrefs(fresh).initialSetupAutoPending)
         DexPrefs(fresh).enabled = true
-        assertEquals(DesktopModePolicy.DRIVEDECK, DexPrefs(fresh).desktopMode)
+        assertEquals(DesktopModePolicy.ANDROID_DESKTOP, DexPrefs(fresh).desktopMode)
         val existing = MemoryPrefs().apply { values["desktop_bitrate_mbps"] = 7 }
         assertEquals(DesktopModePolicy.ANDROID_DESKTOP, DexPrefs(existing).desktopMode)
         assertFalse(DexPrefs(existing).initialSetupAutoPending)
-        for (mode in listOf(DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK, DesktopModePolicy.SAMSUNG_DEX)) {
+        for (mode in listOf(DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.SAMSUNG_DEX)) {
             val chosen = MemoryPrefs().apply { values["desktop_mode"] = mode }
             assertEquals(mode, DexPrefs(chosen).desktopMode)
             assertFalse(DexPrefs(chosen).initialSetupAutoPending)
         }
+        val driveDeck = MemoryPrefs().apply { values["desktop_mode"] = DesktopModePolicy.DRIVEDECK }
+        assertEquals(DesktopModePolicy.ANDROID_DESKTOP, DexPrefs(driveDeck).desktopMode)
+        assertThrows(IllegalArgumentException::class.java) { DexPrefs(driveDeck).desktopMode = DesktopModePolicy.DRIVEDECK }
     }
     @Test fun wizardProgressSurvivesActivationProcessRestartWithoutClaimingCompletion() {
         val context = MemoryPrefs()
@@ -240,7 +243,7 @@ class DesktopPrefsTest {
         assertEquals(DesktopAccessMode.SHIZUKU, prefs.accessMode)
         context.values["use_shizuku"] = false
         assertEquals(DesktopAccessMode.LEGACY_ADB, prefs.accessMode)
-        prefs.desktopMode = DesktopModePolicy.DRIVEDECK
+        prefs.desktopMode = DesktopModePolicy.ANDROID_DESKTOP
         assertEquals(DesktopAccessMode.COMPUTER, prefs.accessMode)
         context.values["access_backend"] = "SHIZUKU"
         assertEquals(DesktopAccessMode.SHIZUKU, prefs.accessMode)
@@ -260,7 +263,7 @@ class DesktopPrefsTest {
         prefs.desktopMode = DesktopModePolicy.ANDROID_DESKTOP
         assertThrows(IllegalArgumentException::class.java) { prefs.accessMode = DesktopAccessMode.LEGACY_ADB }
         prefs.useShizuku = true
-        prefs.desktopMode = DesktopModePolicy.DRIVEDECK
+        prefs.desktopMode = DesktopModePolicy.ANDROID_DESKTOP
         assertEquals(DesktopAccessMode.SHIZUKU, DexPrefs(context).accessMode)
         prefs.useShizuku = false
         assertTrue(prefs.persistActivationSelection(audio = true, screen = false))

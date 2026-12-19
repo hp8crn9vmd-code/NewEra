@@ -7,7 +7,7 @@ import java.net.URL
 
 internal object ReleaseFeed {
     fun pages(repository: String = UpdateLogic.REPO, read: (JSONArray) -> Unit) {
-        require(repository == UpdateLogic.REPO || DesktopComponent.entries.any { it.repository == repository })
+        require(repository == UpdateLogic.REPO)
         var page = 1
         while (true) {
             check(page <= 20) { "Too many release pages." }

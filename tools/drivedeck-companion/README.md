@@ -77,7 +77,7 @@ python3 tools/drivedeck-companion/build.py \
 
 The standard debug keystore is supported: alias `androiddebugkey`, the standard debug password `android`. No key is created or downloaded. For a different signing scheme, change the signing command in your copy of the script; never add passwords or keys to the sources.
 
-CI uses `ci-build.sh` instead: it takes the published code334 APK (SHA-256 above), removes its signature and signs it with the NewEra key, because the original code331 release is no longer available.
+
 
 The script checks the hash of the original APK and Apktool, picks the pinned profile from `profiles.py`, decodes the original, applies `patch_069.py` for code331, generates Java from AIDL and `CompanionSymbols`, verifies isolation of the app's own updater, the geometry policy, the retry queue, the Surface release conditions, the packets and the touch buffer, then compiles the helper classes, adds their DEX, builds and signs the APK. It then checks the signature, zipalign and manifest restrictions. Output: `DriveDeck-HeadSwap-0.6.9-code334.apk` and `patch-report.json` inside `--work`. A `build: PASS` status does not mean it passed testing on a phone. Binary identity of the APK is not guaranteed with a different environment or signature.
 

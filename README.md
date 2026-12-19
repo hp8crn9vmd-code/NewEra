@@ -23,7 +23,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 ## Highlights
 
-- **A real desktop on the head unit.** Android Desktop gives you a pinnable app sidebar with Back and Home. DriveDeck gives you a car launcher with the map and music player side by side.
+- **A real desktop on the head unit.** Android Desktop gives you a pinnable app sidebar with Back and Home.
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless CarLife head unit.
 - **Audio over CarLife.** Music and navigation prompts play through the car's speakers, with automatic audio/video sync and an optional manual offset.
 - **Keyboard on the head unit.** The system keyboard opens inside the app window on the car screen, even with the phone's panel off.
@@ -35,35 +35,30 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 ## Screenshots
 
-| Android Desktop home screen | Two apps side by side in DriveDeck |
+| Android Desktop home screen | Pinning an app to the sidebar |
 | --- | --- |
-| [![App list on the head unit](docs/screenshots/08-hu-sidebar.png)](docs/screenshots/08-hu-sidebar.png) | [![Two apps side by side on the head unit](docs/screenshots/06-hu-drivedeck-two-apps.png)](docs/screenshots/06-hu-drivedeck-two-apps.png) |
+| [![App list on the head unit](docs/screenshots/08-hu-sidebar.png)](docs/screenshots/08-hu-sidebar.png) | [![Pinning an app](docs/screenshots/09-hu-pin.png)](docs/screenshots/09-hu-pin.png) |
 
-| Full-screen map in DriveDeck | DriveDeck button settings |
-| --- | --- |
-| [![Round Back and Home buttons over the map](docs/screenshots/10-hu-drivedeck-fullscreen.png)](docs/screenshots/10-hu-drivedeck-fullscreen.png) | [![Separate toggles for Back and Home](docs/screenshots/11-hu-drivedeck-controls.png)](docs/screenshots/11-hu-drivedeck-controls.png) |
-
-[Pinning an app to the sidebar](docs/screenshots/09-hu-pin.png) · [All phone and head unit screenshots](docs/screenshots)
+[All phone and head unit screenshots](docs/screenshots)
 
 ## Desktop profiles
 
 | Profile | What appears on the head unit | What to install on the phone |
 | --- | --- | --- |
 | **Android Desktop** | A desktop with a persistent app sidebar and navigation on the left | NewEra |
-| **DriveDeck** | A car launcher with a map and music player. Compatible apps can sit side by side | NewEra and the adapted DriveDeck (0.6.9 code334) |
-| **CarBridge and other v1 profiles** | An independent car interface on NewEra's display | NewEra and the author's compatible APK |
+| **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 
-New installs default to the **DriveDeck** profile at **1280 × 720** and **128 DPI**. Updates keep your profile and settings.
+New installs use the built-in **Android Desktop** profile at **1280 × 720** and **128 DPI**. Updates keep your profile and settings.
 
 For Android Desktop, components and DeX via Shizuku, you choose the maximum bitrate (8 Mbps by default). The frame rate then adapts to the head unit and the link. The DeX fallback over built-in ADB uses the legacy video stream.
 
 ## Getting started
 
-1. **Install.** Install the NewEra APK on an Android 13+ phone. For the DriveDeck profile, also install the adapted DriveDeck.
-2. **Set up.** On first launch, a short wizard walks you through **Components → Permissions → Activation**.
+1. **Install.** Install the NewEra APK on an Android 13+ phone.
+2. **Set up.** On first launch, a short wizard walks you through **Desktop → Permissions → Activation**.
 3. **Activate.** Grant desktop access once over **Wi-Fi** (wireless debugging pairing code), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing.
-4. **Connect.** Open CarLife on the head unit, then plug in the USB cable or use wireless CarLife. The desktop starts automatically.
+4. **Connect.** Open CarLife on the head unit, plug in the USB cable or use wireless CarLife, then tap **Connect**. CarLife only starts when you tap it.
 
 The home screen shows the connection, the active profile and the connection type (USB, Wi-Fi or Automatic). The green button connects, and the red button disconnects or stops waiting.
 
@@ -97,7 +92,7 @@ To sign a release locally, put `storeFile`, `storePassword`, `keyAlias` and `key
 
 Independent launchers appear in the **Profile** list on the home screen. They run on the Android Desktop engine, while the parent display, system navigation, input and CarLife stay with NewEra. Authors build and sign their own APKs.
 
-[Developer guide](sdk/desktop-panel-v1/DEVELOPER-GUIDE.md) · [SDK reference](sdk/desktop-panel-v1/README.md) · [API boundaries](docs/DESKTOP-COMPONENT-API.md) · [CarBridge pilot](docs/CARBRIDGE-PILOT.md)
+[Developer guide](sdk/desktop-panel-v1/DEVELOPER-GUIDE.md) · [SDK reference](sdk/desktop-panel-v1/README.md) · [API boundaries](docs/DESKTOP-COMPONENT-API.md)
 
 ## Credits
 

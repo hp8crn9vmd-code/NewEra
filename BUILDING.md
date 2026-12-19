@@ -1,6 +1,6 @@
 # Building NewEra
 
-NewEra **0.0.3 (versionCode 59)** is based on **HeadSwap Desktop 0.6.13 (versionCode 56)** and ships with the adapted **DriveDeck 0.6.9 code334**. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
+NewEra **0.0.4 (versionCode 60)** is based on **HeadSwap Desktop 0.6.13 (versionCode 56)** DriveDeck and CarBridge are no longer offered; the built-in Android Desktop is the default. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
 
 Building the APK requires JDK 17 or newer (CI uses JDK 21) and the Android SDK with API 37 and Build Tools 36.0.0. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. Gradle downloads dependencies on the first run. The repository includes Gradle Wrapper 9.8.0.
 
@@ -36,13 +36,9 @@ CI builds a signed release APK when these repository secrets are set: `KEYSTORE_
 
 Raise `versionCode` and set `versionName` in `android/app/build.gradle.kts`, merge to `main`, then publish a GitHub release tagged `v<versionName>` (for example `v0.0.1`). The **Release** workflow checks that the tag matches `versionName`, runs the unit tests, builds the signed APK with the secrets above and attaches `NewEra-<versionName>.apk` and `SHA256SUMS.txt` to the release. You can also run the **Release** workflow manually with the version as input: it builds from `main`, then creates the tag and the release itself, using `docs/release-notes/<version>.md` as the release notes. The in-app updater only offers assets with that exact name from this repository's releases, so every update is signed with the NewEra key.
 
-## Optional DriveDeck profile
+## Embedded-window support (reserved)
 
-Ready-made APKs and the activation steps are described in the [installation guide](INSTALL.md).
-
-The Android Desktop profile only needs the NewEra APK. The DriveDeck profile uses a separate package, `ru.drivedeck.headswap`. It gets access to the second-screen output service through a `signature`-level permission. If you build this pair yourself, sign both APKs with the same key. A companion signed with your local key can't connect to a NewEra build signed by another developer.
-
-The current release is built from the original DriveDeck 0.6.9 **code331**. Download the APK from the author's release. `profiles.py` pins the SHA-256 of the input file; `build.py` verifies it, picks the `patch_069.py` adapter and builds **code334**. Unknown source APKs are rejected before patching. You need Python 3, JDK 17, an SDK with `platforms/android-37.0` and `build-tools/36.0.0`, Apktool 3.0.3, and the same standard debug keystore you used to sign NewEra. The `--work` destination must point to a separate output folder. [Original DriveDeck release](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code331) · [Build command, options and checksums](tools/drivedeck-companion/README.md#rebuilding)
+NewEra no longer offers DriveDeck or CarBridge. The embedded-window service, its `signature`-level permission and the shared sources in `tools/drivedeck-companion/shared` stay in the app because they are the base for a future NewEra launcher. The DriveDeck patch kit in `tools/drivedeck-companion` is kept for reference only and is not built or released.
 
 ## Component updates
 

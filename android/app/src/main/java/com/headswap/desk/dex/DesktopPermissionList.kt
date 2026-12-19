@@ -44,10 +44,9 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             row(parent, label, granted, when {
                 mine && permission == "android.permission.ACCESS_LOCAL_NETWORK" -> "Finding the phone and connecting to devices on the local network."
                 mine -> "For wireless connection to a compatible head unit."
-                else -> if (granted) "Granted to DriveDeck." else "Not granted. You can set it up in DriveDeck's permissions."
+                else -> if (granted) "Granted." else "Not granted."
             }) {
-                if (!mine) DriveDeckPermissions.openAppSettings(activity)
-                else if (granted) settings(details(pkg))
+                if (granted || !mine) settings(details(pkg))
                 else activity.requestPermissions(arrayOf(permission), REQUEST)
             }
         }
@@ -90,22 +89,10 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             if (battery) settings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details(pkg))
             else DesktopOnboardingActivity.requestBatteryExemption(activity)
         }
-        row(parent, "Component installation", pm.canRequestPackageInstalls(), "Only needed to install APKs from the component catalog.") {
+        row(parent, "Install updates", pm.canRequestPackageInstalls(), "Needed to install NewEra updates from inside the app.") {
             settings(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri(pkg)), details(pkg))
         }
         runtime(parent, pkg)
-    }
-    fun drivedeck(parent: LinearLayout) {
-        val state = DriveDeckPermissions.snapshot(activity)
-        if (state.availability != DriveDeckPermissions.Availability.READY) {
-            ui.text(parent, state.description)
-            ui.button(parent, "Install components") { activity.startActivity(Intent(activity, ComponentUpdatesActivity::class.java)) }
-            return
-        }
-        row(parent, "DriveDeck access to music data", state.musicAccess,
-            "For the track title and cover art. Android grants DriveDeck notification access.") { DriveDeckPermissions.openMusicAccess(activity) }
-        try { runtime(parent, DriveDeckPermissionPolicy.PACKAGE) }
-        catch (_: PackageManager.NameNotFoundException) { ui.text(parent, "Component uninstalled.") }
     }
     companion object {
         const val REQUEST = 1307
@@ -117,7 +104,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             Manifest.permission.BLUETOOTH_CONNECT to "Connect to Bluetooth devices",
             Manifest.permission.BLUETOOTH_SCAN to "Scan for Bluetooth devices",
             Manifest.permission.NEARBY_WIFI_DEVICES to "Nearby Wi-Fi devices",
-            Manifest.permission.POST_NOTIFICATIONS to "Show DriveDeck notifications",
+            Manifest.permission.POST_NOTIFICATIONS to "Show notifications",
             "android.permission.ACCESS_LOCAL_NETWORK" to "Local network access",
         )
     }
