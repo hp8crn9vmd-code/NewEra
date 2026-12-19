@@ -43,8 +43,6 @@
         <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>
         <package android:name="com.yandex.searchapp" />
         <package android:name="ru.yandex.searchplugin" />
-        <package android:name="com.google.android.apps.bard" />
-        <package android:name="com.google.android.googlequicksearchbox" />
         <intent>
             <action android:name="com.headswap.desk.action.DESKTOP_COMPONENT" />
             <category android:name="android.intent.category.DEFAULT" />
@@ -123,9 +121,6 @@
         </activity>
 
         <activity android:name=".MainActivity" android:exported="false" />
-        <activity android:name=".gemini.GeminiWidgetSetupActivity" android:exported="false"
-            android:excludeFromRecents="true" android:taskAffinity="${applicationId}.gemini"
-            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
         <activity android:name=".dex.DesktopWizardActivationActivity" android:exported="false" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <activity android:name=".dex.DesktopOnboardingActivity" android:exported="false" />

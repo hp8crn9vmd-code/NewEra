@@ -47,14 +47,6 @@ class DexPrefs(context: Context) {
     var desktopPanelControl: Boolean
         get() = prefs.getBoolean("desktop_panel_control", false)
         set(value) { prefs.edit().putBoolean("desktop_panel_control", value).apply() }
-    /** Car-screen Gemini widget bound by GeminiWidgetSetupActivity; -1 when none. */
-    var geminiWidgetId: Int
-        get() = prefs.getInt("gemini_widget_id", -1)
-        set(value) { prefs.edit().putInt("gemini_widget_id", value).apply() }
-    /** Return the phone to the dimmed NewEra screen when a Gemini Live session starts during a car session. */
-    var geminiLiveDim: Boolean
-        get() = prefs.getBoolean("gemini_live_dim", true)
-        set(value) { prefs.edit().putBoolean("gemini_live_dim", value).apply() }
     /** First activation offers USB playback. Changing the selection takes effect on the next activation. */
     var usbPlaybackAudio: Boolean
         get() = prefs.getBoolean("desktop_usb_playback_audio", true)
