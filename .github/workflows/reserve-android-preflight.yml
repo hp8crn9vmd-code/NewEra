@@ -25,6 +25,21 @@ jobs:
           packages: "platforms;android-37.0 build-tools;36.0.0"
       - name: Compile Android and run unit tests without packaging APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest
+      - name: Summarize test counts
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files = list(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          if not files:
+              raise SystemExit("No test reports found")
+          totals = {k: 0 for k in ("tests", "failures", "errors", "skipped")}
+          for f in files:
+              root = ET.parse(f).getroot()
+              for k in totals:
+                  totals[k] += int(root.get(k, "0"))
+          print(totals)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
