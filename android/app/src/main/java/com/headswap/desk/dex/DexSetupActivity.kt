@@ -1992,7 +1992,8 @@ open class DexSetupActivity : Activity() {
             !screenBusy && !workerBusy.get() && permissionAction == null && !BridgeService.alive && !DexState.running)
         cancelPhoneActivationButton.visibility = if (PhonePairingService.active && attempt.phase != PhonePairingService.Phase.DISPATCHED) View.VISIBLE else View.GONE
         phoneActivationHint.updateText(when {
-            PhonePairingService.active -> attempt.message
+            // The page heading already shows the live activation message; never repeat it here.
+            PhonePairingService.active -> ""
             DesktopUsbDebugging.required(this) && DesktopUsbDebugging.state(this) != DesktopUsbDebuggingPolicy.State.ENABLED ->
                 DesktopUsbDebugging.INSTRUCTION
             canRetryFailedProjection() -> "Reactivation will stop the failed connection and check the desktop again."
@@ -2001,6 +2002,8 @@ open class DexSetupActivity : Activity() {
             prefs.hasPaired -> "The saved pairing will be checked automatically. A new code is only needed if Android removed the authorization."
             else -> "The code is entered once. On reactivation, NewEra uses the saved pairing."
         })
+        val hintVisibility = if (phoneActivationHint.text.isEmpty()) View.GONE else View.VISIBLE
+        if (phoneActivationHint.visibility != hintVisibility) phoneActivationHint.visibility = hintVisibility
     }
 
 

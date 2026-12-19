@@ -5,6 +5,12 @@ internal object PhonePairingPromptPolicy {
     fun offer(ready: Boolean, forcePair: Boolean, reconfigurationRequired: Boolean): Boolean =
         forcePair || !ready && !reconfigurationRequired
 
+    const val FRESH_PAIRING_MS = 120_000L
+
+    /** Delay before the optional code entry reappears while a saved/fresh pairing reconnects. */
+    fun savedRetryGraceMs(sincePairingMs: Long): Long =
+        if (sincePairingMs in 0 until FRESH_PAIRING_MS) 45_000L else 8_000L
+
     fun canRetryWithCode(reason: DexAccessReason): Boolean = reason in setOf(
         DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED,
         DexAccessReason.REFUSED, DexAccessReason.TIMEOUT, DexAccessReason.NETWORK_UNREACHABLE,
