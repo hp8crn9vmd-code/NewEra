@@ -35,4 +35,9 @@ Open decisions: exact optional premium features, entitlement time semantics, ver
 - b973f2c / c3a6290: SDK dependencies and application ID added; dependency resolution pending.
 - 84ae41d / 261008e: accounting policy and unit test source added; tests not run.
 - 1367af0: isolated test-only persistent ledger; duplicate request IDs rejected; reboot invalidates test balance. Not a production entitlement source.
-Next: consent-aware test ad controller, safety integration, UI, and signed backend entitlement. No production reward grants until verification is implemented.
+- 2409b45: test ad controller and consent flow.
+- f3f05c3 / 62650fe / d018bb3: reserve card, redesign and home integration with connection guards.
+- 132b972 / eb7dd20 / 211e9f0 / bd9d906: backend schema, SSV contract, verifier and disabled callback endpoint.
+- cbc4461 / d9608d7: signing and Android verification primitives.
+- bc46770 / a98a1b6: deployment template and SQLite regression test source.
+Next: execute tests, resolve SDK dependencies, implement authenticated account/recharge/entitlement endpoints, fix delayed callback and concurrent request handling, provision hosting and keys. Production remains disabled. No acceptance gates marked complete without evidence.
