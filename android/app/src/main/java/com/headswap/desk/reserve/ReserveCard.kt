@@ -12,6 +12,9 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
     private val store = ReserveTestStore(activity)
     private val gauge = Gauge()
     private val status = TextView(activity)
+    private val capacity = TextView(activity)
+    private val modules = TextView(activity)
+    private val bars = LinearLayout(activity)
     private val recharge = Button(activity)
     private val controller = ReserveTestAds(activity, safe) { message ->
         status.text = message
@@ -37,20 +40,31 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         gravity = android.view.Gravity.CENTER_HORIZONTAL
         setPadding(dp(18), dp(18), dp(18), dp(18))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xff263440.toInt(), 0xff101820.toInt())).apply {
+            intArrayOf(0xff10161d.toInt(), 0xff0c1117.toInt())).apply {
             cornerRadius = dp(24).toFloat()
             setStroke(dp(1), 0xff607583.toInt())
         }
-        addView(label("N E W E R A", 12f, 0xffa9becb.toInt()))
-        addView(label("DRIVE RESERVE", 21f, Color.WHITE))
-        addView(gauge, LayoutParams(-1, dp(190)))
+        addView(label("N E W E R A", 23f, Color.WHITE).apply { gravity = android.view.Gravity.END }, LayoutParams(-1, -2))
+        addView(gauge, LayoutParams(-1, dp(250)))
+        capacity.setTextColor(0xffa9becb.toInt())
+        capacity.gravity = android.view.Gravity.CENTER
+        addView(capacity, LayoutParams(-1, dp(42)))
+        modules.setTextColor(Color.WHITE)
+        addView(modules, LayoutParams(-1, dp(32)))
+        bars.orientation = HORIZONTAL
+        repeat(5) { bars.addView(View(activity), LayoutParams(0, dp(5), 1f).apply { marginEnd = dp(5) }) }
+        addView(bars, LayoutParams(-1, dp(18)))
         status.apply {
             text = "Test mode · no commercial rewards"
             setTextColor(0xffb6cbd8.toInt())
             gravity = android.view.Gravity.CENTER
         }
         addView(status)
-        recharge.text = "Recharge Reserve +12H"
+        recharge.text = "Recharge Reserve +12H  ⚡"
+        recharge.isAllCaps = false
+        recharge.setTextColor(0xff14212c.toInt())
+        recharge.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xffdce7ee.toInt(), 0xffaebfcc.toInt())).apply { cornerRadius = dp(18).toFloat() }
+        recharge.minHeight = dp(56)
         recharge.setOnClickListener { controller.recharge() }
         addView(recharge, LayoutParams(-1, -2))
         addView(label("Recharge. Connect. Drive.", 12f, 0xffa9becb.toInt()))
@@ -58,6 +72,15 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
 
     fun refresh() {
         val seconds = store.remaining()
+        capacity.text = "${seconds * 100 / ReservePolicy.CAPACITY_SECONDS}% RESERVE CAPACITY"
+        modules.text = "${seconds / ReservePolicy.REWARD_SECONDS} / 5    Reserve modules"
+        for (i in 0..4) {
+            val filled = seconds >= (i + 1) * ReservePolicy.REWARD_SECONDS
+            bars.getChildAt(i).background = GradientDrawable().apply {
+                cornerRadius = dp(3).toFloat()
+                setColor(if (filled) 0xffc0d5df.toInt() else 0xff303e48.toInt())
+            }
+        }
         gauge.seconds = seconds
         gauge.invalidate()
         recharge.isEnabled = safe() && seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
@@ -86,16 +109,25 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
             super.onDraw(canvas)
             val cx = width / 2f
             val cy = height / 2f
-            val radius = minOf(cx, cy) - dp(14)
+            val radius = minOf(cx, cy) - dp(24)
             if (radius <= 0) return
             val rect = RectF(cx-radius, cy-radius, cx+radius, cy+radius)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(7).toFloat()
             paint.strokeCap = Paint.Cap.ROUND
+            for (i in 0..54) {
+                val angle = Math.toRadians((150.0 + i * 240.0 / 54))
+                paint.color = 0xff35434d.toInt()
+                paint.strokeWidth = dp(1).toFloat()
+                val outer = radius + dp(17)
+                val inner = outer - dp(if (i % 5 == 0) 8 else 4)
+                canvas.drawLine(cx + (inner * kotlin.math.cos(angle)).toFloat(), cy + (inner * kotlin.math.sin(angle)).toFloat(), cx + (outer * kotlin.math.cos(angle)).toFloat(), cy + (outer * kotlin.math.sin(angle)).toFloat(), paint)
+            }
+            paint.strokeWidth = dp(10).toFloat()
             for (i in 0..4) {
-                val start = -90f + i * 72f + 4f
+                val start = 150f + i * 48f + 3f
                 paint.color = 0xff42535f.toInt()
-                canvas.drawArc(rect, start, 64f, false, paint)
+                canvas.drawArc(rect, start, 42f, false, paint)
                 val fraction = ((seconds - i * ReservePolicy.REWARD_SECONDS).toFloat() /
                     ReservePolicy.REWARD_SECONDS).coerceIn(0f, 1f)
                 if (fraction > 0f) {
@@ -107,12 +139,15 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
             paint.textAlign = Paint.Align.CENTER
             paint.color = Color.WHITE
             paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            paint.textSize = dp(25).toFloat()
+            paint.textSize = dp(12).toFloat()
+            canvas.drawText("D R I V E  R E S E R V E", cx, cy-dp(35), paint)
+            paint.textSize = dp(32).toFloat()
             canvas.drawText(String.format(Locale.US, "%02d:%02d:%02d", seconds/3600,
                 seconds/60%60, seconds%60), cx, cy+dp(4), paint)
             paint.textSize = dp(11).toFloat()
             paint.color = 0xffa9becb.toInt()
-            canvas.drawText("TEST RESERVE", cx, cy+dp(24), paint)
+            canvas.drawText("T I M E  R E M A I N I N G", cx, cy+dp(24), paint)
+            canvas.drawText(if (seconds > 0) "TEST RESERVE ACTIVE" else "RECHARGE REQUIRED", cx, cy+dp(47), paint)
         }
     }
 }
