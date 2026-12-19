@@ -45,6 +45,11 @@ internal fun openExternal(ctx: Context, url: String) {
  * only when the user actually tapped; redirects and pop-ups without a tap are dropped.
  */
 internal object AdWeb {
+    /** Height in CSS px (= dp here) of everything the tag drew. */
+    const val HEIGHT_JS = "(function(){var m=0,e=document.body.getElementsByTagName('*');" +
+        "for(var i=0;i<e.length;i++){var r=e[i].getBoundingClientRect();if(r.width>0&&r.height>0&&r.bottom>m)m=r.bottom}" +
+        "return Math.ceil(m)})()"
+
     /** Filled = the tag drew an ad frame or picture, or (for inline slots) the page grew to a visible height. */
     private fun fillJs(frameOnly: Boolean) = "(function(){var f=document.querySelectorAll('iframe,img');" +
         "for(var i=0;i<f.length;i++){var r=f[i].getBoundingClientRect();if(r.width>=20&&r.height>=20)return 1}" +
@@ -107,7 +112,10 @@ internal object AdWeb {
     }
 
     fun load(web: WebView, unit: AdUnit.Web, baseUrl: String, centered: Boolean = false) {
-        val layout = if (centered) "html,body{height:100%}body{display:flex;align-items:center;justify-content:center}" else ""
+        val layout = if (centered) "html,body{height:100%}body{display:flex;align-items:center;justify-content:center}"
+            // Native (tall) ads style their text for a light page; give them one, so they stay readable in the
+            // dark theme. Plain banners are pictures and keep the transparent page.
+            else if (unit.heightDp >= 120) "body{background:#ffffff;color:#111;border-radius:10px}" else ""
         val page = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
             "<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;text-align:center}$layout</style>" +
@@ -182,7 +190,17 @@ internal class AdSlotView(ctx: Context, private val labelFor: (AdUnit) -> String
         if (loc[1] > resources.displayMetrics.heightPixels) return
         pending = null
         addLabel(unit)
-        val w = AdWeb.create(context, baseUrl) { reveal() }
+        lateinit var w: WebView
+        w = AdWeb.create(context, baseUrl) {
+            // Fit the slot to what the tag actually drew, so a short ad leaves no empty band below it.
+            w.evaluateJavascript(AdWeb.HEIGHT_JS) { v ->
+                val h = v?.trim()?.toDoubleOrNull()?.toInt() ?: 0
+                if (h > 0 && web === w) {
+                    w.layoutParams = w.layoutParams.apply { height = context.dp(h.coerceIn(50, unit.heightDp.coerceAtLeast(50))) }
+                }
+                if (web === w) reveal()
+            }
+        }
         web = w
         addView(w, LayoutParams(-1, context.dp(unit.heightDp)))
         // Laid out but folded to one pixel and transparent until the tag fills.
