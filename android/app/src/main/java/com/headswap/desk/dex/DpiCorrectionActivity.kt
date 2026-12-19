@@ -14,7 +14,6 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.ScrollView
 import com.headswap.desk.desktop.DesktopAppCatalog
 import java.util.concurrent.Executors
 
@@ -25,6 +24,8 @@ class DpiCorrectionActivity : Activity() {
     private lateinit var rows: LinearLayout
     private lateinit var add: Button
     private val loader = Executors.newSingleThreadExecutor()
+    private lateinit var inventoryStatus: android.widget.TextView
+    private var inventoryGeneration = 0L
     private var installed: Map<String, String> = emptyMap()
 
     override fun onCreate(saved: Bundle?) {
@@ -34,7 +35,7 @@ class DpiCorrectionActivity : Activity() {
         val page = ui.column().apply {
             setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24))
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(ui.background); addView(ui.readableWidth(page)) })
+        setContentView(ui.phoneScroll(this, page))
         ui.pageHeader(page, "Fix app DPI") { finish() }
         val settings = ui.section(page)
         val correction = ui.toggle(settings, "Enable DPI fix", prefs.compactMapSymbols) { prefs.compactMapSymbols = it }
@@ -44,26 +45,51 @@ class DpiCorrectionActivity : Activity() {
         val apps = ui.section(page, "Apps")
         rows = ui.group(apps)
         add = ui.button(apps, "Add app") { chooseApp() }
+        add.isEnabled = false
+        inventoryStatus = ui.text(apps, "Loading installed apps…", 13f).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
         renderRows()
     }
 
     override fun onResume() {
         super.onResume()
+        loadInventory()
+    }
+
+    private fun loadInventory() {
+        val generation = ++inventoryGeneration
         add.isEnabled = false
+        inventoryStatus.visibility = View.VISIBLE
+        inventoryStatus.text = "Loading installed apps…"
         loader.execute {
-            val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val candidates = packageManager.queryIntentActivities(query, 0).mapNotNull { result ->
-                val info = result.activityInfo ?: return@mapNotNull null
-                DesktopAppCatalog.Entry(info.packageName, info.name, runCatching { result.loadLabel(packageManager).toString() }.getOrDefault(info.packageName),
-                    info.enabled && info.applicationInfo.enabled, info.exported)
+            val result = runCatching {
+                val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val candidates = packageManager.queryIntentActivities(query, 0).mapNotNull { result ->
+                    val info = result.activityInfo ?: return@mapNotNull null
+                    DesktopAppCatalog.Entry(info.packageName, info.name, runCatching { result.loadLabel(packageManager).toString() }.getOrDefault(info.packageName),
+                        info.enabled && info.applicationInfo.enabled, info.exported)
+                }
+                DesktopAppCatalog.select(candidates, packageName).distinctBy { it.packageName }
+                    .associate { it.packageName to it.label }
             }
-            val inventory = DesktopAppCatalog.select(candidates, packageName).distinctBy { it.packageName }
-                .associate { it.packageName to it.label }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                installed = inventory
-                add.isEnabled = true
-                renderRows()
+                if (isFinishing || isDestroyed || generation != inventoryGeneration) return@runOnUiThread
+                result.fold(onSuccess = { inventory ->
+                    installed = inventory
+                    add.text = "Add app"
+                    add.setOnClickListener { chooseApp() }
+                    add.isEnabled = true
+                    inventoryStatus.text = ""
+                    inventoryStatus.visibility = View.GONE
+                    renderRows()
+                }, onFailure = {
+                    inventoryStatus.visibility = View.VISIBLE
+                    inventoryStatus.text = "Could not load installed apps. Try again."
+                    add.text = "Retry"
+                    add.isEnabled = true
+                    add.setOnClickListener { loadInventory() }
+                })
             }
         }
     }

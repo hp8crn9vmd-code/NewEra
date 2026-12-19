@@ -54,7 +54,7 @@ class DesktopConnectionButtonPolicyTest {
         assertFalse(DesktopConnectionButtonPolicy.State.IDLE.stopsSession)
         assertTrue(DesktopConnectionButtonPolicy.State.CONNECTED.stopsSession)
         assertEquals("Connect", DesktopConnectionButtonPolicy.State.IDLE.label)
-        assertEquals("Stop waiting", DesktopConnectionButtonPolicy.State.CONNECTING.label)
+        assertEquals("Cancel connection", DesktopConnectionButtonPolicy.State.CONNECTING.label)
         assertEquals("Disconnect", DesktopConnectionButtonPolicy.State.CONNECTED.label)
     }
 }

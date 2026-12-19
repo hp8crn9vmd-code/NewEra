@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.headswap.desk.component.DesktopComponents
@@ -43,17 +42,7 @@ class DesktopOnboardingActivity : Activity() {
     private fun render() {
         rememberScroll()
         val body = ui.column().apply { setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(24)) }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(ui.background)
-            isFillViewport = true
-            addView(ui.readableWidth(body))
-            setOnApplyWindowInsetsListener { view, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
-            }
-        }
-        window.setDecorFitsSystemWindows(false)
+        val scroll = ui.phoneScroll(this, body)
         viewport = scroll; displayedStep = step
         setContentView(scroll)
         val y = positions.getOrNull(step) ?: 0
@@ -66,14 +55,14 @@ class DesktopOnboardingActivity : Activity() {
         val copy = ui.column()
         header.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
         ui.text(copy, "Set up NewEra", 22f, true).apply { isAccessibilityHeading = true; setPadding(0, 0, 0, 0) }
-        ui.text(copy, "Step ${step + 1} of 3", 13f).setPadding(0, 0, 0, 0)
         ui.stepper(body, listOf("Desktop", "Permissions", "Activation"), step)
         when (step) {
             0 -> components(body)
             1 -> permissions(body)
             else -> return
         }
-        if (step < 2) ui.button(body, "Next", DesktopSetupViews.Emphasis.PRIMARY) { moveTo(step + 1) }.apply {
+        if (step < 2) ui.button(body, if (step == 0) "Continue to permissions" else "Continue to activation",
+            DesktopSetupViews.Emphasis.PRIMARY) { moveTo(step + 1) }.apply {
             (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(16)
             isEnabled = step != 0 || profileAvailable()
         }
@@ -83,7 +72,9 @@ class DesktopOnboardingActivity : Activity() {
     }
     private fun permissions(parent: LinearLayout) {
         val list = DesktopPermissionList(this, ui)
-        list.headswap(ui.section(parent, "Permissions"))
+        val permissions = ui.section(parent, "Permissions")
+        ui.text(permissions, "Review the access needed for your selected activation method. Android asks for each grant separately.", 14f)
+        list.headswap(permissions, includeOptional = false)
     }
     private fun components(parent: LinearLayout) {
         val card = ui.section(parent, "Desktop")

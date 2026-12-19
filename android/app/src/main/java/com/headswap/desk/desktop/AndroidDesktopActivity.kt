@@ -44,6 +44,8 @@ import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.api.ProfileContract
 import com.headswap.desk.dex.DexPrefs
+import com.headswap.desk.dex.NewEraPalette
+import com.headswap.desk.ui.InterfaceDesign
 import com.headswap.desk.dex.DelegatedPanelAccess
 import com.headswap.desk.dex.DesktopConnectionState
 import com.headswap.desk.dex.PhoneIdleMode
@@ -58,6 +60,8 @@ import java.util.concurrent.Executors
 class AndroidDesktopActivity : Activity() {
     private lateinit var grid: GridView
     private lateinit var status: TextView
+    private lateinit var connectingPlaceholder: TextView
+    private lateinit var catalogRetry: Button
     private lateinit var layout: LinearLayout
     private lateinit var menu: LinearLayout
     private lateinit var sidebar: LinearLayout
@@ -202,6 +206,7 @@ class AndroidDesktopActivity : Activity() {
             when {
                 ownsDisplay() -> {
                     layout.visibility = View.VISIBLE
+                    connectingPlaceholder.visibility = View.GONE
                     if (dashboard) updateTargetGuidance()
                     pane.refreshBuffer()
                     musicPane.refreshBuffer()
@@ -246,6 +251,7 @@ class AndroidDesktopActivity : Activity() {
         if (dashboard) updateTargetGuidance()
         if (!ownsDisplay()) {
             layout.visibility = View.INVISIBLE
+            connectingPlaceholder.visibility = View.VISIBLE
             status.text = "Connecting desktop…"
         }
         window.insetsController?.apply {
@@ -306,6 +312,14 @@ class AndroidDesktopActivity : Activity() {
         return super.dispatchTouchEvent(event)
     }
 
+    private fun railGeometry(): InterfaceDesign.Rail = InterfaceDesign.carRail(
+        resources.displayMetrics.widthPixels.coerceAtLeast(1),
+        resources.displayMetrics.heightPixels.coerceAtLeast(1),
+        dp(InterfaceDesign.CAR_TARGET_DP).coerceAtLeast(1)
+    )
+
+    private fun appCardHeight(): Int = (dp(144) * resources.configuration.fontScale.coerceIn(1f, 2f)).toInt()
+
     private fun buildView() {
         window.setDecorFitsSystemWindows(false)
         layout = LinearLayout(this).apply {
@@ -319,13 +333,12 @@ class AndroidDesktopActivity : Activity() {
             view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
             insets
         }
-        val displayWidth = resources.displayMetrics.widthPixels
-        val displayHeight = resources.displayMetrics.heightPixels
-        val railWidth = dp(72).coerceAtMost(displayWidth / 5)
-        val buttonHeight = dp(60).coerceAtMost(displayHeight / 4)
+        val geometry = railGeometry()
+        val railWidth = geometry.width
+        val buttonHeight = geometry.itemHeight
         sidebar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(23, 30, 39))
+            setBackgroundColor(NewEraPalette.surface)
         }
         rail = ListView(this).apply {
             adapter = railAdapter
@@ -377,7 +390,7 @@ class AndroidDesktopActivity : Activity() {
             setChildInputFocus(dashboard && panelPlaced)
             menu.visibility = View.VISIBLE
             if (dashboard) targetGuidance.show(false)
-            status.setTextColor(Color.rgb(180, 190, 203))
+            status.setTextColor(NewEraPalette.textSecondary)
             status.text = when {
                 entries.isNotEmpty() -> catalogHint()
                 loading -> "Loading apps…"
@@ -389,30 +402,40 @@ class AndroidDesktopActivity : Activity() {
         appsWindow.addView(pane.view, FrameLayout.LayoutParams(-1, -1))
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(NewEraPalette.background)
             setPadding(dp(24), dp(18), dp(24), dp(12))
         }
         body.addView(TextView(this).apply {
             text = "Android Desktop"
-            textSize = 28f
-            setTextColor(Color.WHITE)
+            textSize = 26f
+            isAccessibilityHeading = true
+            setTextColor(NewEraPalette.textPrimary)
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(8), 0, dp(8), dp(6))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         status = TextView(this).apply {
             text = "Connecting desktop…"
             textSize = 15f
-            setTextColor(Color.rgb(180, 190, 203))
+            setTextColor(NewEraPalette.textSecondary)
             setPadding(dp(8), 0, dp(8), dp(16))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         body.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         panelButton = Button(this).apply {
             isAllCaps = false
+            minHeight = dp(InterfaceDesign.CAR_TARGET_DP)
             visibility = View.GONE
             setOnClickListener { panelChoice?.let(::openPanel) }
         }
         body.addView(panelButton, LinearLayout.LayoutParams(-1, -2))
+        catalogRetry = Button(this).apply {
+            text = "Reload apps"
+            isAllCaps = false
+            minHeight = dp(InterfaceDesign.CAR_TARGET_DP)
+            visibility = View.GONE
+            setOnClickListener { if (ownsDisplay() && !loading) loadApps() }
+        }
+        body.addView(catalogRetry, LinearLayout.LayoutParams(-1, -2))
         grid = GridView(this).apply {
             numColumns = GridView.AUTO_FIT
             columnWidth = dp(156)
@@ -436,7 +459,27 @@ class AndroidDesktopActivity : Activity() {
         body.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         menu = body
         appsWindow.addView(menu, FrameLayout.LayoutParams(-1, -1))
-        setContentView(layout)
+        // Keep catalog and all input hidden until display ownership is proved.
+        // The neutral status frame explains the wait instead of showing a black screen.
+        connectingPlaceholder = TextView(this).apply {
+            text = "Connecting desktop…"
+            setTextColor(NewEraPalette.textSecondary)
+            setBackgroundColor(Color.BLACK)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setOnApplyWindowInsetsListener { view, insets ->
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(safe.left + dp(24), safe.top + dp(24), safe.right + dp(24), safe.bottom + dp(24))
+                insets
+            }
+        }
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(layout, FrameLayout.LayoutParams(-1, -1))
+            addView(connectingPlaceholder, FrameLayout.LayoutParams(-1, -1))
+        })
     }
 
     private fun setChildInputFocus(open: Boolean) {
@@ -478,7 +521,8 @@ class AndroidDesktopActivity : Activity() {
         theme.resolveAttribute(android.R.attr.selectableItemBackground, background, true)
         setBackgroundResource(background.resourceId)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        val inset = minOf(dp(16), resources.displayMetrics.heightPixels / 18, resources.displayMetrics.widthPixels / 24)
+        val geometry = railGeometry()
+        val inset = minOf(dp(16), geometry.width / 4, geometry.itemHeight / 4)
         setPadding(inset, inset, inset, inset)
         setOnClickListener { action() }
     }
@@ -486,7 +530,11 @@ class AndroidDesktopActivity : Activity() {
     private fun loadApps() {
         if (loading || !ownsDisplay()) return
         loading = true
-        if (entries.isEmpty()) status.text = "Loading apps…"
+        catalogRetry.visibility = View.GONE
+        if (entries.isEmpty()) {
+            status.text = "Loading apps…"
+            status.setTextColor(NewEraPalette.textSecondary)
+        }
         loader.execute {
             val result = runCatching {
                 val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -511,10 +559,11 @@ class AndroidDesktopActivity : Activity() {
                 if (isDestroyed || !visible || !ownsDisplay()) return@post
                 result.fold(onSuccess = {
                     icons = it.icons
-                    if (entries != it.entries) showEntries(it.entries)
+                    showEntries(it.entries)
                     updateVisibleIcons()
                 }, onFailure = {
-                    showError("Couldn't load the app list. Return to the desktop and try again.")
+                    showError("Couldn't load the app list. Reload when parked.")
+                    catalogRetry.visibility = View.VISIBLE
                     AppLog.i("Android Desktop catalog: ${it.javaClass.simpleName}", false)
                 })
             }
@@ -527,9 +576,10 @@ class AndroidDesktopActivity : Activity() {
         if (changed) adapter.notifyDataSetChanged()
         refreshPins()
         grid.visibility = View.VISIBLE
-        if (status.text == "Loading apps…" || status.text == "Connecting desktop…") {
+        catalogRetry.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
+        if (status.text == "Loading apps…" || status.text == "Connecting desktop…" || status.text == "Couldn't load the app list. Reload when parked.") {
             status.text = if (entries.isEmpty()) "No apps found" else catalogHint()
-            status.setTextColor(Color.rgb(180, 190, 203))
+            status.setTextColor(NewEraPalette.textSecondary)
         }
     }
 
@@ -677,7 +727,7 @@ class AndroidDesktopActivity : Activity() {
         autoOpenPanel = false
         if (!dashboard) revokePanel() else showTarget()
         status.text = "Opening ${entry.label}…"
-        status.setTextColor(Color.rgb(180, 190, 203))
+        status.setTextColor(NewEraPalette.textSecondary)
         val owner = panelChoice
         val session = panelSession
         if (!dashboard) { pane.open(entry, requestedByPanel); return }
@@ -854,7 +904,7 @@ class AndroidDesktopActivity : Activity() {
             if (!view.isShown || values.isEmpty()) return
             val point = IntArray(2); view.getLocationOnScreen(point)
             val first = view.getChildAt(0)
-            val rowHeight = first?.height?.takeIf { it > 0 } ?: dp(if (prefix == "app:") 144 else 62)
+            val rowHeight = first?.height?.takeIf { it > 0 } ?: if (prefix == "app:") appCardHeight() else railGeometry().itemHeight
             val gap = if (view === grid) grid.verticalSpacing else 0
             val originY = (first?.top ?: view.paddingTop) - view.firstVisiblePosition / columns * (rowHeight + gap)
             val width = (view.width - view.paddingLeft - view.paddingRight) / columns
@@ -869,6 +919,7 @@ class AndroidDesktopActivity : Activity() {
             }
         }
         button("panel", panelButton)
+        button("reload", catalogRetry)
         rows(grid, entries, "app:", grid.numColumns.coerceAtLeast(1))
         rows(rail, pinnedEntries, "rail:", 1)
         button("back", backButton)
@@ -891,7 +942,8 @@ class AndroidDesktopActivity : Activity() {
         for (i in 0 until rail.childCount) pinnedEntries.getOrNull(rail.firstVisiblePosition + i)?.let {
             paintKnob(rail.getChildAt(i), "rail:" + it.key)
         }
-        paintKnob(panelButton, "panel"); paintKnob(backButton, "back"); paintKnob(homeButton, "home")
+        paintKnob(panelButton, "panel"); paintKnob(catalogRetry, "reload")
+        paintKnob(backButton, "back"); paintKnob(homeButton, "home")
     }
 
     /** Android-defined application categories, with explicit user choice if there is no default. */
@@ -933,7 +985,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun showError(message: String) {
         status.text = message
-        status.setTextColor(Color.rgb(255, 180, 160))
+        status.setTextColor(NewEraPalette.danger)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
@@ -945,8 +997,9 @@ class AndroidDesktopActivity : Activity() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val icon = (convertView as? ImageView) ?: ImageView(this@AndroidDesktopActivity).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                val height = minOf(dp(62), resources.displayMetrics.heightPixels / 4)
-                val inset = minOf(dp(12), height / 5)
+                val geometry = railGeometry()
+                val height = geometry.itemHeight
+                val inset = minOf(dp(16), height / 4, geometry.width / 4)
                 setPadding(inset, inset, inset, inset)
                 layoutParams = android.widget.AbsListView.LayoutParams(-1, height)
             }
@@ -969,7 +1022,7 @@ class AndroidDesktopActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(14), dp(12), dp(10))
-                layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(144))
+                layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, appCardHeight())
                 fun tile(color: Int) = GradientDrawable().apply {
                     setColor(color)
                     cornerRadius = dp(14).toFloat()
@@ -977,7 +1030,7 @@ class AndroidDesktopActivity : Activity() {
                 background = StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_pressed), tile(Color.rgb(49, 66, 88)))
                     addState(intArrayOf(android.R.attr.state_selected), tile(Color.rgb(49, 66, 88)))
-                    addState(intArrayOf(), tile(Color.rgb(22, 27, 35)))
+                    addState(intArrayOf(), tile(NewEraPalette.surface))
                 }
                 addView(ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER },
                     LinearLayout.LayoutParams(dp(52), dp(52)))
@@ -1001,6 +1054,6 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private companion object {
-        const val CATALOG_HINT = "Press and hold an app, then drag it to the panel on the left"
+        const val CATALOG_HINT = "Choose an app. Arrange pinned apps only while parked."
     }
 }

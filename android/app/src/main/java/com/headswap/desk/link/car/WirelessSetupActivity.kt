@@ -10,7 +10,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.widget.EditText
-import android.widget.ScrollView
 import android.widget.TextView
 import com.headswap.desk.AppLocale
 import com.headswap.desk.CarLifeState
@@ -34,8 +33,7 @@ class WirelessSetupActivity : Activity() {
         super.onCreate(state)
         ui = DesktopSetupViews(this)
         val content = ui.column().apply { setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        val scroll = ScrollView(this).apply { setBackgroundColor(ui.background); addView(ui.readableWidth(content)) }
-        setContentView(scroll)
+        setContentView(ui.phoneScroll(this, content))
         ui.pageHeader(content, "CarLife over Wi-Fi") { finish() }
         ui.text(content, "For head units with wireless CarLife. NewEra activation is a separate step on the home screen.")
         val connection = ui.section(content, "Connection")
@@ -48,22 +46,32 @@ class WirelessSetupActivity : Activity() {
         ui.button(connection, "Allow connection") { withPermissions { updateStatus() } }
         ui.text(connection, "Turn on the phone's Wi-Fi and Bluetooth. Open wireless CarLife on the head unit. The connection, video and audio are carried over Wi-Fi.", 13f)
         val shortcuts = ui.buttonRow(connection)
-        ui.inRow(ui.button(shortcuts, "Wi-Fi", DesktopSetupViews.Emphasis.QUIET) { startActivity(Intent(Settings.Panel.ACTION_WIFI)) }, first = true)
-        ui.inRow(ui.button(shortcuts, "Bluetooth", DesktopSetupViews.Emphasis.QUIET) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, first = false)
+        ui.inRow(ui.button(shortcuts, "Wi-Fi", DesktopSetupViews.Emphasis.QUIET) { openSettings(Settings.Panel.ACTION_WIFI) }, first = true)
+        ui.inRow(ui.button(shortcuts, "Bluetooth", DesktopSetupViews.Emphasis.QUIET) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }, first = false)
 
         val car = ui.section(content, "My head unit")
         selectedCar = ui.text(car, "", 16f, true)
         ui.text(car, "Choose the paired Bluetooth device of your head unit. When it appears, NewEra can start the connection automatically if desktop access is active.", 13f)
         val carActions = ui.buttonRow(car)
         ui.inRow(ui.button(carActions, "Choose head unit") { withPermissions { CarPairing.start(this) } }, first = true)
-        ui.inRow(ui.button(carActions, "Forget", DesktopSetupViews.Emphasis.QUIET) { CarPairing.forget(this); updateStatus() }, first = false)
+        ui.inRow(ui.button(carActions, "Forget", DesktopSetupViews.Emphasis.QUIET) {
+            AlertDialog.Builder(this).setTitle("Forget selected head unit?")
+                .setMessage("You can choose the head unit again later.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Forget") { _, _ -> CarPairing.forget(this); updateStatus() }.show()
+        }, first = false)
 
         val wifi = ui.section(content, "Head unit network")
         network = ui.text(wifi, "", 16f, true)
         ui.text(wifi, "Wi-Fi Direct is configured automatically over Bluetooth. If the head unit uses its own access point, enter its network. If it connects to the phone's hotspot, turn the hotspot on in Android settings.", 13f)
         val netActions = ui.buttonRow(wifi)
         ui.inRow(ui.button(netActions, "Enter network") { editNetwork() }, first = true)
-        ui.inRow(ui.button(netActions, "Remove", DesktopSetupViews.Emphasis.QUIET) { CarWifi(this).clear(); updateStatus() }, first = false)
+        ui.inRow(ui.button(netActions, "Remove", DesktopSetupViews.Emphasis.QUIET) {
+            AlertDialog.Builder(this).setTitle("Remove saved network?")
+                .setMessage("NewEra will forget the saved network name and password.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Remove") { _, _ -> CarWifi(this).clear(); updateStatus() }.show()
+        }, first = false)
         ui.text(content, "This mode requires the head unit itself to support wireless CarLife. Bluetooth alone is not enough.", 13f)
     }
 
@@ -72,13 +80,28 @@ class WirelessSetupActivity : Activity() {
 
     private fun updateStatus() {
         if (!::status.isInitialized) return
-        status.text = WirelessCarLife.unavailableReason(this) ?: when {
+        val message = WirelessCarLife.unavailableReason(this) ?: when {
             CarLifeState.wirelessSession && CarLifeState.running -> "CarLife connected over Wi-Fi"
             CarLifeState.wireless != null -> CarLifeState.wireless
             else -> "Ready to connect"
         }
-        selectedCar.text = CarProfile(this).let { it.btName ?: if (it.isSet) "Head unit selected" else "No head unit selected yet" }
-        network.text = CarWifi(this).ssid?.let { "Saved network: $it" } ?: "No network set manually"
+        if (status.text.toString() != message) status.text = message
+        val carText = CarProfile(this).let { it.btName ?: if (it.isSet) "Head unit selected" else "No head unit selected yet" }
+        val networkText = CarWifi(this).ssid?.let { "Saved network: $it" } ?: "No network set manually"
+        if (selectedCar.text.toString() != carText) selectedCar.text = carText
+        if (network.text.toString() != networkText) network.text = networkText
+    }
+
+    private fun openSettings(action: String) {
+        try { startActivity(Intent(action)) }
+        catch (_: android.content.ActivityNotFoundException) {
+            AlertDialog.Builder(this).setTitle("Open phone settings")
+                .setMessage("Open Wi-Fi or Bluetooth in your phone's Settings.")
+                .setPositiveButton("OK", null).show()
+        } catch (_: SecurityException) {
+            AlertDialog.Builder(this).setMessage("Open this setting manually on the phone.")
+                .setPositiveButton("OK", null).show()
+        }
     }
 
     private fun withPermissions(action: () -> Unit) {

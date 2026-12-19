@@ -3,6 +3,7 @@ package com.headswap.desk.dex
 import com.headswap.desk.link.ReceiverAudioCalibration
 import android.Manifest
 import android.app.Activity
+import com.headswap.desk.reserve.ReserveBlock
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -158,6 +159,35 @@ open class DexSetupActivity : Activity() {
         autoConnectHint?.visibility = View.GONE
     }
 
+    private fun reserveBlockReason(): ReserveBlock? = ReserveBlock.reason(
+        homeVisible = reserveResumed && ::homePage.isInitialized && homePage.isShown && homePage.visibility == View.VISIBLE,
+        setupScreen = wizardStep,
+        phoneDisplay = display?.displayId == android.view.Display.DEFAULT_DISPLAY,
+        activeOrPending = accessChoiceLocked() || CarLifeState.running,
+        disconnected = runCatching { getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() }.getOrDefault(false),
+        autoConnect = prefs.autoConnectUsb
+    )
+
+    private fun applyAutoConnectSetting(on: Boolean) {
+        prefs.autoConnectUsb = on
+        setAutoConnectSwitch(on)
+        Actions.observeUsbConnection(this)
+        renderAccessControls()
+        renderAutoConnectHint()
+        reserveCard?.refresh()
+    }
+
+    private fun requestRechargeAutoConnectOff() {
+        if (reserveBlockReason() != ReserveBlock.AUTO_CONNECT) return
+        AlertDialog.Builder(this).setTitle("Turn off automatic connection?")
+            .setMessage("NewEra will connect only when you tap Connect. You can turn automatic connection back on from the home page after recharging.")
+            .setNegativeButton("Keep on", null)
+            .setPositiveButton("Turn off") { _, _ ->
+                if (reserveBlockReason() == ReserveBlock.AUTO_CONNECT) applyAutoConnectSetting(false)
+                else reserveCard?.refresh()
+            }.show()
+    }
+
     /** Moves the switch without treating it as the user's choice. */
     private fun setAutoConnectSwitch(on: Boolean) {
         val sw = autoConnectSwitch ?: return
@@ -173,7 +203,6 @@ open class DexSetupActivity : Activity() {
     private lateinit var appPermissionList: LinearLayout
     private val wizardStep get() = this is DesktopWizardActivationActivity
     private var wizardProfileAvailable = false
-    private lateinit var noticesHint: TextView
     private lateinit var autoMusicChoice: DesktopSetupViews.Toggle
     private lateinit var imageSettings: LinearLayout
     private lateinit var audioSettings: LinearLayout
@@ -617,9 +646,9 @@ open class DexSetupActivity : Activity() {
         }
         installedVersions = ui.text(headerCopy, "", 12f).apply { setPadding(0, 0, 0, 0) }
         renderInstalledVersions()
+        ui.iconButton(header, R.drawable.ic_settings, "Settings") { openSettings(true) }
         updateSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
         updateTitle = ui.text(updateSection, "", 18f, true)
-        ui.text(updateSection, "Your settings are kept.", 14f)
         val updateActions = ui.buttonRow(updateSection)
         ui.inRow(ui.button(updateActions, "Update now", DesktopSetupViews.Emphasis.PRIMARY) {
             com.headswap.desk.update.Updater.start(this)
@@ -685,20 +714,13 @@ open class DexSetupActivity : Activity() {
 
 
         reserveCard?.dispose()
-        reserveCard = com.headswap.desk.reserve.ReserveCard(this, blockedReason = {
-            when {
-                !reserveResumed || !homePage.isShown || homePage.visibility != View.VISIBLE -> "Open the phone home page"
-                wizardStep -> "Finish the setup screen first"
-                display?.displayId != android.view.Display.DEFAULT_DISPLAY -> "Recharge on the phone only"
-                prefs.autoConnectUsb -> "Turn off Auto Connect to recharge"
-                accessChoiceLocked() || CarLifeState.running -> "Wait until the car session ends"
-                !runCatching { getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() }.getOrDefault(false) -> "Disconnect the car USB cable"
-                else -> null
-            }
-        }).also { card ->
+        reserveCard = com.headswap.desk.reserve.ReserveCard(this,
+            blockedReason = ::reserveBlockReason,
+            onDisableAutoConnect = ::requestRechargeAutoConnectOff
+        ).also { card ->
             home.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
         }
-        val options = ui.section(home, "Options")
+        val options = ui.section(home, "Connection options")
         desktopChoice = ui.choice(options, "Profile: $desktopProfileName ▾") {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }
@@ -721,15 +743,9 @@ open class DexSetupActivity : Activity() {
         wirelessSetupButton = ui.button(options, "Wireless setup") {
             startActivity(Intent(this, WirelessSetupActivity::class.java))
         }
-        val applyAutoConnect = { on: Boolean ->
-            prefs.autoConnectUsb = on
-            Actions.observeUsbConnection(this)
-            renderAccessControls()
-            renderAutoConnectHint()
-        }
         val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb) { checked ->
             if (autoConnectReverting) return@toggle
-            applyAutoConnect(checked)
+            applyAutoConnectSetting(checked)
         }
         autoConnectSwitch = autoConnect.control
         ui.help(autoConnect.row, "Connect automatically") {
@@ -741,7 +757,6 @@ open class DexSetupActivity : Activity() {
             if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
             else com.headswap.desk.update.Updater.check(this, manual = true)
         }
-        ui.tile(quickActions, R.drawable.ic_settings, "Settings", first = false) { openSettings(true) }
 
         accessChoice = ui.choice(activation, "") { chooseAccessMode() }
         accessChangeHint = ui.text(activation, "", 13f)
@@ -855,7 +870,7 @@ open class DexSetupActivity : Activity() {
         buildDisplaySettings()
         buildOutputSettings()
         buildPermissionSettings()
-        val updates = settingsNavigator.block("Updates")
+        val updates = settingsNavigator.subpage("updates", "Updates", "Check for verified app updates", R.drawable.ic_refresh)
         updateStatus = ui.text(updates, "", 14f)
         val autoUpdate = ui.toggle(updates, "Check for updates automatically",
             com.headswap.desk.update.UpdatePrefs(this).enabled) { on ->
@@ -869,7 +884,7 @@ open class DexSetupActivity : Activity() {
             if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
             else com.headswap.desk.update.Updater.check(this, manual = true)
         }
-        val maintenance = settingsNavigator.block("Maintenance")
+        val maintenance = settingsNavigator.subpage("maintenance", "Support and maintenance", "Setup and diagnostic logs", R.drawable.ic_report)
         ui.button(maintenance, "Run initial setup again") {
             prefs.initialSetupInProgress = false
             setupResumeScheduled = false
@@ -881,7 +896,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildDisplaySettings() {
-        imageSettings = settingsNavigator.block("Video settings")
+        imageSettings = settingsNavigator.subpage("video", "Video and display", "Resolution, interface size and bitrate", R.drawable.ic_video)
         resolutionChoice = ui.choice(imageSettings, "") {
             if (!accessChoiceLocked()) {
                 val values = DesktopResolution.entries
@@ -945,7 +960,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildOutputSettings() {
-        audioSettings = settingsNavigator.block("Audio")
+        audioSettings = settingsNavigator.subpage("audio", "Audio", "Output, synchronization and playback", R.drawable.ic_equalizer)
         usbAudioChoice = ui.toggle(audioSettings, "Send audio over USB (CarLife)", prefs.usbPlaybackAudio) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked() && prefs.useDelegated) {
                 prefs.usbPlaybackAudio = checked
@@ -999,17 +1014,8 @@ open class DexSetupActivity : Activity() {
         ui.help(idleTimeoutChoice, "Phone screen timeout") {
             "Choose the idle time while connected to CarLife. “Same as phone” uses the system timeout; “No timer” disables automatic screen-off.\n\n$idleModeHelp"
         }
-        val notices = settingsNavigator.block("Notifications on the head unit screen")
-        val shade = ui.toggle(notices, "Show notification shade", false) {}
-        shade.setEnabled(false)
-        ui.help(shade.row, "Show notification shade") {
-            "The shade is temporarily disabled while its interface is redesigned. The pairing notification on the phone and cluster prompts work independently."
-        }
-        noticesHint = ui.text(notices, "Temporarily disabled", 13f)
-        val hud = settingsNavigator.block("Instrument cluster and HUD")
-        ui.help(hud.getChildAt(0), "Instrument cluster and HUD") {
-            "The track title and available cover art come from the Android media session. Whether they're shown depends on the instrument cluster's capabilities."
-        }
+        val hud = settingsNavigator.subpage("cluster", "Instrument cluster and HUD", "Navigation and street-name prompts", R.drawable.ic_car)
+        ui.text(hud, "Navigation and media information are sent only to compatible instrument clusters and HUDs.", 14f)
         navigationChoice = ui.toggle(hud, "Navigation prompts on the instrument cluster and HUD", clusterPrefs.metaNavi) {
             clusterPrefs.metaNavi = it
             renderSettingsOverview()
@@ -1086,10 +1092,10 @@ open class DexSetupActivity : Activity() {
 
     private fun renderSettingsOverview() {
         if (!::settingsNavigator.isInitialized || settingsPage.visibility != View.VISIBLE) return
+        settingsNavigator.summary("cluster", if (clusterPrefs.metaNavi) "Navigation prompts enabled" else "Navigation prompts disabled")
         val listener = hasNotificationAccess()
         val battery = DesktopOnboardingActivity.batteryExempt(this)
         val notificationBlock = PhonePairingService.notificationBlock(this, needsCode = true)
-        noticesHint.updateText("Temporarily disabled")
         val missing = mutableListOf<String>()
         val usbRequired = DesktopUsbDebugging.required(this)
         val usbState = DesktopUsbDebugging.state(this)
@@ -1144,7 +1150,9 @@ open class DexSetupActivity : Activity() {
         address: Boolean = false, legacyBusyControl: Boolean = true) = EditText(this).apply {
         this.id = id
         hint = label
-        setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY); setSingleLine(true)
+        contentDescription = label
+        setTextColor(NewEraPalette.textPrimary); setHintTextColor(NewEraPalette.textSecondary); setSingleLine(true)
+        minHeight = dp(48)
         inputType = when {
             address -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             secret -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
@@ -1985,6 +1993,10 @@ open class DexSetupActivity : Activity() {
         try { panelControlChoice.control.isChecked = prefs.desktopPanelControl } finally { applyingAccessChoice = false }
         panelControlChoice.setEnabled(enabled && desktop)
         settingsNavigator.summary("phone-display", if (prefs.desktopPanelControl) "Controlled by NewEra" else "Controlled by the phone")
+        settingsNavigator.summary("video", "${prefs.desktopResolutionLabel} · ${prefs.desktopBitrateMbps} Mbps")
+        settingsNavigator.summary("audio", if (prefs.useDelegated && prefs.usbPlaybackAudio)
+            "CarLife audio selected" else "Phone audio output")
+        settingsNavigator.summary("cluster", if (clusterPrefs.metaNavi) "Navigation prompts enabled" else "Navigation prompts disabled")
         phoneControlDetails.visibility = View.VISIBLE
         idleModeChoice.isEnabled = desktop && prefs.desktopPanelControl
         idleTimeoutChoice.isEnabled = desktop && prefs.desktopPanelControl
@@ -2088,7 +2100,9 @@ open class DexSetupActivity : Activity() {
         connectButton.isEnabled = !phoneLaunchCommitted && !PhonePairingService.active
         connectButton.contentDescription = state.label
         connectButton.tooltipText = null
-        connectButtonHint.visibility = View.GONE
+        val showCancelHint = state == DesktopConnectionButtonPolicy.State.CONNECTING
+        connectButtonHint.visibility = if (showCancelHint) View.VISIBLE else View.GONE
+        if (showCancelHint) connectButtonHint.updateText("Cancel the current connection attempt.")
 
     }
 

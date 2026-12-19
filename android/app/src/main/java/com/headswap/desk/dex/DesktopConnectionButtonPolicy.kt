@@ -4,7 +4,7 @@ package com.headswap.desk.dex
 internal object DesktopConnectionButtonPolicy {
     enum class State(val label: String, val stopsSession: Boolean) {
         IDLE("Connect", false),
-        CONNECTING("Stop waiting", true),
+        CONNECTING("Cancel connection", true),
         CONNECTED("Disconnect", true),
     }
 

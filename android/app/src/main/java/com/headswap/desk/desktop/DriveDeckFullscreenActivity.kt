@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import com.headswap.desk.ui.InterfaceDesign
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
@@ -184,15 +186,21 @@ class DriveDeckFullscreenActivity : Activity() {
             setColor(0xD9212932.toInt())
             setStroke(dp(1), 0x66FFFFFF)
         }
-        background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), circle, null)
+        val visualInset = ((overlayDiameter() - dp(48)) / 2).coerceAtLeast(0)
+        background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), circle, null), visualInset)
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        val inset = dp(12)
+        val inset = minOf(dp(12) + visualInset, overlayDiameter() / 3)
         setPadding(inset, inset, inset, inset)
         setOnClickListener { if (config() != null) click() else finish() }
     }
 
+    private fun overlayDiameter() = InterfaceDesign.carOverlayDiameter(
+        resources.displayMetrics.widthPixels.coerceAtLeast(1),
+        resources.displayMetrics.heightPixels.coerceAtLeast(1),
+        dp(InterfaceDesign.CAR_TARGET_DP).coerceAtLeast(1), dp(12), dp(8))
+
     private fun buttonPosition(aboveHome: Boolean): FrameLayout.LayoutParams {
-        val diameter = dp(48)
+        val diameter = overlayDiameter()
         val edge = dp(12)
         return FrameLayout.LayoutParams(diameter, diameter, Gravity.BOTTOM or Gravity.START).apply {
             marginStart = edge

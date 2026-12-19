@@ -3,30 +3,45 @@ package com.headswap.desk.reserve
 import android.app.Activity
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
+import com.headswap.desk.dex.NewEraPalette
+import com.headswap.desk.ui.InterfaceDesign
 import android.view.View
 import android.widget.*
 import java.util.Locale
 
 /** Phone-only sandbox UI; never grants access to production features. */
-class ReserveCard(private val activity: Activity, private val blockedReason: () -> String?) : LinearLayout(activity) {
+internal class ReserveCard(
+    private val activity: Activity,
+    private val blockedReason: () -> ReserveBlock?,
+    private val onDisableAutoConnect: () -> Unit
+) : LinearLayout(activity) {
     private val safe: () -> Boolean = { blockedReason() == null }
     private val store = ReserveTestStore(activity)
     private val localStore = LocalReserveStore(activity)
     private val gauge = Gauge()
+    private val accessibleLayout = InterfaceDesign.accessibleReserveLayout(
+        resources.configuration.fontScale, resources.configuration.screenWidthDp)
+    private val nativeTimer = TextView(activity)
+    private val nativeState = TextView(activity)
     private val status = TextView(activity)
     private val capacity = TextView(activity)
     private val modules = TextView(activity)
     private val bars = LinearLayout(activity)
     private val recharge = Button(activity)
     private val privacy = Button(activity)
-    private var lastStatus = if (ReserveTestAds.PRODUCTION_ENABLED) "Local reserve" else "Test mode · no commercial rewards"
+    private val resolveAutoConnect = Button(activity)
+    private var lastStatus = if (ReserveTestAds.PRODUCTION_ENABLED) "Watch a reward video to recharge" else "Watch a test video to add 12 hours"
     private var renderedSeconds = -1L
+    private var disposed = false
     private val controller = ReserveTestAds(activity, safe) { message ->
         lastStatus = message
         refresh()
     }
     private val ticker = object : Runnable {
         override fun run() {
+            if (disposed || !isShown) return
             refresh()
             postDelayed(this, 1000L)
         }
@@ -45,8 +60,8 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         gravity = android.view.Gravity.CENTER_HORIZONTAL
         setPadding(dp(18), dp(18), dp(18), dp(18))
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xff0c1117.toInt(), 0xff0c1117.toInt())).apply {
+        background = GradientDrawable().apply {
+            setColor(NewEraPalette.background)
             cornerRadius = dp(24).toFloat()
             setStroke(dp(1), 0xff202a32.toInt())
         }
@@ -55,21 +70,55 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
             gravity = android.view.Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        brandRow.addView(Shield(), LayoutParams(dp(22), dp(24)))
-        brandRow.addView(label("N E W E R A", 23f, Color.WHITE).apply {
+        brandRow.addView(Shield().apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+            LayoutParams(dp(22), dp(24)))
+        brandRow.addView(label("NEWERA", 23f, NewEraPalette.textPrimary).apply {
+            letterSpacing = .18f
             gravity = android.view.Gravity.END
+            isAccessibilityHeading = true
         }, LayoutParams(0, -2, 1f))
         addView(brandRow, LayoutParams(-1, -2))
-        addView(gauge, LayoutParams(-1, dp(250)))
+        if (!ReserveTestAds.PRODUCTION_ENABLED) {
+            addView(label("Test reserve · no commercial rewards", 12f, NewEraPalette.textSecondary).apply {
+                setPadding(0, dp(10), 0, 0)
+            }, LayoutParams(-1, -2))
+        }
+        if (accessibleLayout) {
+            addView(label("Drive Reserve", 16f, NewEraPalette.textSecondary).apply {
+                isAccessibilityHeading = true
+                setPadding(0, dp(20), 0, dp(6))
+            }, LayoutParams(-1, -2))
+            nativeTimer.apply {
+                textSize = 32f
+                typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+                gravity = android.view.Gravity.CENTER
+                setTextColor(NewEraPalette.textPrimary)
+            }
+            addView(nativeTimer, LayoutParams(-1, -2))
+            addView(label("Time remaining", 14f, NewEraPalette.textSecondary), LayoutParams(-1, -2))
+            nativeState.apply {
+                textSize = 14f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(NewEraPalette.textSecondary)
+                setPadding(0, dp(8), 0, dp(8))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            addView(nativeState, LayoutParams(-1, -2))
+        } else {
+            addView(gauge, LayoutParams(-1, dp(250)))
+        }
         capacity.setTextColor(0xffa9becb.toInt())
         capacity.gravity = android.view.Gravity.CENTER
-        addView(capacity, LayoutParams(-1, dp(42)))
+        capacity.minimumHeight = dp(42)
+        addView(capacity, LayoutParams(-1, -2))
         modules.setTextColor(0xffb6cbd8.toInt())
         modules.gravity = android.view.Gravity.CENTER
         modules.textSize = 12f
         modules.letterSpacing = .12f
-        addView(modules, LayoutParams(-1, dp(32)))
+        modules.minimumHeight = dp(32)
+        addView(modules, LayoutParams(-1, -2))
         bars.orientation = HORIZONTAL
+        bars.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         repeat(5) { index ->
             val bar = View(activity).apply {
                 background = GradientDrawable().apply { cornerRadius = dp(3).toFloat() }
@@ -93,7 +142,12 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
         recharge.compoundDrawablePadding = dp(8)
         recharge.isAllCaps = false
         recharge.setTextColor(0xff14212c.toInt())
-        recharge.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xffdce7ee.toInt(), 0xffaebfcc.toInt())).apply { cornerRadius = dp(18).toFloat() }
+        recharge.backgroundTintList = null
+        recharge.background = RippleDrawable(ColorStateList.valueOf(0x30101820),
+            GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xffdce7ee.toInt(), 0xffaebfcc.toInt())).apply { cornerRadius = dp(18).toFloat() }, null)
+        recharge.setPadding(dp(14), dp(10), dp(14), dp(10))
+        recharge.setSingleLine(false)
         recharge.minHeight = dp(56)
         recharge.textSize = 16f
         recharge.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -102,7 +156,7 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
             if (safe() && !controller.isBusy()) {
                 android.app.AlertDialog.Builder(activity)
                     .setTitle("Recharge Reserve")
-                    .setMessage("Only watch a reward video while safely parked. Keep the car disconnected until the video ends.")
+                    .setMessage("Watch only while safely parked. Keep the car disconnected until the video ends. Complete the video to receive 12 hours; closing it early does not earn a reward.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("I am parked") { _, _ ->
                         recharge.post { controller.rechargeWhenFocused() }
@@ -111,12 +165,37 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
             }
         }
         addView(recharge, LayoutParams(-1, -2))
+        resolveAutoConnect.text = "Turn off automatic connection"
+        resolveAutoConnect.isAllCaps = false
+        styleSecondary(resolveAutoConnect)
+        resolveAutoConnect.visibility = View.GONE
+        resolveAutoConnect.setOnClickListener {
+            if (!controller.isBusy() && blockedReason() == ReserveBlock.AUTO_CONNECT) onDisableAutoConnect()
+        }
+        addView(resolveAutoConnect, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         privacy.text = "Privacy options"
         privacy.isAllCaps = false
+        styleSecondary(privacy)
         privacy.visibility = View.GONE
         privacy.setOnClickListener { controller.showPrivacyOptions() }
-        addView(privacy, LayoutParams(-1, -2))
+        addView(privacy, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         addView(label("Recharge. Connect. Drive.", 12f, 0xffa9becb.toInt()).apply { setPadding(0, dp(14), 0, 0) })
+    }
+
+    private fun styleSecondary(button: Button) {
+        button.minHeight = dp(InterfaceDesign.PHONE_TARGET_DP)
+        button.textSize = 14f
+        button.setTextColor(NewEraPalette.textPrimary)
+        button.backgroundTintList = null
+        button.background = RippleDrawable(ColorStateList.valueOf(0x30ffffff),
+            GradientDrawable().apply {
+                setColor(NewEraPalette.surface)
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), NewEraPalette.outline)
+            }, null)
+        button.setPadding(dp(12), dp(8), dp(12), dp(8))
+        button.setSingleLine(false)
+        button.stateListAnimator = null
     }
 
     fun refresh() {
@@ -130,9 +209,18 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
                 (bars.getChildAt(i).background as GradientDrawable).setColor(Color.rgb(
                     (48 + 144 * fraction).toInt(), (62 + 151 * fraction).toInt(), (72 + 151 * fraction).toInt()))
             }
-            gauge.seconds = seconds
-            gauge.contentDescription = "Drive Reserve: ${seconds / 3600} hours, ${seconds / 60 % 60} minutes remaining"
-            gauge.invalidate()
+            val time = String.format(Locale.US, "%02d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
+            val spoken = "Drive Reserve: ${seconds / 3600} hours, ${seconds / 60 % 60} minutes, ${seconds % 60} seconds remaining"
+            if (accessibleLayout) {
+                nativeTimer.text = time
+                nativeTimer.contentDescription = spoken
+                val state = if (seconds == 0L) "Recharge required" else if (ReserveTestAds.PRODUCTION_ENABLED) "Reserve active" else "Test reserve active"
+                if (nativeState.text.toString() != state) nativeState.text = state
+            } else {
+                gauge.seconds = seconds
+                gauge.contentDescription = spoken
+                gauge.invalidate()
+            }
         }
         val busy = controller.isBusy()
         val reason = blockedReason()
@@ -141,22 +229,31 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
         privacy.visibility = if (controller.privacyOptionsRequired()) View.VISIBLE else View.GONE
         privacy.isEnabled = !busy && reason == null
         recharge.isEnabled = !busy && reason == null && room
+        resolveAutoConnect.visibility = if (!busy && room && reason == ReserveBlock.AUTO_CONNECT) View.VISIBLE else View.GONE
         val message = when {
             busy -> lastStatus
-            reason != null -> reason
-            !room -> "Reserve full"
+            reason != null -> reason.message
+            !room -> ReserveBlock.noSpaceMessage(seconds)
             else -> lastStatus
         }
         if (status.text.toString() != message) status.text = message
         recharge.alpha = if (recharge.isEnabled) 1f else .58f
-        recharge.contentDescription = if (recharge.isEnabled) "Watch a reward video to add twelve hours" else "Recharge currently unavailable"
+        recharge.contentDescription = if (recharge.isEnabled) "Watch a reward video to add twelve hours" else "Recharge unavailable: $message"
+        recharge.stateDescription = if (busy) lastStatus else null
+        privacy.alpha = if (privacy.isEnabled) 1f else .68f
 
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         removeCallbacks(ticker)
-        post(ticker)
+        if (isShown) post(ticker)
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        removeCallbacks(ticker)
+        if (!disposed && isVisible && isAttachedToWindow) post(ticker)
     }
 
     override fun onDetachedFromWindow() {
@@ -165,6 +262,7 @@ class ReserveCard(private val activity: Activity, private val blockedReason: () 
     }
 
     fun dispose() {
+        disposed = true
         removeCallbacks(ticker)
         controller.close()
     }

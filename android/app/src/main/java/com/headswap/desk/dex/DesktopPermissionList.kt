@@ -27,10 +27,11 @@ internal class DesktopPermissionList(private val activity: Activity, private val
         AlertDialog.Builder(activity).setMessage("On this phone, open the relevant item manually in Android settings.")
             .setPositiveButton("Got it", null).show()
     }
-    private fun row(parent: LinearLayout, name: String, granted: Boolean?, reason: String, action: () -> Unit) {
-        ui.permission(parent, name, action).update(granted, reason)
+    private fun row(parent: LinearLayout, name: String, granted: Boolean?, reason: String,
+        required: Boolean = true, action: () -> Unit) {
+        ui.permission(parent, name, action).update(granted, reason, required)
     }
-    private fun runtime(parent: LinearLayout, pkg: String) {
+    private fun runtime(parent: LinearLayout, pkg: String, includeOptional: Boolean) {
         @Suppress("DEPRECATION")
         val info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
         val mine = pkg == activity.packageName
@@ -39,13 +40,18 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             val declared = try { pm.getPermissionInfo(permission, 0) } catch (_: PackageManager.NameNotFoundException) { return@forEach }
             if (declared.protection != PermissionInfo.PROTECTION_DANGEROUS ||
                 (mine && permission == Manifest.permission.POST_NOTIFICATIONS)) return@forEach
+            val localNetwork = mine && permission == "android.permission.ACCESS_LOCAL_NETWORK"
+            if (!includeOptional && !localNetwork) return@forEach
             val granted = pm.checkPermission(permission, pkg) == PackageManager.PERMISSION_GRANTED
             val label = labels[permission] ?: declared.loadLabel(pm).toString()
             row(parent, label, granted, when {
-                mine && permission == "android.permission.ACCESS_LOCAL_NETWORK" -> "Finding the phone and connecting to devices on the local network."
-                mine -> "For wireless connection to a compatible head unit."
-                else -> if (granted) "Granted." else "Not granted."
-            }) {
+                localNetwork -> "Finding the phone and connecting to devices on the local network."
+                permission == Manifest.permission.BLUETOOTH_CONNECT || permission == Manifest.permission.BLUETOOTH_SCAN ||
+                    permission == Manifest.permission.NEARBY_WIFI_DEVICES ||
+                    permission == Manifest.permission.ACCESS_COARSE_LOCATION || permission == Manifest.permission.ACCESS_FINE_LOCATION ->
+                    "Used when configuring a compatible wireless head unit."
+                else -> "Manage access in Android for features that need this permission."
+            }, required = localNetwork) {
                 if (granted || !mine) settings(details(pkg))
                 else activity.requestPermissions(arrayOf(permission), REQUEST)
             }
@@ -55,19 +61,24 @@ internal class DesktopPermissionList(private val activity: Activity, private val
      * Ordered by what activation needs first: debugging, then [afterDebugging] (e.g. desktop access),
      * notifications, restricted settings before the notification access they unlock, then the rest.
      */
-    fun headswap(parent: LinearLayout, afterDebugging: ((LinearLayout) -> Unit)? = null) {
+    fun headswap(parent: LinearLayout, includeOptional: Boolean = true, afterDebugging: ((LinearLayout) -> Unit)? = null) {
         val pkg = activity.packageName
         val debug = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         val wireless = PhonePairingService.wirelessDebuggingIntent()
+        ui.caption(parent, "Activation and connection")
         val wifi = runCatching { Settings.Global.getString(activity.contentResolver, "adb_wifi_enabled") }.getOrNull()
         row(parent, "Wireless debugging (Wi-Fi)", when (wifi) { "1" -> true; "0" -> false; else -> null },
-            "For activation from the phone with a 6-digit code.") { settings(wireless, debug, Intent(Settings.ACTION_SETTINGS)) }
+            "For activation from the phone with a 6-digit code.",
+            required = DexPrefs(activity).activationMethod == ActivationMethod.WIFI) {
+            settings(wireless, debug, Intent(Settings.ACTION_SETTINGS))
+        }
         val usb = DesktopUsbDebugging.state(activity)
         row(parent, "USB debugging", when (usb) {
             DesktopUsbDebuggingPolicy.State.ENABLED -> true
             DesktopUsbDebuggingPolicy.State.DISABLED -> false
             else -> null
-        }, "For activation from a computer and restoring the display over cable.") { settings(debug, Intent(Settings.ACTION_SETTINGS)) }
+        }, "For activation from a computer and restoring the display over cable.",
+            required = DesktopUsbDebugging.required(activity)) { settings(debug, Intent(Settings.ACTION_SETTINGS)) }
         afterDebugging?.invoke(parent)
         val blocked = PhonePairingService.notificationBlock(activity, needsCode = true)
         row(parent, "NewEra notifications", blocked == null, when (blocked) {
@@ -79,6 +90,12 @@ internal class DesktopPermissionList(private val activity: Activity, private val
                 activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST)
             else settings(PhonePairingService.notificationSettings(activity, blocked ?: PairingNotificationBlock.APP), details(pkg))
         }
+        if (!includeOptional) {
+            runtime(parent, pkg, includeOptional = false)
+            ui.text(parent, "Other feature permissions can be managed later in Settings.", 13f)
+            return
+        }
+        ui.caption(parent, "Optional features")
         val component = ComponentName(activity, ClusterNavigationListener::class.java)
         val listenerGranted = activity.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
         val openListener = {
@@ -87,26 +104,29 @@ internal class DesktopPermissionList(private val activity: Activity, private val
         }
         val restricted = RestrictedSettings.status(activity)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) row(parent, "Allow restricted settings", restricted,
-            if (restricted == true) "Allowed." else "Needed first, or notification access stays blocked. App info → ⋮ → Allow restricted settings.") {
+            if (restricted == true) "Allowed." else "Needed only to enable notification access. App info → ⋮ → Allow restricted settings.",
+            required = false) {
             if (restricted == true) RestrictedSettings.openAppInfo(activity) else RestrictedSettings.guide(activity) { openListener() }
         }
         row(parent, "NewEra notification access", listenerGranted,
-            "For navigation prompts on the instrument cluster and HUD.") {
+            "For navigation prompts on the instrument cluster and HUD.", required = false) {
             if (!listenerGranted && restricted == false) RestrictedSettings.guide(activity) { openListener() } else openListener()
         }
-        row(parent, "Display over other apps", Settings.canDrawOverlays(activity),
-            "For the notification shade on the head unit screen.") {
+        // Do not ask for overlay permission for the currently unavailable notification shade.
+        // Existing grants remain visible so users can review or revoke them.
+        if (Settings.canDrawOverlays(activity)) row(parent, "Existing overlay access", true,
+            "Notification shade is unavailable. Review this existing Android permission.", required = false) {
             settings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri(pkg)), details(pkg))
         }
         val battery = DesktopOnboardingActivity.batteryExempt(activity)
-        row(parent, "Unrestricted battery usage", battery, "Keeps the connection to the head unit alive in the background.") {
+        row(parent, "Unrestricted battery usage", battery, "Can improve connection continuity in the background.", required = false) {
             if (battery) settings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details(pkg))
             else DesktopOnboardingActivity.requestBatteryExemption(activity)
         }
-        row(parent, "Install updates", pm.canRequestPackageInstalls(), "Needed to install NewEra updates from inside the app.") {
+        row(parent, "Install updates", pm.canRequestPackageInstalls(), "Only needed when installing a verified update from NewEra.", required = false) {
             settings(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri(pkg)), details(pkg))
         }
-        runtime(parent, pkg)
+        runtime(parent, pkg, includeOptional = true)
     }
     companion object {
         const val REQUEST = 1307

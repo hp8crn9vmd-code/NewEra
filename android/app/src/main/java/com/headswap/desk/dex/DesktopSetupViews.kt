@@ -15,32 +15,34 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Switch
+import android.widget.ScrollView
+import com.headswap.desk.ui.InterfaceDesign
 import android.widget.TextView
 
 /** One palette for every NewEra screen, so state colors mean the same thing everywhere. */
 internal object NewEraPalette {
-    val background = Color.rgb(11, 15, 22)
-    val surface = Color.rgb(22, 29, 40)
-    val surfaceRaised = Color.rgb(33, 43, 58)
-    val surfaceDisabled = Color.rgb(27, 34, 45)
-    val outline = Color.rgb(48, 60, 78)
-    val textPrimary = Color.rgb(238, 243, 250)
-    val textSecondary = Color.rgb(165, 179, 198)
-    val accent = Color.rgb(64, 156, 255)
-    val success = Color.rgb(52, 199, 120)
-    val warning = Color.rgb(255, 184, 64)
-    val danger = Color.rgb(239, 83, 80)
-    val neutral = Color.rgb(120, 134, 153)
-    val onAccent = Color.WHITE
-    val successFill = Color.rgb(26, 128, 72)
-    val dangerFill = Color.rgb(176, 42, 46)
+    val background = InterfaceDesign.BACKGROUND
+    val surface = InterfaceDesign.SURFACE
+    val surfaceRaised = InterfaceDesign.SURFACE_RAISED
+    val surfaceDisabled = InterfaceDesign.SURFACE
+    val outline = InterfaceDesign.OUTLINE
+    val textPrimary = InterfaceDesign.TEXT
+    val textSecondary = InterfaceDesign.MUTED
+    val accent = InterfaceDesign.ACCENT
+    val success = InterfaceDesign.SUCCESS
+    val warning = InterfaceDesign.WARNING
+    val danger = InterfaceDesign.DANGER
+    val neutral = InterfaceDesign.NEUTRAL
+    val onAccent = InterfaceDesign.foreground(InterfaceDesign.ACCENT)
+    val successFill = InterfaceDesign.POSITIVE_FILL
+    val dangerFill = InterfaceDesign.DANGER_FILL
 }
 
 /** A button whose disabled look is a uniform fade, independent of its background drawable. */
 internal class NewEraButton(context: Context) : Button(context) {
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
-        alpha = if (enabled) 1f else 0.42f
+        alpha = if (enabled) 1f else 0.68f
     }
 }
 
@@ -53,7 +55,7 @@ internal class ChoiceButton(context: Context) : Button(context) {
     private var shown: String? = null
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
-        alpha = if (enabled) 1f else 0.42f
+        alpha = if (enabled) 1f else 0.68f
     }
     override fun setText(text: CharSequence?, type: BufferType?) {
         val raw = text?.toString().orEmpty().removeSuffix("▾").trimEnd()
@@ -165,6 +167,13 @@ internal class DesktopSetupViews(private val context: Context) {
 
     /** Segmented progress for multi-step flows: done and current steps use the accent color. */
     fun stepper(parent: LinearLayout, labels: List<String>, current: Int) {
+        require(current in labels.indices)
+        if (context.resources.configuration.fontScale > 1.15f ||
+            context.resources.configuration.screenWidthDp in 1..339) {
+            text(parent, "Step ${current + 1} of ${labels.size}: ${labels[current]}", 14f, true)
+                .isAccessibilityHeading = true
+            return
+        }
         val row = LinearLayout(context).apply {
             contentDescription = "Step ${current + 1} of ${labels.size}: ${labels[current]}"
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -174,11 +183,15 @@ internal class DesktopSetupViews(private val context: Context) {
             cell.addView(View(context).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = dp(2).toFloat()
-                    setColor(if (index <= current) NewEraPalette.accent else NewEraPalette.outline)
+                    setColor(when {
+                        index < current -> NewEraPalette.success
+                        index == current -> NewEraPalette.accent
+                        else -> NewEraPalette.outline
+                    })
                 }
             }, LinearLayout.LayoutParams(-1, dp(4)))
             text(cell, "${index + 1}. $label", 12f, index == current).apply {
-                if (index < current) setTextColor(NewEraPalette.accent)
+                if (index < current) setTextColor(NewEraPalette.success)
                 setPadding(0, dp(6), 0, 0)
             }
             row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { if (index > 0) marginStart = dp(8) })
@@ -290,6 +303,24 @@ internal class DesktopSetupViews(private val context: Context) {
         addView(content, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL))
     }
 
+    /** Apply real system-bar, cutout and keyboard insets consistently to phone subpages. */
+    fun phoneScroll(activity: android.app.Activity, content: LinearLayout): ScrollView {
+        activity.window.setDecorFitsSystemWindows(false)
+        return ScrollView(context).apply {
+            setBackgroundColor(backgroundColorForScroll())
+            isFillViewport = true
+            addView(readableWidth(content))
+            setOnApplyWindowInsetsListener { view, insets ->
+                val safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
+                    android.view.WindowInsets.Type.ime() or android.view.WindowInsets.Type.displayCutout())
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                insets
+            }
+        }
+    }
+
+    private fun backgroundColorForScroll() = NewEraPalette.background
+
     fun group(parent: LinearLayout): LinearLayout = column().apply {
         parent.addView(this, LinearLayout.LayoutParams(-1, -2))
     }
@@ -355,7 +386,7 @@ internal class DesktopSetupViews(private val context: Context) {
             if (emphasis == Emphasis.QUIET) setStroke(dp(1), NewEraPalette.outline)
         }
         background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), shape, null)
-        setTextColor(if (emphasis == Emphasis.PRIMARY) NewEraPalette.onAccent else primary)
+        setTextColor(if (emphasis == Emphasis.PRIMARY) InterfaceDesign.foreground(enabledColor) else primary)
     }
 
     class HelpRow(val view: LinearLayout, val info: Button)
@@ -442,7 +473,7 @@ internal class DesktopSetupViews(private val context: Context) {
         val view: View get() = row.view
         private var shown: Boolean? = null
         private var first = true
-        fun update(granted: Boolean?, detail: String) {
+        fun update(granted: Boolean?, detail: String, required: Boolean = true) {
             if (first || shown != granted) {
                 first = false
                 shown = granted
@@ -452,11 +483,18 @@ internal class DesktopSetupViews(private val context: Context) {
                     null -> com.headswap.desk.R.drawable.ic_minus
                 })
                 mark.imageTintList = ColorStateList.valueOf(when (granted) {
-                    true -> NewEraPalette.success; false -> NewEraPalette.danger; null -> NewEraPalette.neutral
+                    true -> NewEraPalette.success
+                    false -> if (required) NewEraPalette.danger else NewEraPalette.neutral
+                    null -> NewEraPalette.neutral
                 })
             }
-            row.updateSummary(detail)
-            view.stateDescription = (when (granted) { true -> "Access granted. "; false -> "No access. "; null -> "Check in Android. " }) + detail
+            val description = if (required) detail else "Optional · $detail"
+            row.updateSummary(description)
+            view.stateDescription = (when (granted) {
+                true -> "Access granted. "
+                false -> if (required) "No access. " else "Not enabled; optional. "
+                null -> "Check in Android. "
+            }) + description
         }
     }
 

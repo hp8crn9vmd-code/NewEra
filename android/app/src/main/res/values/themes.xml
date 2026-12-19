@@ -2,13 +2,23 @@
 <resources>
     <!-- Setup uses a dark canvas; native fields and system icons must match it in light mode too. -->
     <style name="Theme.Headswap.Dex" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">#10151E</item>
-        <item name="android:colorBackground">#10151E</item>
-        <item name="android:colorAccent">#F2B33D</item>
+        <item name="android:windowBackground">#0C1117</item>
+        <item name="android:colorBackground">#0C1117</item>
+        <item name="android:colorAccent">#B9D0DF</item>
+        <item name="android:colorControlActivated">#B9D0DF</item>
+        <item name="android:textColorPrimary">#EEF3FA</item>
+        <item name="android:textColorSecondary">#B0C0CE</item>
+        <item name="android:alertDialogTheme">@style/Theme.NewEra.Dialog</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">@font/golos</item>
+    </style>
+    <style name="Theme.NewEra.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:colorAccent">#B9D0DF</item>
+        <item name="android:textColorPrimary">#EEF3FA</item>
+        <item name="android:textColorSecondary">#B0C0CE</item>
         <item name="android:fontFamily">@font/golos</item>
     </style>
     <!-- Тема следует системной (DayNight); цвета берутся из values/colors.xml и values-night/colors.xml -->
