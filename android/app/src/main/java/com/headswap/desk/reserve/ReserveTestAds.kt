@@ -71,6 +71,17 @@ class ReserveTestAds(
         }
     }
 
+    fun rechargeWhenFocused() {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 3000L
+        fun attempt() {
+            if (closed || busy) return
+            if (safe()) recharge()
+            else if (android.os.SystemClock.elapsedRealtime() < deadline) main.postDelayed({ attempt() }, 100L)
+            else onStatus("Recharge unavailable: phone or connection not ready")
+        }
+        attempt()
+    }
+
     fun recharge() {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (busy || closed) return
@@ -89,14 +100,20 @@ class ReserveTestAds(
                 main.removeCallbacks(timeout)
                 UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
                 if (!current(attempt)) Unit
-                else if (error != null || !consent.canRequestAds() || !safe()) finish("Recharge unavailable")
+                else if (error != null || !consent.canRequestAds()) finish("Privacy consent unavailable")
                 else {
                     main.postDelayed(timeout, 60_000L)
-                    initialize(attempt)
+                    awaitFocus(attempt)
                 }
                 }
             }
         }, { if (current(attempt)) finish("Privacy check unavailable") })
+    }
+
+    private fun awaitFocus(attempt: Long) {
+        if (!current(attempt)) return
+        if (safe()) initialize(attempt)
+        else main.postDelayed({ awaitFocus(attempt) }, 100L)
     }
 
     private fun initialize(attempt: Long) {
