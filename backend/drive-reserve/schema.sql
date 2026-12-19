@@ -2,6 +2,7 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS reserve_accounts (
     account_id TEXT PRIMARY KEY,
+    credential_hash TEXT UNIQUE CHECK (credential_hash IS NULL OR length(credential_hash) = 64),
     expires_at INTEGER NOT NULL DEFAULT 0 CHECK (expires_at >= 0)
 );
 
