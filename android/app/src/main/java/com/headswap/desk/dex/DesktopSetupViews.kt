@@ -153,23 +153,69 @@ internal class DesktopSetupViews(private val context: Context) {
     }
 
     /** Square icon-only button (48 dp target, outlined) with a tinted vector icon. */
-    fun iconButton(parent: LinearLayout, icon: Int, description: String, action: () -> Unit): android.widget.ImageButton =
+    fun iconButton(parent: LinearLayout, icon: Int, description: String, framed: Boolean = true,
+        action: () -> Unit): android.widget.ImageButton =
         android.widget.ImageButton(context).apply {
             setImageResource(icon)
-            imageTintList = ColorStateList.valueOf(primary)
-            scaleType = ImageView.ScaleType.CENTER
+            imageTintList = ColorStateList.valueOf(if (framed) primary else secondary)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = description
             tooltipText = description
-            val shape = GradientDrawable().apply {
+            val frame = if (framed) GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
                 setColor(NewEraPalette.surface)
                 setStroke(dp(1), NewEraPalette.outline)
-            }
-            background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), shape, null)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            } else null
+            // Unframed: a quiet 22 dp glyph with a round ripple, still a 48 dp touch target.
+            background = RippleDrawable(ColorStateList.valueOf(Color.argb(50, 255, 255, 255)), frame,
+                if (framed) null else GradientDrawable().apply { setShape(GradientDrawable.OVAL); setColor(Color.WHITE) })
+            val inset = dp(if (framed) 12 else 13)
+            setPadding(inset, inset, inset, inset)
             setOnClickListener { action() }
             parent.addView(this, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
+
+    class Tile(val view: LinearLayout, val icon: ImageView, val label: TextView)
+
+    /** Equal-width icon + label tile for a row of quick actions (e.g. Updates, Settings). */
+    fun tile(parent: LinearLayout, icon: Int, label: String, first: Boolean, action: () -> Unit): Tile {
+        val view = column().apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(76)
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+            isClickable = true
+            isFocusable = true
+            contentDescription = label
+            background = RippleDrawable(ColorStateList.valueOf(Color.argb(45, 255, 255, 255)),
+                GradientDrawable().apply {
+                    setColor(cardColor); cornerRadius = dp(16).toFloat(); setStroke(dp(1), NewEraPalette.outline)
+                }, null)
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = Button::class.java.name
+                }
+            }
+            setOnClickListener { action() }
+        }
+        val image = ImageView(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(primary)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        view.addView(image, LinearLayout.LayoutParams(dp(24), dp(24)))
+        val text = TextView(context).apply {
+            this.text = label
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(primary)
+            setPadding(0, dp(8), 0, 0)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        view.addView(text, LinearLayout.LayoutParams(-2, -2))
+        parent.addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply { if (!first) marginStart = dp(10) })
+        return Tile(view, image, text)
+    }
 
     /** Back control and page title on one line, for secondary screens. */
     fun pageHeader(parent: LinearLayout, title: String, backLabel: String = "Back", back: () -> Unit): TextView {
@@ -177,7 +223,7 @@ internal class DesktopSetupViews(private val context: Context) {
             gravity = Gravity.CENTER_VERTICAL
             parent.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        iconButton(row, com.headswap.desk.R.drawable.ic_back, backLabel, back)
+        iconButton(row, com.headswap.desk.R.drawable.ic_back, backLabel, action = back)
         return text(row, title, 22f, true).apply {
             isAccessibilityHeading = true
             setPadding(dp(12), 0, 0, 0)
@@ -297,7 +343,7 @@ internal class DesktopSetupViews(private val context: Context) {
     }
 
     /** One accessible target with a wrapping title and status, rather than a stack of large buttons. */
-    fun navigation(parent: LinearLayout, label: String, summary: String = "", action: () -> Unit): NavigationRow {
+    fun navigation(parent: LinearLayout, label: String, summary: String = "", icon: Int? = null, action: () -> Unit): NavigationRow {
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(64)
@@ -317,6 +363,11 @@ internal class DesktopSetupViews(private val context: Context) {
             }
             setOnClickListener { action() }
         }
+        if (icon != null) row.addView(ImageView(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(secondary)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
         val copy = column().apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
         text(copy, label, 16f, true)
