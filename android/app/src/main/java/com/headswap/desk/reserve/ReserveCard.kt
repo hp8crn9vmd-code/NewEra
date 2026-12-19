@@ -71,7 +71,9 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
             gravity = android.view.Gravity.CENTER
         }
         addView(status)
-        recharge.text = "Recharge Reserve +12H  ⚡"
+        recharge.text = "Recharge Reserve +12H"
+        recharge.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, PlayMark(), null)
+        recharge.compoundDrawablePadding = dp(8)
         recharge.isAllCaps = false
         recharge.setTextColor(0xff14212c.toInt())
         recharge.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xffdce7ee.toInt(), 0xffaebfcc.toInt())).apply { cornerRadius = dp(18).toFloat() }
@@ -94,7 +96,7 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
         privacy.visibility = View.GONE
         privacy.setOnClickListener { controller.showPrivacyOptions() }
         addView(privacy, LayoutParams(-1, -2))
-        addView(label("Local reserve · Offline countdown", 12f, 0xffa9becb.toInt()).apply { setPadding(0, dp(14), 0, 0) })
+        addView(label("Recharge. Connect. Drive.", 12f, 0xffa9becb.toInt()).apply { setPadding(0, dp(14), 0, 0) })
     }
 
     fun refresh() {
@@ -131,6 +133,31 @@ class ReserveCard(private val activity: Activity, private val safe: () -> Boolea
     fun dispose() {
         removeCallbacks(ticker)
         controller.close()
+    }
+
+    private inner class PlayMark : android.graphics.drawable.Drawable() {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun getIntrinsicWidth() = dp(18)
+        override fun getIntrinsicHeight() = dp(18)
+        override fun draw(canvas: Canvas) {
+            val r = bounds
+            val cx = r.exactCenterX()
+            val cy = r.exactCenterY()
+            val radius = minOf(r.width(), r.height()) * .45f
+            p.color = 0xff14212c.toInt()
+            canvas.drawCircle(cx, cy, radius, p)
+            p.color = 0xffdce7ee.toInt()
+            val triangle = Path().apply {
+                moveTo(cx-radius*.25f, cy-radius*.45f)
+                lineTo(cx+radius*.48f, cy)
+                lineTo(cx-radius*.25f, cy+radius*.45f)
+                close()
+            }
+            canvas.drawPath(triangle, p)
+        }
+        override fun setAlpha(alpha: Int) { p.alpha = alpha }
+        override fun setColorFilter(filter: ColorFilter?) { p.colorFilter = filter }
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     private inner class Shield : View(activity) {
