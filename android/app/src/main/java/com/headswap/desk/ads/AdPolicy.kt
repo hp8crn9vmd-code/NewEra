@@ -48,6 +48,7 @@ object AdPolicy {
         if (cfg == null || !cfg.enabled || c.carActive || c.setupIncomplete) return false
         if (c.daysSinceInstall < cfg.quietDays) return false
         if (cfg.unitFor(AdSlot.FULLSCREEN, c.today) == null) return false
-        return c.nowMs >= unlockedUntilMs
+        // An unlock that ends more than 7 days from now means the phone's clock was set back: not valid.
+        return c.nowMs >= unlockedUntilMs || unlockedUntilMs - c.nowMs > UNLOCK_MS
     }
 }
