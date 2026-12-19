@@ -93,7 +93,7 @@ class ReserveTestAds(
         RewardedAd.load(activity, if (PRODUCTION_ENABLED) PRODUCTION_UNIT else TEST_UNIT, AdRequest.Builder().build(),
             object : RewardedAdLoadCallback() {
                 override fun onAdFailedToLoad(error: LoadAdError) {
-                    if (current(attempt)) finish("No test video available")
+                    if (current(attempt)) finish(AdIntegrity.classify(error.domain, error.code).message)
                 }
                 override fun onAdLoaded(ad: RewardedAd) {
                     if (!current(attempt)) return
