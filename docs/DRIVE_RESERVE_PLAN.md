@@ -1,0 +1,30 @@
+# NewEra Drive Reserve
+Status: Phase 01.01 complete (isolated branch); implementation pending.
+
+## Release 1 — Integration
+- [x] 01.01 Isolate development from main.
+- [ ] 01.02 Audit current advertising and connection entry points.
+- [ ] 01.03 Remove Adsterra runtime, legacy auto-connect advertising gates and remote ad scripts.
+- [ ] 01.04 Integrate Google Mobile Ads SDK and consent handling. Use official test ads in development.
+- [ ] 01.05 Implement reserve accounting: 12 hours per verified reward, maximum 60 hours; no duplicate grants, no overflow, no clock rollback benefit.
+- [ ] 01.06 Implement premium automotive five-segment reserve UI on phone only.
+- [ ] 01.07 Keep normal app usage available when users decline ads; reserve unlocks optional enhancements only. No ads during connection, driving or active sessions.
+- [ ] 01.08 Implement signed server-side reward verification, idempotency and offline entitlement recovery. Production grants blocked until backend is configured and verified.
+- [ ] 01.09 Test no-fill, cancellation, duplicate callbacks, expiry, reconnect, process death, offline and safety.
+- [ ] 01.10 Build one test APK after checks pass.
+
+## Release 2 — Validation
+- [ ] 02.01 Field test USB/Wi-Fi and OEM priority; compare performance against baseline.
+- [ ] 02.02 Validate privacy, consent, AdMob readiness and actual ad availability.
+- [ ] 02.03 Measure fill, revenue and retention without artificial impressions.
+- [ ] 02.04 Fix verified defects and run regression suite.
+- [ ] 02.05 Build final candidate and review before merging.
+
+## Configuration
+App ID: ca-app-pub-3607960472847022~6824798069
+Production rewarded unit: ca-app-pub-3607960472847022/7531375076
+Android rewarded test unit: ca-app-pub-3940256099942544/5224354917
+Production serving remains subject to Google review and limits for unpublished apps.
+No changes to CarLife protocol, video, audio, touch or USB/Wi-Fi transport unless a verified regression requires a fix.
+No release or completion claim without test evidence. No production ads for developer self-testing.
+Open decisions: exact optional premium features, entitlement time semantics, verification backend hosting and privacy configuration.
