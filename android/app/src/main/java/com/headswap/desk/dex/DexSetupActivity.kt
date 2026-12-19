@@ -709,7 +709,7 @@ open class DexSetupActivity : Activity() {
 
         reserveCard?.dispose()
         reserveCard = com.headswap.desk.reserve.ReserveCard(this) {
-            reserveResumed && !wizardStep && homePage.visibility == View.VISIBLE &&
+            reserveResumed && !wizardStep && setupMissing().isEmpty() && !prefs.autoConnectUsb && homePage.visibility == View.VISIBLE &&
                 homePage.isShown && display?.displayId == android.view.Display.DEFAULT_DISPLAY &&
                 !accessChoiceLocked() && !CarLifeState.running &&
                 runCatching { getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() }.getOrDefault(false)
