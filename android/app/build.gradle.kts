@@ -20,8 +20,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 57
-        versionName = "0.0.1"
+        versionCode = 58
+        versionName = "0.0.2"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         // Head-unit RSA key for CarLife authentication: never committed. CI passes the repository secret MY as
@@ -66,6 +66,11 @@ android {
 
     buildTypes {
         release {
+            // Phone activation proves ownership of the ADB session by reading this
+            // installation's private request file with `run-as`, which only works for
+            // debuggable packages. Upstream HeadSwap Desktop ships debug builds for the
+            // same reason, so the signed release keeps that property.
+            isDebuggable = true
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }
