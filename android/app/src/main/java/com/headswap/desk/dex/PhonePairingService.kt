@@ -143,7 +143,9 @@ class PhonePairingService : Service() {
                 publish(Phase.CHECKING, "Checking NewEra readiness…")
                 if (PhonePairingPromptPolicy.offer(DesktopActivationCoordinator.isReady(this), forcePair,
                         step == DesktopReadinessPolicy.Step.RECONFIGURATION_REQUIRED)) {
-                    showCode(null, optional = true)
+                    // A phone that was never paired always needs a code: post the entry right away,
+                    // together with the Wireless debugging page the app opens.
+                    showCode(null, optional = prefs.hasPaired && !forcePair)
                 }
                 worker = Thread({ activate(forcePair) }, "headswap-desk-activation").also { it.start() }
             }
@@ -543,7 +545,7 @@ class PhonePairingService : Service() {
 
     private fun codeNotification(text: String, allowReply: Boolean = true): Notification {
         val promptToken = codeGate?.token()
-        val settings = PendingIntent.getActivity(this, 8, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS), PendingIntent.FLAG_IMMUTABLE)
+        val settings = PendingIntent.getActivity(this, 8, wirelessDebuggingIntent(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CODE_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_headswap)
             .setLargeIcon(BrandArtwork.bitmap(resources))
@@ -611,6 +613,15 @@ class PhonePairingService : Service() {
 
     companion object {
         @Volatile private var currentInstance: PhonePairingService? = null
+
+        /** Developer options scrolled to and highlighting “Wireless debugging” where Settings supports it. */
+        internal fun wirelessDebuggingIntent(): Intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+            .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", "toggle_adb_wireless") })
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        internal fun wirelessDebuggingOn(context: Context): Boolean =
+            runCatching { Settings.Global.getString(context.contentResolver, "adb_wifi_enabled") }.getOrNull() == "1"
 
         /** Same one-use reply capability as SystemUI; never persisted or logged. */
         internal fun replyAttempt(): String? = currentInstance?.let {

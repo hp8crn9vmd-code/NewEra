@@ -6,7 +6,7 @@ internal object DesktopStatusBadgePolicy {
         CONNECTED("Connected", DesktopSetupViews.Tone.SUCCESS),
         CONNECTING("Connecting", DesktopSetupViews.Tone.PROGRESS),
         NEEDS_ATTENTION("Needs attention", DesktopSetupViews.Tone.ATTENTION),
-        ACTIVATION_NEEDED("Activation needed", DesktopSetupViews.Tone.ATTENTION),
+        ACTIVATION_NEEDED("Activation needed", DesktopSetupViews.Tone.WARNING),
         NOT_CONNECTED("Not connected", DesktopSetupViews.Tone.NEUTRAL),
     }
 
