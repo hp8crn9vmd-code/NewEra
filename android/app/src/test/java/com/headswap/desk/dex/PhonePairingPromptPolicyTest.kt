@@ -126,4 +126,9 @@ class PhonePairingPromptPolicyTest {
         assertEquals(prompt, gate.token())
         assertFalse(retry.fresh(DexEndpoint("127.0.0.1", 0), true to 1))
     }
+
+    @Test fun freshPairingWaitsLongerBeforeAskingForAnotherCode() {
+        org.junit.Assert.assertEquals(45_000L, PhonePairingPromptPolicy.savedRetryGraceMs(5_000L))
+        org.junit.Assert.assertEquals(8_000L, PhonePairingPromptPolicy.savedRetryGraceMs(Long.MAX_VALUE))
+    }
 }

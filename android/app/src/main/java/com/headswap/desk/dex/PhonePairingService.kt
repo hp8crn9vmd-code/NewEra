@@ -69,6 +69,8 @@ class PhonePairingService : Service() {
     @Volatile private var connection: DexEndpoint? = null
     @Volatile private var cancelled = false
     @Volatile private var waitingCode = false
+    /** Elapsed time of the last accepted pairing; a fresh pairing never asks for another code at once. */
+    @Volatile private var pairedAt = -1L
     @Volatile private var dispatched = false
     @Volatile private var destroyed = false
     @Volatile private var finished = false
@@ -394,11 +396,22 @@ class PhonePairingService : Service() {
 
     /** An unavailable listener is not evidence that Android revoked the saved key. */
     private fun waitForSavedConnectionOrCode() {
-        val deadline = SystemClock.elapsedRealtime() + CODE_TIMEOUT_MS
-        showCode(null, savedRetryAllowed = true)
+        val now = SystemClock.elapsedRealtime()
+        val deadline = now + CODE_TIMEOUT_MS
+        // Android needs a few seconds to announce the debugging port (longer right after pairing).
+        // Only if it stays silent is the optional code entry shown again.
+        val sincePairing = if (pairedAt < 0) Long.MAX_VALUE else now - pairedAt
+        val promptAt = now + PhonePairingPromptPolicy.savedRetryGraceMs(sincePairing)
+        var prompted = false
+        update(if (sincePairing < PhonePairingPromptPolicy.FRESH_PAIRING_MS) "Paired. Connecting to wireless debugging…"
+            else "Connecting with the saved pairing…", Phase.CHECKING)
         refreshPairingDiscovery()
         while (SystemClock.elapsedRealtime() < deadline) {
             checkActive()
+            if (!prompted && SystemClock.elapsedRealtime() >= promptAt) {
+                prompted = true
+                showCode(null, savedRetryAllowed = true)
+            }
             if (codeGate?.hasCode() == true) return
             ensureDiscovery()
             val environment = PhoneAdbEndpointRequest.environment(this)
@@ -448,7 +461,11 @@ class PhonePairingService : Service() {
                         checkActive()
                     } finally { pairingRequest = null }
                 }
+                pairedAt = SystemClock.elapsedRealtime()
                 postAttempt { notifications.cancel(CODE_ID) }
+                update("Paired. Connecting to wireless debugging…", Phase.PAIRING)
+                // Pairing restarts discovery; wait for the connect port before the first probe.
+                awaitEndpoint(15_000) { connection }
                 return
             } catch (e: DexAccessException) {
                 if (!PhonePairingPromptPolicy.canRetryWithCode(e.reason)) throw e
