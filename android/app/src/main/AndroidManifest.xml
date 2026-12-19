@@ -99,6 +99,10 @@
         android:enableOnBackInvokedCallback="false"
         android:theme="@style/Theme.Headswap.Dex">
 
+        <!-- AdMob integration; reward requests remain test-only until verification is ready. -->
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3607960472847022~6824798069" />
+
         <activity android:name=".dex.PhonePanelWakeActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonepanel"
             android:resizeableActivity="false" android:hardwareAccelerated="true"
