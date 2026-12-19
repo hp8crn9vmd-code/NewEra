@@ -708,12 +708,17 @@ open class DexSetupActivity : Activity() {
 
 
         reserveCard?.dispose()
-        reserveCard = com.headswap.desk.reserve.ReserveCard(this) {
-            reserveResumed && !wizardStep && !prefs.autoConnectUsb && homePage.visibility == View.VISIBLE &&
-                homePage.isShown && display?.displayId == android.view.Display.DEFAULT_DISPLAY &&
-                !accessChoiceLocked() && !CarLifeState.running &&
-                runCatching { getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() }.getOrDefault(false)
-        }.also { card ->
+        reserveCard = com.headswap.desk.reserve.ReserveCard(this, blockedReason = {
+            when {
+                !reserveResumed || !homePage.isShown || homePage.visibility != View.VISIBLE -> "Open the phone home page"
+                wizardStep -> "Finish the setup screen first"
+                display?.displayId != android.view.Display.DEFAULT_DISPLAY -> "Recharge on the phone only"
+                prefs.autoConnectUsb -> "Turn off Auto Connect to recharge"
+                accessChoiceLocked() || CarLifeState.running -> "Wait until the car session ends"
+                !runCatching { getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() }.getOrDefault(false) -> "Disconnect the car USB cable"
+                else -> null
+            }
+        }).also { card ->
             home.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
         }
         val options = ui.section(home, "Options")
