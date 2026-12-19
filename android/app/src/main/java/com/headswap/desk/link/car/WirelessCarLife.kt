@@ -78,6 +78,10 @@ object WirelessCarLife {
     }
 
     fun start(activity: Activity) {
+        com.headswap.desk.reserve.ReserveConnectionAccess.denial(activity, CarLifeState.running)?.let {
+            CarLifeState.status = it
+            return
+        }
         if (unavailableReason(activity) != null) {
             activity.startActivity(Intent(activity, WirelessSetupActivity::class.java).putExtra(EXTRA_CONNECT, true))
         } else startReady(activity)
@@ -85,7 +89,8 @@ object WirelessCarLife {
 
     /** Also used by the explicit notification action; never grants permissions itself. */
     fun startReady(context: Context): Boolean {
-        val reason = unavailableReason(context)
+        val reason = com.headswap.desk.reserve.ReserveConnectionAccess.denial(context, CarLifeState.running)
+            ?: unavailableReason(context)
         if (reason != null) {
             CarLifeState.status = reason
             return false

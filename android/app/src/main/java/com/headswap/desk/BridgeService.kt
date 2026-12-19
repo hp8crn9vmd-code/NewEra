@@ -301,6 +301,7 @@ class BridgeService : Service() {
 
     /** Перезапуск после убийства процесса: состояние потеряно; выбранная машина рядом по Bluetooth - ждём её, как по ACL_CONNECTED. */
     private fun onStickyRestart() {
+        reserveDenial()?.let { rejectReserveStart(it); return }
         AppLog.i("сервис: перезапущен системой после убийства процесса")
         val mac = CarProfile(this).btMac
         if (!BuildConfig.WIRELESS_BETA || mac == null || WirelessCarLife.unavailableReason(this) != null) {
@@ -313,6 +314,16 @@ class BridgeService : Service() {
             if (session != null || wifiBMode || stopRequested) return@check      // пока проверяли, пришла команда (ACL, кабель, Стоп)
             if (near) onCarAuto() else if (host == null && !linkWaiting) finish()
         }
+    }
+
+    private fun reserveDenial() = com.headswap.desk.reserve.ReserveConnectionAccess.denial(this, session != null)
+
+    /** Cancel a pending start only; never tear down an established connection due to reserve expiry. */
+    private fun rejectReserveStart(reason: String) {
+        check(session == null)
+        cancelWirelessWaiting("reserve empty")
+        CarLifeState.status = reason
+        failStart()
     }
 
     private fun command(intent: Intent?) {
@@ -332,6 +343,7 @@ class BridgeService : Service() {
             }
             return
         }
+        if (intent?.action != ACTION_WIFI_B_AUTO_OFF) reserveDenial()?.let { rejectReserveStart(it); return }
         // автостарт по Bluetooth машины: обрабатываем до проверки session, при идущей сессии нужен только флаг
         if (session == null && com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(this)) {
             CarLifeState.status = "Finishing desktop activation check…"
@@ -475,6 +487,7 @@ class BridgeService : Service() {
      * адреса из подсетей, куда идёт маяк. Хотспот включает человек. Пока только debug-вход (`--ez debug_wifi_b true`).
      */
     private fun startWifiB() {
+        reserveDenial()?.let { rejectReserveStart(it); return }
         CarLifeState.wireless = waitingText("…")
         // телефон уже в сети машины (WifiNetworkSpecifier): маяк и ответчик только в ней, сокеты привязаны к этой сети
         val carIface = carNetImpl?.ifaceName
@@ -638,6 +651,7 @@ class BridgeService : Service() {
 
     /** ACL_CONNECTED выбранной машины: ждать по Wi-Fi, пока она рядом. Идущую сессию (USB или воздух) не трогаем. */
     private fun onCarAuto() {
+        reserveDenial()?.let { rejectReserveStart(it); return }
         Actions.observeUsbConnection(this)
         if (Actions.isManualConnect() && Actions.isUsbAutoStartStopped()) {
             // Manual connection: the car coming into range never starts CarLife by itself.
@@ -908,6 +922,7 @@ class BridgeService : Service() {
     }
 
     private fun startTcp6(kind: String, bind: String, waitMs: Long, beacon: HotspotBeacon?) {
+        reserveDenial()?.let { rejectReserveStart(it); return }
         if (linkWaiting) {
             AppLog.i("сервис: $kind: уже жду ГУ, повторный старт игнорирую")
             return
@@ -1003,6 +1018,13 @@ class BridgeService : Service() {
     }
 
     private fun startSession(transport: CarTransport) {
+        // Revalidate when an asynchronously accepted transport actually arrives.
+        // A new session at zero cannot bypass the UI, permission or Bluetooth gates.
+        reserveDenial()?.let { reason ->
+            transport.close()
+            rejectReserveStart(reason)
+            return
+        }
         lastSessionWasUsb = transport.caps.kind == TransportCaps.USB_AOA.kind
         physicalUsbDetached = false
         main.removeCallbacks(usbToAirTick)

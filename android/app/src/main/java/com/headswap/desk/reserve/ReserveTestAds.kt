@@ -29,8 +29,10 @@ class ReserveTestAds(
 ) {
     private val testStore = ReserveTestStore(activity)
     private val localStore = LocalReserveStore(activity)
-    private fun remaining() = if (PRODUCTION_ENABLED) localStore.remainingSeconds() else testStore.remaining()
-    private fun canRecharge() = if (PRODUCTION_ENABLED) localStore.canRecharge() else remaining() <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+    internal fun rechargeIssue(): String? = if (PRODUCTION_ENABLED) {
+        if (localStore.canRecharge()) null else "Reserve recharge unavailable"
+    } else testStore.rechargeIssue()
+    private fun canRecharge() = rechargeIssue() == null
     private fun credit(id: String) = if (PRODUCTION_ENABLED) localStore.recordEarnedReward(id) else testStore.recordTestReward(id)
     fun isBusy(): Boolean = busy
     private val consent = UserMessagingPlatform.getConsentInformation(activity)
@@ -94,7 +96,7 @@ class ReserveTestAds(
         check(Looper.myLooper() == Looper.getMainLooper())
         if (busy || !alive()) return
         if (!canRecharge()) {
-            onStatus("Reserve full")
+            onStatus(rechargeIssue() ?: "Reserve recharge unavailable")
             return
         }
         busy = true
@@ -194,7 +196,11 @@ class ReserveTestAds(
         var credited = false
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
-                if (current(attempt)) finish(if (credited) "Reserve recharged" else "No reward recorded")
+                if (current(attempt)) finish(when {
+                    credited -> "Reserve recharged"
+                    creditAttempted -> "Reward received but not saved (RV-CREDIT)"
+                    else -> "No reward recorded"
+                })
             }
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                 if (current(attempt)) {
@@ -207,7 +213,13 @@ class ReserveTestAds(
         ad.show(activity) {
             if (!creditAttempted) {
                 creditAttempted = true
-                credited = credit(requestId)
+                credited = runCatching { credit(requestId) }.getOrDefault(false)
+                if (!credited) Log.w(TAG, "Earned reward could not be saved (RV-CREDIT)")
+                // Mediation can deliver reward after dismissal. Preserve the earned
+                // credit and refresh status without replacing a newer recharge attempt.
+                if (!busy && !closed && alive()) onStatus(
+                    if (credited) "Reserve recharged" else "Reward received but not saved (RV-CREDIT)"
+                )
             }
         }
     }

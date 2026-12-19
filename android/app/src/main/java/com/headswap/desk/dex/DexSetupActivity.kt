@@ -4,6 +4,7 @@ import com.headswap.desk.link.ReceiverAudioCalibration
 import android.Manifest
 import android.app.Activity
 import com.headswap.desk.reserve.ReserveBlock
+import com.headswap.desk.reserve.ReserveConnectionAccess
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -1362,6 +1363,8 @@ open class DexSetupActivity : Activity() {
     /** Every backend prepares its access first; only this continuation chooses a transport. */
     private fun readyWithDesktop() {
         if (!visible || stopped) return
+        // Wizard activation remains independent of reserve; only transport continuation is gated.
+        if (!wizardStep && blockReserveStart(explicit = false)) return
         if (!DesktopAccess.isReadyForProjection(this)) { showAccessSetup(); return }
         if (wizardStep) {
             showState("Access active", "Tap “Finish setup”, then connect the head unit.")
@@ -2083,7 +2086,10 @@ open class DexSetupActivity : Activity() {
             connectionPending = armed || monitorBridge && BridgeService.alive,
         )
         connectionButtonState = state
-        connectButton.updateText(state.label)
+        val reserveDenied = state == DesktopConnectionButtonPolicy.State.IDLE &&
+            ReserveConnectionAccess.denial(this, establishedSession = CarLifeState.running) != null
+        val displayLabel = if (reserveDenied) "Recharge to connect" else state.label
+        connectButton.updateText(displayLabel)
         val fill = when (state) {
             DesktopConnectionButtonPolicy.State.IDLE -> NewEraPalette.successFill
             DesktopConnectionButtonPolicy.State.CONNECTING, DesktopConnectionButtonPolicy.State.CONNECTED -> NewEraPalette.dangerFill
@@ -2098,11 +2104,12 @@ open class DexSetupActivity : Activity() {
         val logVisibility = if (DesktopStatusBadgePolicy.offersLog(badge)) View.VISIBLE else View.GONE
         if (statusLogButton.visibility != logVisibility) statusLogButton.visibility = logVisibility
         connectButton.isEnabled = !phoneLaunchCommitted && !PhonePairingService.active
-        connectButton.contentDescription = state.label
+        connectButton.contentDescription = displayLabel
         connectButton.tooltipText = null
         val showCancelHint = state == DesktopConnectionButtonPolicy.State.CONNECTING
-        connectButtonHint.visibility = if (showCancelHint) View.VISIBLE else View.GONE
-        if (showCancelHint) connectButtonHint.updateText("Cancel the current connection attempt.")
+        connectButtonHint.visibility = if (showCancelHint || reserveDenied) View.VISIBLE else View.GONE
+        if (reserveDenied) connectButtonHint.updateText("A positive Reserve is required to start a new connection. Setup is available.")
+        else if (showCancelHint) connectButtonHint.updateText("Cancel the current connection attempt.")
 
     }
 
@@ -2154,8 +2161,19 @@ open class DexSetupActivity : Activity() {
         }
     }
 
+    private fun blockReserveStart(explicit: Boolean): Boolean {
+        val denial = ReserveConnectionAccess.denial(this, establishedSession = CarLifeState.running) ?: return false
+        cancelContinuation()
+        showState("Reserve empty", "Recharge Reserve before connecting. Setup remains available.")
+        if (explicit) reserveCard?.let { card ->
+            card.requestRectangleOnScreen(android.graphics.Rect(0, 0, card.width, card.height), false)
+        }
+        return true
+    }
+
     private fun beginConnect(explicit: Boolean) {
         if (!visible || endingComputerAccess || phoneLaunchCommitted || PhonePairingService.active) return
+        if (blockReserveStart(explicit)) return
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, prefs.accessMode)) {
             if (explicit) showBackendHandoff(prefs.accessMode)
             else showState("End the previous activation", "Tap “End access and close NewEra”, then open the app to connect via ${accessLabel(prefs.accessMode)}.")

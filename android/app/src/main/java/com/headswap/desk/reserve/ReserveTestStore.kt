@@ -25,7 +25,20 @@ class ReserveTestStore(context: Context) {
     }
 
     fun remaining(): Long = synchronized(lock) {
-        remainingAt(SystemClock.elapsedRealtime(), bootCount())
+        runCatching { remainingAt(SystemClock.elapsedRealtime(), bootCount()) }.getOrDefault(0L)
+    }
+
+    /** Distinguish unavailable storage from an empty or full test balance. */
+    internal fun rechargeIssue(): String? = synchronized(lock) {
+        runCatching {
+            val boot = bootCount()
+            if (boot < 0) return@runCatching "Reserve storage unavailable (RV-BOOT)"
+            if (prefs.getStringSet("seen", emptySet()).orEmpty().size >= 10_000)
+                return@runCatching "Reserve reward history is full (RV-HISTORY)"
+            val seconds = remainingAt(SystemClock.elapsedRealtime(), boot)
+            if (seconds > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS)
+                ReserveBlock.noSpaceMessage(seconds) else null
+        }.getOrElse { "Reserve storage unavailable (RV-STORE)" }
     }
 
     /**

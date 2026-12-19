@@ -79,7 +79,14 @@ internal class ReserveCard(
         }, LayoutParams(0, -2, 1f))
         addView(brandRow, LayoutParams(-1, -2))
         if (!ReserveTestAds.PRODUCTION_ENABLED) {
-            addView(label("Test reserve · no commercial rewards", 12f, NewEraPalette.textSecondary).apply {
+            addView(label(if (ReserveConnectionAccess.labEnabled)
+                "Connection-lock lab · test rewards only" else "Test reserve · no commercial rewards",
+                12f, NewEraPalette.textSecondary).apply {
+                setPadding(0, dp(10), 0, 0)
+            }, LayoutParams(-1, -2))
+        }
+        if (ReserveConnectionAccess.labEnabled) {
+            addView(label("12 hours allow new connections in this lab. At zero, setup remains available. An established connection is never interrupted.", 13f, NewEraPalette.textSecondary).apply {
                 setPadding(0, dp(10), 0, 0)
             }, LayoutParams(-1, -2))
         }
@@ -214,7 +221,7 @@ internal class ReserveCard(
             if (accessibleLayout) {
                 nativeTimer.text = time
                 nativeTimer.contentDescription = spoken
-                val state = if (seconds == 0L) "Recharge required" else if (ReserveTestAds.PRODUCTION_ENABLED) "Reserve active" else "Test reserve active"
+                val state = if (seconds == 0L && ReserveConnectionAccess.labEnabled) "New connection locked" else if (seconds == 0L) "Recharge required" else if (ReserveTestAds.PRODUCTION_ENABLED) "Reserve active" else "Test reserve active"
                 if (nativeState.text.toString() != state) nativeState.text = state
             } else {
                 gauge.seconds = seconds
@@ -224,8 +231,8 @@ internal class ReserveCard(
         }
         val busy = controller.isBusy()
         val reason = blockedReason()
-        val room = if (ReserveTestAds.PRODUCTION_ENABLED) localStore.canRecharge()
-            else seconds <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+        val rechargeIssue = controller.rechargeIssue()
+        val room = rechargeIssue == null
         privacy.visibility = if (controller.privacyOptionsRequired()) View.VISIBLE else View.GONE
         privacy.isEnabled = !busy && reason == null
         recharge.isEnabled = !busy && reason == null && room
@@ -233,7 +240,7 @@ internal class ReserveCard(
         val message = when {
             busy -> lastStatus
             reason != null -> reason.message
-            !room -> ReserveBlock.noSpaceMessage(seconds)
+            !room -> rechargeIssue ?: "Reserve recharge unavailable"
             else -> lastStatus
         }
         if (status.text.toString() != message) status.text = message
@@ -379,7 +386,7 @@ internal class ReserveCard(
             val remainingLabel = "T I M E  R E M A I N I N G"
             fitText(remainingLabel, dp(11)*scale, labelWidth)
             canvas.drawText(remainingLabel, cx, cy+dp(24)*scale, paint)
-            val state = if (seconds > 0) if (ReserveTestAds.PRODUCTION_ENABLED) "RESERVE ACTIVE" else "TEST RESERVE ACTIVE" else "RECHARGE REQUIRED"
+            val state = if (seconds > 0) if (ReserveTestAds.PRODUCTION_ENABLED) "RESERVE ACTIVE" else "TEST RESERVE ACTIVE" else if (ReserveConnectionAccess.labEnabled) "CONNECTION LOCKED" else "RECHARGE REQUIRED"
             fitText(state, dp(11)*scale, labelWidth)
             canvas.drawText(state, cx, cy+dp(47)*scale, paint)
         }

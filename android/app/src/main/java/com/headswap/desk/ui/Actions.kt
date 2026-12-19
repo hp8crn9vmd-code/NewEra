@@ -100,6 +100,12 @@ object Actions {
     @Synchronized fun scan(ctx: Context, reason: String, retryPermission: Boolean = false): UsbScanResult {
         try {
             observeUsbConnection(ctx)
+            val reserveDenial = com.headswap.desk.reserve.ReserveConnectionAccess.denial(ctx, CarLifeState.running)
+            if (reserveDenial != null) {
+                usbGate.reset()
+                CarLifeState.status = reserveDenial
+                return publish(UsbScanState.WAITING_FOR_ACCESSORY, reserveDenial, reason)
+            }
             if (WirelessPrefs(ctx).mode == CarLifeConnectionMode.WIFI) {
                 usbGate.reset()
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY, "CarLife over Wi-Fi selected", reason)

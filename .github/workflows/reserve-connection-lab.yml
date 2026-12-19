@@ -1,0 +1,51 @@
+name: Reserve connection lock — isolated lab preflight
+on:
+  push:
+    branches: [feature/reserve-connection-lab]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+      - name: Safety guard (test rewards only)
+        run: |
+          set -euo pipefail
+          grep -q 'const val PRODUCTION_ENABLED = false' app/src/main/java/com/headswap/desk/reserve/ReserveTestAds.kt
+          grep -q 'ca-app-pub-3940256099942544/5224354917' app/src/main/java/com/headswap/desk/reserve/ReserveTestAds.kt
+          grep -q 'buildConfigField("boolean", "RESERVE_CONNECTION_LAB", "false")' app/build.gradle.kts
+          test ! -d app/src/main/java/com/headswap/desk/gemini
+      - name: Verify lab and compile device probes without packaging
+        run: ./gradlew --no-daemon -Pnewera.reserve.connection.lab=true :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:compileDebugAndroidTestJavaWithJavac
+      - name: Report test counts
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files = list(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          if not files:
+              raise SystemExit("No test reports")
+          totals = {k:0 for k in ("tests","failures","errors","skipped")}
+          for file in files:
+              root=ET.parse(file).getroot()
+              for key in totals: totals[key]+=int(root.get(key,"0"))
+          print(totals)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reserve-connection-lab-tests
+          path: android/app/build/test-results/testDebugUnitTest/

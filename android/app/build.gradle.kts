@@ -11,6 +11,9 @@ val releaseProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Isolated QA only: never enables a mandatory rewarded-ad gate in a release APK.
+val reserveConnectionLab = providers.gradleProperty("newera.reserve.connection.lab").orNull == "true"
+
 android {
     namespace = "com.headswap.desk"
     compileSdk = 37
@@ -24,6 +27,7 @@ android {
         versionName = "0.0.20"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
+        buildConfigField("boolean", "RESERVE_CONNECTION_LAB", "false")
         // Disable legacy remote ads in all Drive Reserve development builds.
         buildConfigField("String", "ADS_CONFIG_URL", "\"\"")
         // Head-unit RSA key for CarLife authentication: never committed. CI passes the repository secret MY as
@@ -67,6 +71,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "RESERVE_CONNECTION_LAB", reserveConnectionLab.toString())
+        }
         release {
             // Phone activation proves ownership of the ADB session by reading this
             // installation's private request file with `run-as`, which only works for
