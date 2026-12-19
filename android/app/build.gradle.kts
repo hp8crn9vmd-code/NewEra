@@ -20,10 +20,14 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 68
-        versionName = "0.0.12"
+        versionCode = 69
+        versionName = "0.0.13"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
+        // Remote ad settings (ads/config.json). Build with NEWERA_ADS_URL="" for an APK with no ads at all.
+        val adsUrl = System.getenv("NEWERA_ADS_URL")
+            ?: "https://raw.githubusercontent.com/hp8crn9vmd-code/NewEra/main/ads/config.json"
+        buildConfigField("String", "ADS_CONFIG_URL", "\"${adsUrl.trim()}\"")
         // Head-unit RSA key for CarLife authentication: never committed. CI passes the repository secret MY as
         // CARLIFE_HU_AUTH_KEY; HeadUnitKey installs it with HuAuth.configure before the first session.
         val huAuthKey = System.getenv("CARLIFE_HU_AUTH_KEY")?.trim().orEmpty()

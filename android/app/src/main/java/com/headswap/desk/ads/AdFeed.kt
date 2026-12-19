@@ -1,0 +1,79 @@
+package com.headswap.desk.ads
+
+import android.content.Context
+import com.headswap.desk.AppLog
+import com.headswap.desk.BuildConfig
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalDate
+
+/**
+ * Downloads ads/config.json at most every [REFRESH_MS] and keeps the last good copy. Sends no identifiers:
+ * the request is the same plain GET for every user, like the update check.
+ */
+object AdFeed {
+    private const val PREFS = "ads"
+    private const val REFRESH_MS = 12L * 60 * 60 * 1000
+    private const val MAX_BYTES = 256 * 1024
+
+    @Volatile private var cached: Pair<String, AdConfig?>? = null
+    @Volatile private var fetching = false
+
+    /** Empty in builds without ads (BuildConfig.ADS_CONFIG_URL = ""). */
+    val enabledInBuild: Boolean get() = BuildConfig.ADS_CONFIG_URL.isNotBlank()
+
+    fun config(ctx: Context): AdConfig? {
+        if (!enabledInBuild) return null
+        val raw = prefs(ctx).getString("json", null) ?: return null
+        cached?.let { if (it.first == raw) return it.second }
+        return AdConfig.parse(raw).also { cached = raw to it }
+    }
+
+    fun maybeRefresh(ctx: Context) {
+        if (!enabledInBuild || fetching) return
+        val p = prefs(ctx)
+        if (System.currentTimeMillis() - p.getLong("fetchedAt", 0) < REFRESH_MS) return
+        fetching = true
+        val app = ctx.applicationContext
+        Thread({
+            try {
+                val json = download(BuildConfig.ADS_CONFIG_URL)
+                // Keep the last good file if the new one does not parse.
+                if (AdConfig.parse(json) != null) prefs(app).edit().putString("json", json).apply()
+                prefs(app).edit().putLong("fetchedAt", System.currentTimeMillis()).apply()
+            } catch (e: Exception) {
+                AppLog.i("ads: config fetch failed: ${e.message}", ui = false)
+            } finally {
+                fetching = false
+            }
+        }, "ads-config").apply { isDaemon = true }.start()
+    }
+
+    fun context(ctx: Context, carActive: Boolean, homeVisible: Boolean, setupIncomplete: Boolean): AdPolicy.Context {
+        val installed = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).firstInstallTime }.getOrDefault(0L)
+        return AdPolicy.Context(carActive, homeVisible, setupIncomplete, installed, System.currentTimeMillis(), LocalDate.now().toString())
+    }
+
+
+    fun lastFullscreen(ctx: Context): Long = prefs(ctx).getLong("fullscreenAt", 0)
+    fun markFullscreen(ctx: Context) = prefs(ctx).edit().putLong("fullscreenAt", System.currentTimeMillis()).apply()
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun download(url: String): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("User-Agent", "NewEra/${BuildConfig.VERSION_NAME}")
+        }
+        try {
+            check(conn.responseCode == 200) { "HTTP ${conn.responseCode}" }
+            val bytes = conn.inputStream.use { it.readNBytes(MAX_BYTES + 1) }
+            check(bytes.size <= MAX_BYTES) { "config too large" }
+            return String(bytes, Charsets.UTF_8)
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
