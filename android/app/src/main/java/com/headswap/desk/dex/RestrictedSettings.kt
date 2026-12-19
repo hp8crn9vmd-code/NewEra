@@ -35,18 +35,38 @@ internal object RestrictedSettings {
         context.getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(context, ClusterNavigationListener::class.java))
 
-    /** Shown only while it actually blocks something NewEra still needs. */
-    fun blocking(context: Context): Boolean =
-        RestrictedSettingsPolicy.blocking(allowed(context), notificationAccessGranted(context))
+    /**
+     * Status as shown to the user. Granted notification access proves the switch is on. Many phones
+     * (and Android 15+) keep the old app-op at "allowed" while still blocking, so "allowed" without
+     * notification access is reported as unknown, never as done.
+     */
+    fun status(context: Context): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return RestrictedSettingsPolicy.status(allowed(context), notificationAccessGranted(context))
+    }
 
-    fun guide(activity: Activity) {
+    /** The home card: until notification access works or the user hides it. */
+    fun blocking(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && status(context) != true &&
+            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HIDDEN, false)
+
+    fun hideCard(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HIDDEN, true).apply()
+    }
+
+    /** [next] opens notification access directly for a user who already allowed it. */
+    fun guide(activity: Activity, next: (() -> Unit)? = null) {
         AlertDialog.Builder(activity).setTitle("Allow restricted settings")
-            .setMessage("Android locks notification access for apps installed from a file.\n\n" +
-                "1. In App info, tap ⋮ at the top right.\n2. Tap “Allow restricted settings” and confirm.\n3. Come back to NewEra.")
+            .setMessage("Android blocks notification access for apps installed from a file (“App blocked from access”).\n\n" +
+                "1. Open App info.\n2. Tap ⋮ at the top right.\n3. Tap “Allow restricted settings” and confirm.\n4. Come back and turn on notification access.")
+            .apply { if (next != null) setNeutralButton("Already allowed") { _, _ -> next() } }
             .setNegativeButton("Later", null)
             .setPositiveButton("Open App info") { _, _ -> openAppInfo(activity) }
             .show()
     }
+
+    private const val PREFS = "restricted_settings"
+    private const val HIDDEN = "card_hidden"
 
     fun openAppInfo(activity: Activity) {
         runCatching {
@@ -62,4 +82,11 @@ internal object RestrictedSettingsPolicy {
 
     fun blocking(allowed: Boolean?, notificationAccessGranted: Boolean): Boolean =
         allowed == false && !notificationAccessGranted
+
+    /** true: proven on; false: proven off; null: can't be read reliably on this phone. */
+    fun status(allowed: Boolean?, notificationAccessGranted: Boolean): Boolean? = when {
+        notificationAccessGranted -> true
+        allowed == false -> false
+        else -> null
+    }
 }
