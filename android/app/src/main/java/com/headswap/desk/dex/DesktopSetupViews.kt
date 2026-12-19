@@ -301,7 +301,7 @@ internal class DesktopSetupViews(private val context: Context) {
     }
 
     /** One accessible target with a wrapping title and status, rather than a stack of large buttons. */
-    fun navigation(parent: LinearLayout, label: String, summary: String = "", action: () -> Unit): NavigationRow {
+    fun navigation(parent: LinearLayout, label: String, summary: String = "", icon: Int? = null, action: () -> Unit): NavigationRow {
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(64)
@@ -321,6 +321,11 @@ internal class DesktopSetupViews(private val context: Context) {
             }
             setOnClickListener { action() }
         }
+        if (icon != null) row.addView(ImageView(context).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(secondary)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
         val copy = column().apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
         text(copy, label, 16f, true)
