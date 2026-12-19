@@ -635,7 +635,7 @@ open class DexSetupActivity : Activity() {
         val connection = ui.section(home)
         connectionBadge = ui.statusBadge(connection)
         title = ui.text(connection, "Ready to set up", 22f, true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        hint = ui.text(connection, "", 15f)
+        hint = ui.text(connection, "", 15f).apply { visibility = View.GONE }
         accessHint = ui.text(connection, "", 13f)
         progress = ProgressBar(this).apply {
             visibility = View.GONE

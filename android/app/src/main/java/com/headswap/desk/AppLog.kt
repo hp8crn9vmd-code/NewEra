@@ -35,9 +35,9 @@ object AppLog {
             out = FileOutputStream(f, true)
             file = f
         } catch (e: Exception) {
-            Log.e(TAG, "не открыть файл лога $f", e)
+            Log.e(TAG, "cannot open log file $f", e)
         }
-        i("лог: ${f.absolutePath}")
+        i("log: ${f.absolutePath}")
         i("$TAG ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}), " +
             "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
         CrashLog.install(ctx)
