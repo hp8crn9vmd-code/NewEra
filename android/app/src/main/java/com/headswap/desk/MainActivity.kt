@@ -87,6 +87,7 @@ class MainActivity : Activity() {
         resumed = true
         current()?.onShow()
         handler.post(refresh)
+        com.headswap.desk.update.Updater.maybeCheck(this)
     }
 
     override fun onPause() {

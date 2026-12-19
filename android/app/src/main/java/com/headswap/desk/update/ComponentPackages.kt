@@ -38,22 +38,34 @@ internal object ComponentPackages {
 
     fun download(ctx: Context, spec: DesktopComponent, asset: ComponentAsset): PreparedComponent {
         require(spec == asset.component)
-        var url = URL(asset.url)
+        return fetch(asset.url) { stage(ctx, spec, it, asset) }
+    }
+
+    /** Follows GitHub release-asset redirects, but only to GitHub's own download hosts. */
+    fun <T> fetch(address: String, read: (InputStream) -> T): T {
+        var url = URL(address)
         for (hop in 0..4) {
             require(url.protocol == "https" && url.userInfo == null && url.port in listOf(-1, 443) &&
                 url.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")) {
-                "Unknown component file address."
+                "Unknown download address."
             }
             val conn = ReleaseFeed.connection(url)
             try {
                 when (val status = conn.responseCode) {
-                    200 -> return conn.inputStream.use { stage(ctx, spec, it, asset) }
+                    200 -> return conn.inputStream.use(read)
                     301, 302, 303, 307, 308 -> url = URL(url, checkNotNull(conn.getHeaderField("Location")))
                     else -> error("GitHub HTTP $status")
                 }
             } finally { conn.disconnect() }
         }
         error("Too many GitHub redirects.")
+    }
+
+    /** Puts a fully verified APK where the system installer can read it through [installerIntent]. */
+    fun keepVerified(ctx: Context, file: File, sha: String): File {
+        val final = File(dir(ctx), "$sha.apk")
+        check(file.renameTo(final)) { "Couldn't save the verified APK." }
+        return final
     }
 
     fun stage(ctx: Context, spec: DesktopComponent, input: InputStream, expected: ComponentAsset? = null): PreparedComponent {

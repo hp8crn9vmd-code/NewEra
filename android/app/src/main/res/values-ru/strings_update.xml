@@ -8,12 +8,14 @@
     <string name="upd_status_checking">Проверяю…</string>
     <string name="upd_status_available">Доступна версия %1$s</string>
     <string name="upd_btn_check">Проверить</string>
-    <string name="upd_btn_update_now">Посмотреть обновление</string>
-    <string name="upd_banner_sub">Нажмите, чтобы посмотреть обновление NewEra</string>
+    <string name="upd_btn_update_now">Обновить</string>
+    <string name="upd_banner_sub">Нажмите, чтобы скачать и установить обновление NewEra</string>
     <string name="upd_later">Позже</string>
-    <string name="upd_download">Скачать APK</string>
-    <string name="upd_open_browser">Скачать %1$s из выпуска NewEra на GitHub? Файл будет загружен через браузер.</string>
+    <string name="upd_download">Скачать и установить</string>
+    <string name="upd_open_browser">Скачать %1$s из выпуска NewEra на GitHub? NewEra проверит файл и откроет установщик Android. Настройки сохранятся.</string>
     <string name="upd_err_check">Не удалось проверить обновления: %1$s</string>
     <string name="upd_err_no_release">Нет опубликованных выпусков с APK NewEra</string>
     <string name="upd_no_browser">Нет приложения, которое может открыть ссылку для скачивания</string>
+    <string name="upd_downloading">Загрузка… %1$d МБ</string>
+    <string name="upd_err_download">Не удалось скачать обновление: %1$s</string>
 </resources>

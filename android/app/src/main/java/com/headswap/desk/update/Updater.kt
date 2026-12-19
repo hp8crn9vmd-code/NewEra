@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -19,7 +18,7 @@ class UpdatePrefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("desktop_updates", Context.MODE_PRIVATE)
 
     var enabled: Boolean
-        get() = sp.getBoolean("enabled", false)
+        get() = sp.getBoolean("enabled", true)
         set(v) = sp.edit().putBoolean("enabled", v).apply()
     var lastCheck: Long
         get() = sp.getLong("lastCheck", 0)
@@ -73,14 +72,14 @@ object Updater {
                 val rel = latest()
                 p.save(rel)
                 p.lastCheck = System.currentTimeMillis()
-                AppLog.i("обновления HeadSwap Desktop: ${rel?.tag ?: "нет подходящего выпуска"}, установлена ${BuildConfig.VERSION_NAME}")
+                AppLog.i("NewEra updates: ${rel?.tag ?: "no matching release"}, installed ${BuildConfig.VERSION_NAME}")
                 if (manual) main.post {
                     if (rel == null) toast(app, UiText.res(R.string.upd_err_no_release))
                     else if (!UpdateLogic.isNewer(rel.version, BuildConfig.VERSION_NAME)) toast(app, UiText.res(R.string.upd_status_latest))
                     else if (ctx is Activity && !ctx.isFinishing && !ctx.isDestroyed) start(ctx)
                 }
             } catch (e: Exception) {
-                AppLog.e("обновления HeadSwap Desktop: проверка не удалась", e)
+                AppLog.e("NewEra updates: check failed", e)
                 p.lastCheck = System.currentTimeMillis() - UpdateLogic.CHECK_INTERVAL_MS + UpdateLogic.RETRY_MS
                 val text = UiText.res(R.string.upd_err_check, UiText.raw(e.message ?: e.javaClass.simpleName))
                 error = text
@@ -98,21 +97,56 @@ object Updater {
         return best
     }
 
-    /** The browser downloads only this exact release asset; Android handles installation and signature checks. */
+    @Volatile private var installing = false
+
+    /** Downloads the verified release APK inside the app, then opens the Android installer. */
     fun start(act: Activity) {
         val rel = available(act) ?: return
         AlertDialog.Builder(act)
             .setTitle(act.getString(R.string.upd_status_available, rel.version))
             .setMessage(act.getString(R.string.upd_open_browser, rel.apkName))
-            .setPositiveButton(R.string.upd_download) { _, _ ->
-                try {
-                    act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.apkUrl)).addCategory(Intent.CATEGORY_BROWSABLE))
-                } catch (e: android.content.ActivityNotFoundException) {
-                    toast(act, UiText.res(R.string.upd_no_browser))
-                }
-            }
+            .setPositiveButton(R.string.upd_download) { _, _ -> install(act, rel) }
             .setNegativeButton(R.string.act_cancel, null)
             .show()
+    }
+
+    private fun install(act: Activity, rel: UpdateLogic.Release) {
+        synchronized(this) { if (installing) return; installing = true }
+        val app = act.applicationContext
+        val dialog = AlertDialog.Builder(act)
+            .setTitle(act.getString(R.string.upd_status_available, rel.version))
+            .setMessage(act.getString(R.string.upd_downloading, 0))
+            .setCancelable(false)
+            .create()
+        val worker = Thread({
+            try {
+                val apk = SelfUpdate.download(app, rel) { mb ->
+                    main.post { if (dialog.isShowing) dialog.setMessage(act.getString(R.string.upd_downloading, mb)) }
+                }
+                AppLog.i("NewEra update ${rel.version} downloaded and verified")
+                main.post {
+                    runCatching { dialog.dismiss() }
+                    try {
+                        val target = if (!act.isFinishing && !act.isDestroyed) act else app
+                        val intent = ComponentPackages.installerIntent(app, apk)
+                        if (target !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        target.startActivity(intent)
+                    } catch (e: Exception) {
+                        AppLog.e("NewEra update: installer unavailable", e)
+                        toast(app, UiText.res(R.string.upd_err_download, UiText.raw(e.message ?: e.javaClass.simpleName)))
+                    }
+                }
+            } catch (e: Exception) {
+                AppLog.e("NewEra update: download failed", e)
+                main.post { runCatching { dialog.dismiss() } }
+                toast(app, UiText.res(R.string.upd_err_download, UiText.raw(e.message ?: e.javaClass.simpleName)))
+            } finally {
+                installing = false
+            }
+        }, "newera-update-download")
+        dialog.setButton(AlertDialog.BUTTON_NEGATIVE, act.getString(R.string.act_cancel)) { _, _ -> worker.interrupt() }
+        dialog.show()
+        worker.start()
     }
 
     private fun toast(ctx: Context, text: UiText) {
