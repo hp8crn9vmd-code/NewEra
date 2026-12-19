@@ -504,6 +504,9 @@ class PhonePairingService : Service() {
             publish(Phase.WAITING_CODE, message)
             notifications.notify(PROGRESS_ID, progress(status))
         }
+        // While saved access is still being checked, the code stays available in the app only:
+        // a high-priority code notification is posted only when a code is actually needed.
+        if (optional) return@postAttempt
         if (inAppOnly) notifications.cancel(CODE_ID) else {
             val token = codeGate?.token() ?: return@postAttempt
             val text = if (optional) "Saved access is checked automatically. If you've already opened a dialog with a new Android code, you can enter it now." else message
@@ -635,7 +638,7 @@ class PhonePairingService : Service() {
         private const val PROGRESS_ID = 71
         private const val CODE_ID = 72
         private const val RESULT_ID = 73
-        private const val CODE_TIMEOUT_MS = 5 * 60_000L
+        private const val CODE_TIMEOUT_MS = 30 * 60_000L // the code prompt stays until the user enters it
         @Volatile var active = false
             private set
         @Volatile var status = ""
@@ -728,7 +731,7 @@ class PhonePairingService : Service() {
             if (manager.activeNotifications.none { it.id in setOf(PROGRESS_ID, CODE_ID) }) return
             manager.cancel(PROGRESS_ID)
             manager.cancel(CODE_ID)
-            notifyResult(context, "Access active. You can connect CarLife.")
+            // Success is visible in the app; an extra "access active" notification is only noise.
         }
     }
 }

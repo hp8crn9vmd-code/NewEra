@@ -61,7 +61,9 @@ class DesktopVideoSelectionTest {
         assertFalse(DesktopGeometryPolicy.accepts(1023, 768))
         assertFalse(DesktopGeometryPolicy.accepts(800, 902))
         assertFalse(DesktopGeometryPolicy.accepts(480, 640))
-        assertEquals(DesktopResolution.R1280_720, DesktopResolution.restore(null))
-        assertEquals(DesktopResolution.R1280_720, DesktopResolution.restore("corrupt"))
+        // Unset or unreadable choices follow the head unit's own requested size.
+        assertEquals(DesktopResolution.AUTO, DesktopResolution.restore(null))
+        assertEquals(DesktopResolution.AUTO, DesktopResolution.restore("corrupt"))
+        assertEquals(DesktopResolution.R1280_720, DesktopResolution.restore("R1280_720"))
     }
 }

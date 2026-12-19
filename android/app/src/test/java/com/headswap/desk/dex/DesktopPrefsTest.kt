@@ -163,10 +163,11 @@ class DesktopPrefsTest {
         context.values["desktop_bitrate_mbps"] = 999
         assertEquals(20, DexPrefs(context).desktopBitrateMbps)
     }
-    @Test fun freshDesktopUsesFixed720pAt15FpsAnd128Dpi() {
+    @Test fun freshDesktopFollowsTheHeadUnitAnd128Dpi() {
         val prefs = DexPrefs(MemoryPrefs())
         val video = prefs.desktopVideoSelection()
-        assertEquals(DesktopResolution.R1280_720, prefs.desktopResolution)
+        assertEquals(DesktopResolution.AUTO, prefs.desktopResolution)
+        assertEquals(1024 to 600, video.resolve(1024, 600).let { it.outW to it.outH })
         assertEquals(1280, video.initialGeometry().outW)
         assertEquals(720, video.initialGeometry().outH)
         assertEquals(128, prefs.desktopDensity)

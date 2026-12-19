@@ -32,8 +32,11 @@ enum class DesktopResolution(val title: String, val width: Int, val height: Int)
     R1600_900("1600 × 900", 1600, 900),
     CUSTOM("Custom resolution", 1280, 720);
     companion object {
+        /** Fallback size when the head unit reports none, and for custom-size defaults. */
         val DEFAULT = R1280_720
-        fun restore(value: String?): DesktopResolution = entries.firstOrNull { it.name == value } ?: DEFAULT
+        /** Unless the user picked a size, use exactly what the head unit asks for in VIDEO_ENCODER_INIT. */
+        val INITIAL = AUTO
+        fun restore(value: String?): DesktopResolution = entries.firstOrNull { it.name == value } ?: INITIAL
     }
 }
 
