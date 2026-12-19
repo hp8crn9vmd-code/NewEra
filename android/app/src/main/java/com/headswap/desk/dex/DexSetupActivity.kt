@@ -34,6 +34,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
+import com.headswap.desk.R
 import com.headswap.desk.BridgeService
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.DesktopResolution
@@ -583,15 +584,7 @@ open class DexSetupActivity : Activity() {
         }
         installedVersions = ui.text(headerCopy, "", 12f).apply { setPadding(0, 0, 0, 0) }
         renderInstalledVersions()
-        ui.button(header, "⚙", DesktopSetupViews.Emphasis.QUIET) { openSettings(true) }.apply {
-            contentDescription = "Settings"
-            tooltipText = "Settings"
-            textSize = 20f
-            minWidth = 0
-            minimumWidth = dp(52)
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
-        }
+        ui.iconButton(header, R.drawable.ic_settings, "Settings") { openSettings(true) }
         updateSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
         updateTitle = ui.text(updateSection, "", 18f, true)
         ui.text(updateSection, "Download and install the new NewEra version. Your settings are kept.", 14f)
