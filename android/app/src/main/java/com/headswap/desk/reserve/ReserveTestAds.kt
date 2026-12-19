@@ -85,10 +85,16 @@ class ReserveTestAds(
         consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
             if (!current(attempt)) Unit
             else if (!safe()) finish("Recharge cancelled")
-            else UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
+            else {
+                main.removeCallbacks(timeout)
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
                 if (!current(attempt)) Unit
                 else if (error != null || !consent.canRequestAds() || !safe()) finish("Recharge unavailable")
-                else initialize(attempt)
+                else {
+                    main.postDelayed(timeout, 60_000L)
+                    initialize(attempt)
+                }
+                }
             }
         }, { if (current(attempt)) finish("Privacy check unavailable") })
     }
@@ -128,7 +134,7 @@ class ReserveTestAds(
                         }
                     }
                     ad.show(activity) {
-                        if (current(attempt) && !credited) {
+                        if (!credited) {
                             credited = credit(requestId)
                         }
                     }
