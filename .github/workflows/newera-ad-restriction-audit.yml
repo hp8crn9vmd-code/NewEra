@@ -1,0 +1,67 @@
+name: NewEra production ad restriction audit
+on:
+  push:
+    branches: [diagnostics/newera-ad-restriction-audit]
+    paths: ['.github/workflows/newera-ad-restriction-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;36.0.0"
+      - name: Audit all source routes, no build, no ad requests
+        working-directory: android
+        run: |
+          set -eu
+          echo '=== SDK call sites ==='
+          git grep -nE 'StartAppSDK|StartAppAd|ReserveTestAds\(' -- app/src/main/java app/src/main/AndroidManifest.xml || true
+          echo '=== Network overrides, VPN, custom DNS, host filters, proxies ==='
+          git grep -nEi 'bindProcessToNetwork|setProcessDefaultNetwork|VpnService|ProxySelector\.setDefault|networkSecurityConfig|DnsResolver|startappservice\.com|startappelb\.com|denylist|blocklist|adblock|setDefaultHostnameVerifier|setDefaultSSLSocketFactory|setProperty\("https?\.proxy' -- app/src/main sdk/ ../sdk/desktop-panel-v1 || true
+          echo '=== Ad request gating ==='
+          grep -nE 'transportSafe|safe\(\)|privacySafe|allowed\(\)|canRecharge|network\(\)|canRequest|ReserveAdLease|loadAd|showAd|REWARDED_VIDEO|setUserConsent|IABUSPrivacy|setTestAdsEnabled|setReturnAdsEnabled|disableSplash' app/src/main/java/com/headswap/desk/reserve/ReserveTestAds.kt
+          echo '=== Production build setup ==='
+          grep -nE 'applicationId|versionCode|versionName|RESERVE_PRODUCTION_ADS|isDebuggable|inapp-sdk' app/build.gradle.kts
+          grep -nE 'assembleRelease|APP_ID|StartAppInitProvider' ../.github/workflows/release-ad-readiness.yml
+          echo '=== Connected safety gates ==='
+          git grep -nE 'safeToShow =|safeForPrivacy =|ReserveTestAds\(|rechargeWhenFocused\(' -- app/src/main/java || true
+      - name: Inspect exact signed production release and continuity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/newera-audit/previous
+          gh release download v0.0.26 --repo "$GITHUB_REPOSITORY" --pattern 'NewEra-0.0.26.apk' --pattern 'SHA256SUMS.txt' --pattern 'SOURCE_COMMIT.txt' --dir /tmp/newera-audit
+          gh release download v0.0.25 --repo "$GITHUB_REPOSITORY" --pattern 'NewEra-0.0.25.apk' --dir /tmp/newera-audit/previous
+          cd /tmp/newera-audit
+          sha256sum -c SHA256SUMS.txt
+          echo "Release source commit: $(cat SOURCE_COMMIT.txt)"
+          grep -qx '98b3d60a6a3ddde2bae0e9d1819738cd128ecb66' SOURCE_COMMIT.txt
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          a=NewEra-0.0.26.apk
+          "$sdk/apksigner" verify --print-certs "$a" | grep 'certificate SHA-256 digest:' > signer.txt
+          "$sdk/apksigner" verify --print-certs previous/NewEra-0.0.25.apk | grep 'certificate SHA-256 digest:' > previous-signer.txt
+          diff -u previous-signer.txt signer.txt
+          echo 'Release signature verified and same certificate as 0.0.25'
+          "$sdk/aapt" dump badging "$a" | grep -E "^package:|^application-debuggable|^targetSdkVersion"
+          "$sdk/aapt" dump permissions "$a" > permissions.txt
+          grep -iE 'android.permission.INTERNET|android.permission.ACCESS_NETWORK_STATE|com.google.android.gms.permission.AD_ID' permissions.txt || true
+          grep -q 'android.permission.INTERNET' permissions.txt
+          grep -q 'android.permission.ACCESS_NETWORK_STATE' permissions.txt
+          "$sdk/aapt" dump xmltree "$a" AndroidManifest.xml > manifest.txt
+          grep -A3 -E 'com.startapp.sdk.(RETURN_ADS_ENABLED|SPLASH_ENABLED)|networkSecurityConfig|usesCleartextTraffic' manifest.txt || true
+          if grep -q 'com.startapp.sdk.adsbase.StartAppInitProvider' manifest.txt; then echo 'Automatic init provider PRESENT'; exit 1; fi
+          echo 'Automatic init provider removed; explicit init in app source'
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("NewEra-0.0.26.apk") as z:
+              dex = b"".join(z.read(n) for n in z.namelist() if n.startswith("classes") and n.endswith(".dex"))
+              for label, val in [("Production App ID",b"211757064"),("Start.io rewarded mode",b"REWARDED_VIDEO"),("Start.io SDK ad class",b"Lcom/startapp/sdk/adsbase/StartAppAd;")]:
+                  ok=val in dex
+                  print(label+": "+("PRESENT" if ok else "NOT FOUND"))
+                  assert ok,label
+          PY
