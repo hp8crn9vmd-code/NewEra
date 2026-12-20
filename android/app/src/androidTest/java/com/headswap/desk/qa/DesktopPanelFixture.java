@@ -50,7 +50,7 @@ public final class DesktopPanelFixture extends Activity {
         label.setText("QA external panel — real Binder caller UID " + android.os.Process.myUid());
         label.setTextSize(24); label.setTextColor(0xffffffff); label.setBackgroundColor(0xff193b64);
         setContentView(label);
-        registerReceiver(command, new IntentFilter("com.headswap.desk.test.PANEL_COMMAND"), Context.RECEIVER_EXPORTED);
+        registerReceiver(command, new IntentFilter("com.newera.app.test.PANEL_COMMAND"), Context.RECEIVER_EXPORTED);
         try { writeReport("panel-ready.txt", "ready display=" + getDisplay().getDisplayId()); }
         catch (Exception error) { throw new RuntimeException(error); }
     }

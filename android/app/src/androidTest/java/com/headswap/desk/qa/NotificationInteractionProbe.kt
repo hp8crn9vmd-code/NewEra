@@ -37,11 +37,11 @@ internal object NotificationInteractionProbe {
         }
         val panelField = HuNotificationShade::class.java.getDeclaredField("panel").apply { isAccessible = true }
         val monitor = test.addMonitor(NotificationFullscreenActivity::class.java.name, null, false)
-        val fixture = "com.headswap.desk.test/com.headswap.desk.qa.NotificationTargetFixture"
+        val fixture = "com.newera.app.test/com.headswap.desk.qa.NotificationTargetFixture"
         try {
-            shell(ui, "appops set com.headswap.desk SYSTEM_ALERT_WINDOW allow")
-            shell(ui, "pm grant com.headswap.desk.test android.permission.POST_NOTIFICATIONS")
-            shell(ui, "cmd notification allow_listener com.headswap.desk/com.headswap.desk.cluster.ClusterNavigationListener")
+            shell(ui, "appops set com.newera.app SYSTEM_ALERT_WINDOW allow")
+            shell(ui, "pm grant com.newera.app.test android.permission.POST_NOTIFICATIONS")
+            shell(ui, "cmd notification allow_listener com.newera.app/com.headswap.desk.cluster.ClusterNavigationListener")
             delivery.start(SystemClock.elapsedRealtime())
             delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, 1, SystemClock.elapsedRealtime())
             DesktopConnectionState.attach(delivery)
@@ -101,21 +101,21 @@ internal object NotificationInteractionProbe {
             result.putBoolean("activityPendingIntentOpenedManagedChild", true)
             snapshot("activity")
             result.putBoolean("notificationActivityPixelsRendered", true)
-            shell(ui, "run-as com.headswap.desk.test rm -f files/notification-back.txt")
+            shell(ui, "run-as com.newera.app.test rm -f files/notification-back.txt")
             var capturedBack: DesktopHardwareUi.BackTarget? = null
             test.runOnMainSync { capturedBack = DesktopHardwareUi.captureBack(parent) }
             val actualBack = checkNotNull(capturedBack) { "Fullscreen has no hardware Back owner" }
             remote.resetHardwareInput()
             check(!actualBack.modal && remote.routeHostBack(parent, actualBack.modal))
             test.runOnMainSync { check(actualBack.dispatch()) }
-            await(6_000) { shell(ui, "run-as com.headswap.desk.test cat files/notification-back.txt").trim().startsWith("back display=$child via=") }
-            result.putString("notificationHardwareBackRoute", shell(ui, "run-as com.headswap.desk.test cat files/notification-back.txt").trim())
+            await(6_000) { shell(ui, "run-as com.newera.app.test cat files/notification-back.txt").trim().startsWith("back display=$child via=") }
+            result.putString("notificationHardwareBackRoute", shell(ui, "run-as com.newera.app.test cat files/notification-back.txt").trim())
             result.putBoolean("notificationHardwareBackReachesChildWithoutIme", true)
             test.runOnMainSync { capturedBack = DesktopHardwareUi.captureBack(parent) }
             val beforeTouch = checkNotNull(capturedBack)
-            shell(ui, "run-as com.headswap.desk.test rm -f files/notification-touch.txt")
+            shell(ui, "run-as com.newera.app.test rm -f files/notification-touch.txt")
             tap(remote, 1000f, 300f)
-            await(6_000) { shell(ui, "run-as com.headswap.desk.test cat files/notification-touch.txt").trim() == "touch display=$child" }
+            await(6_000) { shell(ui, "run-as com.newera.app.test cat files/notification-touch.txt").trim() == "touch display=$child" }
             test.runOnMainSync { check(!beforeTouch.dispatch()) { "Touch did not invalidate pending Back" } }
             result.putBoolean("notificationPendingBackInvalidatedByTouch", true)
             test.runOnMainSync { capturedBack = DesktopHardwareUi.captureBack(parent) }

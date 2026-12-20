@@ -74,7 +74,7 @@ object VdmHostPolicy {
                 val values = args.toList().chunked(2).associate { it[0] to it[1] }
                 require(values.keys == setOf("--package", "--app-pid", "--nonce"))
                 val pkg = requireNotNull(values["--package"])
-                require(pkg == "com.headswap.desk")
+                require(pkg == ManualAccessPolicy.PACKAGE)
                 val pid = values["--app-pid"]?.toIntOrNull() ?: error("Invalid app PID")
                 require(pid > 0)
                 val nonce = requireNotNull(values["--nonce"])

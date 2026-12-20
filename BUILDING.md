@@ -22,7 +22,7 @@ To test USB audio and panel control on a dedicated Android 13–17 emulator, als
 ```sh
 adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s emulator-5554 shell am instrument --no-hidden-api-checks -w -e probe audio com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe
+adb -s emulator-5554 shell am instrument --no-hidden-api-checks -w -e probe audio com.newera.app.test/com.headswap.desk.qa.CompatibilityProbe
 python3 ../tools/qa/panel_probe.py --serial emulator-5554
 ```
 
@@ -44,7 +44,7 @@ NewEra no longer offers DriveDeck or CarBridge. The embedded-window service, its
 
 Every supported package is listed explicitly in `DesktopComponent`. For DriveDeck, publish a file named like `DriveDeck-HeadSwap-0.6.9-code334.apk` in the GitHub Releases of the HeadSwap repository. It can be part of a regular `vX.Y.Z` release or a separate `component-drivedeck-334` release. The catalog picks the highest compatible build number regardless of the app version, including published prereleases. The APK must carry the HeadSwap signature and a versionName and versionCode that match the file name. GitHub provides the size and SHA-256 digest; the catalog hides files without them, drafts and third-party links.
 
-After installing both APKs and the test APK on a disposable emulator, run `adb -s emulator-5554 shell am instrument -w -e probe components com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe`. This check confirms that installing a foreign package, a duplicate version or a file with a wrong checksum is refused. For an end-to-end check, update the previous DriveDeck from Components through Android's system installer and confirm that the saved app selection is kept.
+After installing both APKs and the test APK on a disposable emulator, run `adb -s emulator-5554 shell am instrument -w -e probe components com.newera.app.test/com.headswap.desk.qa.CompatibilityProbe`. This check confirms that installing a foreign package, a duplicate version or a file with a wrong checksum is refused. For an end-to-end check, update the previous DriveDeck from Components through Android's system installer and confirm that the saved app selection is kept.
 
 Both APKs compile the window scaling formula and the touch buffer from shared sources in `tools/drivedeck-companion/shared`. `MotionDispatchBuffer` coalesces stale moves while preserving gesture boundaries and command order. The `desktopRenderConfig()` (11) and `appRenderConfig()` (12) transactions pass the parameters of the current display and the selected app; older hosts use the compatible previous calculation. Since HeadSwap Desktop 0.6.3, the head unit notification shade is temporarily disabled by a shared flag: the presence of notification methods in the companion does not enable it. The pairing notification on the phone and data sent to the instrument cluster work independently.
 

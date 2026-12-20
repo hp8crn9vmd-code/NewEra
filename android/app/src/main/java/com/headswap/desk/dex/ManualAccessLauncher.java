@@ -197,10 +197,10 @@ public final class ManualAccessLauncher {
         String user = Integer.toString(uid / 100000);
         try {
             String enabled = run(3000, "settings", "--user", user, "get", "secure", "enabled_notification_listeners").trim();
-            String component = ManualAccessPolicy.PACKAGE + "/";
-            boolean approved = java.util.Arrays.stream(enabled.split(":")).anyMatch(s ->
-                s.equals(component + ".cluster.ClusterNavigationListener") ||
-                s.equals(component + ManualAccessPolicy.PACKAGE + ".cluster.ClusterNavigationListener"));
+            android.content.ComponentName listener = new android.content.ComponentName(
+                ManualAccessPolicy.PACKAGE, "com.headswap.desk.cluster.ClusterNavigationListener");
+            boolean approved = java.util.Arrays.stream(enabled.split(":"))
+                .map(android.content.ComponentName::unflattenFromString).anyMatch(listener::equals);
             if (!approved) return false;
             // SharedPreferences restores the backup first if its last write was interrupted.
             byte[] prefs = readCommand(3000, HudActivationPreference.MAX_BYTES, true,

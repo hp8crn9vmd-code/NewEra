@@ -54,8 +54,8 @@ internal object NotificationShadeProbe {
         val latest = AtomicReference<Bitmap?>()
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
-            shell(ui, "appops set com.headswap.desk SYSTEM_ALERT_WINDOW allow")
-            shell(ui, "cmd notification allow_listener com.headswap.desk/com.headswap.desk.cluster.ClusterNavigationListener")
+            shell(ui, "appops set com.newera.app SYSTEM_ALERT_WINDOW allow")
+            shell(ui, "cmd notification allow_listener com.newera.app/com.headswap.desk.cluster.ClusterNavigationListener")
             ui.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY)
             val manager = context.getSystemService(DisplayManager::class.java)
             ImageReader.newInstance(1280, 720, PixelFormat.RGBA_8888, 3).use { reader ->
@@ -73,7 +73,7 @@ internal object NotificationShadeProbe {
                     DesktopModePolicy.displayFlags(DesktopModePolicy.ANDROID_DESKTOP, Build.VERSION.SDK_INT)))
                 try {
                     val id = display.display.displayId
-                    shell(ui, "am start -W --display $id -f 0x10000000 -n com.headswap.desk.test/com.headswap.desk.qa.HardwareInputFixture")
+                    shell(ui, "am start -W --display $id -f 0x10000000 -n com.newera.app.test/com.headswap.desk.qa.HardwareInputFixture")
                     SystemClock.sleep(400)
                     val binder = Binder()
                     val remote = Proxy.newProxyInstance(IDexUserService::class.java.classLoader, arrayOf(IDexUserService::class.java)) { _, method, _ ->
@@ -161,8 +161,8 @@ internal object NotificationShadeProbe {
             DexState.displayId = -1; DexState.running = false; CarLifeState.running = false
             prefs.huNotificationsEnabled = previous
             ui.dropShellPermissionIdentity()
-            shell(ui, "cmd notification disallow_listener com.headswap.desk/com.headswap.desk.cluster.ClusterNavigationListener")
-            shell(ui, "appops set com.headswap.desk SYSTEM_ALERT_WINDOW default")
+            shell(ui, "cmd notification disallow_listener com.newera.app/com.headswap.desk.cluster.ClusterNavigationListener")
+            shell(ui, "appops set com.newera.app SYSTEM_ALERT_WINDOW default")
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK,result)
     }
@@ -213,8 +213,8 @@ internal object NotificationShadeProbe {
         // Exercise the actual independent phone service without submitting any pairing code.
         check(!PhonePairingService.active) { "A pre-existing pairing attempt must not be interrupted" }
         val notifications = context.getSystemService(NotificationManager::class.java)
-        shell(ui, "pm grant com.headswap.desk android.permission.POST_NOTIFICATIONS")
-        if (Build.VERSION.SDK_INT >= 37) shell(ui, "pm grant com.headswap.desk android.permission.ACCESS_LOCAL_NETWORK")
+        shell(ui, "pm grant com.newera.app android.permission.POST_NOTIFICATIONS")
+        if (Build.VERSION.SDK_INT >= 37) shell(ui, "pm grant com.newera.app android.permission.ACCESS_LOCAL_NETWORK")
         try {
             test.runOnMainSync { PhonePairingService.start(context, true) }
             await { notifications.activeNotifications.any { it.id == 72 && !it.notification.actions.isNullOrEmpty() } }

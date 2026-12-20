@@ -50,11 +50,11 @@ class VdmHostPolicyTest {
     }
     @Test fun commandLineCannotTargetAnotherPackageOrDiscloseNonceThroughToString() {
         val nonce = "a".repeat(64)
-        val args = VdmHostPolicy.Args.parse(arrayOf("--package", "com.headswap.desk", "--app-pid", "123", "--nonce", nonce))
+        val args = VdmHostPolicy.Args.parse(arrayOf("--package", "com.newera.app", "--app-pid", "123", "--nonce", nonce))
         assertEquals(123, args.appPid)
         assertFalse(args.toString().contains(nonce))
         assertThrows(IllegalArgumentException::class.java) {
-            VdmHostPolicy.Args.parse(arrayOf("--package", "com.example.other", "--app-pid", "123", "--nonce", nonce))
+            VdmHostPolicy.Args.parse(arrayOf("--package", "com.headswap.desk", "--app-pid", "123", "--nonce", nonce))
         }
         assertThrows(IllegalArgumentException::class.java) { VdmHostPolicy.requireGeometry(0, 720, 128) }
         assertThrows(IllegalArgumentException::class.java) { VdmHostPolicy.requireGeometry(1280, 720, Int.MAX_VALUE) }

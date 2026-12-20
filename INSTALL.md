@@ -1,6 +1,8 @@
 # Installing and activating NewEra
 
-The current NewEra release is **0.0.4 (code 60)**, based on HeadSwap Desktop 0.6.13. Get `NewEra-0.0.4.apk` from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or from the **NewEra-apk** artifact of the latest [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml). Installing over a previous version keeps your settings. Activate access again after every update. [What changed since 0.6.3](docs/CHANGES-0.6.13.md).
+Get a signed NewEra APK from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or the **NewEra-apk** artifact of a [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml).
+
+Builds with Android package `com.newera.app` install alongside 0.0.27 and earlier builds that use `com.headswap.desk`. Complete setup in the new app. Settings, activation state and Drive Reserve are stored per installation. Activate access again after an update to the same package.
 
 Android 13 or newer is required. **Wi-Fi** activation needs a Wi-Fi network for a short time. **From computer** activation uses USB debugging. To connect to the head unit, use USB CarLife, or wireless CarLife if your head unit supports it.
 
@@ -78,14 +80,14 @@ Under **Settings → Activation**, the **From computer** item shows commands tha
 
 ```powershell
 .\adb.exe devices -l
-.\adb.exe -d shell 'CLASSPATH=$(pm path com.headswap.desk | cut -d: -f2 | head -n 1) app_process / com.headswap.desk.dex.ManualAccessLauncher --audio --screen'
+.\adb.exe -d shell 'CLASSPATH=$(pm path com.newera.app | cut -d: -f2 | head -n 1) app_process / com.headswap.desk.dex.ManualAccessLauncher --audio --screen'
 ```
 
 In a macOS or Linux terminal, keep the single quotes.
 
 ```sh
 ./adb devices -l
-./adb -d shell 'CLASSPATH=$(pm path com.headswap.desk | cut -d: -f2 | head -n 1) app_process / com.headswap.desk.dex.ManualAccessLauncher --audio --screen'
+./adb -d shell 'CLASSPATH=$(pm path com.newera.app | cut -d: -f2 | head -n 1) app_process / com.headswap.desk.dex.ManualAccessLauncher --audio --screen'
 ```
 
 `--audio` allows sending playback audio to CarLife. `--screen` allows panel control and reading the screen timeout for the timer. Remove the option for any feature you turned off in the app. Without either option, the command grants basic access to the desktop and player control. On success, the terminal prints `HEADSWAP_READY`.
