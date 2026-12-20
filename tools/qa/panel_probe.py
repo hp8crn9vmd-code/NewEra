@@ -7,8 +7,8 @@ import shlex
 import subprocess
 import sys
 
-PACKAGE = "com.headswap.desk"
-COMPONENT = "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe"
+PACKAGE = "com.newera.app"
+COMPONENT = "com.newera.app.test/com.headswap.desk.qa.CompatibilityProbe"
 
 
 def main():

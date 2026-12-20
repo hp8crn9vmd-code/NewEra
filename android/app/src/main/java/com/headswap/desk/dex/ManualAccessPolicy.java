@@ -1,5 +1,7 @@
 package com.headswap.desk.dex;
 
+import com.headswap.desk.BuildConfig;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,7 +12,7 @@ import java.util.regex.Pattern;
 
 /** Pure validation shared by the manual, app_process-hosted ADB activator and its tests. */
 public final class ManualAccessPolicy {
-    public static final String PACKAGE = "com.headswap.desk";
+    public static final String PACKAGE = BuildConfig.APPLICATION_ID;
     static final String DEX_CLASS_PACKAGE = "com.headswap.desk.dex";
     public static final String COMPONENT = PACKAGE + "/" + DEX_CLASS_PACKAGE + ".DelegatedDesktopInstrumentation";
     public static final String ACTIVITY = PACKAGE + "/" + DEX_CLASS_PACKAGE + ".DexSetupActivity";

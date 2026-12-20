@@ -88,7 +88,7 @@ public final class CompatibilityProbe extends Instrumentation {
             AudioRecord recorder = mix.getRecord();
             recorder.startRecording();
             if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException("Recorder did not start");
-            String cmd = "am start -W -f 0x10008000 -n com.headswap.desk.test/com.headswap.desk.qa.MixToneActivity --ei usage " + usage;
+            String cmd = "am start -W -f 0x10008000 -n com.newera.app.test/com.headswap.desk.qa.MixToneActivity --ei usage " + usage;
             try (InputStream stream = new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(cmd))) {
                 String launch = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
                 if (!launch.contains("Status: ok")) throw new IllegalStateException("Fixture did not start: " + launch);

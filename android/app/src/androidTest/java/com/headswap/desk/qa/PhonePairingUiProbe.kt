@@ -23,8 +23,8 @@ internal object PhonePairingUiProbe {
         val manager = context.getSystemService(NotificationManager::class.java)
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
-            shell(ui, "pm grant com.headswap.desk android.permission.POST_NOTIFICATIONS")
-            if (Build.VERSION.SDK_INT >= 37) shell(ui,"pm grant com.headswap.desk android.permission.ACCESS_LOCAL_NETWORK")
+            shell(ui, "pm grant com.newera.app android.permission.POST_NOTIFICATIONS")
+            if (Build.VERSION.SDK_INT >= 37) shell(ui,"pm grant com.newera.app android.permission.ACCESS_LOCAL_NETWORK")
             ui.adoptShellPermissionIdentity()
             test.runOnMainSync { PhonePairingService.start(context, true) }
             await { manager.activeNotifications.any { it.id == 72 && !it.notification.actions.isNullOrEmpty() } }

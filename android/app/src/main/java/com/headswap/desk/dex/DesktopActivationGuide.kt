@@ -6,7 +6,8 @@ internal object DesktopActivationGuide {
     fun command(windows: Boolean, audio: Boolean, screen: Boolean): String {
         val adb = if (windows) ".\\adb.exe" else "./adb"
         val flags = (if (audio) " --audio" else "") + (if (screen) " --screen" else "")
-        return "$adb -d shell 'CLASSPATH=\$(pm path com.headswap.desk | cut -d: -f2 | head -n 1) app_process / com.headswap.desk.dex.ManualAccessLauncher$flags'"
+        val packageId = ManualAccessPolicy.PACKAGE
+        return "$adb -d shell 'CLASSPATH=\$(pm path $packageId | cut -d: -f2 | head -n 1) app_process / com.headswap.desk.dex.ManualAccessLauncher$flags'"
     }
     fun instructions(audio: Boolean, screen: Boolean): String = """
         1. Установите Android Platform Tools с сайта Android Developers и откройте терминал в папке platform-tools.

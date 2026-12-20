@@ -54,12 +54,12 @@ internal object HardwareInputProbe {
                     try {
                         val parent = service.startDesktopSized(pixels.surface, token, 640, 480, 128, DesktopModePolicy.ANDROID_DESKTOP)
                         DexState.displayId = parent; DexState.running = true
-                        shell(automation, "run-as com.headswap.desk.test rm -f files/hardware-$parent.txt")
-                        shell(automation, "am start -W --display $parent -f 0x10000000 -n com.headswap.desk.test/com.headswap.desk.qa.HardwareInputFixture")
+                        shell(automation, "run-as com.newera.app.test rm -f files/hardware-$parent.txt")
+                        shell(automation, "am start -W --display $parent -f 0x10000000 -n com.newera.app.test/com.headswap.desk.qa.HardwareInputFixture")
                         await { top(context, parent) == "com.headswap.desk.qa.HardwareInputFixture" }
-                        await { shell(automation, "run-as com.headswap.desk.test cat files/hardware-$parent.txt").contains("focus=true") }
+                        await { shell(automation, "run-as com.newera.app.test cat files/hardware-$parent.txt").contains("focus=true") }
                         service.injectKey(0, 4); service.injectKey(1, 4)
-                        await { shell(automation, "run-as com.headswap.desk.test cat files/hardware-$parent.txt").contains("up=4") }
+                        await { shell(automation, "run-as com.newera.app.test cat files/hardware-$parent.txt").contains("up=4") }
                         check(top(context, parent) == "com.headswap.desk.qa.HardwareInputFixture")
                         service.resetHardwareInput()
                         check(service.routeHostBack(parent, true))
@@ -76,16 +76,16 @@ internal object HardwareInputProbe {
                             val childToken = Binder()
                             val child = service.createChildDisplay(childPixels.surface, childToken, 400, 300, 128)
                             try {
-                                shell(automation, "run-as com.headswap.desk.test rm -f files/hardware-$child.txt")
-                                service.launchChildApp(childToken, "com.headswap.desk.test", "com.headswap.desk.qa.HardwareInputFixture")
+                                shell(automation, "run-as com.newera.app.test rm -f files/hardware-$child.txt")
+                                service.launchChildApp(childToken, "com.newera.app.test", "com.headswap.desk.qa.HardwareInputFixture")
                                 await { top(context, child) == "com.headswap.desk.qa.HardwareInputFixture" }
-                                await { childRendered.get() && shell(automation, "run-as com.headswap.desk.test cat files/hardware-$child.txt").contains("focus=true") }
+                                await { childRendered.get() && shell(automation, "run-as com.newera.app.test cat files/hardware-$child.txt").contains("focus=true") }
                                 service.injectChildTouch(childToken, 0, 100f, 100f)
                                 service.injectChildTouch(childToken, 1, 100f, 100f)
                                 result.putInt("child", child)
                                 for (key in DesktopRotaryInput.keys(2) + listOf(23)) { service.injectKey(0, key); service.injectKey(1, key) }
                                 await {
-                                    val events = shell(automation, "run-as com.headswap.desk.test cat files/hardware-$child.txt")
+                                    val events = shell(automation, "run-as com.newera.app.test cat files/hardware-$child.txt")
                                     events.split("up=20").size == 3 && events.contains("up=23")
                                 }
                                 result.putBoolean("rotaryAndOkOnFocusedChild", true)
@@ -95,18 +95,18 @@ internal object HardwareInputProbe {
                                     val secondToken = Binder()
                                     val second = service.createChildDisplay(secondPixels.surface, secondToken, 400, 300, 128)
                                     try {
-                                        shell(automation, "run-as com.headswap.desk.test rm -f files/hardware-$second.txt")
-                                        service.launchChildApp(secondToken, "com.headswap.desk.test", "com.headswap.desk.qa.HardwareInputFixture")
+                                        shell(automation, "run-as com.newera.app.test rm -f files/hardware-$second.txt")
+                                        service.launchChildApp(secondToken, "com.newera.app.test", "com.headswap.desk.qa.HardwareInputFixture")
                                         await { top(context, second) == "com.headswap.desk.qa.HardwareInputFixture" }
-                                        await { secondRendered.get() && shell(automation, "run-as com.headswap.desk.test cat files/hardware-$second.txt").contains("focus=true") }
+                                        await { secondRendered.get() && shell(automation, "run-as com.newera.app.test cat files/hardware-$second.txt").contains("focus=true") }
                                         for ((targetToken, targetId) in listOf(childToken to child, secondToken to second, childToken to child)) {
-                                            val touches = shell(automation, "run-as com.headswap.desk.test cat files/hardware-$targetId.txt").split("touchdown").size
+                                            val touches = shell(automation, "run-as com.newera.app.test cat files/hardware-$targetId.txt").split("touchdown").size
                                             service.injectChildTouch(targetToken, 0, 100f, 100f)
                                             service.injectChildTouch(targetToken, 1, 100f, 100f)
-                                            await { shell(automation, "run-as com.headswap.desk.test cat files/hardware-$targetId.txt").split("touchdown").size == touches + 1 }
-                                            val before = shell(automation, "run-as com.headswap.desk.test cat files/hardware-$targetId.txt").split("up=22").size
+                                            await { shell(automation, "run-as com.newera.app.test cat files/hardware-$targetId.txt").split("touchdown").size == touches + 1 }
+                                            val before = shell(automation, "run-as com.newera.app.test cat files/hardware-$targetId.txt").split("up=22").size
                                             service.injectKey(0, 22); service.injectKey(1, 22)
-                                            await { shell(automation, "run-as com.headswap.desk.test cat files/hardware-$targetId.txt").split("up=22").size == before + 1 }
+                                            await { shell(automation, "run-as com.newera.app.test cat files/hardware-$targetId.txt").split("up=22").size == before + 1 }
                                         }
                                         result.putBoolean("focusFollowsTwoChildTouches", true)
                                     } finally { service.closeChildDisplay(secondToken); detach(secondPixels, drain) }

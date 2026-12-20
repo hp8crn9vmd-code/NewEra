@@ -52,9 +52,9 @@ internal object DesktopKnobProbe {
             val context = test.targetContext
             DesktopComponents.clear(context)
             if (wirelessDashboard) {
-                shell(automation, "run-as com.headswap.desk.test rm -f files/panel-ready.txt files/panel-command.txt")
+                shell(automation, "run-as com.newera.app.test rm -f files/panel-ready.txt files/panel-command.txt")
                 val provider = checkNotNull(DesktopComponents.installed(context,
-                    ComponentName("com.headswap.desk.test", DesktopPanelFixture::class.java.name)))
+                    ComponentName("com.newera.app.test", DesktopPanelFixture::class.java.name)))
                 check(DesktopComponents.select(context, provider))
                 prefs.initialSetupCompleted = true; prefs.desktopPanelControl = true; prefs.phoneScreenMode = PhoneIdleMode.CURTAIN
                 phone = test.startActivitySync(Intent(context, DexSetupActivity::class.java)
@@ -149,7 +149,7 @@ internal object DesktopKnobProbe {
                         rotate(-1); check(selected() == last) { "First detent after touch must reveal, not move" }
                         rotate(-1); check(selected() != last); rotate(1); check(selected() == last)
                         result.putBoolean("touchHidesAndFirstDetentReveals", true)
-                        shell(automation, "run-as com.headswap.desk.test rm -f files/knob-back.txt")
+                        shell(automation, "run-as com.newera.app.test rm -f files/knob-back.txt")
                         key(23)
                         var fixtureDisplay = -1
                         await {
@@ -157,7 +157,7 @@ internal object DesktopKnobProbe {
                             context.getSystemService(ActivityManager::class.java).getRunningTasks(100).any {
                                 val identity = FrameworkTaskIdentityReader.read(it)
                                 (identity?.displayId?.let { id -> id > 0 && id != parent } == true &&
-                                    it.topActivity?.packageName == "com.headswap.desk.test").also { matched ->
+                                    it.topActivity?.packageName == "com.newera.app.test").also { matched ->
                                         if (matched) fixtureDisplay = checkNotNull(identity).displayId
                                     }
                             }
@@ -178,15 +178,15 @@ internal object DesktopKnobProbe {
                                 @Suppress("DEPRECATION")
                                 return context.getSystemService(ActivityManager::class.java).getRunningTasks(100).any {
                                     FrameworkTaskIdentityReader.read(it)?.displayId == fixtureDisplay &&
-                                        (it.topActivity?.packageName == "com.headswap.desk.test" ||
-                                            it.baseActivity?.packageName == "com.headswap.desk.test")
+                                        (it.topActivity?.packageName == "com.newera.app.test" ||
+                                            it.baseActivity?.packageName == "com.newera.app.test")
                                 }
                             }
                             service.injectKey(0, KeyEvent.KEYCODE_BACK); service.injectKey(1, KeyEvent.KEYCODE_BACK)
                             val until = SystemClock.elapsedRealtime() + 2500
                             var marker: String
                             do {
-                                marker = shell(automation, "run-as com.headswap.desk.test cat files/knob-back.txt")
+                                marker = shell(automation, "run-as com.newera.app.test cat files/knob-back.txt")
                                 if (marker.startsWith("back display=") || !childAlive()) break
                                 SystemClock.sleep(40)
                             } while (SystemClock.elapsedRealtime() < until)
@@ -197,7 +197,7 @@ internal object DesktopKnobProbe {
                         } else {
                             check(service.routeHostBack(parent, actualBack.modal))
                             onMain(test) { check(actualBack.dispatch()) }
-                            await { shell(automation, "run-as com.headswap.desk.test cat files/knob-back.txt").startsWith("back display=") }
+                            await { shell(automation, "run-as com.newera.app.test cat files/knob-back.txt").startsWith("back display=") }
                             result.putBoolean("singleBackReachesDisplayedChildWithoutIme", true)
                         }
                         service.showDesktop()
@@ -253,12 +253,12 @@ internal object DesktopKnobProbe {
         parent: Int, ui: UiAutomation, delivery: DesktopVideoDelivery, result: Bundle) {
         val context = test.targetContext
         await { field(activity, "dashboard") == true && field(activity, "panelPlaced") == true && field(activity, "profileExposed") == true }
-        await { shell(ui, "run-as com.headswap.desk.test cat files/panel-ready.txt").startsWith("ready display=") }
+        await { shell(ui, "run-as com.newera.app.test cat files/panel-ready.txt").startsWith("ready display=") }
         val settings = checkNotNull(context.packageManager.getLaunchIntentForPackage("com.android.settings")?.component)
         fun command(name: String) {
-            context.sendBroadcast(Intent("com.headswap.desk.test.PANEL_COMMAND").setPackage("com.headswap.desk.test")
+            context.sendBroadcast(Intent("com.newera.app.test.PANEL_COMMAND").setPackage("com.newera.app.test")
                 .putExtra("command", name).putExtra("package", settings.packageName).putExtra("activity", settings.className))
-            await { shell(ui, "run-as com.headswap.desk.test cat files/panel-command.txt") == "$name accepted=true" }
+            await { shell(ui, "run-as com.newera.app.test cat files/panel-command.txt") == "$name accepted=true" }
         }
         command("layout")
         await { (fieldOrNull(activity, "dockHeightPx") as? Int)?.let { it > 0 } == true }
@@ -293,7 +293,7 @@ internal object DesktopKnobProbe {
         result.putBoolean("modalRotaryDpadOkCancel", true)
         // A fresh external Binder request opens another real modal. Back is routed by the
         // service into the parent, not locally consumed/reset and not sent to the provider child.
-        shell(ui, "run-as com.headswap.desk.test rm -f files/panel-command.txt")
+        shell(ui, "run-as com.newera.app.test rm -f files/panel-command.txt")
         delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_HEARTBEAT, 0, SystemClock.elapsedRealtime())
         command("phone")
         await { fieldOrNull(activity, "phoneConfirmation")?.let { it as AlertDialog }?.isShowing == true }
