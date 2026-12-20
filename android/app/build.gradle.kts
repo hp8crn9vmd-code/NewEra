@@ -20,8 +20,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 83
-        versionName = "0.0.27"
+        versionCode = 84
+        versionName = "0.0.28"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         buildConfigField("boolean", "RESERVE_PRODUCTION_ADS", (project.findProperty("newera.reserve.productionAds") == "true").toString())

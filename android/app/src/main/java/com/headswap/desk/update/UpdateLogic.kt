@@ -1,5 +1,6 @@
 package com.headswap.desk.update
 
+import com.headswap.desk.BuildConfig
 import org.json.JSONArray
 
 /** Only published NewEra releases that actually contain the NewEra APK can be offered. */
@@ -20,15 +21,15 @@ object UpdateLogic {
             fun fromTag(tag: String?, apkName: String? = null): Release? {
                 val v = tagPattern.matchEntire(tag ?: return null)?.groupValues?.get(1) ?: return null
                 if (parseVersion(v) == null) return null
-                // Old installations may have stored only the tag; NewEra publishes one asset name per release.
+                // Backfill the package-specific filename if only the tag was saved.
                 val name = apkName ?: assetName(v)
                 return if (name == assetName(v)) Release(tag, v, name) else null
             }
         }
     }
 
-    /** The APK file name the release workflow uploads for a version, e.g. NewEra-0.0.1.apk. */
-    fun assetName(version: String) = "NewEra-$version.apk"
+    /** The release filename identifies the Android package that can install the APK as an update. */
+    fun assetName(version: String) = "NewEra-$version-${BuildConfig.APPLICATION_ID}.apk"
 
     fun parseVersion(s: String): List<Int>? {
         val m = Regex("""^[vV]?(\d+(?:\.\d+)*)""").find(s.trim()) ?: return null
