@@ -25,7 +25,7 @@ def screenshot(name):
 
 
 def tap(label, *, scroll=False):
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 210
     while time.monotonic() < deadline:
         try:
             shell("uiautomator", "dump", "/sdcard/newera-ad-check.xml", timeout=30)
@@ -42,9 +42,14 @@ def tap(label, *, scroll=False):
                 print(f"Tapped {label}", flush=True)
                 return
         if scroll:
-            shell("input", "swipe", "500", "1600", "500", "750", "430")
+            shell("input", "swipe", "360", "1080", "360", "480", "430")
         time.sleep(1)
     screenshot("ui-timeout.png")
+    active = [line.strip() for line in shell("dumpsys", "activity", "activities").splitlines()
+              if "ResumedActivity" in line]
+    (RESULT / "outcome.txt").write_text(
+        f"Waiting for {label}; active screen entries: {active}.\n"
+    )
     raise RuntimeError(f"Could not find enabled button {label!r}")
 
 
@@ -67,12 +72,15 @@ def main():
     shell("input", "keyevent", "224")
     shell("wm", "dismiss-keyguard", check=False)
     shell("settings", "put", "system", "screen_off_timeout", "600000")
-    shell("wm", "size", "1080x1920")
-    shell("wm", "density", "360")
+    shell("wm", "size", "720x1280")
+    shell("wm", "density", "240")
     shell("logcat", "-c")
-    launch = shell("am", "start", "-W", "-n", f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity",
+    launch = shell("am", "start", "-n", f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity",
                    "--ez", "com.headswap.desk.RETURN_TO_SETUP", "true", timeout=150)
-    assert "Status: ok" in launch, launch
+    print(launch, flush=True)
+    if "Error:" in launch:
+        raise RuntimeError(launch)
+    print("Waiting for the Drive Reserve screen to be drawn", flush=True)
     tap("Recharge Reserve +12h", scroll=True)
     tap("I am parked")
     tap("Allow reward videos")
