@@ -1,0 +1,53 @@
+package com.headswap.desk.desktop
+
+import com.headswap.desk.ui.InterfaceDesign
+import org.junit.Assert.*
+import org.junit.Test
+
+class DesktopLayoutPolicyTest {
+    @Test fun fitsPortraitLandscapeSplitAndTinyReceivers() {
+        for (width in listOf(1, 90, 180, 240, 320, 420, 480, 720, 1080, 1920))
+            for (height in listOf(1, 100, 180, 320, 720, 1280, 1920))
+                for (scale in listOf(1f, 1.15f, 1.5f, 2f)) {
+                    val p = DesktopLayoutPolicy.catalog(width, height, scale)
+                    assertTrue(p.columns in 1..6)
+                    assertTrue(p.columnWidth >= 1)
+                    assertTrue(p.columns * p.columnWidth + (p.columns - 1) * p.gap + 2 * p.edge <= width)
+                    assertTrue(p.iconSize + 2 * p.cardPadding <= p.columnWidth)
+                    assertTrue(p.cardHeight >= InterfaceDesign.CAR_TARGET_DP)
+                    if (height < 260 || width < 480 || scale > 1.3f) assertFalse(p.clock)
+                }
+    }
+
+    @Test fun largeTextIncreasesCardHeightWithoutReducingTouchTarget() {
+        val standard = DesktopLayoutPolicy.catalog(390, 840, 1f)
+        val large = DesktopLayoutPolicy.catalog(390, 840, 2f)
+        assertTrue(large.cardHeight > standard.cardHeight)
+        assertTrue(large.columns <= standard.columns)
+    }
+
+    @Test fun wideScreenUsesMoreColumnsWithoutOvercrowding() {
+        assertTrue(DesktopLayoutPolicy.catalog(1000, 500, 1f).columns >
+            DesktopLayoutPolicy.catalog(320, 900, 1f).columns)
+    }
+
+    @Test fun pinsNeverDuplicateInGridAndDashboardRetainsAllApps() {
+        val a = DesktopAppCatalog.Entry("maps", "Main", "Maps")
+        val b = DesktopAppCatalog.Entry("phone", "Main", "Phone")
+        val c = DesktopAppCatalog.Entry("music", "Main", "Music")
+        val catalog = listOf(a, b, c)
+        assertEquals(listOf(b, c), DesktopLayoutPolicy.visibleApps(catalog, listOf(a), true))
+        assertEquals(catalog, DesktopLayoutPolicy.visibleApps(catalog, listOf(a), false))
+        assertEquals(catalog, DesktopLayoutPolicy.visibleApps(catalog, emptyList(), true))
+        assertEquals(emptyList<DesktopAppCatalog.Entry>(), DesktopLayoutPolicy.visibleApps(catalog, catalog, true))
+        assertEquals(catalog, DesktopLayoutPolicy.visibleApps(catalog + b, emptyList(), true))
+    }
+
+    @Test fun textAndFocusContrastOnDesktopSurfaces() {
+        for (surface in listOf(0xff18242f.toInt(), 0xff202b35.toInt(), 0xff304653.toInt(), 0xff0a1016.toInt())) {
+            assertTrue(InterfaceDesign.contrast(InterfaceDesign.TEXT, surface) >= 4.5)
+            assertTrue(InterfaceDesign.contrast(InterfaceDesign.MUTED, surface) >= 4.5)
+            assertTrue(InterfaceDesign.contrast(InterfaceDesign.ACCENT, surface) >= 3.0)
+        }
+    }
+}
