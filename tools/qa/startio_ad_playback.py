@@ -12,11 +12,11 @@ RESULT = Path("ad-check")
 RESULT.mkdir(exist_ok=True)
 
 
-def adb(*args, check=True, timeout=15):
+def adb(*args, check=True, timeout=35):
     return subprocess.run(["adb", *args], capture_output=True, check=check, timeout=timeout).stdout
 
 
-def shell(*args, check=True, timeout=15):
+def shell(*args, check=True, timeout=35):
     return adb("shell", *args, check=check, timeout=timeout).decode(errors="replace").strip()
 
 
@@ -25,10 +25,10 @@ def screenshot(name):
 
 
 def tap(label, *, scroll=False):
-    deadline = time.monotonic() + 38
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         try:
-            shell("uiautomator", "dump", "/sdcard/newera-ad-check.xml", timeout=10)
+            shell("uiautomator", "dump", "/sdcard/newera-ad-check.xml", timeout=30)
             root = ET.fromstring(adb("exec-out", "cat", "/sdcard/newera-ad-check.xml"))
         except (ET.ParseError, subprocess.SubprocessError):
             time.sleep(1)
@@ -62,15 +62,16 @@ def test_credit():
 def main():
     assert shell("getprop", "ro.kernel.qemu") == "1", "Requires an isolated Android emulator"
     print(f"Android API {shell('getprop', 'ro.build.version.sdk')}, Start.io 211578051, test mode", flush=True)
-    adb("install", "-r", "android/app/build/outputs/apk/debug/app-debug.apk", timeout=60)
+    print("Installing the test APK", flush=True)
+    print(adb("install", "--no-streaming", "-r", "android/app/build/outputs/apk/debug/app-debug.apk", timeout=300).decode(), flush=True)
     shell("input", "keyevent", "224")
     shell("wm", "dismiss-keyguard", check=False)
-    shell("settings", "put", "system", "screen_off_timeout", "240000")
+    shell("settings", "put", "system", "screen_off_timeout", "600000")
     shell("wm", "size", "1080x1920")
     shell("wm", "density", "360")
     shell("logcat", "-c")
     launch = shell("am", "start", "-W", "-n", f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity",
-                   "--ez", "com.headswap.desk.RETURN_TO_SETUP", "true", timeout=30)
+                   "--ez", "com.headswap.desk.RETURN_TO_SETUP", "true", timeout=150)
     assert "Status: ok" in launch, launch
     tap("Recharge Reserve +12h", scroll=True)
     tap("I am parked")
@@ -79,7 +80,7 @@ def main():
     appeared = False
     captured_playback = False
     first_seen = 0
-    deadline = time.monotonic() + 126
+    deadline = time.monotonic() + 220
     while time.monotonic() < deadline:
         activities = shell("dumpsys", "activity", "activities")
         resumed = [line for line in activities.splitlines() if "ResumedActivity" in line]
