@@ -8,8 +8,8 @@ permissions:
   contents: read
 jobs:
   test-ad:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -26,15 +26,18 @@ jobs:
           grep -F 'APP_ID = "211578051"' app/src/main/java/com/headswap/desk/reserve/ReserveTestAds.kt
           ./gradlew --no-daemon :app:assembleDebug
           grep -F 'RESERVE_PRODUCTION_ADS = false' app/build/generated/source/buildConfig/debug/com/headswap/desk/BuildConfig.java
-      - name: Run the rewarded-video flow on Android 16
+      - name: Run the rewarded-video flow on Android 13 (software CPU)
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
-          api-level: 36
+          api-level: 33
           target: google_apis
           arch: x86_64
           profile: pixel_6
           cores: 2
-          emulator-boot-timeout: 420
+          disable-linux-hw-accel: true
+          emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: python3 tools/qa/startio_ad_playback.py
