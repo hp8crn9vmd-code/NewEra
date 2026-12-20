@@ -29,3 +29,5 @@ dependencyResolutionManagement {
 rootProject.name = "headswap"
 include(":app", ":desktop-panel-sdk")
 project(":desktop-panel-sdk").projectDir = file("../sdk/desktop-panel-v1")
+
+include(":ad-check")

@@ -1,0 +1,49 @@
+name: NewEra Ad Check - diagnostic preview
+on:
+  push:
+    branches: [diagnostics/startio-ad-check]
+    paths:
+      - 'android/ad-check/**'
+      - '.github/workflows/newera-ad-check.yml'
+      - 'android/settings.gradle.kts'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
+      - name: Verify privacy and classification
+        run: |
+          mkdir -p /tmp/ad-check-tests
+          javac -d /tmp/ad-check-tests ad-check/src/main/java/com/headswap/desk/adcheck/ProbeResult.java ad-check/src/test/java/com/headswap/desk/adcheck/ProbeResultCheck.java
+          java -cp /tmp/ad-check-tests com.headswap.desk.adcheck.ProbeResultCheck
+      - name: Build standalone diagnostic APK
+        run: ./gradlew --no-daemon :ad-check:assembleDebug
+      - name: Verify APK
+        run: |
+          mkdir -p /tmp/ad-check-release
+          cp ad-check/build/outputs/apk/debug/ad-check-debug.apk /tmp/ad-check-release/NewEra-Ad-Check-1.0.0.apk
+          cd /tmp/ad-check-release
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify NewEra-Ad-Check-1.0.0.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging NewEra-Ad-Check-1.0.0.apk | grep -F "package: name='com.headswap.desk.adcheck'"
+          sha256sum NewEra-Ad-Check-1.0.0.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NewEra-Ad-Check-1.0.0
+          path: /tmp/ad-check-release/*
+      - name: Publish diagnostic prerelease only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create ad-check-v1.0.0 /tmp/ad-check-release/NewEra-Ad-Check-1.0.0.apk /tmp/ad-check-release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "NewEra Ad Check 1.0.0 - diagnostic only" --notes-file ad-check/README.md
