@@ -20,8 +20,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 77
-        versionName = "0.0.21"
+        versionCode = 78
+        versionName = "0.0.22"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         buildConfigField("boolean", "RESERVE_PRODUCTION_ADS", (project.findProperty("newera.reserve.productionAds") == "true").toString())
@@ -118,8 +118,8 @@ androidComponents {
 }
 
 dependencies {
-    implementation("com.google.android.gms:play-services-ads:24.9.0")
-    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+    // Direct Start.io integration; no AdMob mediation or UMP.
+    implementation("com.startapp:inapp-sdk:5.3.1")
     implementation(project(":desktop-panel-sdk"))
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs
     implementation("androidx.annotation:annotation:1.8.1")

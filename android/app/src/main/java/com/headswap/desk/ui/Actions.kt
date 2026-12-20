@@ -52,7 +52,7 @@ object Actions {
 
     @Synchronized fun hasManualConnectionRequest() = manualRequest
     @Synchronized fun clearManualConnectionRequest() { manualRequest = false }
-    @Synchronized fun mayStart(ctx: Context): Boolean = com.headswap.desk.reserve.ReserveTierPolicy.mayStart(
+    @Synchronized fun mayStart(ctx: Context): Boolean = (CarLifeState.running || !com.headswap.desk.reserve.ReserveAdLease.inUse()) && com.headswap.desk.reserve.ReserveTierPolicy.mayStart(
         com.headswap.desk.reserve.ReserveTierAccess.automatic(ctx) && !autoConnect.stopped, manualRequest, CarLifeState.running)
 
     private const val USB_PERMISSION_TOKEN = "headswap.usb.permission.token"

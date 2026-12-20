@@ -53,7 +53,7 @@ internal class LocalReserveStore(context: Context) {
         }.getOrDefault(false)
     }
 
-    /** Only call after SDK onUserEarnedReward; caller must bind ID to one ad show. */
+    /** Only call after SDK onVideoCompleted; caller must bind ID to one ad show. */
     fun recordEarnedReward(id: String): Boolean = synchronized(lock) {
         runCatching {
             require(id.matches(Regex("[A-Za-z0-9_-]{16,128}")))

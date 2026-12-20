@@ -11,7 +11,7 @@ import android.view.View
 import android.widget.*
 import java.util.Locale
 
-/** Phone-only sandbox UI; never grants access to production features. */
+/** Phone-only Drive Reserve UI; test and production ledgers stay separate. */
 internal class ReserveCard(
     private val activity: Activity,
     private val blockedReason: () -> ReserveBlock?,

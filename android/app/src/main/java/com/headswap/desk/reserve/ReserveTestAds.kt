@@ -1,26 +1,27 @@
 package com.headswap.desk.reserve
 
 import android.app.Activity
-import android.os.Looper
+import android.app.AlertDialog
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.FullScreenContentCallback
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
-import com.google.android.ump.ConsentRequestParameters
-import com.google.android.ump.FormError
-import com.google.android.ump.UserMessagingPlatform
+import com.headswap.desk.BridgeService
+import com.headswap.desk.CarLifeState
+import com.startapp.sdk.adsbase.Ad
+import com.startapp.sdk.adsbase.StartAppAd
+import com.startapp.sdk.adsbase.StartAppSDK
+import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener
+import com.startapp.sdk.adsbase.adlisteners.AdEventListener
 import java.util.UUID
 
-/**
- * Reward controller. SDK calls and state transitions run on the main thread.
- * The host must supply a conservative, live phone/connection safety predicate.
- * Build-time selection keeps sample and production units and ledgers separate.
+/** Direct Start.io rewarded video controller. All transitions run on the main thread.
+ * Historical class name retained for compatibility with Reserve UI and tier access.
  */
 class ReserveTestAds(
     private val activity: Activity,
@@ -29,48 +30,67 @@ class ReserveTestAds(
 ) {
     private val testStore = ReserveTestStore(activity)
     private val localStore = LocalReserveStore(activity)
-    private fun remaining() = if (PRODUCTION_ENABLED) localStore.remainingSeconds() else testStore.remaining()
-    private fun canRecharge() = if (PRODUCTION_ENABLED) localStore.canRecharge() else remaining() <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
-    private fun credit(id: String) = if (PRODUCTION_ENABLED) localStore.recordEarnedReward(id) else testStore.recordTestReward(id)
-    fun isBusy(): Boolean = busy
-    private val consent = UserMessagingPlatform.getConsentInformation(activity)
-    private var busy = false
-    private var closed = false
+    private val preferences = activity.getSharedPreferences("startio_privacy_v1", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
+    private var closed = false
+    private var busy = false
     private var generation = 0L
-    private val timeout = Runnable { if (busy && !closed) finish("Recharge timed out · try again") }
-    private fun current(attempt: Long) = !closed && busy && generation == attempt
-    private fun alive() = !closed && !activity.isFinishing && !activity.isDestroyed
-
-    private fun safe(): Boolean = alive() && activity.hasWindowFocus() && safeToShow()
-
-    private fun armTimeout(duration: Long = 60_000L) {
-        main.removeCallbacks(timeout)
-        main.postDelayed(timeout, duration)
+    private var currentAd: StartAppAd? = null
+    private var receipt: RewardReceipt? = null
+    private var lease: String? = null
+    private var dialog: AlertDialog? = null
+    private val timeout = Runnable { if (busy && !closed) finish("Recharge timed out · try again", closeAd = true) }
+    private val safetyMonitor = object : Runnable {
+        override fun run() {
+            if (!busy || closed || lease == null) return
+            if (!transportSafe()) finish("Recharge cancelled · disconnect the car first", closeAd = true)
+            else main.postDelayed(this, 250L)
+        }
     }
 
-    private fun finish(status: String) {
+    private fun remaining() = if (PRODUCTION_ENABLED) localStore.remainingSeconds() else testStore.remaining()
+    private fun canRecharge() = if (PRODUCTION_ENABLED) localStore.canRecharge()
+        else remaining() <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
+    private fun credit(id: String) = if (PRODUCTION_ENABLED) localStore.recordEarnedReward(id) else testStore.recordTestReward(id)
+    private fun allowed() = preferences.getBoolean("allowed", false)
+    private fun current(attempt: Long) = !closed && busy && generation == attempt
+    private fun alive() = !closed && !activity.isFinishing && !activity.isDestroyed
+    // During the SDK's own fullscreen Activity the host legitimately loses focus.
+    private fun transportSafe() = alive() && runCatching {
+        !BridgeService.alive && !CarLifeState.running &&
+            activity.getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() &&
+            !activity.getSystemService(KeyguardManager::class.java).isDeviceLocked
+    }.getOrDefault(false)
+    private fun safe() = transportSafe() && activity.hasWindowFocus() && safeToShow()
+    fun isBusy() = busy
+    fun privacyOptionsRequired() = true
+
+    private fun armTimeout(ms: Long = 60_000L) {
         main.removeCallbacks(timeout)
+        main.postDelayed(timeout, ms)
+    }
+
+    private fun finish(status: String, closeAd: Boolean = false) {
+        main.removeCallbacks(timeout)
+        main.removeCallbacks(safetyMonitor)
         generation++
         busy = false
+        receipt?.cancel()
+        receipt = null
+        val ad = currentAd
+        currentAd = null
+        if (closeAd) runCatching { ad?.close() }
+        lease?.let { ReserveAdLease.release(it) }
+        lease = null
         if (!closed) onStatus(status)
     }
 
     fun close() {
         check(Looper.myLooper() == Looper.getMainLooper())
         closed = true
-        generation++
-        busy = false
-        main.removeCallbacks(timeout)
-    }
-
-    fun privacyOptionsRequired(): Boolean =
-        consent.privacyOptionsRequirementStatus ==
-            com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
-
-    private fun logConsent(stage: String, error: FormError) {
-        // Log only SDK stage/code, never consent strings, advertising IDs or network contents.
-        Log.w(TAG, "UMP $stage failed; code=${error.errorCode}")
+        dialog?.dismiss()
+        dialog = null
+        finish("", closeAd = true)
     }
 
     fun showPrivacyOptions() {
@@ -78,21 +98,51 @@ class ReserveTestAds(
         busy = true
         val attempt = ++generation
         onStatus("Privacy options")
-        UserMessagingPlatform.showPrivacyOptionsForm(activity) { error ->
-            if (current(attempt)) {
-                if (error != null) logConsent("options", error)
-                finish(if (error == null) "Privacy settings updated" else AdIntegrity.privacyMessage(error.errorCode))
-            }
-        }
+        privacyDialog(attempt, recharge = false)
     }
 
-    /**
-     * Claim the attempt immediately; only advance once the phone is active, focused
-     * and still disconnected. Short focus loss while a dialog closes is not an ad failure.
-     */
+    private fun persistChoice(allow: Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        if (!preferences.edit().putBoolean("allowed", allow).putLong("chosen_at", now).commit()) return false
+        // Always decline personalized ads. Revocation prevents future app-initiated ad requests.
+        if (initialized) runCatching { applyPrivacy(now) }
+        return true
+    }
+
+    private fun privacyDialog(attempt: Long, recharge: Boolean) {
+        if (!current(attempt) || !safe()) {
+            finish("Privacy options unavailable")
+            return
+        }
+        // This is separate from permission to personalize ads, which is always false.
+        dialog = AlertDialog.Builder(activity)
+            .setTitle("Advertising privacy")
+            .setMessage("Reward videos are served by Start.io. Its SDK may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. NewEra requests non-personalized ads and opts out of sale under the US privacy setting.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
+            .setPositiveButton("Allow reward videos") { _, _ ->
+                if (current(attempt)) {
+                    if (!persistChoice(true)) finish("Privacy setting could not be saved")
+                    else if (recharge) awaitReady(attempt) { load(attempt) }
+                    else finish("Reward videos enabled")
+                }
+            }
+            .setNegativeButton("Disable ads") { _, _ ->
+                if (current(attempt)) finish(if (persistChoice(false)) "Reward videos disabled · Basic available" else "Privacy setting could not be saved")
+            }
+            .setNeutralButton("Privacy notice") { _, _ ->
+                if (current(attempt)) {
+                    finish("Review privacy · then choose Privacy options")
+                    runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+                }
+            }
+            .setOnCancelListener { if (current(attempt)) finish("Privacy choice unchanged") }
+            .create()
+        dialog?.setOnDismissListener { dialog = null }
+        dialog?.show()
+    }
+
     fun rechargeWhenFocused() {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (busy || !alive()) return
+        if (busy || closed || !alive()) return
         if (!canRecharge()) {
             onStatus(if (remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) "Reserve full" else "Reserve storage unavailable (LEDGER)")
             return
@@ -100,7 +150,9 @@ class ReserveTestAds(
         busy = true
         val attempt = ++generation
         onStatus("Preparing reward video")
-        awaitReady(attempt) { requestConsent(attempt) }
+        awaitReady(attempt) {
+            if (allowed()) load(attempt) else privacyDialog(attempt, recharge = true)
+        }
     }
 
     fun recharge() = rechargeWhenFocused()
@@ -109,123 +161,118 @@ class ReserveTestAds(
         val deadline = SystemClock.elapsedRealtime() + 3_000L
         fun poll() {
             if (!current(attempt)) return
-            if (!alive()) finish("Recharge cancelled")
+            if (!alive()) finish("Recharge cancelled", closeAd = true)
             else if (safe()) next()
             else if (SystemClock.elapsedRealtime() >= deadline)
-                finish("Recharge unavailable · phone or connection not ready")
+                finish("Recharge unavailable · phone or connection not ready", closeAd = true)
             else main.postDelayed({ poll() }, 100L)
         }
         poll()
     }
 
-    private fun requestConsent(attempt: Long) {
-        armTimeout()
-        onStatus("Checking privacy settings")
-        consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
-            if (current(attempt)) {
-                awaitReady(attempt) {
-                    // Do not time out while the user is reading and choosing consent options.
-                    main.removeCallbacks(timeout)
-                    UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
-                        if (current(attempt)) afterConsent(attempt, "form", error)
-                    }
-                }
-            }
-        }, { error ->
-            if (current(attempt)) afterConsent(attempt, "update", error)
-        })
-    }
-
-    private fun afterConsent(attempt: Long, stage: String, error: FormError?) {
-        if (!current(attempt)) return
-        if (error != null) logConsent(stage, error)
-        // A failed update/form may leave valid consent from a previous session.
-        // UMP remains the authority: never request ads if canRequestAds() is false.
-        if (!consent.canRequestAds()) {
-            finish(if (error != null) AdIntegrity.privacyMessage(error.errorCode) else "Privacy consent unavailable")
-            return
-        }
-        armTimeout()
-        awaitReady(attempt) { initialize(attempt) }
-    }
-
-    private fun initialize(attempt: Long) {
-        if (!consent.canRequestAds()) {
-            finish("Privacy consent unavailable")
-            return
-        }
-        onStatus("Preparing ad service")
-        MobileAds.initialize(activity) {
-            activity.runOnUiThread {
-                if (current(attempt)) awaitReady(attempt) {
-                    if (consent.canRequestAds()) load(attempt)
-                    else finish("Privacy consent unavailable")
-                }
-            }
-        }
+    private fun applyPrivacy(timestamp: Long) {
+        StartAppSDK.setUserConsent(activity, "pas", timestamp, false)
+        StartAppSDK.getExtras(activity).edit().putString("IABUSPrivacy_String", "1YYN").apply()
     }
 
     private fun load(attempt: Long) {
-        armTimeout()
-        onStatus(if (PRODUCTION_ENABLED) "Loading reward video" else "Loading test video")
-        RewardedAd.load(activity, if (PRODUCTION_ENABLED) PRODUCTION_UNIT else TEST_UNIT, AdRequest.Builder().build(),
-            object : RewardedAdLoadCallback() {
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    if (current(attempt)) {
-                        Log.w(TAG, "Ad load failed; domain=${error.domain}, code=${error.code}")
-                        finish("${AdIntegrity.classify(error.domain, error.code).message} (AD-${error.code})")
-                    }
-                }
-                override fun onAdLoaded(ad: RewardedAd) {
-                    if (current(attempt)) awaitReady(attempt) { show(attempt, ad) }
-                }
-            })
-    }
-
-    private fun show(attempt: Long, ad: RewardedAd) {
-        if (!current(attempt)) return
-        if (!safe() || !consent.canRequestAds() || !canRecharge()) {
+        if (!current(attempt) || !safe() || !allowed() || !canRecharge()) {
             finish("Recharge cancelled")
             return
         }
-        if (PRODUCTION_ENABLED && (ad.rewardItem.amount != 12 || !ad.rewardItem.type.equals("Access Hours", ignoreCase = true))) {
-            finish("Reward unit configuration mismatch (AD-REWARD)")
+        val id = UUID.randomUUID().toString()
+        if (!ReserveAdLease.acquire(id)) {
+            finish("A reward video is already in progress")
             return
         }
-        main.removeCallbacks(timeout)
-        val requestId = UUID.randomUUID().toString()
-        var creditAttempted = false
-        var credited = false
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() {
-                if (current(attempt)) finish(if (credited) "Reserve recharged · all apps unlocked" else if (creditAttempted) "Reward storage failed (LEDGER)" else "No reward recorded")
-            }
-            override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                if (current(attempt)) {
-                    Log.w(TAG, "Ad show failed; domain=${error.domain}, code=${error.code}")
-                    finish("Video unavailable (SHOW-${error.code})")
-                }
-            }
-        }
-        onStatus("Reward video playing")
+        lease = id
+        receipt = RewardReceipt()
+        armTimeout()
+        main.post(safetyMonitor)
+        onStatus(if (PRODUCTION_ENABLED) "Loading reward video" else "Loading test video")
         try {
-            ad.show(activity) {
-                if (!creditAttempted) {
-                    creditAttempted = true
-                    credited = credit(requestId)
-                    if (!closed && !current(attempt) && credited) onStatus("Reserve recharged · all apps unlocked")
+            // The manifest removes automatic SDK initialization; no SDK request without opt-in.
+            if (!initialized) {
+                StartAppSDK.init(activity, APP_ID, false)
+                StartAppAd.disableSplash()
+                StartAppSDK.setTestAdsEnabled(!PRODUCTION_ENABLED)
+                applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
+                initialized = true
+            } else {
+                applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
+            }
+            val ad = StartAppAd(activity)
+            currentAd = ad
+            ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
+                override fun onReceiveAd(loaded: Ad) {
+                    main.post { if (current(attempt)) awaitReady(attempt) { show(attempt, id, ad) } }
+                }
+                override fun onFailedToReceiveAd(failed: Ad?) {
+                    main.post {
+                        if (current(attempt)) {
+                            val failure = AdIntegrity.classify(failed?.errorMessage)
+                            Log.w(TAG, "Start.io load failed: ${failure.name}")
+                            finish(failure.message)
+                        }
+                    }
+                }
+            })
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Start.io load failed: ${error.javaClass.simpleName}")
+            if (current(attempt)) finish("Video temporarily unavailable (START-LOAD)", closeAd = true)
+        }
+    }
+
+    private fun show(attempt: Long, id: String, ad: StartAppAd) {
+        if (!current(attempt)) return
+        if (!safe() || !allowed() || !canRecharge()) {
+            finish("Recharge cancelled", closeAd = true)
+            return
+        }
+        val reward = receipt ?: return finish("Reward unavailable")
+        if (!reward.beginShow()) return
+        armTimeout(240_000L)
+        try {
+            ad.setVideoListener {
+                main.post {
+                    if (current(attempt) && allowed() && transportSafe()) {
+                        reward.complete { credit(id) }
+                        if (reward.credited) onStatus("Reserve recharged · all apps unlocked")
+                    }
                 }
             }
+            onStatus("Reward video playing")
+            val shown = ad.showAd(object : AdDisplayListener {
+                override fun adDisplayed(shown: Ad) {}
+                override fun adClicked(clicked: Ad) {}
+                override fun adNotDisplayed(failed: Ad) {
+                    main.post { if (current(attempt)) finish("Video unavailable (START-SHOW)", closeAd = true) }
+                }
+                override fun adHidden(hidden: Ad) {
+                    // Never reward dismissal. A short grace window accepts an already queued
+                    // completion event for this exact attempt, then invalidates all callbacks.
+                    main.postDelayed({
+                        if (current(attempt)) finish(when {
+                            reward.credited -> "Reserve recharged · all apps unlocked"
+                            reward.attempted -> "Reward storage failed (LEDGER)"
+                            else -> "Video closed · no reward recorded"
+                        })
+                    }, 500L)
+                }
+            })
+            if (!shown && current(attempt)) finish("Video unavailable (START-SHOW)", closeAd = true)
         } catch (error: RuntimeException) {
-            Log.w(TAG, "Ad show threw ${error.javaClass.simpleName}")
-            if (current(attempt)) finish("Video unavailable (SHOW)")
+            Log.w(TAG, "Start.io show failed: ${error.javaClass.simpleName}")
+            if (current(attempt)) finish("Video unavailable (START-SHOW)", closeAd = true)
         }
     }
 
     companion object {
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
+        private const val APP_ID = "211757064"
         private const val TAG = "DriveReserveAds"
-        private const val PRODUCTION_UNIT = "ca-app-pub-3607960472847022/7531375076"
-        private const val TEST_UNIT = "ca-app-pub-3940256099942544/5224354917"
+        private const val PRIVACY_URL = "https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADVERTISING_PRIVACY.md"
+        // Only read/write on the main thread, after explicit consent.
+        private var initialized = false
     }
 }

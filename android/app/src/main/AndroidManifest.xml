@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <permission android:name="${applicationId}.permission.EMBED_DISPLAY" android:protectionLevel="signature" />
 
@@ -98,9 +99,11 @@
         android:enableOnBackInvokedCallback="false"
         android:theme="@style/Theme.Headswap.Dex">
 
-        <!-- AdMob integration; reward requests remain test-only until verification is ready. -->
-        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3607960472847022~6824798069" />
+        <!-- Initialize Start.io only after explicit phone-side consent. No launch/return ads. -->
+        <provider android:name="com.startapp.sdk.adsbase.StartAppInitProvider"
+            android:authorities="${applicationId}.startappinitprovider" tools:node="remove" />
+        <meta-data android:name="com.startapp.sdk.RETURN_ADS_ENABLED" android:value="false" />
+        <meta-data android:name="com.startapp.sdk.SPLASH_ENABLED" android:value="false" />
 
         <activity android:name=".dex.PhonePanelWakeActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonepanel"

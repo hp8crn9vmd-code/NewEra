@@ -1,28 +1,22 @@
 package com.headswap.desk.reserve
 
-/** Diagnostic hints only; SDK errors cannot prove ad blocking. */
+/** Diagnostic hints only; SDK text does not establish the underlying cause. */
 internal object AdIntegrity {
     enum class Failure(val message: String) {
-        NETWORK("Video unavailable · check your connection or DNS settings"),
-        NO_FILL("No reward video available · try again later"),
-        CONFIGURATION("Reward video configuration unavailable"),
-        INTERNAL("Video temporarily unavailable")
+        NETWORK("Video unavailable · check your internet (START-NET)"),
+        NO_FILL("No reward video available · try again later (START-NOFILL)"),
+        CONFIGURATION("Reward service configuration unavailable (START-CONFIG)"),
+        INTERNAL("Video temporarily unavailable (START-LOAD)")
     }
 
-    // Google UMP FormError.ErrorCode, distinct from Mobile Ads SDK errors.
-    fun privacyMessage(code: Int): String = when (code) {
-        2 -> "Privacy network error · check internet (UMP-2)"
-        3 -> "Privacy configuration unavailable (UMP-3)"
-        4 -> "Privacy check timed out (UMP-4)"
-        else -> "Privacy check unavailable (UMP-$code)"
-    }
-
-    fun classify(domain: String, code: Int): Failure {
-        if (domain != "com.google.android.gms.ads") return Failure.INTERNAL
-        return when (code) {
-            2 -> Failure.NETWORK
-            3 -> Failure.NO_FILL
-            1 -> Failure.CONFIGURATION
+    fun classify(detail: String?): Failure {
+        val reason = detail.orEmpty().lowercase(java.util.Locale.ROOT)
+        return when {
+            "no fill" in reason || "no ad" in reason || "no inventory" in reason -> Failure.NO_FILL
+            "network" in reason || "internet" in reason || "timeout" in reason ||
+                "connection" in reason -> Failure.NETWORK
+            "invalid app id" in reason || "invalid application id" in reason ||
+                "not authorized" in reason -> Failure.CONFIGURATION
             else -> Failure.INTERNAL
         }
     }
