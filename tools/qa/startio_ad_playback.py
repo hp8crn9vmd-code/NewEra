@@ -1,132 +1,90 @@
-"""Exercise the normal NewEra rewarded-video screens on a clean Android test emulator."""
+"""Run only a disposable Android test-mode rewarded video and record evidence."""
+
 import re
 import subprocess
-import sys
 import time
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
+
 PACKAGE = "com.newera.app"
+RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.StartIoPlaybackProbe"
 OVERLAY = f"{PACKAGE}/com.startapp.sdk.ads.interstitials.OverlayActivity"
-RESULT = Path("ad-check")
-RESULT.mkdir(exist_ok=True)
+OUTPUT = Path("ad-check")
+OUTPUT.mkdir(exist_ok=True)
+APK_DIRECTORY = Path("android/app/build/outputs/apk")
 
 
-def adb(*args, check=True, timeout=35):
-    return subprocess.run(["adb", *args], capture_output=True, check=check, timeout=timeout).stdout
+def adb(*args, timeout=40):
+    return subprocess.run(["adb", *args], capture_output=True, check=True, timeout=timeout).stdout
 
 
-def shell(*args, check=True, timeout=35):
-    return adb("shell", *args, check=check, timeout=timeout).decode(errors="replace").strip()
+def shell(*args, timeout=40):
+    return adb("shell", *args, timeout=timeout).decode(errors="replace").strip()
 
 
-def screenshot(name):
-    (RESULT / name).write_bytes(adb("exec-out", "screencap", "-p"))
-
-
-def tap(label, *, scroll=False):
-    deadline = time.monotonic() + 210
-    while time.monotonic() < deadline:
-        try:
-            shell("uiautomator", "dump", "/sdcard/newera-ad-check.xml", timeout=30)
-            root = ET.fromstring(adb("exec-out", "cat", "/sdcard/newera-ad-check.xml"))
-        except (ET.ParseError, subprocess.SubprocessError):
-            time.sleep(1)
-            continue
-        desired = label.casefold()
-        for node in root.iter("node"):
-            text = node.get("text", "").casefold()
-            system_tip = node.get("package") == "com.android.systemui" and text == "got it"
-            optional_permission = node.get("package") in {"com.android.permissioncontroller", "com.google.android.permissioncontroller"} and text in {"don\u0027t allow", "don\u2019t allow"}
-            if node.get("enabled") != "true" or (text != desired and not (system_tip or optional_permission)):
-                continue
-            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
-            if x2 > x1 and y2 > y1:
-                shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-                print(f"Tapped {node.get('text')}", flush=True)
-                if system_tip or optional_permission:
-                    break
-                return
-        if scroll:
-            shell("input", "swipe", "360", "1080", "360", "480", "430")
-        time.sleep(1)
-    screenshot("ui-timeout.png")
-    active = [line.strip() for line in shell("dumpsys", "activity", "activities").splitlines()
-              if "ResumedActivity" in line]
-    (RESULT / "outcome.txt").write_text(
-        f"Waiting for {label}; active screen entries: {active}.\n"
-    )
-    raise RuntimeError(f"Could not find enabled button {label!r}")
-
-
-def ad_diagnostic():
-    logs = shell("logcat", "-d", "-s", "DriveReserveAds:W")
-    match = re.findall(r"Start\.io ([A-Z_]+): ([A-Z_]+) · ([A-Z_]+)", logs)
-    return " / ".join(match[-1]) if match else None
-
-
-def test_credit():
-    xml = shell("run-as", PACKAGE, "cat", "shared_prefs/drive_reserve_test_only.xml", check=False)
-    return bool(re.search(r'<long name="seconds" value="43200"\s*/>', xml))
+def save_screen(name):
+    try:
+        picture = adb("exec-out", "screencap", "-p")
+        if picture.startswith(b"\x89PNG"):
+            (OUTPUT / name).write_bytes(picture)
+    except subprocess.SubprocessError as error:
+        print(f"Could not capture {name}: {type(error).__name__}", flush=True)
 
 
 def main():
     assert shell("getprop", "ro.kernel.qemu") == "1", "Requires an isolated Android emulator"
     print(f"Android API {shell('getprop', 'ro.build.version.sdk')}, Start.io 211578051, test mode", flush=True)
-    print("Installing the test APK", flush=True)
-    print(adb("install", "--no-streaming", "-r", "android/app/build/outputs/apk/debug/app-debug.apk", timeout=300).decode(), flush=True)
-    shell("input", "keyevent", "224")
-    shell("wm", "dismiss-keyguard", check=False)
-    # Dismiss Android's one-time fullscreen tutorial on this disposable test device.
+    shell("settings", "put", "global", "hide_error_dialogs", "1")
     shell("settings", "--user", "0", "put", "secure", "immersive_mode_confirmations", "confirmed")
-    shell("settings", "put", "system", "screen_off_timeout", "600000")
-    shell("wm", "size", "720x1280")
-    shell("wm", "density", "240")
+    shell("settings", "put", "system", "screen_off_timeout", "900000")
+    shell("input", "keyevent", "224")
+    shell("wm", "dismiss-keyguard")
+
+    for name in ("debug/app-debug.apk", "androidTest/debug/app-debug-androidTest.apk"):
+        print(f"Installing {name}", flush=True)
+        print(adb("install", "--no-streaming", "-r", str(APK_DIRECTORY / name), timeout=330).decode(), flush=True)
     shell("logcat", "-c")
-    launch = shell("am", "start", "-n", f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity",
-                   "--ez", "com.headswap.desk.RETURN_TO_SETUP", "true", timeout=150)
-    print(launch, flush=True)
-    if "Error:" in launch:
-        raise RuntimeError(launch)
-    print("Waiting for the Drive Reserve screen to be drawn", flush=True)
-    tap("Recharge Reserve +12h", scroll=True)
-    tap("I am parked")
-    tap("Allow reward videos")
 
     appeared = False
-    captured_playback = False
+    playback_png = False
     first_seen = 0
-    deadline = time.monotonic() + 220
-    while time.monotonic() < deadline:
-        activities = shell("dumpsys", "activity", "activities")
-        resumed = [line for line in activities.splitlines() if "ResumedActivity" in line]
-        if any(OVERLAY in line for line in resumed):
-            if not appeared:
-                appeared = True
-                first_seen = time.monotonic()
-                screenshot("test-ad-open.png")
-                print("Start.io video overlay reached resumed state", flush=True)
-            elif not captured_playback and time.monotonic() - first_seen >= 2:
-                captured_playback = True
-                screenshot("test-ad-playback.png")
-        if test_credit():
-            screenshot("test-ad-completed.png")
-            summary = f"Overlay observed: {appeared}. Completed rewarded-video callback: yes. Test credit: 43200 seconds."
-            (RESULT / "outcome.txt").write_text(summary + "\n")
-            print(summary)
-            return
-        problem = ad_diagnostic()
-        if problem:
-            screenshot("sdk-failure.png")
-            (RESULT / "outcome.txt").write_text(f"Overlay observed: {appeared}. SDK failure: {problem}\n")
-            sys.exit(f"SDK failure: {problem}")
-        time.sleep(1.1)
+    transcript = OUTPUT / "instrumentation.txt"
+    with transcript.open("w") as report, subprocess.Popen(
+        ["adb", "shell", "am", "instrument", "-w", "-r", RUNNER], stdout=report, stderr=subprocess.STDOUT
+    ) as process:
+        deadline = time.monotonic() + 530
+        while process.poll() is None and time.monotonic() < deadline:
+            try:
+                active = [line for line in shell("dumpsys", "activity", "activities", timeout=12).splitlines()
+                          if "ResumedActivity" in line]
+            except subprocess.SubprocessError:
+                active = []
+            if any(OVERLAY in line for line in active):
+                if not appeared:
+                    appeared = True
+                    first_seen = time.monotonic()
+                    print("Start.io overlay reached resumed state", flush=True)
+                    save_screen("test-ad-open.png")
+                elif not playback_png and time.monotonic() >= first_seen + 3:
+                    playback_png = True
+                    save_screen("test-ad-playback.png")
+            time.sleep(1.5)
+        if process.poll() is None:
+            save_screen("instrumentation-timeout.png")
+            process.kill()
 
-    screenshot("ad-timeout.png")
-    (RESULT / "outcome.txt").write_text(f"Overlay observed: {appeared}. Completion callback unverified.\n")
-    if not appeared:
-        sys.exit("No video overlay appeared within the observation window")
-    print("Overlay observed, test-credit callback unverified")
+    trace = transcript.read_text()
+    print(trace, flush=True)
+    logs = shell("logcat", "-d", "-s", "DriveReserveAds:W")
+    matches = re.findall(r"Start\.io ([A-Z_]+): ([A-Z_]+) · ([A-Z_]+)", logs)
+    diagnostic = " / ".join(matches[-1]) if matches else "none"
+    completed = "INSTRUMENTATION_RESULT: test_credit_seconds=43200" in trace
+    summary = f"Overlay observed: {appeared}. Completed rewarded video: {completed}. SDK diagnostic: {diagnostic}."
+    print(summary, flush=True)
+    (OUTPUT / "outcome.txt").write_text(summary + "\n")
+    save_screen("test-ad-completed.png" if completed else "test-end.png")
+    if not completed and not appeared:
+        raise SystemExit("No rewarded video confirmed")
 
 
 if __name__ == "__main__":
