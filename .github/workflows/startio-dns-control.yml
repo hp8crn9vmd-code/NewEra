@@ -1,0 +1,43 @@
+name: Start.io public DNS control
+on:
+  push:
+    branches: [diagnostics/startio-dns-check]
+    paths: ['.github/workflows/startio-dns-control.yml']
+permissions:
+  contents: read
+jobs:
+  dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Compare public DNS resolvers (no ad traffic)
+        run: |
+          python3 - <<'PY'
+          import json, socket, urllib.parse, urllib.request, concurrent.futures
+          hosts = ("example.com", "sdk-exchange.startappservice.com", "req.startappservice.com", "adsmetadata.startappservice.com", "startappservice.com")
+          resolvers = {"Google":"https://dns.google/resolve", "Cloudflare":"https://cloudflare-dns.com/dns-query"}
+          def sys(host):
+              try:
+                  arr=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
+                  return f"SYSTEM {host}: RESOLVED, {len(set(x[4][0] for x in arr))} addresses"
+              except OSError as err:
+                  return f"SYSTEM {host}: {type(err).__name__}, {err}"
+          def lookup(label,endpoint,host,typ):
+              try:
+                  u=endpoint+'?'+urllib.parse.urlencode({"name":host,"type":typ})
+                  req=urllib.request.Request(u,headers={"Accept":"application/dns-json"})
+                  with urllib.request.urlopen(req,timeout=12) as resp:
+                      d=json.load(resp)
+                  codes={0:"NOERROR",1:"FORMERR",2:"SERVFAIL",3:"NXDOMAIN",4:"NOTIMP",5:"REFUSED"}
+                  status=d.get("Status")
+                  answers=d.get("Answer",[])
+                  types={1:"A",5:"CNAME",28:"AAAA"}
+                  return f"{label} {host} {typ}: {codes.get(status,status)}; answers: {[types.get(a.get('type'), a.get('type')) for a in answers]}"
+              except Exception as err:
+                  return f"{label} {host} {typ}: QUERY FAILED ({type(err).__name__}: {err})"
+          print("Public DNS only; no SDK initialization, advertising requests, or impression traffic.")
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as p:
+              for res in p.map(sys,hosts): print(res,flush=True)
+              futures=[p.submit(lookup,label,endpoint,host,typ) for host in hosts for label,endpoint in resolvers.items() for typ in ("A","AAAA")]
+              for f in futures: print(f.result(),flush=True)
+          PY
