@@ -33,13 +33,19 @@ def tap(label, *, scroll=False):
         except (ET.ParseError, subprocess.SubprocessError):
             time.sleep(1)
             continue
+        desired = label.casefold()
         for node in root.iter("node"):
-            if node.get("enabled") != "true" or node.get("text", "").casefold() != label.casefold():
+            text = node.get("text", "").casefold()
+            system_tip = node.get("package") == "com.android.systemui" and text == "got it"
+            optional_permission = node.get("package") in {"com.android.permissioncontroller", "com.google.android.permissioncontroller"} and text in {"don\u0027t allow", "don\u2019t allow"}
+            if node.get("enabled") != "true" or (text != desired and not (system_tip or optional_permission)):
                 continue
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
             if x2 > x1 and y2 > y1:
                 shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-                print(f"Tapped {label}", flush=True)
+                print(f"Tapped {node.get('text')}", flush=True)
+                if system_tip or optional_permission:
+                    break
                 return
         if scroll:
             shell("input", "swipe", "360", "1080", "360", "480", "430")
@@ -71,6 +77,8 @@ def main():
     print(adb("install", "--no-streaming", "-r", "android/app/build/outputs/apk/debug/app-debug.apk", timeout=300).decode(), flush=True)
     shell("input", "keyevent", "224")
     shell("wm", "dismiss-keyguard", check=False)
+    # Dismiss Android's one-time fullscreen tutorial on this disposable test device.
+    shell("settings", "--user", "0", "put", "secure", "immersive_mode_confirmations", "confirmed")
     shell("settings", "put", "system", "screen_off_timeout", "600000")
     shell("wm", "size", "720x1280")
     shell("wm", "density", "240")
