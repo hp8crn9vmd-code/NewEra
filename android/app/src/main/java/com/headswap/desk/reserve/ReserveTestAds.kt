@@ -45,6 +45,8 @@ class ReserveTestAds(
     private var dialog: AlertDialog? = null
     private var stage = AdIntegrity.Stage.PREFLIGHT
     private var diagnostic: AdIntegrity.Diagnostic? = null
+    private val dnsPreflight = RewardDnsPreflight(activity)
+    private var dnsEvidence: RewardDnsEvidence? = null
     private val timeout = Runnable {
         if (busy && !closed) {
             val waiting = stage == AdIntegrity.Stage.SDK_WAIT
@@ -93,6 +95,11 @@ class ReserveTestAds(
             append("\nNetwork: ").append(d.network.name)
             append("\nSDK ready callback: ").append(sdkReadiness.state.name)
             append("\nNetwork checks: ").append(d.networkFlags)
+            d.dns?.let { dns ->
+                append("\nStart.io DNS: ").append(dns.provider.label)
+                append("\nControl DNS: ").append(dns.control.label)
+                append("\nDNS observation: ").append(dns.comparison)
+            }
             d.request?.let { evidence ->
                 append("\nRequest: ").append(evidence.method)
                 evidence.providerHost?.let { append(" · ").append(it) }
@@ -133,7 +140,7 @@ class ReserveTestAds(
         error: RuntimeException? = null, hint: String? = null, closeAd: Boolean = false) {
         diagnostic = AdIntegrity.Diagnostic(at, failure, network(),
             error?.javaClass?.simpleName, AdIntegrity.diagnosticHint(hint), networkFlags(),
-            AdIntegrity.requestEvidence(hint))
+            AdIntegrity.requestEvidence(hint), dnsEvidence)
         // Only stable categories and class names; no raw SDK responses or user identifiers.
         Log.w(TAG, "Start.io ${at.name}: ${failure.name} · ${diagnostic?.network?.name}" +
             (error?.javaClass?.simpleName?.let { " · $it" } ?: ""))
@@ -156,6 +163,7 @@ class ReserveTestAds(
     private fun finish(status: String, closeAd: Boolean = false) {
         main.removeCallbacks(timeout)
         main.removeCallbacks(safetyMonitor)
+        dnsPreflight.cancel()
         generation++
         busy = false
         receipt?.cancel()
@@ -201,7 +209,7 @@ class ReserveTestAds(
         // This is separate from permission to personalize ads, which is always false.
         dialog = AlertDialog.Builder(activity)
             .setTitle("Advertising privacy")
-            .setMessage("Reward videos are served by Start.io. Its SDK may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. NewEra requests non-personalized ads and opts out of sale under the US privacy setting.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
+            .setMessage("Reward videos are served by Start.io. Its SDK may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. NewEra requests non-personalized ads and opts out of sale under the US privacy setting. Before a requested video, NewEra checks the ad host using your current system DNS; if lookup fails, it checks a public control domain. This does not change your DNS settings or send an ad request.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
             .setPositiveButton("Allow reward videos") { _, _ ->
                 if (current(attempt)) {
                     if (!persistChoice(true)) finish("Privacy setting could not be saved")
@@ -232,6 +240,7 @@ class ReserveTestAds(
             return
         }
         diagnostic = null
+        dnsEvidence = null
         stage = AdIntegrity.Stage.PREFLIGHT
         busy = true
         val attempt = ++generation
@@ -278,7 +287,18 @@ class ReserveTestAds(
         lease = id
         receipt = RewardReceipt()
         main.post(safetyMonitor)
-        initializeAndWait(attempt, id)
+        // Refresh system DNS once on the current default network. No alternate resolver and no ad retry.
+        // The probe is advisory: a failed lookup never denies the SDK its one explicitly chosen load.
+        stage = AdIntegrity.Stage.DNS_CHECK
+        onStatus("Checking reward service connection")
+        dnsPreflight.start { evidence ->
+            if (!current(attempt) || lease != id) return@start
+            dnsEvidence = evidence
+            awaitReady(attempt) {
+                if (!allowed() || !canRecharge()) finish("Recharge cancelled", closeAd = true)
+                else initializeAndWait(attempt, id)
+            }
+        }
     }
 
     private fun initializeAndWait(attempt: Long, id: String) {
@@ -352,7 +372,8 @@ class ReserveTestAds(
                             val primary = runCatching { failed?.errorMessage }.getOrNull()
                             val fallback = runCatching { ad.errorMessage }.getOrNull()
                             val hint = AdIntegrity.bestHint(primary, fallback)
-                            fail(AdIntegrity.callback(primary, fallback), AdIntegrity.Stage.LOAD_CALLBACK,
+                            val observed = AdIntegrity.callback(primary, fallback)
+                            fail(AdIntegrity.withDnsEvidence(observed, hint, dnsEvidence), AdIntegrity.Stage.LOAD_CALLBACK,
                                 hint = hint, closeAd = true)
                         }
                     }

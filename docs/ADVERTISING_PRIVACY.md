@@ -10,6 +10,8 @@ NewEra asks permission before initializing Start.io. The SDK may collect or proc
 
 NewEra sends the SDK a negative personalization-consent flag and the US privacy opt-out setting. The local privacy choice and timestamp are stored in app-private preferences, and rewarded access is recorded locally in an encrypted production ledger. NewEra does not send navigation routes, call contents, contacts, or the Reserve ledger to Start.io through its reward integration.
 
+After an explicit reward-video choice and consent, NewEra asks the current Android system DNS resolver to refresh the address for the observed Start.io ad service host. If that lookup fails, it checks a public neutral domain (example.com) using the same resolver. These are DNS lookups, not ad impressions or ad requests. The app does not change the resolver, bind another network, send a raw SDK URL, or store resolved addresses. The local report contains only status categories and any DNS response code.
+
 Use **Privacy options** on the phone's Drive Reserve card to allow or disable reward videos. Disabling ads stops new app-initiated ad requests; a previously initialized SDK may continue certain processing until the app is restarted. Start.io's privacy policy describes applicable rights and its contact channels.
 
 This notice is specific to advertising; it is not a complete description of all NewEra features or a certification of regulatory compliance.

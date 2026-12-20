@@ -6,6 +6,7 @@ import java.util.Locale
 internal object AdIntegrity {
     enum class Failure(val message: String) {
         NETWORK("Video unavailable · check your internet (START-NET)"),
+        DNS("Reward service DNS lookup failed · try another trusted network (START-DNS)"),
         NO_FILL("No reward video available · try again later (START-NOFILL)"),
         CONFIGURATION("Reward service configuration unavailable (START-CONFIG)"),
         INITIALIZATION("Reward service could not start · restart app (START-INIT)"),
@@ -22,7 +23,7 @@ internal object AdIntegrity {
         TIMEOUT("Reward service timed out (START-TIMEOUT)")
     }
 
-    enum class Stage { PREFLIGHT, SDK_INIT, SDK_WAIT, SDK_WAIT_TIMEOUT, SDK_PRIVACY, AD_CREATE, LOAD_REQUEST, LOAD_CALLBACK, SHOW_REQUEST, SHOW_CALLBACK, LOAD_TIMEOUT, SHOW_TIMEOUT }
+    enum class Stage { PREFLIGHT, DNS_CHECK, SDK_INIT, SDK_WAIT, SDK_WAIT_TIMEOUT, SDK_PRIVACY, AD_CREATE, LOAD_REQUEST, LOAD_CALLBACK, SHOW_REQUEST, SHOW_CALLBACK, LOAD_TIMEOUT, SHOW_TIMEOUT }
     enum class Network { VALIDATED, UNVERIFIED, OFFLINE, UNKNOWN }
 
     data class RequestEvidence(val method: String, val providerHost: String?, val httpStatus: Int?)
@@ -61,8 +62,9 @@ internal object AdIntegrity {
                 "invalid publisher", "publisher disabled", "account disabled", "account suspended").any { it in reason } -> Failure.CONFIGURATION
             listOf("no fill", "no ad available", "no ads available", "no inventory", "no matching ads",
                 "no ads to show", "no ad to show").any { it in reason } -> Failure.NO_FILL
-            listOf("network", "internet", "timeout", "timed out", "connection", "unknown host", "dns",
-                "ssl", "socket", "unreachable").any { it in reason } -> Failure.NETWORK
+            listOf("unknownhost", "unknown host", "unable to resolve host", "no address associated with hostname", "name or service not known", "getaddrinfo", "eai again", "eai nodata", "eai noname", "dns").any { it in reason } -> Failure.DNS
+            listOf("network", "internet", "timeout", "timed out", "connection", "ssl", "socket", "unreachable").any { it in reason } -> Failure.NETWORK
+            requestEvidence(detail)?.method?.let { it in listOf("GET", "POST", "HEAD") } == true -> Failure.REQUEST
             else -> Failure.INTERNAL
         }
     }
@@ -77,8 +79,19 @@ internal object AdIntegrity {
     fun bestHint(primary: String?, fallback: String?): String? {
         val candidates = listOfNotNull(primary?.takeIf { it.isNotBlank() }, fallback?.takeIf { it.isNotBlank() })
         return candidates.firstOrNull { requestEvidence(it)?.httpStatus != null }
-            ?: candidates.firstOrNull { classify(it) != Failure.INTERNAL }
+            ?: candidates.firstOrNull { classify(it) !in setOf(Failure.INTERNAL, Failure.REQUEST) }
+            ?: candidates.firstOrNull { classify(it) == Failure.REQUEST }
             ?: candidates.firstOrNull()
+    }
+
+    /** Correlate only a generic SDK request error to a failed lookup of the same observed host.
+     * Never reinterpret explicit no-fill, account, or HTTP status evidence as a DNS problem.
+     */
+    fun withDnsEvidence(failure: Failure, detail: String?, dns: RewardDnsEvidence?): Failure {
+        if (failure !in setOf(Failure.INTERNAL, Failure.REQUEST, Failure.NETWORK)) return failure
+        if (requestEvidence(detail)?.providerHost != RewardDnsPolicy.PROVIDER_HOST) return failure
+        if (requestEvidence(detail)?.httpStatus != null) return failure
+        return if (dns?.provider?.failed == true) Failure.DNS else failure
     }
 
     /** A bounded, local-only human-readable hint. Redact links, email addresses, long IDs and IPs. */
@@ -96,5 +109,6 @@ internal object AdIntegrity {
 
     data class Diagnostic(val stage: Stage, val failure: Failure, val network: Network,
         val exceptionType: String? = null, val sdkHint: String? = null,
-        val networkFlags: String = "Unknown", val request: RequestEvidence? = null)
+        val networkFlags: String = "Unknown", val request: RequestEvidence? = null,
+        val dns: RewardDnsEvidence? = null)
 }
