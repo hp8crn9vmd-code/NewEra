@@ -434,7 +434,7 @@ class ReserveTestAds(
 
     companion object {
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
-        private const val APP_ID = "211757064"
+        private const val APP_ID = "211578051"
         private const val SDK_VERSION = "5.5.2"
         private const val TRANSPORT_RETRY_DELAY_MS = 2_000L
         private const val TAG = "DriveReserveAds"
