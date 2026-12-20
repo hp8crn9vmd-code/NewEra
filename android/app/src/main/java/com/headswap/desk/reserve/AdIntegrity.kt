@@ -36,6 +36,9 @@ internal object AdIntegrity {
         """(?i)\b(?:HTTP(?:/\d(?:\.\d)?)?|status(?:\s*code)?|response\s*code)\s*[:=]?\s*([1-5]\d{2})\b"""
     )
     private val trailingStatus = Regex("""(?i)^\s*(GET|POST|HEAD)\s+([45]\d{2})\s*$""")
+    private val providerDomains = listOf("start.io", "startappservice.com", "startapp.com", "startappnetwork.com")
+
+    fun isProviderHost(host: String) = providerDomains.any { host == it || host.endsWith(".$it") }
 
     /** Read the SDK error without exposing request paths or query strings. */
     fun requestEvidence(detail: String?): RequestEvidence? {
@@ -44,10 +47,7 @@ internal object AdIntegrity {
         val method = request?.groupValues?.get(1)?.uppercase(Locale.ROOT)
         val url = (request?.groupValues?.get(2) ?: requestUrl.find(detail)?.value)?.trimEnd(',')
         val host = runCatching { java.net.URI(url.orEmpty()).host?.lowercase(Locale.ROOT) }.getOrNull()
-        val providerHost = host?.takeIf { h ->
-            listOf("start.io", "startappservice.com", "startapp.com", "startappnetwork.com")
-                .any { h == it || h.endsWith(".$it") }
-        }
+        val providerHost = host?.takeIf(::isProviderHost)
         // Remove URL before looking for codes: query parameters can contain numbers that are not HTTP statuses.
         val withoutUrl = detail.replace(requestUrl, " ")
         val status = explicitStatus.find(withoutUrl)?.groupValues?.get(1)?.toIntOrNull()
@@ -110,5 +110,6 @@ internal object AdIntegrity {
 
     data class Diagnostic(val stage: Stage, val failure: Failure, val network: Network,
         val exceptionType: String? = null, val sdkHint: String? = null,
-        val networkFlags: String = "Unknown", val request: RequestEvidence? = null)
+        val networkFlags: String = "Unknown", val request: RequestEvidence? = null,
+        val connectionCheck: String? = null)
 }

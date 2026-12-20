@@ -45,6 +45,7 @@ class ReserveTestAds(
     private var dialog: AlertDialog? = null
     private var stage = AdIntegrity.Stage.PREFLIGHT
     private var diagnostic: AdIntegrity.Diagnostic? = null
+    private var checkingConnection = false
     private val timeout = Runnable {
         if (busy && !closed) {
             val waiting = stage == AdIntegrity.Stage.SDK_WAIT
@@ -81,6 +82,31 @@ class ReserveTestAds(
     private fun privacySafe() = transportSafe() && activity.hasWindowFocus() && safeForPrivacy()
     fun isBusy() = busy
     internal fun hasDiagnostic() = diagnostic != null
+    internal fun canCheckAdConnection() = diagnostic?.let {
+        it.failure == AdIntegrity.Failure.TRANSPORT && it.request?.providerHost != null
+    } == true
+
+    internal fun checkAdConnection(onComplete: () -> Unit): Boolean {
+        if (busy || checkingConnection || !canCheckAdConnection() || !transportSafe() || !safeForPrivacy() || !allowed()) {
+            return false
+        }
+        val failure = diagnostic ?: return false
+        val host = failure.request?.providerHost ?: return false
+        val transport = networkFlags()
+        checkingConnection = true
+        Thread({
+            val result = AdConnectionCheck.check(host)
+            main.post {
+                checkingConnection = false
+                if (alive() && diagnostic === failure) {
+                    diagnostic = failure.copy(connectionCheck = "$result · $transport")
+                    onComplete()
+                }
+            }
+        }, "RewardConnectionCheck").start()
+        return true
+    }
+
     internal fun diagnosticReport(): String? = diagnostic?.let { d ->
         buildString {
             append("NewEra ").append(com.headswap.desk.BuildConfig.VERSION_NAME)
@@ -100,6 +126,7 @@ class ReserveTestAds(
             }
             d.exceptionType?.let { append("\nException: ").append(it) }
             d.sdkHint?.let { append("\nSDK hint: ").append(it) }
+            d.connectionCheck?.let { append("\nConnection check: ").append(it) }
             append("\n\nThis is a local diagnostic, not proof of the underlying cause. Review before sharing.")
         }
     }

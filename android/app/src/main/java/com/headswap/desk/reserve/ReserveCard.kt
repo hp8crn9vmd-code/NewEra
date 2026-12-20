@@ -187,19 +187,7 @@ internal class ReserveCard(
         diagnostics.isAllCaps = false
         styleSecondary(diagnostics)
         diagnostics.visibility = View.GONE
-        diagnostics.setOnClickListener {
-            if (controller.isBusy() || blockedReason().let { it != null && it != ReserveBlock.AUTO_CONNECT }) return@setOnClickListener
-            val report = controller.diagnosticReport() ?: return@setOnClickListener
-            android.app.AlertDialog.Builder(activity)
-                .setTitle("Reward video diagnostics")
-                .setMessage(report)
-                .setPositiveButton("Close", null)
-                .setNeutralButton("Copy report") { _, _ ->
-                    val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Reward video diagnostics", report))
-                }
-                .show()
-        }
+        diagnostics.setOnClickListener { showAdDiagnostics() }
         addView(diagnostics, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         privacy.text = "Privacy options"
         privacy.isAllCaps = false
@@ -210,6 +198,40 @@ internal class ReserveCard(
         privacy.setOnClickListener { controller.showPrivacyOptions() }
         addView(privacy, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         addView(label("Recharge. Connect. Drive.", 12f, 0xffa9becb.toInt()).apply { setPadding(0, dp(14), 0, 0) })
+    }
+
+    private fun showAdDiagnostics() {
+        if (controller.isBusy() || blockedReason().let { it != null && it != ReserveBlock.AUTO_CONNECT }) return
+        val report = controller.diagnosticReport() ?: return
+        val canCheck = controller.canCheckAdConnection()
+        val dialog = android.app.AlertDialog.Builder(activity)
+            .setTitle("Reward video diagnostics")
+            .setMessage(report)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Copy report") { _, _ ->
+                val latest = controller.diagnosticReport() ?: return@setNeutralButton
+                val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Reward video diagnostics", latest))
+            }
+            .apply { if (canCheck) setNegativeButton("Check connection", null) }
+            .show()
+        if (canCheck) {
+            val check = dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+            check.setOnClickListener {
+                val started = controller.checkAdConnection {
+                    if (dialog.isShowing) {
+                        dialog.setMessage(controller.diagnosticReport())
+                        check.isEnabled = true
+                    }
+                }
+                if (started) {
+                    check.isEnabled = false
+                    dialog.setMessage("$report\n\nChecking the Start.io connection…")
+                } else {
+                    Toast.makeText(activity, "Connection check unavailable or already running", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     private fun styleSecondary(button: Button) {
