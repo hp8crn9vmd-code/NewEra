@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbManager
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -40,7 +43,13 @@ class ReserveTestAds(
     private var receipt: RewardReceipt? = null
     private var lease: String? = null
     private var dialog: AlertDialog? = null
-    private val timeout = Runnable { if (busy && !closed) finish("Recharge timed out · try again", closeAd = true) }
+    private var stage = AdIntegrity.Stage.PREFLIGHT
+    private var diagnostic: AdIntegrity.Diagnostic? = null
+    private val timeout = Runnable {
+        if (busy && !closed) fail(AdIntegrity.Failure.TIMEOUT,
+            if (stage == AdIntegrity.Stage.SHOW_REQUEST || stage == AdIntegrity.Stage.SHOW_CALLBACK)
+                AdIntegrity.Stage.SHOW_TIMEOUT else AdIntegrity.Stage.LOAD_TIMEOUT, closeAd = true)
+    }
     private val safetyMonitor = object : Runnable {
         override fun run() {
             if (!busy || closed || lease == null) return
@@ -65,6 +74,44 @@ class ReserveTestAds(
     private fun safe() = transportSafe() && activity.hasWindowFocus() && safeToShow()
     private fun privacySafe() = transportSafe() && activity.hasWindowFocus() && safeForPrivacy()
     fun isBusy() = busy
+    internal fun hasDiagnostic() = diagnostic != null
+    internal fun diagnosticReport(): String? = diagnostic?.let { d ->
+        buildString {
+            append("NewEra ").append(com.headswap.desk.BuildConfig.VERSION_NAME)
+            append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
+            append("\nStart.io SDK: ").append(SDK_VERSION)
+            append("\nApp ID: ").append(APP_ID)
+            append("\nMode: ").append(if (PRODUCTION_ENABLED) "Production" else "Test")
+            append("\nStage: ").append(d.stage.name)
+            append("\nResult: ").append(d.failure.name)
+            append("\nNetwork: ").append(d.network.name)
+            d.exceptionType?.let { append("\nException: ").append(it) }
+            d.sdkHint?.let { append("\nSDK hint: ").append(it) }
+            append("\n\nThis is a local diagnostic, not proof of the underlying cause. Review before sharing.")
+        }
+    }
+
+    private fun network(): AdIntegrity.Network = runCatching {
+        val manager = activity.getSystemService(ConnectivityManager::class.java)
+        val active = manager.activeNetwork ?: return@runCatching AdIntegrity.Network.OFFLINE
+        val caps = manager.getNetworkCapabilities(active) ?: return@runCatching AdIntegrity.Network.UNKNOWN
+        when {
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> AdIntegrity.Network.OFFLINE
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> AdIntegrity.Network.VALIDATED
+            else -> AdIntegrity.Network.UNVERIFIED
+        }
+    }.getOrDefault(AdIntegrity.Network.UNKNOWN)
+
+    private fun fail(failure: AdIntegrity.Failure, at: AdIntegrity.Stage,
+        error: RuntimeException? = null, hint: String? = null, closeAd: Boolean = false) {
+        diagnostic = AdIntegrity.Diagnostic(at, failure, network(),
+            error?.javaClass?.simpleName, AdIntegrity.diagnosticHint(hint))
+        // Only stable categories and class names; no raw SDK responses or user identifiers.
+        Log.w(TAG, "Start.io ${at.name}: ${failure.name} · ${diagnostic?.network?.name}" +
+            (error?.javaClass?.simpleName?.let { " · $it" } ?: ""))
+        finish(failure.message, closeAd)
+    }
+
     fun cancel() {
         if (!busy || closed) return
         dialog?.dismiss()
@@ -155,6 +202,8 @@ class ReserveTestAds(
             onStatus(if (remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) "Reserve full" else "Reserve storage unavailable (LEDGER)")
             return
         }
+        diagnostic = null
+        stage = AdIntegrity.Stage.PREFLIGHT
         busy = true
         val attempt = ++generation
         onStatus("Preparing reward video")
@@ -188,6 +237,10 @@ class ReserveTestAds(
             finish("Recharge cancelled")
             return
         }
+        if (network() == AdIntegrity.Network.OFFLINE) {
+            fail(AdIntegrity.Failure.NETWORK, AdIntegrity.Stage.PREFLIGHT)
+            return
+        }
         val id = UUID.randomUUID().toString()
         if (!ReserveAdLease.acquire(id)) {
             finish("A reward video is already in progress")
@@ -201,16 +254,18 @@ class ReserveTestAds(
         try {
             // The manifest removes automatic SDK initialization; no SDK request without opt-in.
             if (!initialized) {
+                stage = AdIntegrity.Stage.SDK_INIT
                 StartAppSDK.init(activity, APP_ID, false)
                 StartAppAd.disableSplash()
                 StartAppSDK.setTestAdsEnabled(!PRODUCTION_ENABLED)
-                applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
                 initialized = true
-            } else {
-                applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
             }
+            stage = AdIntegrity.Stage.SDK_PRIVACY
+            applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
+            stage = AdIntegrity.Stage.AD_CREATE
             val ad = StartAppAd(activity)
             currentAd = ad
+            stage = AdIntegrity.Stage.LOAD_REQUEST
             ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
                 override fun onReceiveAd(loaded: Ad) {
                     main.post { if (current(attempt)) awaitReady(attempt) { show(attempt, id, ad) } }
@@ -218,16 +273,23 @@ class ReserveTestAds(
                 override fun onFailedToReceiveAd(failed: Ad?) {
                     main.post {
                         if (current(attempt)) {
-                            val failure = AdIntegrity.classify(failed?.errorMessage)
-                            Log.w(TAG, "Start.io load failed: ${failure.name}")
-                            finish(failure.message)
+                            val primary = runCatching { failed?.errorMessage }.getOrNull()
+                            val fallback = runCatching { ad.errorMessage }.getOrNull()
+                            fail(AdIntegrity.callback(primary, fallback), AdIntegrity.Stage.LOAD_CALLBACK,
+                                hint = primary?.takeIf { it.isNotBlank() } ?: fallback)
                         }
                     }
                 }
             })
         } catch (error: RuntimeException) {
-            Log.w(TAG, "Start.io load failed: ${error.javaClass.simpleName}")
-            if (current(attempt)) finish("Video temporarily unavailable (START-LOAD)", closeAd = true)
+            if (current(attempt)) {
+                val failure = when (stage) {
+                    AdIntegrity.Stage.SDK_INIT -> AdIntegrity.Failure.INITIALIZATION
+                    AdIntegrity.Stage.SDK_PRIVACY -> AdIntegrity.Failure.PRIVACY
+                    else -> AdIntegrity.Failure.REQUEST
+                }
+                fail(failure, stage, error, closeAd = true)
+            }
         }
     }
 
@@ -239,6 +301,7 @@ class ReserveTestAds(
         }
         val reward = receipt ?: return finish("Reward unavailable")
         if (!reward.beginShow()) return
+        stage = AdIntegrity.Stage.SHOW_REQUEST
         armTimeout(240_000L)
         try {
             ad.setVideoListener {
@@ -254,7 +317,10 @@ class ReserveTestAds(
                 override fun adDisplayed(shown: Ad) {}
                 override fun adClicked(clicked: Ad) {}
                 override fun adNotDisplayed(failed: Ad) {
-                    main.post { if (current(attempt)) finish("Video unavailable (START-SHOW)", closeAd = true) }
+                    main.post {
+                        if (current(attempt)) fail(AdIntegrity.Failure.SHOW, AdIntegrity.Stage.SHOW_CALLBACK,
+                            hint = runCatching { failed.errorMessage }.getOrNull(), closeAd = true)
+                    }
                 }
                 override fun adHidden(hidden: Ad) {
                     // Never reward dismissal. A short grace window accepts an already queued
@@ -268,16 +334,17 @@ class ReserveTestAds(
                     }, 500L)
                 }
             })
-            if (!shown && current(attempt)) finish("Video unavailable (START-SHOW)", closeAd = true)
+            if (!shown && current(attempt)) fail(AdIntegrity.Failure.SHOW, AdIntegrity.Stage.SHOW_REQUEST,
+                hint = runCatching { ad.errorMessage }.getOrNull(), closeAd = true)
         } catch (error: RuntimeException) {
-            Log.w(TAG, "Start.io show failed: ${error.javaClass.simpleName}")
-            if (current(attempt)) finish("Video unavailable (START-SHOW)", closeAd = true)
+            if (current(attempt)) fail(AdIntegrity.Failure.SHOW, AdIntegrity.Stage.SHOW_REQUEST, error, closeAd = true)
         }
     }
 
     companion object {
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
         private const val APP_ID = "211757064"
+        private const val SDK_VERSION = "5.5.2"
         private const val TAG = "DriveReserveAds"
         private const val PRIVACY_URL = "https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADVERTISING_PRIVACY.md"
         // Only read/write on the main thread, after explicit consent.

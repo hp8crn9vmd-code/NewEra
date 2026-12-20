@@ -33,6 +33,7 @@ internal class ReserveCard(
     private val bars = LinearLayout(activity)
     private val recharge = Button(activity)
     private val privacy = Button(activity)
+    private val diagnostics = Button(activity)
     private var renderedAction: ReservePresentation.Action? = null
     private var lastStatus = if (ReserveTestAds.PRODUCTION_ENABLED) "Watch a reward video to recharge" else "Watch a test video to add 12 hours"
     private var renderedSeconds = -1L
@@ -182,6 +183,24 @@ internal class ReserveCard(
             }
         }
         addView(recharge, LayoutParams(-1, -2))
+        diagnostics.text = "Ad diagnostics"
+        diagnostics.isAllCaps = false
+        styleSecondary(diagnostics)
+        diagnostics.visibility = View.GONE
+        diagnostics.setOnClickListener {
+            if (controller.isBusy() || blockedReason().let { it != null && it != ReserveBlock.AUTO_CONNECT }) return@setOnClickListener
+            val report = controller.diagnosticReport() ?: return@setOnClickListener
+            android.app.AlertDialog.Builder(activity)
+                .setTitle("Reward video diagnostics")
+                .setMessage(report)
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Copy report") { _, _ ->
+                    val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Reward video diagnostics", report))
+                }
+                .show()
+        }
+        addView(diagnostics, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         privacy.text = "Privacy options"
         privacy.isAllCaps = false
         styleSecondary(privacy)
@@ -245,6 +264,8 @@ internal class ReserveCard(
                 if (uiState.action == ReservePresentation.Action.WATCH ||
                     uiState.action == ReservePresentation.Action.UNAVAILABLE) PlayMark() else null, null)
         }
+        diagnostics.visibility = if (!busy && controller.hasDiagnostic() &&
+            (reason == null || reason == ReserveBlock.AUTO_CONNECT)) View.VISIBLE else View.GONE
         privacy.visibility = if (controller.privacyOptionsRequired()) View.VISIBLE else View.GONE
         privacy.isEnabled = !busy && (reason == null || reason == ReserveBlock.AUTO_CONNECT)
         recharge.isEnabled = uiState.action.enabled
