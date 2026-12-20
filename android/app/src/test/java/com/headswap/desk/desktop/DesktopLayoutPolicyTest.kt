@@ -31,6 +31,15 @@ class DesktopLayoutPolicyTest {
             DesktopLayoutPolicy.catalog(320, 900, 1f).columns)
     }
 
+    @Test fun basicModePrioritizesTwoVisibleEssentialApps() {
+        for (width in listOf(200, 320, 480, 720, 1280, 1920)) {
+            val spec = DesktopLayoutPolicy.catalog(width, 720, 1f, maxColumns = 2)
+            assertTrue(spec.columns in 1..2)
+            assertTrue(spec.cardHeight >= InterfaceDesign.CAR_TARGET_DP)
+            assertTrue(spec.columns * spec.columnWidth + (spec.columns - 1) * spec.gap + 2 * spec.edge <= width)
+        }
+    }
+
     @Test fun pinsNeverDuplicateInGridAndDashboardRetainsAllApps() {
         val a = DesktopAppCatalog.Entry("maps", "Main", "Maps")
         val b = DesktopAppCatalog.Entry("phone", "Main", "Phone")

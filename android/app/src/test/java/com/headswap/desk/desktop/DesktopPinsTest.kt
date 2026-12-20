@@ -27,6 +27,13 @@ class DesktopPinsTest {
         assertEquals(listOf(extra), open().entries(catalog))
     }
 
+    @Test fun unfamiliarAppsAreNeverAutomaticallyPinned() {
+        val pins = open()
+        assertEquals(listOf(maps), pins.entries(listOf(extra, maps)))
+        assertTrue(pins.pin(listOf(extra, maps), extra.key))
+        assertEquals(listOf(maps, extra), open().entries(listOf(extra, maps)))
+    }
+
     @Test fun dropAndReorderKeepDifferentActivitiesFromSamePackageAndIgnoreDuplicates() {
         val second = app(extra.packageName, "example.extra.Second")
         val all = catalog + second

@@ -49,7 +49,7 @@ internal class DesktopPins(
         if (catalog.isEmpty()) return emptyList()
         val byPackage = catalog.groupBy { it.packageName }
         val preferred = FIRST_PACKAGES.mapNotNull { byPackage[it]?.firstOrNull() }
-        return (preferred + catalog).distinctBy { it.packageName }.take(4).map { it.key }.also(::save)
+        return preferred.distinctBy { it.packageName }.take(4).map { it.key }.also(::save)
     }
 
     private fun save(keys: List<String>) = write(keys.joinToString("\n"))

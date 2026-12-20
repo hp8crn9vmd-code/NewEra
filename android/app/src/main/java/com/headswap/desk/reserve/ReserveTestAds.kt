@@ -26,6 +26,7 @@ import java.util.UUID
 class ReserveTestAds(
     private val activity: Activity,
     private val safeToShow: () -> Boolean,
+    private val safeForPrivacy: () -> Boolean = safeToShow,
     private val onStatus: (String) -> Unit
 ) {
     private val testStore = ReserveTestStore(activity)
@@ -62,7 +63,14 @@ class ReserveTestAds(
             !activity.getSystemService(KeyguardManager::class.java).isDeviceLocked
     }.getOrDefault(false)
     private fun safe() = transportSafe() && activity.hasWindowFocus() && safeToShow()
+    private fun privacySafe() = transportSafe() && activity.hasWindowFocus() && safeForPrivacy()
     fun isBusy() = busy
+    fun cancel() {
+        if (!busy || closed) return
+        dialog?.dismiss()
+        dialog = null
+        finish(if (receipt?.credited == true) "Reserve recharged · all apps unlocked" else "Recharge cancelled", closeAd = true)
+    }
     fun privacyOptionsRequired() = true
 
     private fun armTimeout(ms: Long = 60_000L) {
@@ -94,7 +102,7 @@ class ReserveTestAds(
     }
 
     fun showPrivacyOptions() {
-        if (busy || !safe()) return
+        if (busy || !privacySafe()) return
         busy = true
         val attempt = ++generation
         onStatus("Privacy options")
@@ -110,7 +118,7 @@ class ReserveTestAds(
     }
 
     private fun privacyDialog(attempt: Long, recharge: Boolean) {
-        if (!current(attempt) || !safe()) {
+        if (!current(attempt) || !(if (recharge) safe() else privacySafe())) {
             finish("Privacy options unavailable")
             return
         }

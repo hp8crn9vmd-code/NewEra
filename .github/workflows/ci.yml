@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     # The dedicated RC workflow performs its own full verification and exactly one signed APK build.
-    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[NewEra 0.0.20 RC1]') && !contains(github.event.head_commit.message, '[NewEra 0.0.21]') && !contains(github.event.head_commit.message, '[NewEra 0.0.22]') && !contains(github.event.head_commit.message, '[NewEra 0.0.23]'))
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[NewEra 0.0.20 RC1]') && !contains(github.event.head_commit.message, '[NewEra 0.0.21]') && !contains(github.event.head_commit.message, '[NewEra 0.0.22]') && !contains(github.event.head_commit.message, '[NewEra 0.0.23]') && !contains(github.event.head_commit.message, '[NewEra 0.0.24]'))
     runs-on: ubuntu-latest
     defaults:
       run:

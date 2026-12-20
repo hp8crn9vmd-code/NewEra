@@ -112,19 +112,19 @@ internal class DesktopSetupViews(private val context: Context) {
 
     fun section(parent: LinearLayout, heading: String? = null, highlighted: Boolean = false): LinearLayout = column().apply {
         setPadding(dp(16), dp(12), dp(16), dp(14))
-        background = GradientDrawable().apply {
-            setColor(cardColor)
-            cornerRadius = dp(16).toFloat()
+        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(NewEraPalette.surfaceRaised, cardColor)).apply {
+            cornerRadius = dp(20).toFloat()
             setStroke(dp(1), if (highlighted) NewEraPalette.accent else NewEraPalette.outline)
         }
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         if (heading != null) caption(this, heading)
     }
 
-    /** Small uppercase section label: lighter than a title, so the state stays the focus. */
-    fun caption(parent: LinearLayout, value: String) = text(parent, value.uppercase(), 12f, true).apply {
-        setTextColor(secondary)
-        letterSpacing = 0.08f
+    /** Restrained section heading; use ordinary words instead of all-caps decoration. */
+    fun caption(parent: LinearLayout, value: String) = text(parent, value, 14f, true).apply {
+        setTextColor(primary)
+        letterSpacing = 0.02f
         setPadding(0, dp(2), 0, dp(6))
         isAllCaps = false
         isAccessibilityHeading = true
@@ -260,7 +260,10 @@ internal class DesktopSetupViews(private val context: Context) {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         view.addView(text, LinearLayout.LayoutParams(-2, -2))
-        parent.addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply { if (!first) marginStart = dp(10) })
+        val vertical = parent.orientation == LinearLayout.VERTICAL
+        parent.addView(view, LinearLayout.LayoutParams(if (vertical) -1 else 0, -2, if (vertical) 0f else 1f).apply {
+            if (!first) { if (vertical) topMargin = dp(8) else marginStart = dp(10) }
+        })
         return Tile(view, image, text)
     }
 
@@ -280,12 +283,15 @@ internal class DesktopSetupViews(private val context: Context) {
 
     /** Two side-by-side buttons, e.g. Back and Close at the bottom of a wizard. */
     fun buttonRow(parent: LinearLayout): LinearLayout = LinearLayout(context).apply {
+        orientation = if (context.resources.configuration.fontScale > 1.15f ||
+            context.resources.configuration.screenWidthDp in 1..339) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         parent.addView(this, LinearLayout.LayoutParams(-1, -2))
     }
 
     fun inRow(button: Button, first: Boolean) {
-        button.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
-            topMargin = dp(6); if (!first) marginStart = dp(8)
+        val vertical = (button.parent as? LinearLayout)?.orientation == LinearLayout.VERTICAL
+        button.layoutParams = LinearLayout.LayoutParams(if (vertical) -1 else 0, -2, if (vertical) 0f else 1f).apply {
+            topMargin = dp(6); if (!first && !vertical) marginStart = dp(8)
         }
     }
 

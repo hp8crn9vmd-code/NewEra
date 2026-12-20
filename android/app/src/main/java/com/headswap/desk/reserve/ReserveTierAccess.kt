@@ -22,7 +22,7 @@ internal object ReserveTierAccess {
     fun profileBlock(context: Context, pro: Boolean = isPro(context)): String? =
         if (!pro && (DexPrefs(context).desktopMode != DesktopModePolicy.ANDROID_DESKTOP ||
             !DexPrefs(context).useDesktopService))
-            "Basic mode supports Android Desktop. Choose it in settings to use Maps and Phone."
+            "Basic mode supports Android Desktop. Choose Android Desktop to use Maps and Phone."
         else null
 
     fun basicApps(context: Context, entries: List<DesktopAppCatalog.Entry>): List<DesktopAppCatalog.Entry> {

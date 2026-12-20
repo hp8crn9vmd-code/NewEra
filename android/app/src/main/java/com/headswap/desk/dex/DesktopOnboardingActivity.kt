@@ -75,6 +75,10 @@ class DesktopOnboardingActivity : Activity() {
         val permissions = ui.section(parent, "Permissions")
         ui.text(permissions, "Review the access needed for your selected activation method. Android asks for each grant separately.", 14f)
         list.headswap(permissions, includeOptional = false)
+        if (PhonePairingService.notificationBlock(this, needsCode = true) != null) {
+            ui.text(permissions, "Notifications are needed to complete setup and receive activation codes.", 14f)
+                .setTextColor(NewEraPalette.warning)
+        }
     }
     private fun components(parent: LinearLayout) {
         val card = ui.section(parent, "Desktop")
@@ -89,7 +93,7 @@ class DesktopOnboardingActivity : Activity() {
             else -> if (selected != null) "A compatible installed panel is selected."
                 else "Android Desktop is built in. Nothing else needs to be installed."
         })
-        ui.text(card, if (profileAvailable()) "✓ Desktop ready for setup"
+        ui.text(card, if (profileAvailable()) "Desktop ready for setup"
             else "Choose the built-in Android Desktop to continue.", 14f, true).apply {
             setTextColor(if (profileAvailable()) NewEraPalette.success else NewEraPalette.warning)
         }

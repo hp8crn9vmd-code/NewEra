@@ -364,7 +364,7 @@ class AndroidDesktopActivity : Activity() {
         if (width <= 0 || height <= 0) return
         val density = resources.displayMetrics.density.coerceAtLeast(.1f)
         val spec = DesktopLayoutPolicy.catalog((width / density).toInt().coerceAtLeast(1),
-            (height / density).toInt().coerceAtLeast(1), resources.configuration.fontScale)
+            (height / density).toInt().coerceAtLeast(1), resources.configuration.fontScale, maxColumns = if (pro) 6 else 2)
         if (!force && catalogSpec == spec) return
         catalogSpec = spec
         menu.setPadding(dp(spec.edge), dp(spec.verticalEdge), dp(spec.edge), dp(spec.verticalEdge))
@@ -457,7 +457,7 @@ class AndroidDesktopActivity : Activity() {
         appliedRail = geometry
         catalogSpec = DesktopLayoutPolicy.catalog(
             resources.configuration.screenWidthDp.coerceAtLeast(1),
-            resources.configuration.screenHeightDp.coerceAtLeast(1), resources.configuration.fontScale)
+            resources.configuration.screenHeightDp.coerceAtLeast(1), resources.configuration.fontScale, maxColumns = if (pro) 6 else 2)
         val railWidth = geometry.width
         val buttonHeight = geometry.itemHeight
         sidebar = LinearLayout(this).apply {
@@ -1186,6 +1186,13 @@ class AndroidDesktopActivity : Activity() {
         clearLaunchFeedback()
         status.text = message
         status.setTextColor(NewEraPalette.danger)
+        // The catalog's status is hidden while a previous app remains visible.
+        // Report failure without stealing focus or replacing the current app.
+        if (!menu.isShown) {
+            launchFeedback.text = message
+            launchFeedback.visibility = View.VISIBLE
+            main.postDelayed(hideFeedback, 5_000)
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()

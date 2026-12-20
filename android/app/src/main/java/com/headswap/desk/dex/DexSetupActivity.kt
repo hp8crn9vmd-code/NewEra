@@ -67,11 +67,9 @@ open class DexSetupActivity : Activity() {
     private lateinit var updateTitle: TextView
     private var updateShown: String? = null
     private lateinit var updateStatus: TextView
-    private lateinit var updateTile: DesktopSetupViews.Tile
     private lateinit var setupMissingList: LinearLayout
     private var setupMissingShown: List<InitialSetupStatusPolicy.Item>? = null
     private lateinit var restrictedSection: LinearLayout
-    private var updateIconAvailable: Boolean? = null
     private var connectFill = 0
     private lateinit var hint: TextView
     private lateinit var progress: ProgressBar
@@ -84,7 +82,8 @@ open class DexSetupActivity : Activity() {
     private lateinit var activationStatusHint: TextView
     private lateinit var activationProgress: ProgressBar
     private lateinit var initialSetupIntro: LinearLayout
-    private lateinit var setupAccessButton: Button
+    private lateinit var setupReviewButton: Button
+    private var homeAction = PhoneHomeActionPolicy.Action.ACTIVATE
     private lateinit var setupDoneButton: Button
     private var setupRequested = false
     private var phoneReplyAttempt: String? = null
@@ -158,9 +157,9 @@ open class DexSetupActivity : Activity() {
     private fun renderAutoConnectHint() {
         val pro = com.headswap.desk.reserve.ReserveTierAccess.isPro(this)
         setAutoConnectSwitch(pro && prefs.autoConnectUsb)
-        autoConnectSwitch?.isEnabled = pro
+        autoConnectSwitch?.isEnabled = pro && !accessChoiceLocked()
         autoConnectHint?.apply {
-            text = "Basic · Manual connection, Maps & Phone. Recharge to unlock all apps and automatic connection."
+            text = "Recharge Reserve to enable automatic connection. Manual Maps and Phone remain available."
             visibility = if (pro) View.GONE else View.VISIBLE
         }
     }
@@ -666,14 +665,10 @@ open class DexSetupActivity : Activity() {
             renderUpdateBanner()
         }, first = false)
         initialSetupSection = ui.section(home, highlighted = true)
-        ui.text(initialSetupSection, "Setup incomplete", 18f, true)
+        ui.text(initialSetupSection, "Setup remaining", 18f, true)
         initialSetupIntro = ui.group(initialSetupSection)
         setupMissingList = ui.group(initialSetupIntro)
-        ui.button(initialSetupIntro, "Finish setup", DesktopSetupViews.Emphasis.PRIMARY) {
-            val missing = setupMissing()
-            if (missing == listOf(InitialSetupStatusPolicy.Item.ACTIVATION)) openActivationSetup()
-            else startActivity(Intent(this, DesktopOnboardingActivity::class.java))
-        }
+        setupReviewButton = ui.button(initialSetupIntro, "Review setup", DesktopSetupViews.Emphasis.QUIET) { openRequiredSetup() }
         restrictedSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
         ui.text(restrictedSection, "Allow restricted settings", 18f, true)
         ui.text(restrictedSection, "Needed before notification access can be turned on.", 14f)
@@ -708,11 +703,21 @@ open class DexSetupActivity : Activity() {
         }
         connectButton = ui.button(connection, "Connect", DesktopSetupViews.Emphasis.PRIMARY) {
             // Honor the action the user saw, even if USB disconnected since the last refresh.
-            if (connectionButtonState.stopsSession) stop() else beginConnect(explicit = true)
+            when (homeAction) {
+                PhoneHomeActionPolicy.Action.DISCONNECT, PhoneHomeActionPolicy.Action.CANCEL -> stop()
+                PhoneHomeActionPolicy.Action.CONNECT -> {
+                    if (!com.headswap.desk.reserve.ReserveAdLease.inUse()) beginConnect(explicit = true)
+                }
+                PhoneHomeActionPolicy.Action.FINISH_SETUP -> openRequiredSetup()
+                PhoneHomeActionPolicy.Action.ACTIVATE -> openActivationSetup()
+                PhoneHomeActionPolicy.Action.CHOOSE_PROFILE -> if (!accessChoiceLocked()) {
+                    DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
+                }
+                PhoneHomeActionPolicy.Action.ACTIVATING, PhoneHomeActionPolicy.Action.RECHARGING -> Unit
+            }
         }
         connectButtonHint = ui.text(connection, "Tap again to cancel the connection.", 13f).apply { visibility = View.GONE }
         statusLogButton = ui.button(connection, "Send log", DesktopSetupViews.Emphasis.QUIET) { LogShare.shareLog(this) }.apply { visibility = View.GONE }
-        setupAccessButton = ui.button(connection, "Activate") { openActivationSetup() }
         phoneScreenButton = ui.button(connection, "Turn off phone panel") { togglePhoneScreen() }
         phoneCurtainButton = ui.button(connection, "Turn off phone screen") {
             phoneIdle.showNow(manualCurtain = true)
@@ -760,11 +765,11 @@ open class DexSetupActivity : Activity() {
             "On: CarLife starts as soon as the cable is connected.\n\nOff: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again."
         }
         autoConnectHint = ui.text(options, "", 13f).apply { visibility = View.GONE }
-        val quickActions = ui.buttonRow(home).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(12) }
-        updateTile = ui.tile(quickActions, R.drawable.ic_refresh, "Check for updates", first = true) {
-            if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
-            else com.headswap.desk.update.Updater.check(this, manual = true)
-        }
+        // The next action is always the first card; update announcements never displace it.
+        home.removeView(connection)
+        home.addView(connection, 1)
+        home.removeView(updateSection)
+        home.addView(updateSection)
 
         accessChoice = ui.choice(activation, "") { chooseAccessMode() }
         accessChangeHint = ui.text(activation, "", 13f)
@@ -1822,11 +1827,6 @@ open class DexSetupActivity : Activity() {
         setupDoneButton.updateText(if (wizardStep) "Finish setup" else if (intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) "Back to setup" else "To home screen")
         val activationReady = DesktopAccess.activationSetupComplete(this)
         val activationUi = activationUiStatus(activationReady)
-        // While the setup card lists "Activate NewEra" with its own button, the status card stays free of a duplicate.
-        setupAccessButton.visibility = if (activationReady || activationUi.state == DesktopActivationUiPolicy.State.CONNECTED ||
-            initialSetupSection.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        setupAccessButton.updateText(if (computerReady) "Reactivate" else "Activate")
-        setupAccessButton.isEnabled = !PhonePairingService.active && !phoneLaunchCommitted
         val activationInProgress = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
         if (settingsShown) renderActivationPage(activationUi, activationInProgress)
         val wirelessPrefs = WirelessPrefs(this)
@@ -1853,10 +1853,17 @@ open class DexSetupActivity : Activity() {
                 else -> "App panel and Android desktop on the head unit."
             })
         if (settingsShown) renderSettingsControls(desktop, enabled, activationInProgress)
+        renderAutoConnectHint()
         renderConnectionControl()
         if (settingsShown) renderPhoneActivationControls()
         renderPhoneScreenControl()
         renderSettingsOverview()
+    }
+
+    private fun openRequiredSetup() {
+        val missing = setupMissing()
+        if (missing == listOf(InitialSetupStatusPolicy.Item.ACTIVATION) || missing.isEmpty()) openActivationSetup()
+        else startActivity(Intent(this, DesktopOnboardingActivity::class.java))
     }
 
     private fun setupMissing(): List<InitialSetupStatusPolicy.Item> = InitialSetupStatusPolicy.missing(
@@ -1890,7 +1897,7 @@ open class DexSetupActivity : Activity() {
         setupMissingShown = missing
         setupMissingList.removeAllViews()
         missing.forEach { item ->
-            ui.text(setupMissingList, "✕  ${item.label}", 15f).setTextColor(NewEraPalette.textPrimary)
+            ui.text(setupMissingList, "•  ${item.label}", 15f).setTextColor(NewEraPalette.textPrimary)
         }
     }
 
@@ -1916,16 +1923,7 @@ open class DexSetupActivity : Activity() {
 
     /** The update card is hidden during a car session so it never competes with driving controls. */
     private fun renderUpdateBanner() {
-        val hasUpdate = com.headswap.desk.update.Updater.available(this) != null
-        if (::updateTile.isInitialized && updateIconAvailable != hasUpdate) {
-            updateIconAvailable = hasUpdate
-            val label = if (hasUpdate) "Update available" else "Check for updates"
-            updateTile.icon.imageTintList = ColorStateList.valueOf(if (hasUpdate) NewEraPalette.accent else NewEraPalette.textPrimary)
-            updateTile.label.text = label
-            updateTile.label.setTextColor(if (hasUpdate) NewEraPalette.accent else NewEraPalette.textPrimary)
-            updateTile.view.contentDescription = label
-        }
-        val release = if (CarLifeState.running || wizardStep) null else com.headswap.desk.update.Updater.banner(this)
+        val release = if (accessChoiceLocked() || wizardStep || com.headswap.desk.reserve.ReserveAdLease.inUse()) null else com.headswap.desk.update.Updater.banner(this)
         val version = release?.version
         if (version != updateShown) {
             updateShown = version
@@ -2093,11 +2091,15 @@ open class DexSetupActivity : Activity() {
             connectionPending = armed || monitorBridge && BridgeService.alive,
         )
         connectionButtonState = state
-        connectButton.updateText(state.label)
-        val fill = when (state) {
-            DesktopConnectionButtonPolicy.State.IDLE -> NewEraPalette.successFill
-            DesktopConnectionButtonPolicy.State.CONNECTING, DesktopConnectionButtonPolicy.State.CONNECTED -> NewEraPalette.dangerFill
-        }
+        val blockedProfile = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this)
+        val activationBusy = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
+        homeAction = PhoneHomeActionPolicy.action(state, activationBusy,
+            com.headswap.desk.reserve.ReserveAdLease.inUse(), blockedProfile != null,
+            DesktopAccess.activationSetupComplete(this), initialSetupSection.visibility == View.VISIBLE)
+        connectButton.updateText(homeAction.label)
+        val fill = if (homeAction == PhoneHomeActionPolicy.Action.DISCONNECT) NewEraPalette.dangerFill
+            else if (homeAction == PhoneHomeActionPolicy.Action.CANCEL) NewEraPalette.surfaceRaised
+            else NewEraPalette.accent
         if (connectFill != fill) {
             connectFill = fill
             with(ui) { connectButton.setEmphasis(DesktopSetupViews.Emphasis.PRIMARY, fill) }
@@ -2107,12 +2109,19 @@ open class DexSetupActivity : Activity() {
         connectionBadge.show(badge.label, badge.tone)
         val logVisibility = if (DesktopStatusBadgePolicy.offersLog(badge)) View.VISIBLE else View.GONE
         if (statusLogButton.visibility != logVisibility) statusLogButton.visibility = logVisibility
-        connectButton.isEnabled = !phoneLaunchCommitted && !PhonePairingService.active
-        connectButton.contentDescription = state.label
+        connectButton.isEnabled = homeAction.enabled && !phoneLaunchCommitted && !PhonePairingService.active &&
+            (homeAction.stopsSession || !accessChoiceLocked())
+        connectButton.contentDescription = homeAction.label
         connectButton.tooltipText = null
-        val showCancelHint = state == DesktopConnectionButtonPolicy.State.CONNECTING
-        connectButtonHint.visibility = if (showCancelHint) View.VISIBLE else View.GONE
-        if (showCancelHint) connectButtonHint.updateText("Cancel the current connection attempt.")
+        setupReviewButton.visibility = if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) View.GONE else View.VISIBLE
+        setupReviewButton.isEnabled = !accessChoiceLocked()
+        val nextHint = when (homeAction) {
+            PhoneHomeActionPolicy.Action.CHOOSE_PROFILE -> blockedProfile.orEmpty()
+            PhoneHomeActionPolicy.Action.RECHARGING -> "Finish or cancel the reward video before connecting."
+            else -> ""
+        }
+        connectButtonHint.visibility = if (nextHint.isEmpty()) View.GONE else View.VISIBLE
+        connectButtonHint.updateText(nextHint)
 
     }
 

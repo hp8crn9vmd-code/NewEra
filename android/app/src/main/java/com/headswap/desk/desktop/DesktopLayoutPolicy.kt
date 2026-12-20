@@ -13,8 +13,8 @@ internal object DesktopLayoutPolicy {
         val titleSp: Int, val labelSp: Int, val clock: Boolean
     )
 
-    fun catalog(width: Int, height: Int, fontScale: Float): Catalog {
-        require(width > 0 && height > 0)
+    fun catalog(width: Int, height: Int, fontScale: Float, maxColumns: Int = 6): Catalog {
+        require(width > 0 && height > 0 && maxColumns in 1..6)
         val scale = if (fontScale.isFinite()) fontScale.coerceIn(1f, 2f) else 1f
         val compact = width < 460 || height < 360
         val edge = minOf(if (width < 300) 8 else if (compact) 12 else 24, (width - 1) / 2)
@@ -23,7 +23,7 @@ internal object DesktopLayoutPolicy {
         val available = (width - edge * 2).coerceAtLeast(1)
         val preferredWidth = ((if (compact) 108 else 140) * (1f + .35f * (scale - 1f))).roundToInt()
         val minimum = maxOf(InterfaceDesign.CAR_TARGET_DP, preferredWidth)
-        val columns = ((available.toLong() + gap) / (minimum + gap)).toInt().coerceIn(1, 6)
+        val columns = ((available.toLong() + gap) / (minimum + gap)).toInt().coerceIn(1, maxColumns)
         val column = ((available - (columns - 1) * gap) / columns).coerceAtLeast(1)
         val pad = minOf(if (compact) 8 else 12, (column - 1) / 4)
         val icon = minOf(if (compact) 46 else 54, (column - 2 * pad).coerceAtLeast(1))
