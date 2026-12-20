@@ -31,6 +31,19 @@ class AdIntegrityTest {
         assertEquals(160, AdIntegrity.diagnosticHint("error ".repeat(80))?.length)
         assertNull(AdIntegrity.diagnosticHint(" "))
     }
+    @Test fun extractsOnlyExplicitHttpEvidenceAndDoesNotLeakQuery() {
+        val e = AdIntegrity.requestEvidence("GET https://req.startappservice.com/ad?status=503&token=private HTTP 403")!!
+        assertEquals("GET", e.method)
+        assertEquals("req.startappservice.com", e.providerHost)
+        assertEquals(403, e.httpStatus)
+        assertEquals(AdIntegrity.Failure.HTTP_REJECTED, AdIntegrity.classify("GET https://req.startappservice.com/ad HTTP 403"))
+        assertEquals(AdIntegrity.Failure.HTTP_LIMIT, AdIntegrity.callback("GET https://req.startappservice.com/ad", "HTTP 429"))
+        assertEquals(AdIntegrity.Failure.HTTP_SERVER, AdIntegrity.classify("HTTP/1.1 503"))
+        assertNull(AdIntegrity.requestEvidence("GET https://req.startappservice.com/ad?status=503")?.httpStatus)
+        assertNull(AdIntegrity.requestEvidence("GET https://unrelated.example/ad?key=123")?.providerHost)
+        assertEquals("HTTP 429", AdIntegrity.bestHint("GET https://start.io/ad", "HTTP 429"))
+    }
+
     @Test fun unknownOrMissingMessageIsGeneric() {
         assertEquals(AdIntegrity.Failure.INTERNAL, AdIntegrity.classify(null))
         assertEquals(AdIntegrity.Failure.INTERNAL, AdIntegrity.classify("unexpected error"))
