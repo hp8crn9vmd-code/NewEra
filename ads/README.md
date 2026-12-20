@@ -1,4 +1,8 @@
-# NewEra ads
+# Legacy NewEra web ads
+
+Current NewEra builds use Start.io rewarded videos through the Drive Reserve card. The video is requested from the phone after the user confirms they are parked and allows reward videos. The car must be disconnected. The current build disables the legacy web slots below, so changing `ads/config.json` has no effect on Drive Reserve.
+
+Public release builds enable commercial videos with `-Pnewera.reserve.productionAds=true`. Debug builds and regular CI artifacts use Start.io test ads by default.
 
 The app reads `ads/config.json` from the `main` branch at most every 12 hours. Changing this file changes the ads in every installed copy without a new release. Set `"enabled": false` to switch all ads off.
 
@@ -44,7 +48,3 @@ A web slot takes no space until its ad has actually loaded, so an empty network 
 - `height`: the web slot's height in dp, 50 to 320.
 - `webBaseUrl`: the site address registered with the ad network. The ad code runs as if it were on that page.
 - Sponsor `from` and `to` are inclusive dates. Sponsor links must start with `https://`.
-
-## Builds without ads
-
-`NEWERA_ADS_URL="" ./gradlew assembleRelease` builds an APK that never downloads the file and shows no ads.

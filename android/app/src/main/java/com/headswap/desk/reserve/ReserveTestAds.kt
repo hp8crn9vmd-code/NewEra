@@ -289,12 +289,12 @@ class ReserveTestAds(
             try {
                 stage = AdIntegrity.Stage.SDK_INIT
                 val callbackHandler = Handler(Looper.getMainLooper())
+                StartAppSDK.setTestAdsEnabled(!PRODUCTION_ENABLED)
                 StartAppSDK.initParams(activity.applicationContext, APP_ID)
                     .setReturnAdsEnabled(false)
                     .setCallback { callbackHandler.post { sdkReadiness.ready(token) } }
                     .init()
                 StartAppAd.disableSplash()
-                StartAppSDK.setTestAdsEnabled(!PRODUCTION_ENABLED)
                 stage = AdIntegrity.Stage.SDK_PRIVACY
                 applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
             } catch (error: RuntimeException) {
@@ -323,7 +323,7 @@ class ReserveTestAds(
         poll()
     }
 
-    private fun requestReward(attempt: Long, id: String) {
+    private fun requestReward(attempt: Long, id: String, retried: Boolean = false) {
         if (!current(attempt) || lease != id) return
         if (!safe() || !allowed() || !canRecharge() || !sdkReadiness.canRequest()) {
             finish("Recharge cancelled", closeAd = true)
@@ -333,7 +333,7 @@ class ReserveTestAds(
             fail(AdIntegrity.Failure.NETWORK, AdIntegrity.Stage.PREFLIGHT)
             return
         }
-        armTimeout()
+        if (!retried) armTimeout()
         onStatus(if (PRODUCTION_ENABLED) "Loading reward video" else "Loading test video")
         try {
             stage = AdIntegrity.Stage.SDK_PRIVACY
@@ -344,16 +344,30 @@ class ReserveTestAds(
             stage = AdIntegrity.Stage.LOAD_REQUEST
             ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
                 override fun onReceiveAd(loaded: Ad) {
-                    main.post { if (current(attempt)) awaitReady(attempt) { show(attempt, id, ad) } }
+                    main.post {
+                        if (!current(attempt) || currentAd !== ad || stage != AdIntegrity.Stage.LOAD_REQUEST) return@post
+                        stage = AdIntegrity.Stage.LOAD_CALLBACK
+                        awaitReady(attempt) { show(attempt, id, ad) }
+                    }
                 }
                 override fun onFailedToReceiveAd(failed: Ad?) {
                     main.post {
-                        if (current(attempt)) {
-                            val primary = runCatching { failed?.errorMessage }.getOrNull()
-                            val fallback = runCatching { ad.errorMessage }.getOrNull()
-                            val hint = AdIntegrity.bestHint(primary, fallback)
-                            fail(AdIntegrity.callback(primary, fallback), AdIntegrity.Stage.LOAD_CALLBACK,
-                                hint = hint, closeAd = true)
+                        if (!current(attempt) || currentAd !== ad || stage != AdIntegrity.Stage.LOAD_REQUEST) return@post
+                        stage = AdIntegrity.Stage.LOAD_CALLBACK
+                        val primary = runCatching { failed?.errorMessage }.getOrNull()
+                        val fallback = runCatching { ad.errorMessage }.getOrNull()
+                        val hint = AdIntegrity.bestHint(primary, fallback)
+                        val failure = AdIntegrity.callback(primary, fallback)
+                        if (failure == AdIntegrity.Failure.TRANSPORT && !retried && network() != AdIntegrity.Network.OFFLINE) {
+                            currentAd = null
+                            onStatus("Retrying reward video")
+                            // Use a fresh SDK load within the original attempt timeout. Late callbacks
+                            // from the first load are ignored, and cancellation invalidates this retry.
+                            main.postDelayed({
+                                if (current(attempt)) awaitReady(attempt) { requestReward(attempt, id, retried = true) }
+                            }, TRANSPORT_RETRY_DELAY_MS)
+                        } else {
+                            fail(failure, AdIntegrity.Stage.LOAD_CALLBACK, hint = hint, closeAd = true)
                         }
                     }
                 }
@@ -422,6 +436,7 @@ class ReserveTestAds(
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
         private const val APP_ID = "211757064"
         private const val SDK_VERSION = "5.5.2"
+        private const val TRANSPORT_RETRY_DELAY_MS = 2_000L
         private const val TAG = "DriveReserveAds"
         private const val PRIVACY_URL = "https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADVERTISING_PRIVACY.md"
         // Only read/write on the main thread, after explicit consent.
