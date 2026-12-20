@@ -6,7 +6,9 @@ import java.util.Locale
 internal object AdIntegrity {
     enum class Failure(val message: String) {
         NETWORK("Video unavailable · check your internet (START-NET)"),
+        TRANSPORT("Could not reach the reward service · try another connection (START-TRANSPORT)"),
         NO_FILL("No reward video available · try again later (START-NOFILL)"),
+        SERVING_DISABLED("Reward videos are disabled by the ad service (START-DISABLED)"),
         CONFIGURATION("Reward service configuration unavailable (START-CONFIG)"),
         INITIALIZATION("Reward service could not start · restart app (START-INIT)"),
         INIT_TIMEOUT("Reward service did not become ready (START-INIT-TIMEOUT)"),
@@ -27,35 +29,45 @@ internal object AdIntegrity {
 
     data class RequestEvidence(val method: String, val providerHost: String?, val httpStatus: Int?)
 
-    /** Analyze only the SDK's existing error string. Never repeat an ad request or expose URL queries. */
+    // Start.io 5.5.2 formats failures as "GET <uri>[, status <code>][, retry]".
+    private val sdkRequest = Regex("""(?i)\b(GET|POST|HEAD)\s+(https?://\S+)""")
+    private val requestUrl = Regex("""(?i)https?://\S+""")
+    private val explicitStatus = Regex(
+        """(?i)\b(?:HTTP(?:/\d(?:\.\d)?)?|status(?:\s*code)?|response\s*code)\s*[:=]?\s*([1-5]\d{2})\b"""
+    )
+    private val trailingStatus = Regex("""(?i)^\s*(GET|POST|HEAD)\s+([45]\d{2})\s*$""")
+
+    /** Read the SDK error without exposing request paths or query strings. */
     fun requestEvidence(detail: String?): RequestEvidence? {
         if (detail.isNullOrBlank()) return null
-        val method = Regex("(?i)\\b(GET|POST|HEAD)\\s+https?://").find(detail)?.groupValues?.get(1)?.uppercase(Locale.ROOT)
-        val url = Regex("(?i)https?://[^\\s<>\"]+").find(detail)?.value
+        val request = sdkRequest.find(detail)
+        val method = request?.groupValues?.get(1)?.uppercase(Locale.ROOT)
+        val url = (request?.groupValues?.get(2) ?: requestUrl.find(detail)?.value)?.trimEnd(',')
         val host = runCatching { java.net.URI(url.orEmpty()).host?.lowercase(Locale.ROOT) }.getOrNull()
         val providerHost = host?.takeIf { h ->
             listOf("start.io", "startappservice.com", "startapp.com", "startappnetwork.com")
                 .any { h == it || h.endsWith(".$it") }
         }
         // Remove URL before looking for codes: query parameters can contain numbers that are not HTTP statuses.
-        val withoutUrl = detail.replace(Regex("(?i)https?://\\S+"), " ")
-        val status = Regex("(?i)\\b(?:HTTP(?:/\\d(?:\\.\\d)?)?|status(?:\\s*code)?|response\\s*code)\\s*[:=]?\\s*([1-5]\\d{2})\\b")
-            .find(withoutUrl)?.groupValues?.get(1)?.toIntOrNull()
-            ?: if (method != null) Regex("^\\s*(?:GET|POST|HEAD)\\s+([4-5]\\d{2})\\s*$", RegexOption.IGNORE_CASE)
-                .find(withoutUrl)?.groupValues?.get(1)?.toIntOrNull() else null
+        val withoutUrl = detail.replace(requestUrl, " ")
+        val status = explicitStatus.find(withoutUrl)?.groupValues?.get(1)?.toIntOrNull()
+            ?: trailingStatus.matchEntire(withoutUrl)?.groupValues?.get(2)?.toIntOrNull()?.takeIf { method != null }
         if (method == null && status == null) return null
         return RequestEvidence(method ?: "HTTP", providerHost, status)
     }
 
     fun classify(detail: String?): Failure {
-        val reason = detail.orEmpty().lowercase(Locale.ROOT).replace(Regex("[_-]+"), " ")
+        val reason = detail.orEmpty().replace(requestUrl, " ").lowercase(Locale.ROOT).replace(Regex("[_-]+"), " ")
         // Inspect explicit HTTP status separately: no claim about account approval from HTTP alone.
-        val http = requestEvidence(detail)?.httpStatus
+        val request = requestEvidence(detail)
+        val http = request?.httpStatus
         return when {
+            http == 204 -> Failure.NO_FILL
             http == 401 || http == 403 -> Failure.HTTP_REJECTED
             http == 429 -> Failure.HTTP_LIMIT
             http != null && http in 500..599 -> Failure.HTTP_SERVER
             http != null && http in 400..499 -> Failure.HTTP_ERROR
+            "serving ads disabled" in reason -> Failure.SERVING_DISABLED
             listOf("invalid app id", "invalid application id", "app id is invalid", "application not found",
                 "not authorized", "unauthorized", "app disabled", "app not approved", "app not found",
                 "invalid publisher", "publisher disabled", "account disabled", "account suspended").any { it in reason } -> Failure.CONFIGURATION
@@ -63,6 +75,7 @@ internal object AdIntegrity {
                 "no ads to show", "no ad to show").any { it in reason } -> Failure.NO_FILL
             listOf("network", "internet", "timeout", "timed out", "connection", "unknown host", "dns",
                 "ssl", "socket", "unreachable").any { it in reason } -> Failure.NETWORK
+            request?.method == "GET" && http == null && request.providerHost != null -> Failure.TRANSPORT
             else -> Failure.INTERNAL
         }
     }
@@ -77,7 +90,8 @@ internal object AdIntegrity {
     fun bestHint(primary: String?, fallback: String?): String? {
         val candidates = listOfNotNull(primary?.takeIf { it.isNotBlank() }, fallback?.takeIf { it.isNotBlank() })
         return candidates.firstOrNull { requestEvidence(it)?.httpStatus != null }
-            ?: candidates.firstOrNull { classify(it) != Failure.INTERNAL }
+            ?: candidates.firstOrNull { classify(it).let { failure -> failure != Failure.INTERNAL && failure != Failure.TRANSPORT } }
+            ?: candidates.firstOrNull { classify(it) == Failure.TRANSPORT }
             ?: candidates.firstOrNull()
     }
 

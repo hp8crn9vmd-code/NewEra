@@ -44,6 +44,20 @@ class AdIntegrityTest {
         assertEquals("HTTP 429", AdIntegrity.bestHint("GET https://start.io/ad", "HTTP 429"))
     }
 
+    @Test fun recognizesStartIoSdkRequestFailures() {
+        val endpoint = "https://req.startappnetwork.com/ad"
+        val failed = AdIntegrity.requestEvidence("GET $endpoint, status 403, retry")
+        assertEquals(AdIntegrity.RequestEvidence("GET", "req.startappnetwork.com", 403), failed)
+        assertEquals(AdIntegrity.Failure.HTTP_REJECTED, AdIntegrity.classify("GET $endpoint, status 403, retry"))
+        assertEquals(AdIntegrity.Failure.NO_FILL, AdIntegrity.classify("GET $endpoint, status 204, retry"))
+        assertEquals(AdIntegrity.Failure.SERVING_DISABLED, AdIntegrity.classify("Ad wasn't loaded: serving ads disabled"))
+        assertEquals(AdIntegrity.Failure.TRANSPORT, AdIntegrity.classify("GET $endpoint?status=403"))
+        assertEquals(AdIntegrity.Failure.INTERNAL, AdIntegrity.classify("GET https://unrelated.example/network"))
+        assertEquals(AdIntegrity.Failure.EMPTY_CALLBACK, AdIntegrity.callback(null, null))
+        assertEquals(AdIntegrity.Failure.TRANSPORT, AdIntegrity.callback("Unknown error", "GET $endpoint"))
+        assertEquals(AdIntegrity.Failure.NO_FILL, AdIntegrity.callback("GET $endpoint", "NO FILL"))
+    }
+
     @Test fun unknownOrMissingMessageIsGeneric() {
         assertEquals(AdIntegrity.Failure.INTERNAL, AdIntegrity.classify(null))
         assertEquals(AdIntegrity.Failure.INTERNAL, AdIntegrity.classify("unexpected error"))
