@@ -29,7 +29,14 @@ jobs:
         env:
           # Head-unit key for CarLife RSA authentication, from the repository secret MY.
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -Pnewera.reserve.demoAds=true -Pnewera.reserve.dnsCompat=true --continue
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -Pnewera.reserve.demoAds=true --continue
+          config="$(find app/build/generated -type f -name BuildConfig.java -path '*/debug/*' -print -quit)"
+          test -n "$config"
+          grep -Eq 'RESERVE_PRODUCTION_ADS = false;' "$config"
+          grep -Eq 'RESERVE_DEMO_ADS = true;' "$config"
+          grep -Eq 'RESERVE_DNS_COMPAT = true;' "$config"
+          echo "Verified test ads and DNS compatibility in debug BuildConfig"
       - name: Signed release APK
         env:
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
@@ -44,10 +51,23 @@ jobs:
           fi
           export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
           echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
-          ./gradlew --no-daemon :app:assembleRelease -Pnewera.reserve.demoAds=true -Pnewera.reserve.dnsCompat=true
-          rm -f "$SIGNING_STORE_FILE"
+          trap 'rm -f "$SIGNING_STORE_FILE"' EXIT
+          ./gradlew --no-daemon :app:assembleRelease -Pnewera.reserve.productionAds=true
+          config="$(find app/build/generated -type f -name BuildConfig.java -path '*/release/*' -print -quit)"
+          test -n "$config"
+          grep -Eq 'RESERVE_PRODUCTION_ADS = true;' "$config"
+          grep -Eq 'RESERVE_DEMO_ADS = false;' "$config"
+          grep -Eq 'RESERVE_DNS_COMPAT = true;' "$config"
+          test -s app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          echo "Verified production ads, DNS compatibility and release APK signature"
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: NewEra-0.0.29-dns-test-apk
-          path: android/app/build/outputs/apk/**/*.apk
+          name: NewEra-test-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NewEra-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: warn

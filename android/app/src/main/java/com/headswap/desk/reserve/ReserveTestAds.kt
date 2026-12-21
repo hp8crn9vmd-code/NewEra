@@ -198,6 +198,8 @@ class ReserveTestAds(
             tunnel.close()
         }
         dnsTunnel = null
+        if (DNS_COMPAT_ENABLED && dnsEvidence != "Not attempted")
+            Log.i(TAG, "DNS compatibility: $dnsEvidence") // Local, count-only connection evidence.
         lease?.let { ReserveAdLease.release(it) }
         lease = null
         if (!closed) onStatus(status)
@@ -491,8 +493,7 @@ class ReserveTestAds(
 
     companion object {
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
-        private val DNS_COMPAT_ENABLED = com.headswap.desk.BuildConfig.RESERVE_DNS_COMPAT &&
-            com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS && !PRODUCTION_ENABLED
+        private val DNS_COMPAT_ENABLED = com.headswap.desk.BuildConfig.RESERVE_DNS_COMPAT
         private val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211578051"
         private const val SDK_VERSION = "5.5.2"
         private const val TAG = "DriveReserveAds"

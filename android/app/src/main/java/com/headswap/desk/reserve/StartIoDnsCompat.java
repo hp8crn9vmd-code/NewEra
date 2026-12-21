@@ -15,7 +15,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Test-only compatibility tunnel for the Start.io exchange hostname. Android's native
+ * Scoped compatibility tunnel for the Start.io exchange hostname. Android's native
  * hostname resolver can reject a leading underscore in a CNAME, even though its DNS
  * query API returns addresses. Never use a different DNS provider, alter system DNS,
  * override user proxies/VPNs, inspect TLS, or disable certificate checks.
