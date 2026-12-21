@@ -345,7 +345,7 @@ class ReserveTestAds(
         poll()
     }
 
-    private fun requestReward(attempt: Long, id: String, retries: Int = 0) {
+    private fun requestReward(attempt: Long, id: String) {
         if (!current(attempt) || lease != id) return
         if (!safe() || !allowed() || !canRecharge() || !sdkReadiness.canRequest()) {
             finish("Recharge cancelled", closeAd = true)
@@ -355,7 +355,7 @@ class ReserveTestAds(
             fail(AdIntegrity.Failure.NETWORK, AdIntegrity.Stage.PREFLIGHT)
             return
         }
-        if (retries == 0) armTimeout()
+        armTimeout()
         onStatus(if (PRODUCTION_ENABLED) "Loading reward video" else "Loading test video")
         try {
             stage = AdIntegrity.Stage.SDK_PRIVACY
@@ -380,16 +380,7 @@ class ReserveTestAds(
                         val fallback = runCatching { ad.errorMessage }.getOrNull()
                         val hint = AdIntegrity.bestHint(primary, fallback)
                         val failure = AdIntegrity.callback(primary, fallback)
-                        if (failure == AdIntegrity.Failure.TRANSPORT && retries < TRANSPORT_RETRY_DELAYS_MS.size &&
-                            network() != AdIntegrity.Network.OFFLINE) {
-                            currentAd = null
-                            onStatus("Retrying reward video (${retries + 1}/${TRANSPORT_RETRY_DELAYS_MS.size})")
-                            // Use a fresh SDK load within the original attempt timeout. Late callbacks
-                            // from earlier loads are ignored, and cancellation invalidates the retry.
-                            main.postDelayed({
-                                if (current(attempt)) awaitReady(attempt) { requestReward(attempt, id, retries + 1) }
-                            }, TRANSPORT_RETRY_DELAYS_MS[retries])
-                        } else if (failure == AdIntegrity.Failure.TRANSPORT) {
+                        if (failure == AdIntegrity.Failure.TRANSPORT) {
                             failTransport(attempt, id, hint)
                         } else {
                             fail(failure, AdIntegrity.Stage.LOAD_CALLBACK, hint = hint, closeAd = true)
@@ -461,8 +452,6 @@ class ReserveTestAds(
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
         private val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211578051"
         private const val SDK_VERSION = "5.5.2"
-        // Two fresh loads with back-off for transient connection failures, inside the 60 s attempt timeout.
-        private val TRANSPORT_RETRY_DELAYS_MS = longArrayOf(2_000L, 6_000L)
         private const val TAG = "DriveReserveAds"
         private const val PRIVACY_URL = "https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADVERTISING_PRIVACY.md"
         // Only read/write on the main thread, after explicit consent.
