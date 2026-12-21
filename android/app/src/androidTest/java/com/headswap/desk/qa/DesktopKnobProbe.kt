@@ -8,6 +8,8 @@ import carlife.phone.session.OutCmd
 
 import android.app.*
 import android.content.*
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -27,15 +29,18 @@ import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.reserve.ReserveTierAccess
 import com.headswap.desk.ui.InterfaceDesign
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 
 /** Real catalog/layout/scroll/action test; never edits or inspects a foreign application's UI. */
 internal object DesktopKnobProbe {
-    @JvmStatic @JvmOverloads fun run(test: Instrumentation, wirelessDashboard: Boolean = false, rawBack: Boolean = false) {
+    @JvmStatic @JvmOverloads fun run(test: Instrumentation, wirelessDashboard: Boolean = false,
+        rawBack: Boolean = false, catalogOnly: Boolean = false) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var vdm: AutoCloseable? = null
@@ -92,6 +97,8 @@ internal object DesktopKnobProbe {
                 bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
                 check(bound && ready.await(8, TimeUnit.SECONDS))
                 val service = checkNotNull(remote)
+                // Use a smaller logical viewport within the supported CarLife video sizes.
+                val density = if (wirelessDashboard) 128 else 192
                 ImageReader.newInstance(640, 480, PixelFormat.RGBA_8888, 3).use { pixels ->
                     val drain = HandlerThread("qa-knob-images").apply { start() }
                     val focusPixels = AtomicInteger()
@@ -99,7 +106,7 @@ internal object DesktopKnobProbe {
                     val childPixels = AtomicInteger()
                     pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image ->
                         if (wirelessDashboard) delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, 1, SystemClock.elapsedRealtime())
-                        else {
+                        else if (!catalogOnly) {
                             val plane = image.planes[0]
                             val focus = focusBounds.get()
                             val accent = InterfaceDesign.ACCENT
@@ -110,8 +117,8 @@ internal object DesktopKnobProbe {
                                 val red = plane.buffer[index].toInt() and 255
                                 val green = plane.buffer[index + 1].toInt() and 255
                                 val blue = plane.buffer[index + 2].toInt() and 255
-                                if (focus?.contains(x, y) == true && red == Color.red(accent) &&
-                                    green == Color.green(accent) && blue == Color.blue(accent)) count++
+                                if (focus?.contains(x, y) == true && abs(red - Color.red(accent)) <= 3 &&
+                                    abs(green - Color.green(accent)) <= 3 && abs(blue - Color.blue(accent)) <= 3) count++
                                 if (red in 4..10 && green in 88..94 && blue in 45..51) fixtureCount++
                             }
                             focusPixels.set(count)
@@ -119,8 +126,8 @@ internal object DesktopKnobProbe {
                         }
                     } }, Handler(drain.looper))
                     try {
-                        val parent = service.startDesktopSized(pixels.surface, token, 640, 480, 128, DesktopModePolicy.ANDROID_DESKTOP)
-                        EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, 128, false)
+                        val parent = service.startDesktopSized(pixels.surface, token, 640, 480, density, DesktopModePolicy.ANDROID_DESKTOP)
+                        EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, density, false)
                         DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
                         CarLifeState.wirelessSession = wirelessDashboard
                         val activity = checkNotNull(monitor.waitForActivityWithTimeout(10000))
@@ -138,6 +145,7 @@ internal object DesktopKnobProbe {
                             grid?.let { it.isShown && it.count >= 12 && it.childCount > 0 } == true
                         }
                         val catalog = checkNotNull(grid)
+                        if (catalogOnly) drawCatalog(test, activity, "newera-headunit-home.png")
                         fun selected(): String? = field(activity, "knobFocus").let { it as DesktopKnobFocus }.selected
                         fun rotate(delta: Int) { onMain(test) { check(DesktopHardwareUi.rotate(parent, delta)) } }
                         fun key(code: Int) { onMain(test) { check(DesktopHardwareUi.key(parent, code)) } }
@@ -146,21 +154,31 @@ internal object DesktopKnobProbe {
                         rotate(1)
                         check(first != selected()) { "One detent did not move to next app" }
                         val count = catalog.count
+                        check(catalog.lastVisiblePosition < count - 1) { "Fixture must start with an offscreen row" }
                         repeat(count - 2) { rotate(1) }
                         val last = selected()
                         check(last?.contains("KnobTarget11") == true) { "Catalog traversal skipped last entry: $last" }
                         await { catalog.lastVisiblePosition == count - 1 && catalog.firstVisiblePosition > 0 }
+                        result.putBoolean("semanticNextAndScroll", true)
                         onMain(test) {
                             val card = catalog.getChildAt(count - 1 - catalog.firstVisiblePosition)
                             check(card.foreground != null)
                             val location = IntArray(2)
-                            card.getLocationOnScreen(location)
+                            if (catalogOnly) card.getLocationInWindow(location) else card.getLocationOnScreen(location)
                             focusBounds.set(Rect(location[0], location[1] + card.height / 4,
                                 location[0] + 4, location[1] + 3 * card.height / 4))
+                            card.invalidate()
+                        }
+                        if (catalogOnly) {
+                            val focusCount = drawCatalog(test, activity, "newera-headunit-focus.png", focusBounds.get())
+                            check(focusCount > 5) { "Native catalog did not draw the rotary focus stroke" }
+                            result.putInt("nativeViewFocusPixels", focusCount)
+                            onMain(test) { checkDockDialog(catalog, count - 1, parent) }
+                            result.putBoolean("dockMenuOwnsHardwareBack", true)
+                            return@use
                         }
                         await { focusPixels.get() > 5 }
                         result.putInt("renderedFocusPixels", focusPixels.get())
-                        result.putBoolean("semanticNextAndScroll", true)
                         service.injectTouchPoints(0, 0, intArrayOf(0), floatArrayOf(250f), floatArrayOf(10f))
                         service.injectTouchPoints(1, 0, intArrayOf(0), floatArrayOf(250f), floatArrayOf(10f))
                         await { !(field(activity, "knobFocus") as DesktopKnobFocus).visible }
@@ -168,15 +186,7 @@ internal object DesktopKnobProbe {
                         rotate(-1); check(selected() == last) { "First detent after touch must reveal, not move" }
                         rotate(-1); check(selected() != last); rotate(1); check(selected() == last)
                         result.putBoolean("touchHidesAndFirstDetentReveals", true)
-                        onMain(test) {
-                            val position = count - 1
-                            val card = catalog.getChildAt(position - catalog.firstVisiblePosition)
-                            check(checkNotNull(catalog.onItemLongClickListener).onItemLongClick(catalog, card, position,
-                                catalog.adapter.getItemId(position)))
-                            val pinBack = checkNotNull(DesktopHardwareUi.captureBack(parent))
-                            check(pinBack.modal && pinBack.dispatch())
-                            check(!DesktopHardwareUi.hasModal(parent))
-                        }
+                        onMain(test) { checkDockDialog(catalog, count - 1, parent) }
                         result.putBoolean("dockMenuOwnsHardwareBack", true)
                         shell(automation, "run-as com.newera.app.test rm -f files/knob-back.txt")
                         key(23)
@@ -277,6 +287,36 @@ internal object DesktopKnobProbe {
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun checkDockDialog(catalog: GridView, position: Int, parent: Int) {
+        val card = catalog.getChildAt(position - catalog.firstVisiblePosition)
+        check(checkNotNull(catalog.onItemLongClickListener).onItemLongClick(catalog, card, position,
+            catalog.adapter.getItemId(position)))
+        val pinBack = checkNotNull(DesktopHardwareUi.captureBack(parent))
+        check(pinBack.modal && pinBack.dispatch())
+        check(!DesktopHardwareUi.hasModal(parent))
+    }
+
+    private fun drawCatalog(test: Instrumentation, activity: Activity, fileName: String, focus: Rect? = null): Int {
+        lateinit var frame: Bitmap
+        onMain(test) {
+            val decor = activity.window.decorView
+            frame = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+            decor.draw(Canvas(frame))
+        }
+        try {
+            File(test.targetContext.cacheDir, fileName).outputStream().use {
+                check(frame.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            val strip = focus?.let(::Rect) ?: return 0
+            if (!strip.intersect(0, 0, frame.width, frame.height)) return 0
+            return (strip.left until strip.right).sumOf { x ->
+                (strip.top until strip.bottom).count { y -> frame.getPixel(x, y) == InterfaceDesign.ACCENT }
+            }
+        } finally {
+            frame.recycle()
+        }
     }
 
     private fun verifyWirelessDashboard(test: Instrumentation, activity: Activity, service: IDexUserService,

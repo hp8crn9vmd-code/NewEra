@@ -585,6 +585,7 @@ class AndroidDesktopActivity : Activity() {
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
             gravity = Gravity.CENTER
             clipToPadding = false
+            scrollBarStyle = View.SCROLLBARS_OUTSIDE_INSET
             setSelector(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             adapter = this@AndroidDesktopActivity.adapter
             contentDescription = "Available apps"

@@ -39,6 +39,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("branding".equals(probe)) { BrandingProbe.run(this); return; }
         if ("media-artwork".equals(probe)) { MediaArtworkProbe.run(this); return; }
         if ("wireless-dashboard".equals(probe)) { DesktopKnobProbe.run(this, true); return; }
+        if ("desktop-catalog".equals(probe)) { DesktopKnobProbe.run(this, false, false, true); return; }
         if ("desktop-knob".equals(probe)) { DesktopKnobProbe.run(this); return; }
         if ("desktop-knob-raw-back".equals(probe)) { DesktopKnobProbe.run(this, false, true); return; }
         if ("hardware-input".equals(probe)) { HardwareInputProbe.run(this); return; }
