@@ -41,8 +41,8 @@ internal class DesktopRailDrag(
     }
 
     fun begin(card: View, entry: DesktopAppCatalog.Entry, image: Drawable) {
-        // A keyboard or accessibility long click has no touch stream to transfer.
-        if (!pointerDown) { onMenu(card, entry); return }
+        // The first app can be pinned through the menu even when the empty rail is hidden.
+        if (!pointerDown || !rail.isShown) { onMenu(card, entry); return }
         val background = GradientDrawable().apply {
             setColor(Color.rgb(37, 57, 69))
             cornerRadius = dp(12).toFloat()
@@ -80,7 +80,7 @@ internal class DesktopRailDrag(
         rail.getLocationInWindow(railLocation)
         val x = event.x - railLocation[0]
         val y = event.y - railLocation[1]
-        val inside = x >= 0 && x < rail.width && y >= 0 && y < rail.height
+        val inside = rail.isShown && x >= 0 && x < rail.width && y >= 0 && y < rail.height
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 drawShadow(active.shadow, event.x, event.y)

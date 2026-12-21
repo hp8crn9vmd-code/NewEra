@@ -52,3 +52,16 @@ Once an Android Desktop app opens, the dock offers **Close all** on both the app
 - On short car displays with sufficient width, Back, Home and Close all move to a bottom row. Tall narrow catalogs can show a third line of an app name. Launcher entries that use a qualified identifier as their label show its final segment and retain the full accessibility label.
 - App launch errors are available in the catalog until dismissed or an app opens successfully. If a different app remains visible, the temporary banner clears after five seconds and Home exposes the saved error.
 - NewEra displays its phone and Android Desktop controls in English. The earlier [Arabic localization draft](localization/arabic/README.md) is available for future work.
+
+## Follow-up review of the car screen
+
+| Workflow | Strength | Problem observed | Improvement |
+|---|---|---|---|
+| Back, Home, Close all | Home preserves the child window. Closing requires confirmation and returns to the catalog. | On short receivers, the new Close all button moved Back and Home from the side to the bottom. The glyph and label in each bottom control also appeared far apart. | Pick navigation placement from the viewport before any app opens. Reserve the third slot on the bottom bar and align icons above labels. The bottom order is Back, Home, Close all. Give Close all a distinct foreground and disable the controls while closing. |
+| App catalog and errors | App labels adapt to the viewport, and the catalog keeps a record of the last error for recovery. | Inserting an error as the first tile changed the position of every app. An error shown while browsing also forced the scroll back to the first row. | Use the same header space as the clock for a recovery button when the header has room. In a compact catalog, append the error after the apps. Keep stable app IDs and leave the scroll position alone. |
+| Reload and empty state | Reload gives the driver a way to recover from an empty or failed catalog. | Reload moved ahead of cached apps and disappeared while retrying. Compact layouts could show Reload without a visible reason. | Keep Reload after the apps. Leave it in place as a disabled Loading apps tile while retrying and show the reason on compact screens. |
+| Pins and the rotary controller | Pins give one-tap access and the rotary controller can reach offscreen apps and dialog controls. | Touch could begin a drag when the empty dock was hidden on a compact receiver. | A long press on an app opens Pin to dock directly when the dock is hidden. Keep drag and scroll for the visible dock, and retain hardware Back in the pin dialog. |
+
+The compact bottom bar fits at least three 76 dp targets on supported short viewports and gives the remaining height to the app catalog or window. Extremely narrow receivers use the side controls and their available target size. Test coverage checks control positions before opening, during use, and after closing. It also checks error recovery without a scroll reset, the loading state of Reload, and pinning with the dock hidden.
+
+A parked physical receiver remains necessary to measure daylight readability, verify touch calibration, and see how the interface behaves with the car's controls and overlays.

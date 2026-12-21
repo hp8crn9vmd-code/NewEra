@@ -48,8 +48,9 @@ internal object InterfaceDesign {
             minOf(target, (height / (actions + 1)).coerceAtLeast(1)))
     }
 
-    fun useBottomCarControls(width: Int, height: Int, target: Int, actions: Int): Boolean =
-        width >= target * actions && height in (target * 2) until (target * (actions + 1))
+    /** Keep the same placement whether or not the third action is available. */
+    fun useBottomCarControls(width: Int, height: Int, target: Int): Boolean =
+        width >= target * 3 && height in (target * 2) until (target * 4)
 
     fun carOverlayDiameter(width: Int, height: Int, target: Int, edge: Int, gap: Int): Int {
         require(width > 0 && height > 0 && target > 0 && edge >= 0 && gap >= 0)

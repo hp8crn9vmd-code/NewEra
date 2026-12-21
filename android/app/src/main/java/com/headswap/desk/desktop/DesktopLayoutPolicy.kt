@@ -6,12 +6,14 @@ import com.headswap.desk.ui.InterfaceDesign
 
 /** Deterministic car catalog geometry using the actual app viewport, not the phone screen. */
 internal object DesktopLayoutPolicy {
+    const val HEADER_ACTION_HEIGHT_DP = 56
+
     data class Catalog(
         val columns: Int, val columnWidth: Int, val cardHeight: Int,
         val iconSize: Int, val cardPadding: Int, val labelGap: Int,
         val edge: Int, val verticalEdge: Int, val gap: Int,
         val titleSp: Int, val labelSp: Int, val labelLines: Int, val horizontalCards: Boolean,
-        val header: Boolean, val notice: Boolean, val clock: Boolean
+        val header: Boolean, val notice: Boolean, val clock: Boolean, val recoveryInHeader: Boolean
     )
 
     fun catalog(width: Int, height: Int, fontScale: Float, maxColumns: Int = 6): Catalog {
@@ -40,11 +42,18 @@ internal object DesktopLayoutPolicy {
         val titleHeight = ceil(titleSp * scale * 1.4).toInt() + gap
         val roomAboveCard = height - 2 * verticalEdge - card
         val header = roomAboveCard >= titleHeight
+        val recoveryInHeader = header && width >= 420 && scale <= 1.3f &&
+            roomAboveCard >= HEADER_ACTION_HEIGHT_DP + gap
+        val usedTitleHeight = when {
+            recoveryInHeader -> HEADER_ACTION_HEIGHT_DP + gap
+            header -> titleHeight
+            else -> 0
+        }
         val noticeHeight = ceil(labelSp * scale * 2 * 1.4).toInt()
-        val notice = roomAboveCard >= (if (header) titleHeight else 0) + noticeHeight + gap
+        val notice = roomAboveCard >= usedTitleHeight + noticeHeight + gap
         return Catalog(columns, column, card, icon, pad, labelGap, edge, verticalEdge, gap,
             titleSp, labelSp, labelLines, horizontal, header, notice,
-            header && width >= 480 && height >= 260 && scale <= 1.3f)
+            header && width >= 480 && height >= 260 && scale <= 1.3f, recoveryInHeader)
     }
 
     fun railLabels(widthDp: Int, heightDp: Int, fontScale: Float): Boolean =

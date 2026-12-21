@@ -38,10 +38,11 @@ class InterfaceDesignTest {
     }
 
     @Test fun aShortWideReceiverCanFitAllThreeActionsAcrossTheBottom() {
-        assertTrue(InterfaceDesign.useBottomCarControls(240, 180, 76, actions = 3))
-        assertFalse(InterfaceDesign.useBottomCarControls(200, 180, 76, actions = 3))
-        assertFalse(InterfaceDesign.useBottomCarControls(240, 140, 76, actions = 3))
-        assertFalse(InterfaceDesign.useBottomCarControls(480, 320, 76, actions = 3))
+        assertTrue(InterfaceDesign.useBottomCarControls(240, 180, 76))
+        assertTrue(InterfaceDesign.useBottomCarControls(480, 270, 76))
+        assertFalse(InterfaceDesign.useBottomCarControls(200, 180, 76))
+        assertFalse(InterfaceDesign.useBottomCarControls(240, 140, 76))
+        assertFalse(InterfaceDesign.useBottomCarControls(480, 320, 76))
     }
 
     @Test fun twoOverlaysFitVertically() {

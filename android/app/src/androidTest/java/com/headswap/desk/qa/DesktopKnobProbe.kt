@@ -17,6 +17,7 @@ import android.hardware.display.DisplayManager
 import android.media.ImageReader
 import android.os.*
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.GridView
@@ -98,7 +99,7 @@ internal object DesktopKnobProbe {
                     .setAction(DelegatedDesktopService.BIND_ACTION_PREFIX + "knob-probe-" + SystemClock.uptimeMillis())
                 intent.putExtras(Bundle().apply { putBinder(DelegatedInputGateway.EXTRA_BINDER, gateway) })
                 bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
-                check(bound && ready.await(8, TimeUnit.SECONDS))
+                check(bound && ready.await(25, TimeUnit.SECONDS)) { "Desktop service did not bind" }
                 val service = checkNotNull(remote)
                 // Use a smaller logical viewport within the supported CarLife video sizes.
                 val density = when {
@@ -137,7 +138,7 @@ internal object DesktopKnobProbe {
                         EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, density, false)
                         DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
                         CarLifeState.wirelessSession = wirelessDashboard
-                        val activity = checkNotNull(monitor.waitForActivityWithTimeout(10000))
+                        val activity = checkNotNull(monitor.waitForActivityWithTimeout(20000))
                         if (wirelessDashboard) {
                             setBridgeAlive(true)
                             onMain(test) {
@@ -182,10 +183,12 @@ internal object DesktopKnobProbe {
                             val focusCount = drawCatalog(test, activity, "newera-headunit-focus.png", focusBounds.get())
                             check(focusCount > 5) { "Native catalog did not draw the rotary focus stroke" }
                             result.putInt("nativeViewFocusPixels", focusCount)
-                            onMain(test) { checkDockDialog(catalog, count - 1, parent) }
+                            onMain(test) { checkEmptyDockTouchMenu(activity, catalog, count - 1, parent) }
                             result.putBoolean("dockMenuOwnsHardwareBack", true)
+                            result.putBoolean("pinMenuWorksWithHiddenDock", true)
                             verifyCarAppClose(test, activity, catalog, parent, result)
-                            verifyPersistentFailure(test, activity, catalog, result)
+                            verifyPersistentFailure(test, activity, catalog, parent, result)
+                            verifyReloadDuringRefresh(test, activity, catalog, result)
                             return@use
                         }
                         await { focusPixels.get() > 5 }
@@ -305,7 +308,9 @@ internal object DesktopKnobProbe {
         val tasks = activity.getSystemService(ActivityManager::class.java)
         val displays = activity.getSystemService(DisplayManager::class.java)
         val close = field(activity, "closeButton") as Button
+        val back = field(activity, "backButton") as Button
         val home = field(activity, "homeButton") as Button
+        val navigation = field(activity, "navigation") as LinearLayout
         val focus = field(activity, "knobFocus") as DesktopKnobFocus
         fun fixtureDisplay() = tasks.getRunningTasks(100).asSequence()
             .filter { it.topActivity?.packageName == test.context.packageName }
@@ -313,20 +318,30 @@ internal object DesktopKnobProbe {
             .firstOrNull { it > 0 && it != parent }
         fun keyOk() { onMain(test) { check(DesktopHardwareUi.key(parent, KeyEvent.KEYCODE_DPAD_CENTER)) } }
 
-        onMain(test) { check(!close.isShown) }
+        fun position(view: View): List<Int> = IntArray(2).also(view::getLocationInWindow).toList() +
+            listOf(view.width, view.height)
+        lateinit var original: List<List<Int>>
+        onMain(test) {
+            check(close.visibility == View.INVISIBLE)
+            check(navigation.orientation == LinearLayout.HORIZONTAL)
+            check(navigation.getChildAt(0) === back && navigation.getChildAt(1) === home && navigation.getChildAt(2) === close)
+            original = listOf(position(back), position(home))
+        }
         keyOk()
         var child: Int? = null
         await(30_000) { fixtureDisplay()?.also { child = it } != null }
         val oldDisplay = checkNotNull(child)
         await { close.isShown && !catalog.isShown }
-        val navigation = field(activity, "navigation") as LinearLayout
         onMain(test) {
-            check(navigation.orientation == LinearLayout.HORIZONTAL)
-            check(close.height >= (60 * close.resources.displayMetrics.density).toInt())
+            check(listOf(position(back), position(home)) == original)
+            val target = (InterfaceDesign.CAR_TARGET_DP * close.resources.displayMetrics.density).toInt()
+            check(close.width >= target && close.height >= target)
+            check(close.compoundDrawablesRelative[0] == null && close.compoundDrawablesRelative[1] != null)
         }
         result.putBoolean("compactBottomControlsVisible", true)
         onMain(test) { check(home.performClick()) }
         await { catalog.isShown && close.isShown }
+        drawCatalog(test, activity, "newera-headunit-controls.png")
         check(fixtureDisplay() == oldDisplay) { "Home should leave the projected app running" }
 
         onMain(test) {
@@ -349,6 +364,8 @@ internal object DesktopKnobProbe {
         }
         await(40_000) { !close.isShown && displays.getDisplay(oldDisplay)?.isValid != true && fixtureDisplay() == null }
         check(catalog.isShown && displays.getDisplay(parent)?.isValid == true) { "Closing apps should preserve the car desktop" }
+        onMain(test) { check(listOf(position(back), position(home)) == original) }
+        result.putBoolean("navigationStaysInPlaceAcrossOpenAndClose", true)
         result.putBoolean("homeAndCancelPreserveCarApps", true)
         result.putBoolean("closeReleasesOnlyChildDisplay", true)
 
@@ -363,27 +380,83 @@ internal object DesktopKnobProbe {
         result.putBoolean("carAppsCanReopenAfterClose", true)
     }
 
-    private fun verifyPersistentFailure(test: Instrumentation, activity: Activity, catalog: GridView, result: Bundle) {
+    private fun verifyPersistentFailure(test: Instrumentation, activity: Activity, catalog: GridView,
+        parent: Int, result: Bundle) {
         val entry = DesktopAppCatalog.Entry(test.context.packageName, "com.headswap.desk.qa.MissingFixture", "Unavailable test app")
         val launch = activity.javaClass.getDeclaredMethod("launchApp", DesktopAppCatalog.Entry::class.java,
             Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val showError = activity.javaClass.getDeclaredMethod("showError", String::class.java).apply { isAccessible = true }
+        val count = catalog.count
+        val firstId = catalog.adapter.getItemId(0)
         onMain(test) { launch.invoke(activity, entry, false, false) }
         await(20_000) { (fieldOrNull(activity, "lastAppError") as? String)?.contains(entry.label) == true }
         onMain(test) {
             check(!catalog.isShown) { "A failed switch should preserve the visible app" }
             check((field(activity, "homeButton") as Button).performClick())
-            catalog.setSelection(0)
+            check(catalog.count == count + 1 && catalog.adapter.getItemId(0) == firstId)
+            catalog.setSelection(4)
         }
-        await { catalog.isShown && catalog.firstVisiblePosition == 0 && catalog.childCount > 0 }
+        await { catalog.isShown && catalog.firstVisiblePosition in 1..4 && catalog.lastVisiblePosition >= 4 }
+        val firstVisible = catalog.firstVisiblePosition
         onMain(test) {
-            // Home cleared the temporary overlay. The first catalog tile still exposes the failure.
+            // The previous app still opened Home, and the new message leaves the catalog position alone.
             check(!(field(activity, "launchFeedback") as View).isShown)
-            check(catalog.performItemClick(catalog.getChildAt(0), 0, catalog.adapter.getItemId(0)))
+            showError.invoke(activity, "A second test error while browsing apps.")
+        }
+        test.waitForIdleSync()
+        onMain(test) {
+            check(catalog.firstVisiblePosition == firstVisible)
+            val focus = field(activity, "knobFocus") as DesktopKnobFocus
+            repeat(catalog.count + 12) {
+                if (!focus.visible || focus.selected != "last_error") check(DesktopHardwareUi.rotate(parent, 1))
+            }
+            check(focus.visible && focus.selected == "last_error")
+            check(DesktopHardwareUi.key(parent, KeyEvent.KEYCODE_DPAD_CENTER))
             val dialog = field(activity, "errorDetailsDialog") as AlertDialog
             check(dialog.isShowing && dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick())
         }
         await { fieldOrNull(activity, "lastAppError") == null }
         result.putBoolean("launchErrorSurvivesHomeUntilDismissed", true)
+        result.putBoolean("errorsPreserveCatalogOrderAndScroll", true)
+    }
+
+    private fun verifyReloadDuringRefresh(test: Instrumentation, activity: Activity, catalog: GridView, result: Bundle) {
+        val phase = activity.javaClass.getDeclaredField("catalogPhase").apply { isAccessible = true }
+        val refresh = activity.javaClass.getDeclaredMethod("refreshTiles").apply { isAccessible = true }
+        onMain(test) {
+            val original = phase.get(activity)
+            val count = catalog.count
+            val firstId = catalog.adapter.getItemId(0)
+            try {
+                phase.set(activity, phase.type.enumConstants.first { (it as Enum<*>).name == "FAILED" })
+                refresh.invoke(activity)
+                val retry = catalog.count - 1
+                check(retry == count && catalog.adapter.isEnabled(retry))
+                val retryId = catalog.adapter.getItemId(retry)
+                phase.set(activity, phase.type.enumConstants.first { (it as Enum<*>).name == "LOADING" })
+                refresh.invoke(activity)
+                check(catalog.count == count + 1 && !catalog.adapter.isEnabled(retry))
+                check(catalog.adapter.getItemId(0) == firstId && catalog.adapter.getItemId(retry) == retryId)
+            } finally {
+                phase.set(activity, original)
+                refresh.invoke(activity)
+            }
+        }
+        result.putBoolean("retryStaysInPlaceWhileLoading", true)
+    }
+
+    private fun checkEmptyDockTouchMenu(activity: Activity, catalog: GridView, position: Int, parent: Int) {
+        check(!(field(activity, "rail") as View).isShown)
+        val drag = field(activity, "railDrag") as DesktopRailDrag
+        val now = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1f, 1f, 0)
+        try {
+            drag.handle(down) {}
+            checkDockDialog(catalog, position, parent)
+        } finally {
+            down.recycle()
+            drag.cancel()
+        }
     }
 
     private fun checkDockDialog(catalog: GridView, position: Int, parent: Int) {

@@ -62,6 +62,16 @@ class DesktopLayoutPolicyTest {
         assertFalse(DesktopLayoutPolicy.railLabels(76, 76, 2f))
     }
 
+    @Test fun headerRecoveryOnlyUsesSpaceThatCanKeepAnAppCardVisible() {
+        val wide = DesktopLayoutPolicy.catalog(520, 235, 1f)
+        assertTrue(wide.recoveryInHeader)
+        assertTrue(wide.cardHeight + 2 * wide.verticalEdge +
+            DesktopLayoutPolicy.HEADER_ACTION_HEIGHT_DP + wide.gap <= 235)
+        assertFalse(DesktopLayoutPolicy.catalog(320, 235, 1f).recoveryInHeader)
+        assertFalse(DesktopLayoutPolicy.catalog(520, 138, 1f).recoveryInHeader)
+        assertFalse(DesktopLayoutPolicy.catalog(520, 235, 1.75f).recoveryInHeader)
+    }
+
     @Test fun basicModePrioritizesTwoVisibleEssentialApps() {
         for (width in listOf(200, 320, 480, 720, 1280, 1920)) {
             val spec = DesktopLayoutPolicy.catalog(width, 720, 1f, maxColumns = 2)
