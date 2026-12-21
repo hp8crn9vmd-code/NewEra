@@ -125,7 +125,7 @@ class AndroidDesktopActivity : Activity() {
                             dashboard != wasDashboard || targetVisible != wasTargetVisible ||
                             profileExposed != wasProfileExposed || menu.isShown != wasMenuShown ||
                             panelSession !== session || !targetOwner() || !musicOwner()) return false
-                        this@AndroidDesktopActivity.onBackPressed()
+                        handleDesktopBack()
                     }
                     return true
                 }
@@ -335,7 +335,9 @@ class AndroidDesktopActivity : Activity() {
     }
 
     @Deprecated("The desktop remains open until its CarLife session ends")
-    override fun onBackPressed() {
+    override fun onBackPressed() = handleDesktopBack()
+
+    private fun handleDesktopBack() {
         if (::pane.isInitialized && ownsDisplay()) {
             if (dashboard && !targetVisible) musicPane.back()
             else if (dashboard && menu.isShown) revealProfile()
@@ -496,9 +498,7 @@ class AndroidDesktopActivity : Activity() {
         }
         railDrag = DesktopRailDrag(layout, rail, ::dropOnRail, ::showPinMenu)
         sidebar.addView(rail, LinearLayout.LayoutParams(-1, 0, 1f))
-        backButton = navButton("Back") {
-            onBackPressed()
-        }
+        backButton = navButton("Back", ::handleDesktopBack)
         sidebar.addView(backButton, LinearLayout.LayoutParams(-1, buttonHeight))
         homeButton = navButton("Home") {
             if (ownsDisplay()) { autoOpenPanel = false; pane.home() }
