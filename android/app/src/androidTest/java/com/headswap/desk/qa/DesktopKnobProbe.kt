@@ -394,9 +394,11 @@ internal object DesktopKnobProbe {
             check(!catalog.isShown) { "A failed switch should preserve the visible app" }
             check((field(activity, "homeButton") as Button).performClick())
             check(catalog.count == count + 1 && catalog.adapter.getItemId(0) == firstId)
-            catalog.setSelection(4)
         }
-        await { catalog.isShown && catalog.firstVisiblePosition in 1..4 && catalog.lastVisiblePosition >= 4 }
+        await { catalog.isShown && catalog.childCount > 0 }
+        onMain(test) { catalog.setSelection(catalog.count - 2) }
+        await { catalog.firstVisiblePosition > 0 }
+        test.waitForIdleSync()
         val firstVisible = catalog.firstVisiblePosition
         onMain(test) {
             // The previous app still opened Home, and the new message leaves the catalog position alone.
@@ -422,18 +424,19 @@ internal object DesktopKnobProbe {
 
     private fun verifyReloadDuringRefresh(test: Instrumentation, activity: Activity, catalog: GridView, result: Bundle) {
         val phase = activity.javaClass.getDeclaredField("catalogPhase").apply { isAccessible = true }
+        val phases = checkNotNull(phase.type.enumConstants).associateBy { (it as Enum<*>).name }
         val refresh = activity.javaClass.getDeclaredMethod("refreshTiles").apply { isAccessible = true }
         onMain(test) {
             val original = phase.get(activity)
             val count = catalog.count
             val firstId = catalog.adapter.getItemId(0)
             try {
-                phase.set(activity, phase.type.enumConstants.first { (it as Enum<*>).name == "FAILED" })
+                phase.set(activity, phases.getValue("FAILED"))
                 refresh.invoke(activity)
                 val retry = catalog.count - 1
                 check(retry == count && catalog.adapter.isEnabled(retry))
                 val retryId = catalog.adapter.getItemId(retry)
-                phase.set(activity, phase.type.enumConstants.first { (it as Enum<*>).name == "LOADING" })
+                phase.set(activity, phases.getValue("LOADING"))
                 refresh.invoke(activity)
                 check(catalog.count == count + 1 && !catalog.adapter.isEnabled(retry))
                 check(catalog.adapter.getItemId(0) == firstId && catalog.adapter.getItemId(retry) == retryId)
