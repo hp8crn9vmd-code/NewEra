@@ -32,6 +32,10 @@ public class ProbeActivity extends Activity {
         }
     }
     private void deepCheck() {
+        for(String name : new String[]{HOST, "sdk-exchange.startappelb.com", "_r53-sdk-exchange-me.startappelb.com", "oke-fra-prod-ms-weight-lb.startappelb.com", "oke-sin-cni-ms-weight-lb.startappelb.com", "example.com"}) {
+            try { report("Host lookup "+name+": "+java.util.Arrays.toString(InetAddress.getAllByName(name))); }
+            catch(Exception e) { report("Host lookup "+name+": "+e.getClass().getSimpleName()); }
+        }
         for(String provider : new String[]{"https://dns.google/resolve?name=", "https://cloudflare-dns.com/dns-query?name="}) {
             for(String type : new String[]{"A","AAAA","CNAME"}) {
                 try {
@@ -46,6 +50,11 @@ public class ProbeActivity extends Activity {
                         if(a!=null) for(int i=0;i<a.length();i++) {
                             org.json.JSONObject record=a.getJSONObject(i);
                             report("  "+record.optInt("type")+" "+record.optString("data"));
+                            if(record.optInt("type")==5) {
+                                String alias=record.optString("data");
+                                try { report("Alias lookup "+alias+": "+InetAddress.getAllByName(alias).length); }
+                                catch(Exception e) { report("Alias lookup "+alias+": "+e.getClass().getSimpleName()); }
+                            }
                         }
                     } finally { c.disconnect(); }
                 } catch(Exception e) { report("DoH "+type+": "+e.getClass().getSimpleName()); }
@@ -67,7 +76,7 @@ public class ProbeActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.addView(layout); setContentView(scroll);
         b.setOnClickListener(v -> {
             b.setEnabled(false);
-            report("Probe v2 — test only, no commercial impressions or rewards");
+            report("Probe v3 — test only, no commercial impressions or rewards");
             inspectNetwork();
             new Thread(this::deepCheck).start();
             new Thread(() -> {
