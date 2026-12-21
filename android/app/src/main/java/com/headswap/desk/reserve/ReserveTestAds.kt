@@ -459,7 +459,7 @@ class ReserveTestAds(
 
     companion object {
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
-        private const val APP_ID = "211578051"
+        private val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211578051"
         private const val SDK_VERSION = "5.5.2"
         // Two fresh loads with back-off for transient connection failures, inside the 60 s attempt timeout.
         private val TRANSPORT_RETRY_DELAYS_MS = longArrayOf(2_000L, 6_000L)
