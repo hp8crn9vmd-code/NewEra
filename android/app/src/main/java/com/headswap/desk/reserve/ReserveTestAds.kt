@@ -98,6 +98,10 @@ class ReserveTestAds(
                 evidence.providerHost?.let { append(" · ").append(it) }
                 evidence.httpStatus?.let { append("\nReported HTTP status: ").append(it) }
             }
+            d.probe?.let { probe ->
+                append("\nReachability check: ").append(probe.reach.label)
+                probe.exceptionType?.let { append(" · ").append(it) }
+            }
             d.exceptionType?.let { append("\nException: ").append(it) }
             d.sdkHint?.let { append("\nSDK hint: ").append(it) }
             append("\n\nThis is a local diagnostic, not proof of the underlying cause. Review before sharing.")
@@ -130,14 +134,32 @@ class ReserveTestAds(
     }.getOrDefault("Unknown")
 
     private fun fail(failure: AdIntegrity.Failure, at: AdIntegrity.Stage,
-        error: RuntimeException? = null, hint: String? = null, closeAd: Boolean = false) {
+        error: RuntimeException? = null, hint: String? = null, closeAd: Boolean = false,
+        probe: TransportProbe.Result? = null) {
         diagnostic = AdIntegrity.Diagnostic(at, failure, network(),
             error?.javaClass?.simpleName, AdIntegrity.diagnosticHint(hint), networkFlags(),
-            AdIntegrity.requestEvidence(hint))
+            AdIntegrity.requestEvidence(hint), probe)
         // Only stable categories and class names; no raw SDK responses or user identifiers.
         Log.w(TAG, "Start.io ${at.name}: ${failure.name} · ${diagnostic?.network?.name}" +
-            (error?.javaClass?.simpleName?.let { " · $it" } ?: ""))
-        finish(failure.message, closeAd)
+            (error?.javaClass?.simpleName?.let { " · $it" } ?: "") +
+            (probe?.let { " · probe ${it.reach.name}" + (it.exceptionType?.let { t -> " $t" } ?: "") } ?: ""))
+        finish(probe?.reach?.advice ?: failure.message, closeAd)
+    }
+
+    /** The SDK hides why the connection failed; name the failing layer before reporting. */
+    private fun failTransport(attempt: Long, id: String, hint: String?) {
+        currentAd?.let { ad -> runCatching { ad.close() } }
+        currentAd = null
+        onStatus("Checking connection to reward service")
+        armTimeout(25_000L) // The probe is bounded by its own 8 s connect + 8 s read timeouts.
+        Thread({
+            val result = TransportProbe.run()
+            main.post {
+                if (current(attempt) && lease == id)
+                    fail(AdIntegrity.Failure.TRANSPORT, AdIntegrity.Stage.LOAD_CALLBACK, hint = hint,
+                        closeAd = true, probe = result)
+            }
+        }, "reward-transport-probe").apply { isDaemon = true }.start()
     }
 
     fun cancel() {
@@ -323,7 +345,7 @@ class ReserveTestAds(
         poll()
     }
 
-    private fun requestReward(attempt: Long, id: String, retried: Boolean = false) {
+    private fun requestReward(attempt: Long, id: String, retries: Int = 0) {
         if (!current(attempt) || lease != id) return
         if (!safe() || !allowed() || !canRecharge() || !sdkReadiness.canRequest()) {
             finish("Recharge cancelled", closeAd = true)
@@ -333,7 +355,7 @@ class ReserveTestAds(
             fail(AdIntegrity.Failure.NETWORK, AdIntegrity.Stage.PREFLIGHT)
             return
         }
-        if (!retried) armTimeout()
+        if (retries == 0) armTimeout()
         onStatus(if (PRODUCTION_ENABLED) "Loading reward video" else "Loading test video")
         try {
             stage = AdIntegrity.Stage.SDK_PRIVACY
@@ -358,14 +380,17 @@ class ReserveTestAds(
                         val fallback = runCatching { ad.errorMessage }.getOrNull()
                         val hint = AdIntegrity.bestHint(primary, fallback)
                         val failure = AdIntegrity.callback(primary, fallback)
-                        if (failure == AdIntegrity.Failure.TRANSPORT && !retried && network() != AdIntegrity.Network.OFFLINE) {
+                        if (failure == AdIntegrity.Failure.TRANSPORT && retries < TRANSPORT_RETRY_DELAYS_MS.size &&
+                            network() != AdIntegrity.Network.OFFLINE) {
                             currentAd = null
-                            onStatus("Retrying reward video")
+                            onStatus("Retrying reward video (${retries + 1}/${TRANSPORT_RETRY_DELAYS_MS.size})")
                             // Use a fresh SDK load within the original attempt timeout. Late callbacks
-                            // from the first load are ignored, and cancellation invalidates this retry.
+                            // from earlier loads are ignored, and cancellation invalidates the retry.
                             main.postDelayed({
-                                if (current(attempt)) awaitReady(attempt) { requestReward(attempt, id, retried = true) }
-                            }, TRANSPORT_RETRY_DELAY_MS)
+                                if (current(attempt)) awaitReady(attempt) { requestReward(attempt, id, retries + 1) }
+                            }, TRANSPORT_RETRY_DELAYS_MS[retries])
+                        } else if (failure == AdIntegrity.Failure.TRANSPORT) {
+                            failTransport(attempt, id, hint)
                         } else {
                             fail(failure, AdIntegrity.Stage.LOAD_CALLBACK, hint = hint, closeAd = true)
                         }
@@ -436,7 +461,8 @@ class ReserveTestAds(
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
         private const val APP_ID = "211578051"
         private const val SDK_VERSION = "5.5.2"
-        private const val TRANSPORT_RETRY_DELAY_MS = 2_000L
+        // Two fresh loads with back-off for transient connection failures, inside the 60 s attempt timeout.
+        private val TRANSPORT_RETRY_DELAYS_MS = longArrayOf(2_000L, 6_000L)
         private const val TAG = "DriveReserveAds"
         private const val PRIVACY_URL = "https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADVERTISING_PRIVACY.md"
         // Only read/write on the main thread, after explicit consent.
