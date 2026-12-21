@@ -2,6 +2,7 @@ package com.headswap.desk.dex
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
@@ -14,11 +15,14 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import com.headswap.desk.AppLocale
 import com.headswap.desk.desktop.DesktopAppCatalog
 import java.util.concurrent.Executors
 
 /** The selected packages are independent of the phone's installed-app inventory. */
 class DpiCorrectionActivity : Activity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
+
     private lateinit var prefs: DexPrefs
     private lateinit var ui: DesktopSetupViews
     private lateinit var rows: LinearLayout

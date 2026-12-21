@@ -1,6 +1,7 @@
 package com.headswap.desk.desktop
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +19,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.Toast
+import com.headswap.desk.AppLocale
 import com.headswap.desk.R
 import com.headswap.desk.dex.DesktopModePolicy
 import com.headswap.desk.embed.EmbeddedSessionRegistry
@@ -25,6 +27,8 @@ import com.headswap.desk.notify.HuNotificationLaunch
 
 /** Private managed fullscreen child; neither a component nor a notification supplies an Intent. */
 class NotificationFullscreenActivity : Activity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
+
     private lateinit var pane: DesktopAppPane
     private var hardwareBack: FullscreenHardwareBack? = null
     private var proof: Any? = null

@@ -10,11 +10,14 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import com.headswap.desk.AppLocale
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.CarLifeState
 
 /** Resumable first-run setup. Android permissions are granted only through explicit system UI. */
 class DesktopOnboardingActivity : Activity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
+
     private val ui by lazy { DesktopSetupViews(this) }
     private val prefs by lazy { DexPrefs(this) }
     private var step = 0

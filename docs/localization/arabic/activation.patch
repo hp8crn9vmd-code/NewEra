@@ -1,0 +1,29 @@
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index c1fb5ba..2ccd05e 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -98,0 +99 @@
++        android:supportsRtl="true"
+diff --git a/android/app/src/main/java/com/headswap/desk/AppLocale.kt b/android/app/src/main/java/com/headswap/desk/AppLocale.kt
+index 5dcfebd..fdb04dc 100644
+--- a/android/app/src/main/java/com/headswap/desk/AppLocale.kt
++++ b/android/app/src/main/java/com/headswap/desk/AppLocale.kt
+@@ -11 +11 @@ import java.util.Locale
+- * Язык интерфейса приложения: «system» (по умолчанию), «en» или «ru».
++ * Язык интерфейса приложения: «system» (по умолчанию), «en», «ru» или «ar».
+@@ -17 +17 @@ object AppLocale {
+-    val TAGS = listOf(SYSTEM, "en", "ru")
++    val TAGS = listOf(SYSTEM, "en", "ru", "ar")
+diff --git a/android/app/src/main/java/com/headswap/desk/ui/SettingsScreen.kt b/android/app/src/main/java/com/headswap/desk/ui/SettingsScreen.kt
+index 4af6dc6..a064b2f 100644
+--- a/android/app/src/main/java/com/headswap/desk/ui/SettingsScreen.kt
++++ b/android/app/src/main/java/com/headswap/desk/ui/SettingsScreen.kt
+@@ -108,0 +109 @@ private val LANGS = listOf(
++    "ar" to R.string.lang_ar,
+diff --git a/android/app/src/main/res/drawable/ic_back.xml b/android/app/src/main/res/drawable/ic_back.xml
+index 8956f33..ccaf6d8 100644
+--- a/android/app/src/main/res/drawable/ic_back.xml
++++ b/android/app/src/main/res/drawable/ic_back.xml
+@@ -2 +2 @@
+-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24" android:autoMirrored="true">

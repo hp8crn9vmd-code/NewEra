@@ -118,7 +118,7 @@
     <string name="apps_hint_text">Проверьте галку «Неизвестные источники» в Android Auto и что в настройке «Марка автомобиля» выбрано «Без марки» — с выбранной маркой Android Auto скрывает видеоприложения. Затем перезапустите сервер ГУ. После обновления Android Auto приложения иногда пропадают — это на стороне Google.</string>
     <string name="set_mode">Режим</string>
     <string name="set_help">Помощь</string>
-    <string name="set_sum_appearance">Язык: %1$s · тема: %2$s</string>
+    <string name="set_sum_appearance">Тема: %1$s</string>
     <string name="set_sum_mic">микрофон: %1$s</string>
     <string name="set_sum_headunit">Сертификат %1$s</string>
     <string name="set_footer">NewEra %1$s</string>

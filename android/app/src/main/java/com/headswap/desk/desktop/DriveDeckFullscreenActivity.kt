@@ -3,6 +3,7 @@ package com.headswap.desk.desktop
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -22,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
+import com.headswap.desk.AppLocale
 import com.headswap.desk.R
 import com.headswap.desk.dex.DesktopModePolicy
 import com.headswap.desk.embed.EmbeddedGatewayPolicy
@@ -30,6 +32,8 @@ import kotlin.math.roundToInt
 
 /** Signature-protected launcher for one full-screen DriveDeck app on its active HU display. */
 class DriveDeckFullscreenActivity : Activity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
+
     private lateinit var pane: DesktopAppPane
     private var hardwareBack: FullscreenHardwareBack? = null
     private lateinit var message: TextView

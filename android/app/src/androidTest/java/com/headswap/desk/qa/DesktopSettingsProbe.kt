@@ -31,6 +31,7 @@ import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.reserve.AdIntegrity
 import com.headswap.desk.reserve.ReserveCard
 import com.headswap.desk.shared.DesktopRenderPolicy
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -45,7 +46,7 @@ internal object DesktopSettingsProbe {
                 checkSettings(test, homeOnly = true)
                 result.putBoolean("connectionOptionsBeforeReserve", true)
                 result.putBoolean("transportFailureOffersSupportAndCopy", true)
-                result.putBoolean("arabicWorkflowResourcesAvailable", true)
+                result.putBoolean("englishOnlyResources", true)
                 test.finish(Activity.RESULT_OK, result)
                 return
             }
@@ -316,8 +317,14 @@ internal object DesktopSettingsProbe {
         check(root.nodes().none { it.isShown && (it as? TextView)?.text == "Allow restricted settings" })
         check(reserve.nodes().filterIsInstance<TextView>().any { it.text.toString().startsWith("Test reserve ·") })
         check(reserve.nodes().filterIsInstance<TextView>().none { "modules" in it.text.toString() })
-        val arabic = Configuration(root.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag("ar")) }
-        check(root.context.createConfigurationContext(arabic).getString(R.string.ux_ad_help) == "مساعدة الإعلانات")
+        check(root.resources.configuration.locales[0].language == "en")
+        check(root.layoutDirection == View.LAYOUT_DIRECTION_LTR)
+        for (tag in listOf("ar", "ru")) {
+            val requested = Configuration().apply { setLocale(Locale.forLanguageTag(tag)) }
+            val resources = root.context.createConfigurationContext(requested).resources
+            check(resources.getString(R.string.ux_ad_help) == "Ad help")
+            check(resources.getString(R.string.action_stop) == "Stop")
+        }
 
         val controller = reserve.javaClass.getDeclaredField("controller").apply { isAccessible = true }.get(reserve)
         val diagnostic = controller.javaClass.getDeclaredField("diagnostic").apply { isAccessible = true }

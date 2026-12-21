@@ -177,6 +177,8 @@ internal object DesktopKnobProbe {
                             card.invalidate()
                         }
                         if (catalogOnly) {
+                            check(activity.resources.configuration.locales[0].language == "en")
+                            result.putBoolean("englishCarUi", true)
                             val focusCount = drawCatalog(test, activity, "newera-headunit-focus.png", focusBounds.get())
                             check(focusCount > 5) { "Native catalog did not draw the rotary focus stroke" }
                             result.putInt("nativeViewFocusPixels", focusCount)
