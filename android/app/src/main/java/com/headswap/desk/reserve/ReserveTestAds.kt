@@ -87,7 +87,7 @@ class ReserveTestAds(
             append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
             append("\nStart.io SDK: ").append(SDK_VERSION)
             append("\nApp ID: ").append(APP_ID)
-            append("\nMode: ").append(if (PRODUCTION_ENABLED) "Production" else "Test")
+            append("\nMode: ").append(if (PRODUCTION_ENABLED) "Production" else if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "Official demo ID (test)" else "Test")
             append("\nStage: ").append(d.stage.name)
             append("\nResult: ").append(d.failure.name)
             append("\nNetwork: ").append(d.network.name)
