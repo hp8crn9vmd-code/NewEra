@@ -311,12 +311,9 @@ class ReserveTestAds(
             try {
                 stage = AdIntegrity.Stage.SDK_INIT
                 val callbackHandler = Handler(Looper.getMainLooper())
-                StartAppSDK.setTestAdsEnabled(!PRODUCTION_ENABLED)
-                StartAppSDK.initParams(activity.applicationContext, APP_ID)
-                    .setReturnAdsEnabled(false)
-                    .setCallback { callbackHandler.post { sdkReadiness.ready(token) } }
-                    .init()
-                StartAppAd.disableSplash()
+                StartIoRewardEngine.initialize(activity, APP_ID, !PRODUCTION_ENABLED) {
+                    callbackHandler.post { sdkReadiness.ready(token) }
+                }
                 stage = AdIntegrity.Stage.SDK_PRIVACY
                 applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
             } catch (error: RuntimeException) {
@@ -361,10 +358,10 @@ class ReserveTestAds(
             stage = AdIntegrity.Stage.SDK_PRIVACY
             applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
             stage = AdIntegrity.Stage.AD_CREATE
-            val ad = StartAppAd(activity)
+            val ad = StartIoRewardEngine.create(activity)
             currentAd = ad
             stage = AdIntegrity.Stage.LOAD_REQUEST
-            ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, object : AdEventListener {
+            StartIoRewardEngine.load(ad, object : AdEventListener {
                 override fun onReceiveAd(loaded: Ad) {
                     main.post {
                         if (!current(attempt) || currentAd !== ad || stage != AdIntegrity.Stage.LOAD_REQUEST) return@post
