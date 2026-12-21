@@ -11,6 +11,7 @@ import android.content.pm.PermissionInfo
 import android.net.Uri
 import android.provider.Settings
 import android.widget.LinearLayout
+import com.headswap.desk.R
 import com.headswap.desk.cluster.ClusterNavigationListener
 import com.headswap.desk.update.*
 
@@ -103,13 +104,14 @@ internal class DesktopPermissionList(private val activity: Activity, private val
                 .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString()), Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         val restricted = RestrictedSettings.status(activity)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) row(parent, "Allow restricted settings", restricted,
-            if (restricted == true) "Allowed." else "Needed only to enable notification access. App info → ⋮ → Allow restricted settings.",
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) row(parent,
+            activity.getString(R.string.ux_restricted_settings), restricted,
+            activity.getString(if (restricted == true) R.string.ux_allowed else R.string.ux_restricted_settings_summary),
             required = false) {
             if (restricted == true) RestrictedSettings.openAppInfo(activity) else RestrictedSettings.guide(activity) { openListener() }
         }
-        row(parent, "NewEra notification access", listenerGranted,
-            "For navigation prompts on the instrument cluster and HUD.", required = false) {
+        row(parent, activity.getString(R.string.ux_optional_notifications), listenerGranted,
+            activity.getString(R.string.ux_optional_notifications_summary), required = false) {
             if (!listenerGranted && restricted == false) RestrictedSettings.guide(activity) { openListener() } else openListener()
         }
         // Do not ask for overlay permission for the currently unavailable notification shade.

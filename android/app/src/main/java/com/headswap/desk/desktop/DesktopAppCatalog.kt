@@ -13,6 +13,10 @@ internal object DesktopAppCatalog {
         val exported: Boolean = true,
     ) {
         val key: String get() = "$packageName/$className"
+        val displayLabel: String get() = when (label) {
+            packageName, className -> label.substringAfterLast('.')
+            else -> label
+        }
     }
 
     fun select(entries: List<Entry>, ownPackage: String, locale: Locale = Locale.getDefault()): List<Entry> {

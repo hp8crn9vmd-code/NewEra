@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import com.headswap.desk.cluster.ClusterNavigationListener
+import com.headswap.desk.R
 
 /**
  * Android 13+ blocks notification access (and accessibility) for apps installed outside a store
@@ -45,28 +46,15 @@ internal object RestrictedSettings {
         return RestrictedSettingsPolicy.status(allowed(context), notificationAccessGranted(context))
     }
 
-    /** The home card: until notification access works or the user hides it. */
-    fun blocking(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && status(context) != true &&
-            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HIDDEN, false)
-
-    fun hideCard(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HIDDEN, true).apply()
-    }
-
     /** [next] opens notification access directly for a user who already allowed it. */
     fun guide(activity: Activity, next: (() -> Unit)? = null) {
-        AlertDialog.Builder(activity).setTitle("Allow restricted settings")
-            .setMessage("Android blocks notification access for apps installed from a file (“App blocked from access”).\n\n" +
-                "1. Open App info.\n2. Tap ⋮ at the top right.\n3. Tap “Allow restricted settings” and confirm.\n4. Come back and turn on notification access.")
-            .apply { if (next != null) setNeutralButton("Already allowed") { _, _ -> next() } }
-            .setNegativeButton("Later", null)
-            .setPositiveButton("Open App info") { _, _ -> openAppInfo(activity) }
+        AlertDialog.Builder(activity).setTitle(R.string.ux_restricted_settings)
+            .setMessage(R.string.ux_restricted_guide)
+            .apply { if (next != null) setNeutralButton(R.string.ux_already_allowed) { _, _ -> next() } }
+            .setNegativeButton(R.string.ux_later, null)
+            .setPositiveButton(R.string.ux_open_app_info) { _, _ -> openAppInfo(activity) }
             .show()
     }
-
-    private const val PREFS = "restricted_settings"
-    private const val HIDDEN = "card_hidden"
 
     fun openAppInfo(activity: Activity) {
         runCatching {

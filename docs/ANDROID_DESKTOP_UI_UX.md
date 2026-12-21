@@ -43,4 +43,12 @@ The viewport tests cover narrow, portrait, wide and split dimensions, including 
 
 ## Closing car apps
 
-Once an Android Desktop app opens, the dock offers **Close** on both the app screen and Home. The confirmation explains that the shared car window can hold multiple apps. Android closes those tasks when NewEra releases its child display. The CarLife desktop stays connected, and the next launch creates a fresh app window. Use Home for a quick return to the catalog while keeping the apps open. A rotary controller can reach Close from the catalog and cancel the confirmation with Back.
+Once an Android Desktop app opens, the dock offers **Close all** on both the app screen and Home. The confirmation explains that the shared car window can hold multiple apps. Android closes those tasks when NewEra releases its child display. The CarLife desktop stays connected, and the next launch creates a fresh app window. Use Home for a quick return to the catalog while keeping the apps open. A rotary controller can reach Close all from the catalog and cancel the confirmation with Back.
+
+## Phone and car workflow refinements
+
+- The phone home page places connection settings before the compact reserve card. The card presents time and access level, and optional notification guidance is available under App permissions.
+- A failed reward request offers Ad help. The user can copy the redacted report or copy it and open the Start.io support form. The action opens the form for the user to review and submit.
+- On short car displays with sufficient width, Back, Home and Close all move to a bottom row. Tall narrow catalogs can show a third line of an app name. Launcher entries that use a qualified identifier as their label show its final segment and retain the full accessibility label.
+- App launch errors are available in the catalog until dismissed or an app opens successfully. If a different app remains visible, the temporary banner clears after five seconds and Home exposes the saved error.
+- The primary phone workflows and Android Desktop controls have Arabic strings. Other settings and diagnostic payloads may use the original language.

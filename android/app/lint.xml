@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- These existing resources use the default language until their Arabic translation is added.
+         Match the resource name and Arabic-only finding so other languages and new strings stay checked. -->
+    <issue id="MissingTranslation">
+        <!-- strings.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            action_open_aa| action_stop| lang_system| lang_title
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_actions.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            act_cancel| act_open| act_open_aa_failed| share_failed| share_no_log| share_report_failed| share_saved|
+            share_size_kib| share_size_mib| share_subject_archive| share_subject_log| share_subject_report|
+            share_zip_failed| svc_bridge_failed
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_dev.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            dev_action_aa_settings| dev_action_check_server| dev_action_scan| dev_action_stop_bridge|
+            dev_check_server_alive| dev_check_server_bridge| dev_check_server_error| dev_check_server_hung|
+            dev_check_server_refused| dev_check_server_running| dev_check_server_usb| dev_clear_cancel|
+            dev_clear_confirm| dev_clear_message| dev_clear_title| dev_custom_err_encoder| dev_custom_err_fmt|
+            dev_custom_err_height| dev_custom_err_odd| dev_custom_err_portrait| dev_custom_err_width|
+            dev_custom_from_hu| dev_custom_h| dev_custom_hint| dev_custom_k_bitrate| dev_custom_k_margins|
+            dev_custom_k_plate| dev_custom_k_scale| dev_custom_note| dev_custom_res_sub| dev_custom_res_title|
+            dev_custom_v_bitrate| dev_custom_v_scale| dev_custom_v_scale_one| dev_custom_v_size| dev_custom_w|
+            dev_custom_warn_16| dev_custom_warn_scale| dev_custom_warn_transcode| dev_deleted_old_files|
+            dev_log_archive_note| dev_log_clear| dev_log_lines| dev_log_meta| dev_log_save_zip| dev_log_share|
+            dev_meta_icon_sub| dev_meta_icon_title| dev_meta_music_sub| dev_meta_music_title| dev_meta_navi_sub|
+            dev_meta_navi_title| dev_meta_progress_sub| dev_meta_progress_title| dev_meta_time_sub|
+            dev_meta_time_title| dev_mic_vr_sub| dev_music_chunk_note| dev_notes_adb| dev_open_dev_settings|
+            dev_open_failed| dev_section_actions| dev_section_log| dev_section_meta| dev_section_mic|
+            dev_section_music_chunk| dev_section_notes| dev_section_status| dev_section_touch_decimation|
+            dev_section_tts_preroll| dev_section_video| dev_section_voice_chunk| dev_title|
+            dev_touch_decimation_note| dev_tts_preroll_note| dev_voice_chunk_note
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_diag.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            diag_act_app_settings| diag_act_audio| diag_act_autostart| diag_act_battery| diag_act_bluetooth|
+            diag_act_hotspot| diag_act_onboarding| diag_act_open_aa| diag_act_share_log| diag_act_update|
+            diag_act_video| diag_act_wifi| diag_analyzing| diag_chip_likely| diag_chip_maybe| diag_chip_not_helped|
+            diag_done| diag_done_sub| diag_done_title| diag_failed| diag_helped| diag_hide_log| diag_home_btn|
+            diag_how_to_fix| diag_lead_all_failed| diag_lead_many| diag_lead_next| diag_lead_one| diag_none_text|
+            diag_none_title| diag_not_helped| diag_old_update| diag_old_version| diag_privacy| diag_send|
+            diag_settings_item| diag_show_log| diag_show_solution| diag_title| diag_works_title
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_home.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            home_btn_open_aa| home_chain_1| home_chain_2| home_chain_3| home_chain_label| home_err_no_cert|
+            home_grace_left| home_grace_waiting| home_settings| home_stage_audio| home_stage_checking|
+            home_stage_connected| home_stage_connecting| home_stage_handshake| home_stage_headunit| home_stage_holds|
+            home_stage_hu_parked| home_stage_no_answer| home_stage_no_cert| home_stage_not_started| home_stage_off|
+            home_stage_paused| home_stage_reconnecting| home_stage_server| home_stage_started| home_stage_unknown|
+            home_stage_video| home_stage_wait_cable| home_stage_working| home_sub_aa_dropped| home_sub_cable_ok|
+            home_sub_checking| home_sub_ok| home_sub_ok_wifi| home_sub_parked| home_sub_parked_unknown|
+            home_sub_ready| home_sub_reconnecting| home_sub_refused| home_sub_server_down| home_sub_start_chain|
+            home_sub_unknown| home_title_checking| home_title_connecting| home_title_no_bridge| home_title_off|
+            home_title_ok| home_title_parked| home_title_ready| home_title_reconnecting| home_title_server_down|
+            home_title_unknown| home_wireless| mock_aa_version| mock_aadev_title| mock_aadev_unknown|
+            mock_bg_activity| mock_bg_autostart| mock_bg_no_limits| mock_bg_no_limits_sub| mock_bt_connected|
+            mock_bt_headunit| mock_cancel| mock_loc_use| mock_loc_use_sub| mock_menu_exit| mock_menu_help|
+            mock_menu_start| mock_mic_deny| mock_mic_once| mock_mic_question| mock_mic_while_using| mock_notif_now|
+            mock_ok| mock_usb_default| mock_usb_question| notif_cable_waiting| notif_parked| notif_parked_unknown|
+            notif_reconnecting| notif_server_down| notif_server_off| notif_server_started| notif_server_unknown|
+            notif_video| notif_video_usb| notif_video_wifi
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_onboarding.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            onb_all_ready| onb_allow| onb_already_done| onb_back| onb_checklist_hint| onb_checklist_title| onb_done|
+            onb_done_chip| onb_got_it| onb_later| onb_next| onb_ready_count| onb_skip| onb_status_marked|
+            onb_status_off| onb_status_ready| onb_status_unmarked| onb_step_progress| step_aa_dev_primary|
+            step_aa_dev_short| step_aa_dev_title| step_aa_unknown_hint| step_aa_unknown_primary|
+            step_aa_unknown_short| step_aa_unknown_title| step_autostart_hint| step_autostart_primary|
+            step_autostart_short| step_autostart_title| step_background_extra| step_background_primary|
+            step_background_short| step_background_title| step_bluetooth_hint| step_bluetooth_primary|
+            step_bluetooth_short| step_bluetooth_title| step_car_body| step_car_short| step_car_title|
+            step_first_hint| step_first_primary| step_first_short| step_first_title| step_location_hint|
+            step_location_primary| step_location_short| step_location_title| step_mic_hint| step_mic_short|
+            step_mic_title| step_notif_hint| step_notif_short| step_notif_title
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_settings.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            apps_aabrowser_desc| apps_aabrowser_req| apps_download| apps_fermata_desc| apps_hint_text|
+            apps_hint_title| apps_installed_empty| apps_installed_note| apps_installed_title| apps_open|
+            apps_parkedtube_desc| apps_recommended_title| apps_unsupported| apps_warn_banner| apps_warn_ok|
+            apps_warn_text| apps_warn_title| car_apply| car_auto| car_citroen_c5_x| car_dongfeng_df6_2023| car_field|
+            car_honda_breeze_2| car_honda_crv_2026| car_honda_crv_2026_hybrid| car_honda_crv_6| car_honda_vezel_2022|
+            car_hyundai_elantra_7| car_hyundai_ix35_2021| car_jetta_vs| car_kia_k3_2023| car_kia_sportage_ace|
+            car_label_mode| car_mazda_3_cn_2025| car_mazda_cx50| car_mazda_cx5_2025| car_mitsubishi_outlander_4|
+            car_other_title| car_peugeot_5008_2024| car_pick_hint| car_skoda_kamiq_gt_2021| car_skoda_octavia_pro|
+            car_title| car_toyota_corolla_cross_2024| car_toyota_levin| car_value_keep| car_vw_bora_2021|
+            car_vw_golf_8_pro| car_vw_id_unyx| car_vw_lamando_l| car_vw_sagitar_2021| car_vw_tharu_xr|
+            car_vw_tiguan_l_pro| car_vw_troc_2026| car_will_apply| eq_bands| eq_db| eq_hz| eq_khz| eq_note|
+            eq_preamp| eq_preset_bass| eq_preset_custom| eq_preset_electronic| eq_preset_flat| eq_preset_rock|
+            eq_preset_vocal| eq_presets| eq_reset| eq_sum| eq_sum_usb_only| eq_title| eq_usb_only| fps_15_sub|
+            fps_15_title| fps_30_sub| fps_30_title| fps_60_sub| fps_60_title| fps_auto_sub| fps_auto_title|
+            mchunk_1024| mchunk_2048| mchunk_2560| mchunk_4096| mchunk_auto| mic_auto_sub| mic_auto_title|
+            mic_car_sub| mic_car_title| mic_no_permission| mic_phone_sub| mic_phone_title| mrate_22| mrate_24|
+            mrate_32| mrate_44| mrate_48| mrate_auto| set_aa_density| set_aa_density_auto| set_aa_density_auto_sub|
+            set_aa_density_larger| set_aa_density_manual| set_aa_density_manual_sub| set_aa_density_note|
+            set_aa_density_reset| set_aa_density_smaller| set_apply_next| set_back| set_calls_sub| set_calls_title|
+            set_car_make| set_car_make_default| set_car_make_default_short| set_car_make_note| set_cert|
+            set_cert_hint| set_check_ready| set_custom_res_active| set_direct_desc| set_direct_minus|
+            set_direct_plus| set_direct_title| set_footer| set_for_devs| set_fps| set_fps_direct| set_fps_note|
+            set_help| set_mic| set_mode| set_music_rate| set_music_rate_note| set_needs_transcode| set_report_note|
+            set_report_title| set_rerun_setup| set_res_group_standard| set_res_group_wide| set_res_pick|
+            set_res_ratio_wide_976| set_resolution| set_sec_appearance| set_sec_apps| set_sec_headunit|
+            set_sec_sound| set_sound| set_sum_appearance| set_sum_apps| set_sum_density| set_sum_headunit|
+            set_sum_mic| set_support| set_support_url| set_title| set_transcode_desc| set_transcode_minus|
+            set_transcode_plus| set_transcode_title| set_usb_audio_sub| set_usb_audio_title| set_video| tdec_off|
+            tdec_x2| theme_dark| theme_light| theme_medium| theme_system| theme_title| tpreroll_0| tpreroll_100|
+            tpreroll_200| tpreroll_400| tpreroll_auto| vchunk_1024| vchunk_2048| vchunk_512| vchunk_auto|
+            video_r1024_sub| video_r1024_title| video_r1080_sub| video_r1080_title| video_r720_sub| video_r720_title|
+            video_r800_sub| video_r800_title| video_wide_2_1_sub| video_wide_2_1_title| video_wide_640_sub|
+            video_wide_640_title| video_wide_836_sub| video_wide_836_title| video_wide_976_sub| video_wide_976_title|
+            video_wide_hd_sub| video_wide_hd_title| video_wide_mid_sub| video_wide_mid_title| video_wide_sub|
+            video_wide_title| wl_car_forget| wl_car_line| wl_car_no_permission| wl_car_none| wl_car_note|
+            wl_car_pick| wl_car_unavailable| wl_cw_checking| wl_cw_fail| wl_cw_forget| wl_cw_line| wl_cw_need_ssid|
+            wl_cw_none| wl_cw_note| wl_cw_ok| wl_cw_pass_hint| wl_cw_save| wl_cw_set| wl_cw_ssid_hint|
+            wl_no_permission| wl_note| wl_off| wl_report| wl_start| wl_status_line| wl_title
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_update.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            upd_banner_sub| upd_btn_check| upd_btn_update_now| upd_check_sub| upd_check_title| upd_download|
+            upd_downloading| upd_err_check| upd_err_download| upd_err_no_release| upd_later| upd_no_browser|
+            upd_open_browser| upd_status_available| upd_status_checking| upd_status_latest| upd_status_never|
+            upd_title
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_upgrade_notice.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            upg_con_1| upg_con_2| upg_con_3| upg_cons| upg_lead| upg_notif_text| upg_notif_when| upg_ok| upg_pro_1|
+            upg_pro_2| upg_pro_3| upg_pros| upg_title
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+        <!-- strings_wl_state.xml -->
+        <ignore regexp="(?x)^&quot;(?:
+            wl_bt_hint_text| wl_bt_hint_title| wl_hint_text| wl_hint_title| wl_state_auto| wl_state_connected|
+            wl_state_gave_up| wl_state_lost| wl_state_no_hotspot| wl_state_p2p_busy| wl_state_waiting|
+            wl_state_wifi_off| wl_usb_to_air_text| wl_usb_to_air_title| wl_wifi_off_text| wl_wifi_off_title
+        )&quot;\x20is\x20not\x20translated\x20in\x20&quot;ar&quot;\x20\(Arabic\)$"/>
+    </issue>
+</lint>

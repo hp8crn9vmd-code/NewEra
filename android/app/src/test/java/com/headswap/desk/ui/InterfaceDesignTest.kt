@@ -37,6 +37,13 @@ class InterfaceDesignTest {
         assertTrue(3 * rail.itemHeight + rail.itemHeight <= 180)
     }
 
+    @Test fun aShortWideReceiverCanFitAllThreeActionsAcrossTheBottom() {
+        assertTrue(InterfaceDesign.useBottomCarControls(240, 180, 76, actions = 3))
+        assertFalse(InterfaceDesign.useBottomCarControls(200, 180, 76, actions = 3))
+        assertFalse(InterfaceDesign.useBottomCarControls(240, 140, 76, actions = 3))
+        assertFalse(InterfaceDesign.useBottomCarControls(480, 320, 76, actions = 3))
+    }
+
     @Test fun twoOverlaysFitVertically() {
         assertEquals(76, InterfaceDesign.carOverlayDiameter(480, 800, 76, 12, 8))
         val small = InterfaceDesign.carOverlayDiameter(140, 140, 76, 12, 8)

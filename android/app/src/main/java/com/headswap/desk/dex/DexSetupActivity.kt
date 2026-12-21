@@ -34,6 +34,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import com.headswap.desk.AppLog
+import com.headswap.desk.AppLocale
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
 import com.headswap.desk.BridgeService
@@ -56,6 +57,10 @@ import rikka.shizuku.Shizuku
 
 /** USB desktop setup; local ADB activation is a separate, explicit action. */
 open class DexSetupActivity : Activity() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLocale.wrap(base))
+    }
+
     private var reserveCard: com.headswap.desk.reserve.ReserveCard? = null
     private var reserveResumed = false
     private lateinit var prefs: DexPrefs
@@ -69,7 +74,6 @@ open class DexSetupActivity : Activity() {
     private lateinit var updateStatus: TextView
     private lateinit var setupMissingList: LinearLayout
     private var setupMissingShown: List<InitialSetupStatusPolicy.Item>? = null
-    private lateinit var restrictedSection: LinearLayout
     private var connectFill = 0
     private lateinit var hint: TextView
     private lateinit var progress: ProgressBar
@@ -314,7 +318,7 @@ open class DexSetupActivity : Activity() {
                     stopped -> {
                         observedStop = true
                         cancelContinuation()
-                        showState("Stopped", "Tap Connect to start.")
+                        showState(getString(R.string.ux_stopped), "Tap Connect to start.")
                     }
                     desktopConnectionReady() -> showState(desktopName, DesktopAudioState.status)
                     BridgeService.alive -> showState("Connecting over Wi-Fi…", CarLifeState.status, busy = true)
@@ -322,7 +326,7 @@ open class DexSetupActivity : Activity() {
                         flow.phase in setOf(DexSetupFlow.Phase.FIND_PAIRING, DexSetupFlow.Phase.PAIRING,
                             DexSetupFlow.Phase.FIND_CONNECT, DexSetupFlow.Phase.PROBING, DexSetupFlow.Phase.ACTIVATING) -> Unit
                     !DesktopAccess.isReadyForProjection(this@DexSetupActivity) -> showAccessSetup()
-                    else -> { armed = false; monitorBridge = false; showState("Ready", "Wi-Fi CarLife") }
+                    else -> { armed = false; monitorBridge = false; showState(getString(R.string.ux_ready), "Wi-Fi CarLife") }
                 }
                 requestRender()
                 main.postDelayed(this, nextRefreshDelay())
@@ -333,7 +337,7 @@ open class DexSetupActivity : Activity() {
             if (stopped) {
                 observedStop = true
                 cancelContinuation()
-                showState("Stopped", if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
+                showState(getString(R.string.ux_stopped), if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
                 main.postDelayed(this, nextRefreshDelay())
                 return
             }
@@ -536,7 +540,7 @@ open class DexSetupActivity : Activity() {
         if (observePhoneActivation(force = true)) return
         when {
             setupRequested && prefs.useDelegated && !DelegatedDesktopAccess.isReady(this) -> showDelegatedSetup()
-            stopped -> showState("Stopped", if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
+            stopped -> showState(getString(R.string.ux_stopped), if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
             WirelessPrefs(this).mode == CarLifeConnectionMode.USB && Actions.isUsbDetachedIdle() -> showUsbDetached()
             BridgeService.alive && CarLifeState.running -> { armed = true; monitorBridge = true; bridgeStartedAt = SystemClock.elapsedRealtime() }
             prefs.useDesktopService -> beginConnect(explicit = false)
@@ -653,7 +657,7 @@ open class DexSetupActivity : Activity() {
         }
         installedVersions = ui.text(headerCopy, "", 12f).apply { setPadding(0, 0, 0, 0) }
         renderInstalledVersions()
-        ui.iconButton(header, R.drawable.ic_settings, "Settings") { openSettings(true) }
+        ui.iconButton(header, R.drawable.ic_settings, getString(R.string.ux_settings)) { openSettings(true) }
         updateSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
         updateTitle = ui.text(updateSection, "", 18f, true)
         val updateActions = ui.buttonRow(updateSection)
@@ -665,25 +669,14 @@ open class DexSetupActivity : Activity() {
             renderUpdateBanner()
         }, first = false)
         initialSetupSection = ui.section(home, highlighted = true)
-        ui.text(initialSetupSection, "Setup remaining", 18f, true)
+        ui.text(initialSetupSection, getString(R.string.ux_setup_remaining), 18f, true)
         initialSetupIntro = ui.group(initialSetupSection)
         setupMissingList = ui.group(initialSetupIntro)
-        setupReviewButton = ui.button(initialSetupIntro, "Review setup", DesktopSetupViews.Emphasis.QUIET) { openRequiredSetup() }
-        restrictedSection = ui.section(home, highlighted = true).apply { visibility = View.GONE }
-        ui.text(restrictedSection, "Allow restricted settings", 18f, true)
-        ui.text(restrictedSection, "Needed before notification access can be turned on.", 14f)
-        val restrictedActions = ui.buttonRow(restrictedSection)
-        ui.inRow(ui.button(restrictedActions, "Show me how", DesktopSetupViews.Emphasis.PRIMARY) {
-            RestrictedSettings.guide(this) { settingsNavigatorOpenPermissions() }
-        }, first = true)
-        ui.inRow(ui.button(restrictedActions, "Hide", DesktopSetupViews.Emphasis.QUIET) {
-            RestrictedSettings.hideCard(this)
-            restrictedSection.visibility = View.GONE
-        }, first = false)
+        setupReviewButton = ui.button(initialSetupIntro, getString(R.string.ux_review_setup), DesktopSetupViews.Emphasis.QUIET) { openRequiredSetup() }
         settingsNavigator = DesktopSettingsNavigator(ui, settingsPage, settings) {
             if (wizardStep) returnToWizardPermissions() else if (intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) finish() else openSettings(false)
         }
-        val activation = settingsNavigator.subpage("activation", "Activation", "", R.drawable.ic_power)
+        val activation = settingsNavigator.subpage("activation", getString(R.string.ux_activation), "", R.drawable.ic_power)
         if (wizardStep) ui.text(activation, "Initial setup · 3 of 3", 14f)
         activationStatus = ui.text(activation, "", 20f, true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         activationStatusHint = ui.text(activation, "", 14f)
@@ -693,7 +686,7 @@ open class DexSetupActivity : Activity() {
         }
         val connection = ui.section(home)
         connectionBadge = ui.statusBadge(connection)
-        title = ui.text(connection, "Ready to set up", 22f, true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        title = ui.text(connection, getString(R.string.ux_ready_to_set_up), 22f, true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         hint = ui.text(connection, "", 15f).apply { visibility = View.GONE }
         accessHint = ui.text(connection, "", 13f)
         progress = ProgressBar(this).apply {
@@ -701,7 +694,7 @@ open class DexSetupActivity : Activity() {
             indeterminateTintList = ColorStateList.valueOf(NewEraPalette.accent)
             connection.addView(this, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(4) })
         }
-        connectButton = ui.button(connection, "Connect", DesktopSetupViews.Emphasis.PRIMARY) {
+        connectButton = ui.button(connection, getString(R.string.ux_connect), DesktopSetupViews.Emphasis.PRIMARY) {
             // Honor the action the user saw, even if USB disconnected since the last refresh.
             when (homeAction) {
                 PhoneHomeActionPolicy.Action.DISCONNECT, PhoneHomeActionPolicy.Action.CANCEL -> stop()
@@ -733,8 +726,8 @@ open class DexSetupActivity : Activity() {
         ).also { card ->
             home.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
         }
-        val options = ui.section(home, "Connection options")
-        desktopChoice = ui.choice(options, "Profile: $desktopProfileName ▾") {
+        val options = ui.section(home, getString(R.string.ux_connection_options))
+        desktopChoice = ui.choice(options, getString(R.string.ux_profile_choice, desktopProfileName)) {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }
         desktopChoiceHint = ui.text(options, "", 13f).apply { visibility = View.GONE }
@@ -742,8 +735,8 @@ open class DexSetupActivity : Activity() {
             if (!accessChoiceLocked()) {
                 val wireless = WirelessPrefs(this)
                 val choices = CarLifeConnectionMode.entries.toTypedArray()
-                AlertDialog.Builder(this).setTitle("Connection type")
-                    .setSingleChoiceItems(arrayOf("USB", "Wi-Fi", "Automatic"), choices.indexOf(wireless.mode)) { dialog, index ->
+                AlertDialog.Builder(this).setTitle(R.string.ux_connection_type)
+                    .setSingleChoiceItems(arrayOf("USB", "Wi-Fi", getString(R.string.ux_automatic)), choices.indexOf(wireless.mode)) { dialog, index ->
                         dialog.dismiss()
                         if (!accessChoiceLocked()) wireless.mode = choices[index]
                         renderAccessControls()
@@ -753,10 +746,10 @@ open class DexSetupActivity : Activity() {
         ui.help(connectionModeChoice, "Connection type") {
             "USB uses the cable. Wi-Fi uses the configured wireless head unit. Automatic uses USB when the cable is connected, otherwise Wi-Fi."
         }
-        wirelessSetupButton = ui.button(options, "Wireless setup") {
+        wirelessSetupButton = ui.button(options, getString(R.string.ux_wireless_setup)) {
             startActivity(Intent(this, WirelessSetupActivity::class.java))
         }
-        val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb) { checked ->
+        val autoConnect = ui.toggle(options, getString(R.string.ux_auto_connect), prefs.autoConnectUsb) { checked ->
             if (autoConnectReverting) return@toggle
             applyAutoConnectSetting(checked)
         }
@@ -768,6 +761,8 @@ open class DexSetupActivity : Activity() {
         // The next action is always the first card; update announcements never displace it.
         home.removeView(connection)
         home.addView(connection, 1)
+        home.removeView(options)
+        home.addView(options, home.indexOfChild(initialSetupSection) + 1)
         home.removeView(updateSection)
         home.addView(updateSection)
 
@@ -897,7 +892,7 @@ open class DexSetupActivity : Activity() {
             if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
             else com.headswap.desk.update.Updater.check(this, manual = true)
         }
-        val maintenance = settingsNavigator.subpage("maintenance", "Support and maintenance", "Setup and diagnostic logs", R.drawable.ic_report)
+        val maintenance = settingsNavigator.subpage("maintenance", getString(R.string.ux_settings_support), "Setup and diagnostic logs", R.drawable.ic_report)
         ui.button(maintenance, "Run initial setup again") {
             prefs.initialSetupInProgress = false
             setupResumeScheduled = false
@@ -1080,7 +1075,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildPermissionSettings() {
-        val permissions = settingsNavigator.subpage("permissions", "App permissions", "", R.drawable.ic_shield)
+        val permissions = settingsNavigator.subpage("permissions", getString(R.string.ux_settings_permissions), "", R.drawable.ic_shield)
         ui.help(ui.text(permissions, "Permission status", 16f, true), "Permission status") {
             "A green check means access is granted, a red cross means it isn't. Tap a row to set up the permission. The status updates when you return."
         }
@@ -1380,7 +1375,7 @@ open class DexSetupActivity : Activity() {
             showState("Access active", "Tap “Finish setup”, then connect the head unit.")
             return
         }
-        if (!Actions.mayStart(this)) { showState("Ready", "Tap Connect for Maps and Phone."); return }
+        if (!Actions.mayStart(this)) { showState(getString(R.string.ux_ready), "Tap Connect for Maps and Phone."); return }
         com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this)?.let { showState("Choose Android Desktop", it); return }
         setup.visibility = View.GONE
         shizukuSetup.visibility = View.GONE
@@ -1428,7 +1423,7 @@ open class DexSetupActivity : Activity() {
         setup.visibility = View.GONE
         shizukuSetup.visibility = View.GONE
         if (DelegatedDesktopAccess.isReady(this)) {
-            showState("Ready", "Tap Connect to start.")
+            showState(getString(R.string.ux_ready), "Tap Connect to start.")
         } else {
             showState("Activation needed", "Activate NewEra once to connect.")
         }
@@ -1450,8 +1445,6 @@ open class DexSetupActivity : Activity() {
         startActivity(Intent(this, DesktopOnboardingActivity::class.java))
         finish()
     }
-
-    private fun settingsNavigatorOpenPermissions() = openPermissionSettings()
 
     private fun openPermissionSettings() {
         openSettings(true)
@@ -1834,9 +1827,9 @@ open class DexSetupActivity : Activity() {
         val transportLabel = when (wirelessPrefs.mode) {
             CarLifeConnectionMode.USB -> "USB"
             CarLifeConnectionMode.WIFI -> "Wi-Fi"
-            CarLifeConnectionMode.AUTO -> "Automatic"
+            CarLifeConnectionMode.AUTO -> getString(R.string.ux_automatic)
         }
-        connectionModeChoice.updateText("Connection: $transportLabel ▾")
+        connectionModeChoice.updateText(getString(R.string.ux_connection_choice, transportLabel))
         connectionModeChoice.isEnabled = enabled
         wirelessSetupButton.visibility = if (wirelessSelected) View.VISIBLE else View.GONE
         wirelessSetupButton.isEnabled = enabled
@@ -1845,7 +1838,7 @@ open class DexSetupActivity : Activity() {
             desktop -> "$transportLabel CarLife · ${prefs.desktopResolutionLabel}"
             else -> "$transportLabel CarLife · DeX over ADB · 1280 × 720"
         })
-        desktopChoice.updateText("Profile: $desktopProfileName ▾")
+        desktopChoice.updateText(getString(R.string.ux_profile_choice, desktopProfileName))
         desktopChoice.isEnabled = enabled
         desktopChoiceHint.updateText(if (!enabled) "Stop the connection to change the profile."
             else when (prefs.desktopMode) {
@@ -1884,9 +1877,6 @@ open class DexSetupActivity : Activity() {
 
     /** The setup card lists exactly what is still missing and disappears when nothing is. */
     private fun renderSetupStatus() {
-        val restricted = !wizardStep && !BridgeService.alive && !DexState.running && RestrictedSettings.blocking(this)
-        val restrictedVisibility = if (restricted) View.VISIBLE else View.GONE
-        if (restrictedSection.visibility != restrictedVisibility) restrictedSection.visibility = restrictedVisibility
         if (wizardStep || completeInitialSetupIfReady()) {
             if (initialSetupSection.visibility != View.GONE) initialSetupSection.visibility = View.GONE
             return
@@ -2096,7 +2086,17 @@ open class DexSetupActivity : Activity() {
         homeAction = PhoneHomeActionPolicy.action(state, activationBusy,
             com.headswap.desk.reserve.ReserveAdLease.inUse(), blockedProfile != null,
             DesktopAccess.activationSetupComplete(this), initialSetupSection.visibility == View.VISIBLE)
-        connectButton.updateText(homeAction.label)
+        val actionLabel = getString(when (homeAction) {
+            PhoneHomeActionPolicy.Action.CONNECT -> R.string.ux_connect
+            PhoneHomeActionPolicy.Action.DISCONNECT -> R.string.ux_disconnect
+            PhoneHomeActionPolicy.Action.CANCEL -> R.string.ux_cancel_connect
+            PhoneHomeActionPolicy.Action.FINISH_SETUP -> R.string.ux_finish_setup
+            PhoneHomeActionPolicy.Action.ACTIVATE -> R.string.ux_activate
+            PhoneHomeActionPolicy.Action.ACTIVATING -> R.string.ux_activating
+            PhoneHomeActionPolicy.Action.CHOOSE_PROFILE -> R.string.ux_choose_desktop
+            PhoneHomeActionPolicy.Action.RECHARGING -> R.string.ux_recharge_busy
+        })
+        connectButton.updateText(actionLabel)
         val fill = if (homeAction == PhoneHomeActionPolicy.Action.DISCONNECT) NewEraPalette.dangerFill
             else if (homeAction == PhoneHomeActionPolicy.Action.CANCEL) NewEraPalette.surfaceRaised
             else NewEraPalette.accent
@@ -2106,12 +2106,18 @@ open class DexSetupActivity : Activity() {
         }
         val failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED
         val badge = DesktopStatusBadgePolicy.badge(state, failed, stopped, DesktopAccess.isReady(this))
-        connectionBadge.show(badge.label, badge.tone)
+        connectionBadge.show(getString(when (badge) {
+            DesktopStatusBadgePolicy.Badge.CONNECTED -> R.string.ux_connected
+            DesktopStatusBadgePolicy.Badge.CONNECTING -> R.string.ux_connecting
+            DesktopStatusBadgePolicy.Badge.NEEDS_ATTENTION -> R.string.ux_needs_attention
+            DesktopStatusBadgePolicy.Badge.ACTIVATION_NEEDED -> R.string.ux_activation_required
+            DesktopStatusBadgePolicy.Badge.NOT_CONNECTED -> R.string.ux_not_connected
+        }), badge.tone)
         val logVisibility = if (DesktopStatusBadgePolicy.offersLog(badge)) View.VISIBLE else View.GONE
         if (statusLogButton.visibility != logVisibility) statusLogButton.visibility = logVisibility
         connectButton.isEnabled = homeAction.enabled && !phoneLaunchCommitted && !PhonePairingService.active &&
             (homeAction.stopsSession || !accessChoiceLocked())
-        connectButton.contentDescription = homeAction.label
+        connectButton.contentDescription = actionLabel
         connectButton.tooltipText = null
         setupReviewButton.visibility = if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) View.GONE else View.VISIBLE
         setupReviewButton.isEnabled = !accessChoiceLocked()
@@ -2182,7 +2188,7 @@ open class DexSetupActivity : Activity() {
         }
         Actions.observeUsbConnection(this)
         if (!CarLifeState.running && !explicit && !Actions.mayStart(this)) {
-            showState("Ready", "Tap Connect for Maps and Phone.")
+            showState(getString(R.string.ux_ready), "Tap Connect for Maps and Phone.")
             return
         }
         if (!CarLifeState.running) com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this)?.let {
@@ -2415,7 +2421,7 @@ open class DexSetupActivity : Activity() {
         code.text.clear()
         phonePairCode.text.clear()
         Actions.stopBridge(this)
-        showState("Stopped", if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
+        showState(getString(R.string.ux_stopped), if (Actions.isManualConnect()) "Tap Connect to start." else "Plug in USB or tap Connect.")
     }
 
     private fun usbAttached() {
@@ -2451,7 +2457,7 @@ open class DexSetupActivity : Activity() {
             Actions.UsbScanState.WAITING_FOR_ACCESSORY -> {
                 monitorBridge = false
                 bridgeStartedAt = 0
-                showState("Ready", "Open CarLife on the head unit and plug in USB.")
+                showState(getString(R.string.ux_ready), "Open CarLife on the head unit and plug in USB.")
             }
             Actions.UsbScanState.PERMISSION_REQUESTED -> showState("Allow USB access", "Confirm the prompt on the phone.")
             Actions.UsbScanState.STARTING, Actions.UsbScanState.ALREADY_RUNNING -> {

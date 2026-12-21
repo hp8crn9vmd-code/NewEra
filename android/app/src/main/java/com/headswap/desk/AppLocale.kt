@@ -8,13 +8,13 @@ import android.os.LocaleList
 import java.util.Locale
 
 /**
- * Язык интерфейса приложения: «system» (по умолчанию), «en» или «ru».
+ * Язык интерфейса приложения: «system» (по умолчанию), «en», «ru» или «ar».
  * Android 13+: системный per-app язык (LocaleManager, виден и в системных настройках, см. res/xml/locales_config.xml).
  * Android 10–12: выбор хранится в prefs, контексты activity/сервисов оборачиваются через [wrap] в attachBaseContext.
  */
 object AppLocale {
     const val SYSTEM = "system"
-    val TAGS = listOf(SYSTEM, "en", "ru")
+    val TAGS = listOf(SYSTEM, "en", "ru", "ar")
 
     private const val PREFS = "app_locale"
     private const val KEY = "tag"

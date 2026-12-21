@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_close_apps">إغلاق كل تطبيقات السيارة</string>
+    <string name="desktop_close_title">إغلاق كل التطبيقات على شاشة السيارة؟</string>
+    <string name="desktop_close_explanation">ستُغلق التطبيقات المفتوحة في نافذة السيارة وتعود إلى القائمة. احفظ عملك قبل الإغلاق.</string>
+    <string name="desktop_close_progress">جارٍ إغلاق تطبيقات السيارة…</string>
+    <string name="desktop_close_done">تم إغلاق تطبيقات السيارة</string>
+    <string name="desktop_close_failed">تعذر إغلاق كل تطبيقات السيارة. حاول مرة أخرى.</string>
+</resources>

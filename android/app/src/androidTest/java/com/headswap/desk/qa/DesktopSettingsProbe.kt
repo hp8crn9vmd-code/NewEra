@@ -28,6 +28,8 @@ import com.headswap.desk.R
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.headswap.desk.reserve.AdIntegrity
+import com.headswap.desk.reserve.ReserveCard
 import com.headswap.desk.shared.DesktopRenderPolicy
 import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
@@ -35,10 +37,18 @@ import java.util.concurrent.TimeUnit
 
 /** Read the actual view tree on a disposable emulator. No updater or system installer is invoked. */
 internal object DesktopSettingsProbe {
-    @JvmStatic fun run(test: Instrumentation) {
+    @JvmStatic @JvmOverloads fun run(test: Instrumentation, homeOnly: Boolean = false) {
         val result = Bundle()
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Emulator only" }
+            if (homeOnly) {
+                checkSettings(test, homeOnly = true)
+                result.putBoolean("connectionOptionsBeforeReserve", true)
+                result.putBoolean("transportFailureOffersSupportAndCopy", true)
+                result.putBoolean("arabicWorkflowResourcesAvailable", true)
+                test.finish(Activity.RESULT_OK, result)
+                return
+            }
             val context = test.targetContext
             onUi(test) {
                 for ((width, scale) in listOf(320 to 1.3f, 360 to 1.8f)) checkLayout(context, width, scale)
@@ -158,7 +168,7 @@ internal object DesktopSettingsProbe {
     }
 
     /** The removed component updater and inactive notification shade are not valid UI targets. */
-    private fun checkSettings(test: Instrumentation) {
+    private fun checkSettings(test: Instrumentation, homeOnly: Boolean = false) {
         val context = test.targetContext
         val prefs = DexPrefs(context)
         val oldMode = prefs.desktopMode
@@ -189,11 +199,10 @@ internal object DesktopSettingsProbe {
             awaitVisibleWindow(test, root)
 
             onUi(test) {
-                check(root.nodes().filterIsInstance<TextView>().any { it.text == "Recharge. Connect. Drive." })
-                check(root.nodes().filterIsInstance<TextView>().any { it.text.toString().startsWith("Test reserve ·") })
-                check(root.nodes().filterIsInstance<Button>().any { it.text == "Recharge Reserve +12H" })
-                root.navigation("Settings").performClick()
+                checkHomeWorkflows(root)
+                if (!homeOnly) root.navigation("Settings").performClick()
             }
+            if (homeOnly) return
             test.waitForIdleSync()
             onUi(test) { checkIndex(root) }
             saveScreenshot(test, "newera-settings-index.png")
@@ -299,6 +308,39 @@ internal object DesktopSettingsProbe {
         }
     }
 
+    private fun checkHomeWorkflows(root: View) {
+        val reserve = root.nodes().filterIsInstance<ReserveCard>().first()
+        val options = root.nodes().filterIsInstance<TextView>().first { it.isShown && it.text == "Connection options" }
+        fun top(view: View): Int = IntArray(2).also(view::getLocationInWindow)[1]
+        check(top(options) < top(reserve)) { "Connection options should be before Drive Reserve" }
+        check(root.nodes().none { it.isShown && (it as? TextView)?.text == "Allow restricted settings" })
+        check(reserve.nodes().filterIsInstance<TextView>().any { it.text.toString().startsWith("Test reserve ·") })
+        check(reserve.nodes().filterIsInstance<TextView>().none { "modules" in it.text.toString() })
+        val arabic = Configuration(root.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag("ar")) }
+        check(root.context.createConfigurationContext(arabic).getString(R.string.ux_ad_help) == "مساعدة الإعلانات")
+
+        val controller = reserve.javaClass.getDeclaredField("controller").apply { isAccessible = true }.get(reserve)
+        val diagnostic = controller.javaClass.getDeclaredField("diagnostic").apply { isAccessible = true }
+        val saved = diagnostic.get(controller)
+        try {
+            // Inject the same sanitized callback state as the device report, without making an ad request.
+            diagnostic.set(controller, AdIntegrity.Diagnostic(AdIntegrity.Stage.LOAD_CALLBACK,
+                AdIntegrity.Failure.TRANSPORT, AdIntegrity.Network.VALIDATED))
+            reserve.refresh()
+            check(reserve.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Retry video · +12h" })
+            val help = reserve.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Ad help" }
+            check(help.performClick())
+            val dialog = android.view.inspector.WindowInspector.getGlobalWindowViews().last { window ->
+                window.nodes().filterIsInstance<Button>().any { it.text == "Copy report" }
+            }
+            check(dialog.nodes().filterIsInstance<Button>().any { it.text == "Copy report & open support" })
+            dialog.nodes().filterIsInstance<Button>().first { it.text == "Cancel" }.performClick()
+        } finally {
+            diagnostic.set(controller, saved)
+            reserve.refresh()
+        }
+    }
+
     private fun checkDpiPage(test: Instrumentation, root: View, prefs: DexPrefs) {
         val monitor = test.addMonitor(DpiCorrectionActivity::class.java.name, null, false)
         val page = try {
@@ -346,7 +388,7 @@ internal object DesktopSettingsProbe {
     }
 
     private fun checkPermissions(root: View) {
-        for (label in listOf("Desktop access", "NewEra notifications", "NewEra notification access", "Unrestricted battery usage")) {
+        for (label in listOf("Desktop access", "NewEra notifications", "Notification access", "Unrestricted battery usage")) {
             val row = root.navigation(label)
             val info = row.createAccessibilityNodeInfo()
             try {

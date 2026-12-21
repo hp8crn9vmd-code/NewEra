@@ -16,6 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.ScrollView
+import com.headswap.desk.R
 import com.headswap.desk.ui.InterfaceDesign
 import android.widget.TextView
 
@@ -268,15 +269,20 @@ internal class DesktopSetupViews(private val context: Context) {
     }
 
     /** Back control and page title on one line, for secondary screens. */
-    fun pageHeader(parent: LinearLayout, title: String, backLabel: String = "Back", back: () -> Unit): TextView {
+    fun pageHeader(
+        parent: LinearLayout,
+        title: String,
+        backLabel: String = context.getString(R.string.ux_back),
+        back: () -> Unit,
+    ): TextView {
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             parent.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        iconButton(row, com.headswap.desk.R.drawable.ic_back, backLabel, action = back)
+        iconButton(row, R.drawable.ic_back, backLabel, action = back)
         return text(row, title, 22f, true).apply {
             isAccessibilityHeading = true
-            setPadding(dp(12), 0, 0, 0)
+            setPaddingRelative(dp(12), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
     }

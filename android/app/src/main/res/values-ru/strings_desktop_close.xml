@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="desktop_close_short">Закрыть</string>
     <string name="desktop_close_apps">Закрыть приложения на экране авто</string>
     <string name="desktop_close_title">Закрыть приложения на экране авто?</string>
     <string name="desktop_close_explanation">Открытые в окне автомобиля приложения будут закрыты. Вы вернётесь на главный экран. Сохраните незавершённую работу.</string>

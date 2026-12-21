@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.headswap.desk.R
 
 /** Settings are a single scroll of blocks; activation and permission details use nested pages. */
 internal class DesktopSettingsNavigator(
@@ -25,7 +26,7 @@ internal class DesktopSettingsNavigator(
     private var revision = 0
 
     init {
-        heading = ui.pageHeader(container, "Settings", back = ::back).apply {
+        heading = ui.pageHeader(container, container.context.getString(R.string.ux_settings), back = ::back).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         index = ui.group(container)
@@ -79,7 +80,7 @@ internal class DesktopSettingsNavigator(
     private fun render() {
         index.visibility = if (current == null) View.VISIBLE else View.GONE
         pages.forEach { (id, page) -> page.body.visibility = if (current == id) View.VISIBLE else View.GONE }
-        heading.text = current?.let { pages.getValue(it).title } ?: "Settings"
+        heading.text = current?.let { pages.getValue(it).title } ?: heading.context.getString(R.string.ux_settings)
         val target = ++revision
         val position = positions[current.orEmpty()] ?: 0
         scroll.post { if (target == revision) scroll.scrollTo(0, position) }

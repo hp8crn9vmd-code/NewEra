@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
+import com.headswap.desk.R
 import com.startapp.sdk.adsbase.Ad
 import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
@@ -80,13 +81,14 @@ class ReserveTestAds(
     private fun safe() = transportSafe() && activity.hasWindowFocus() && safeToShow()
     private fun privacySafe() = transportSafe() && activity.hasWindowFocus() && safeForPrivacy()
     fun isBusy() = busy
-    internal fun hasDiagnostic() = diagnostic != null
+    internal fun diagnosticFailure() = diagnostic?.failure
     internal fun diagnosticReport(): String? = diagnostic?.let { d ->
         buildString {
             append("NewEra ").append(com.headswap.desk.BuildConfig.VERSION_NAME)
             append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
             append("\nStart.io SDK: ").append(SDK_VERSION)
             append("\nApp ID: ").append(APP_ID)
+            append("\nAndroid package: ").append(activity.packageName)
             append("\nMode: ").append(if (PRODUCTION_ENABLED) "Production" else "Test")
             append("\nStage: ").append(d.stage.name)
             append("\nResult: ").append(d.failure.name)
@@ -200,19 +202,19 @@ class ReserveTestAds(
         }
         // This is separate from permission to personalize ads, which is always false.
         dialog = AlertDialog.Builder(activity)
-            .setTitle("Advertising privacy")
-            .setMessage("Reward videos are served by Start.io. Its SDK may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. NewEra requests non-personalized ads and opts out of sale under the US privacy setting.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
-            .setPositiveButton("Allow reward videos") { _, _ ->
+            .setTitle(R.string.ux_ad_privacy_title)
+            .setMessage(R.string.ux_ad_privacy_message)
+            .setPositiveButton(R.string.ux_ad_allow_videos) { _, _ ->
                 if (current(attempt)) {
                     if (!persistChoice(true)) finish("Privacy setting could not be saved")
                     else if (recharge) awaitReady(attempt) { load(attempt) }
                     else finish("Reward videos enabled")
                 }
             }
-            .setNegativeButton("Disable ads") { _, _ ->
+            .setNegativeButton(R.string.ux_ad_disable) { _, _ ->
                 if (current(attempt)) finish(if (persistChoice(false)) "Reward videos disabled · Basic available" else "Privacy setting could not be saved")
             }
-            .setNeutralButton("Privacy notice") { _, _ ->
+            .setNeutralButton(R.string.ux_ad_privacy_notice) { _, _ ->
                 if (current(attempt)) {
                     finish("Review privacy · then choose Privacy options")
                     runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }

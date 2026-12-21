@@ -10,7 +10,7 @@ internal object DesktopLayoutPolicy {
         val columns: Int, val columnWidth: Int, val cardHeight: Int,
         val iconSize: Int, val cardPadding: Int, val labelGap: Int,
         val edge: Int, val verticalEdge: Int, val gap: Int,
-        val titleSp: Int, val labelSp: Int, val horizontalCards: Boolean,
+        val titleSp: Int, val labelSp: Int, val labelLines: Int, val horizontalCards: Boolean,
         val header: Boolean, val notice: Boolean, val clock: Boolean
     )
 
@@ -32,17 +32,19 @@ internal object DesktopLayoutPolicy {
         val icon = minOf(if (horizontal) 40 else if (compact) 46 else 54, (column - 2 * pad).coerceAtLeast(1))
         val labelSp = if (compact) 15 else 16
         val labelGap = if (compact) 6 else 9
-        // Reserve space for two scaled text lines, rather than clipping with Android font scaling.
-        val labelHeight = ceil(labelSp * scale * 2 * 1.4).toInt()
+        val labelLines = if (height >= 560 && column < 160) 3 else 2
+        val labelHeight = ceil(labelSp * scale * labelLines * 1.4).toInt()
         val contentHeight = if (horizontal) maxOf(icon, labelHeight) else icon + labelGap + labelHeight
         val card = maxOf(InterfaceDesign.CAR_TARGET_DP, contentHeight + pad * 2)
         val titleSp = if (compact) 21 else 27
         val titleHeight = ceil(titleSp * scale * 1.4).toInt() + gap
         val roomAboveCard = height - 2 * verticalEdge - card
         val header = roomAboveCard >= titleHeight
-        val notice = roomAboveCard >= (if (header) titleHeight else 0) + labelHeight + gap
+        val noticeHeight = ceil(labelSp * scale * 2 * 1.4).toInt()
+        val notice = roomAboveCard >= (if (header) titleHeight else 0) + noticeHeight + gap
         return Catalog(columns, column, card, icon, pad, labelGap, edge, verticalEdge, gap,
-            titleSp, labelSp, horizontal, header, notice, header && width >= 480 && height >= 260 && scale <= 1.3f)
+            titleSp, labelSp, labelLines, horizontal, header, notice,
+            header && width >= 480 && height >= 260 && scale <= 1.3f)
     }
 
     fun railLabels(widthDp: Int, heightDp: Int, fontScale: Float): Boolean =

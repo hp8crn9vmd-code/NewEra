@@ -5,11 +5,16 @@ import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import com.headswap.desk.dex.NewEraPalette
 import com.headswap.desk.ui.InterfaceDesign
 import android.view.View
 import android.view.Gravity
 import com.headswap.desk.CarLifeState
+import com.headswap.desk.R
 import android.widget.*
 import java.util.Locale
 
@@ -28,14 +33,14 @@ internal class ReserveCard(
     private val nativeTimer = TextView(activity)
     private val nativeState = TextView(activity)
     private val status = TextView(activity)
-    private val capacity = TextView(activity)
     private val sessionNote = TextView(activity)
-    private val bars = LinearLayout(activity)
+    private val compactProgress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal)
     private val recharge = Button(activity)
     private val privacy = Button(activity)
     private val diagnostics = Button(activity)
     private var renderedAction: ReservePresentation.Action? = null
-    private var lastStatus = if (ReserveTestAds.PRODUCTION_ENABLED) "Watch a reward video to recharge" else "Watch a test video to add 12 hours"
+    private val intro = activity.getString(if (ReserveTestAds.PRODUCTION_ENABLED) R.string.ux_reserve_intro else R.string.ux_reserve_test_intro)
+    private var lastStatus = intro
     private var renderedSeconds = -1L
     private var disposed = false
     private val controller = ReserveTestAds(activity, safe, {
@@ -62,7 +67,6 @@ internal class ReserveCard(
 
     init {
         orientation = VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_LTR
         gravity = android.view.Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(16), dp(16), dp(14))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -73,24 +77,24 @@ internal class ReserveCard(
         val brandRow = LinearLayout(activity).apply {
             orientation = HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         brandRow.addView(Shield().apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
             LayoutParams(dp(22), dp(24)))
-        brandRow.addView(label("Drive Reserve", 19f, NewEraPalette.textPrimary).apply {
+        brandRow.addView(label(activity.getString(R.string.ux_reserve), 19f, NewEraPalette.textPrimary).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, 0, 0)
+            setPaddingRelative(dp(10), 0, 0, 0)
             isAccessibilityHeading = true
         }, LayoutParams(0, -2, 1f))
         addView(brandRow, LayoutParams(-1, -2))
         if (!ReserveTestAds.PRODUCTION_ENABLED) {
-            addView(label("Test reserve · no commercial rewards", 12f, NewEraPalette.textSecondary).apply {
+            addView(label(activity.getString(R.string.ux_reserve_test), 12f, NewEraPalette.textSecondary).apply {
                 setPadding(0, dp(10), 0, 0)
             }, LayoutParams(-1, -2))
         }
         nativeTimer.apply {
-            textSize = if (accessibleLayout) 30f else 27f
+            textSize = if (accessibleLayout) 26f else 22f
+            textDirection = View.TEXT_DIRECTION_LTR
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
             setTextColor(NewEraPalette.textPrimary)
@@ -99,16 +103,20 @@ internal class ReserveCard(
             orientation = VERTICAL
             gravity = Gravity.CENTER
             addView(nativeTimer, LayoutParams(-1, -2))
-            addView(label("Time remaining", 13f, NewEraPalette.textSecondary), LayoutParams(-1, -2))
+            addView(label(activity.getString(R.string.ux_reserve_time), 13f, NewEraPalette.textSecondary), LayoutParams(-1, -2))
         }
         if (accessibleLayout) {
-            addView(timerGroup, LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(8) })
+            addView(timerGroup, LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(4) })
+            compactProgress.max = ReservePolicy.CAPACITY_SECONDS.toInt()
+            compactProgress.progressTintList = ColorStateList.valueOf(NewEraPalette.accent)
+            compactProgress.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            addView(compactProgress, LayoutParams(-1, dp(6)).apply { bottomMargin = dp(8) })
         } else {
             val dial = FrameLayout(activity)
             dial.addView(gauge.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
                 FrameLayout.LayoutParams(-1, -1))
             dial.addView(timerGroup, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-            addView(dial, LayoutParams(-1, dp(220)))
+            addView(dial, LayoutParams(-1, dp(164)))
         }
         nativeState.apply {
             textSize = 15f
@@ -126,22 +134,6 @@ internal class ReserveCard(
             setPadding(0, dp(6), 0, 0)
         }
         addView(sessionNote, LayoutParams(-1, -2))
-        capacity.setTextColor(NewEraPalette.textSecondary)
-        capacity.gravity = Gravity.CENTER
-        capacity.textSize = 13f
-        capacity.setPadding(0, dp(6), 0, dp(8))
-        addView(capacity, LayoutParams(-1, -2))
-        bars.orientation = HORIZONTAL
-        bars.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        repeat(5) { index ->
-            val bar = View(activity).apply {
-                background = GradientDrawable().apply { cornerRadius = dp(3).toFloat() }
-            }
-            bars.addView(bar, LayoutParams(0, dp(5), 1f).apply {
-                if (index < 4) marginEnd = dp(5)
-            })
-        }
-        if (accessibleLayout) addView(bars, LayoutParams(-1, dp(12)))
         status.apply {
             text = lastStatus
             setTextColor(0xffb6cbd8.toInt())
@@ -151,7 +143,7 @@ internal class ReserveCard(
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         addView(status, LayoutParams(-1, -2))
-        recharge.text = "Recharge Reserve +12H"
+        recharge.setText(R.string.ux_reserve_watch)
         recharge.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, PlayMark(), null)
         recharge.compoundDrawablePadding = dp(8)
         recharge.isAllCaps = false
@@ -173,35 +165,27 @@ internal class ReserveCard(
                 onDisableAutoConnect()
             } else if (renderedAction == ReservePresentation.Action.WATCH && safe()) {
                 android.app.AlertDialog.Builder(activity)
-                    .setTitle("Recharge Reserve")
-                    .setMessage("Watch only while safely parked. Keep the car disconnected until the video ends. Complete the video to receive 12 hours of all apps and optional automatic connection; closing it early does not earn a reward. Manual Maps and Phone are always available.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("I am parked") { _, _ ->
+                    .setTitle(R.string.ux_reserve_park_title)
+                    .setMessage(R.string.ux_reserve_park_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.ux_reserve_park_ok) { _, _ ->
                         recharge.post { controller.rechargeWhenFocused() }
                     }
                     .show()
             }
         }
         addView(recharge, LayoutParams(-1, -2))
-        diagnostics.text = "Ad diagnostics"
+        diagnostics.setText(R.string.ux_ad_help)
         diagnostics.isAllCaps = false
         styleSecondary(diagnostics)
         diagnostics.visibility = View.GONE
         diagnostics.setOnClickListener {
             if (controller.isBusy() || blockedReason().let { it != null && it != ReserveBlock.AUTO_CONNECT }) return@setOnClickListener
             val report = controller.diagnosticReport() ?: return@setOnClickListener
-            android.app.AlertDialog.Builder(activity)
-                .setTitle("Reward video diagnostics")
-                .setMessage(report)
-                .setPositiveButton("Close", null)
-                .setNeutralButton("Copy report") { _, _ ->
-                    val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Reward video diagnostics", report))
-                }
-                .show()
+            showAdHelp(report)
         }
         addView(diagnostics, LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        privacy.text = "Privacy options"
+        privacy.setText(R.string.ux_ad_privacy)
         privacy.isAllCaps = false
         styleSecondary(privacy)
         privacy.setTextColor(NewEraPalette.textSecondary)
@@ -209,7 +193,28 @@ internal class ReserveCard(
         privacy.visibility = View.GONE
         privacy.setOnClickListener { controller.showPrivacyOptions() }
         addView(privacy, LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        addView(label("Recharge. Connect. Drive.", 12f, 0xffa9becb.toInt()).apply { setPadding(0, dp(14), 0, 0) })
+    }
+
+    private fun showAdHelp(report: String) {
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.ux_ad_diagnostics)
+            .setMessage(report)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.ux_ad_copy) { _, _ -> copyDiagnostic(report) }
+            .setPositiveButton(R.string.ux_ad_open_support) { _, _ ->
+                copyDiagnostic(report)
+                val support = Intent(Intent.ACTION_VIEW, Uri.parse("https://support.start.io/hc/en-us/requests/new"))
+                runCatching { activity.startActivity(support) }.onFailure {
+                    Toast.makeText(activity, R.string.ux_ad_support_unavailable, Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun copyDiagnostic(report: String) {
+        activity.getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText(activity.getText(R.string.ux_ad_diagnostics), report))
+        Toast.makeText(activity, R.string.ux_ad_report_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun styleSecondary(button: Button) {
@@ -234,44 +239,61 @@ internal class ReserveCard(
         val seconds = snapshot.seconds
         if (renderedSeconds != seconds) {
             renderedSeconds = seconds
-            capacity.text = "${seconds * 100 / ReservePolicy.CAPACITY_SECONDS}% capacity · ${seconds / ReservePolicy.REWARD_SECONDS}/5 modules"
-            for (i in 0..4) {
-                val fraction = ((seconds - i * ReservePolicy.REWARD_SECONDS).toFloat() / ReservePolicy.REWARD_SECONDS).coerceIn(0f, 1f)
-                (bars.getChildAt(i).background as GradientDrawable).setColor(Color.rgb(
-                    (48 + 144 * fraction).toInt(), (62 + 151 * fraction).toInt(), (72 + 151 * fraction).toInt()))
+            nativeTimer.text = String.format(resources.configuration.locales[0] ?: Locale.getDefault(),
+                "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+            nativeTimer.contentDescription = activity.getString(R.string.ux_reserve_accessible_time,
+                seconds / 3600, seconds / 60 % 60, seconds % 60)
+            if (accessibleLayout) compactProgress.progress = seconds.toInt()
+            else {
+                gauge.seconds = seconds
+                gauge.invalidate()
             }
-            nativeTimer.text = String.format(Locale.US, "%02d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
-            nativeTimer.contentDescription = "Drive Reserve: ${seconds / 3600} hours, ${seconds / 60 % 60} minutes, ${seconds % 60} seconds remaining"
-            gauge.seconds = seconds
-            if (!accessibleLayout) gauge.invalidate()
         }
         val pro = seconds > 0L
-        val state = if (!snapshot.readable) "Reserve unavailable" else if (!pro) "Basic · Maps & Phone"
-            else if (ReserveTestAds.PRODUCTION_ENABLED) "Pro · All apps" else "Test reserve active"
+        val state = activity.getString(when {
+            !snapshot.readable -> R.string.ux_reserve_unavailable
+            !pro -> R.string.ux_reserve_basic
+            ReserveTestAds.PRODUCTION_ENABLED -> R.string.ux_reserve_pro
+            else -> R.string.ux_reserve_test_active
+        })
         if (nativeState.text.toString() != state) nativeState.text = state
         nativeState.setTextColor(if (pro) NewEraPalette.success else NewEraPalette.textPrimary)
         val continuingPro = CarLifeState.running && !pro && ReserveTierAccess.drivingPro(activity)
         sessionNote.visibility = if (continuingPro) View.VISIBLE else View.GONE
         if (continuingPro && sessionNote.text.isEmpty())
-            sessionNote.text = "Current drive stays active until disconnected. Basic applies to the next connection."
+            sessionNote.setText(R.string.ux_reserve_session)
         val busy = controller.isBusy()
         val reason = blockedReason()
         val uiState = ReservePresentation.state(snapshot, reason, busy, lastStatus)
+        val failure = controller.diagnosticFailure()
+        val actionLabel = activity.getText(when (uiState.action) {
+            ReservePresentation.Action.CANCEL -> R.string.ux_reserve_cancel
+            ReservePresentation.Action.DISABLE_AUTO -> R.string.ux_reserve_disable_auto
+            ReservePresentation.Action.WATCH -> if (failure == null) R.string.ux_reserve_watch else R.string.ux_reserve_retry
+            ReservePresentation.Action.UNAVAILABLE -> R.string.ux_reserve_watch
+        })
+        val message = if (uiState.action == ReservePresentation.Action.WATCH && failure != null) {
+            activity.getString(when (failure) {
+                AdIntegrity.Failure.TRANSPORT, AdIntegrity.Failure.NETWORK -> R.string.ux_ad_transport_message
+                AdIntegrity.Failure.NO_FILL -> R.string.ux_ad_empty_message
+                else -> R.string.ux_ad_failed_message
+            })
+        } else uiState.message
+        if (recharge.text != actionLabel) recharge.text = actionLabel
         if (renderedAction != uiState.action) {
             renderedAction = uiState.action
-            recharge.text = uiState.action.label
             recharge.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
                 if (uiState.action == ReservePresentation.Action.WATCH ||
                     uiState.action == ReservePresentation.Action.UNAVAILABLE) PlayMark() else null, null)
         }
-        diagnostics.visibility = if (!busy && controller.hasDiagnostic() &&
+        diagnostics.visibility = if (!busy && failure != null &&
             (reason == null || reason == ReserveBlock.AUTO_CONNECT)) View.VISIBLE else View.GONE
         privacy.visibility = if (controller.privacyOptionsRequired()) View.VISIBLE else View.GONE
         privacy.isEnabled = !busy && (reason == null || reason == ReserveBlock.AUTO_CONNECT)
         recharge.isEnabled = uiState.action.enabled
-        if (status.text.toString() != uiState.message) status.text = uiState.message
+        if (status.text.toString() != message) status.text = message
         recharge.alpha = if (recharge.isEnabled) 1f else .58f
-        recharge.contentDescription = if (recharge.isEnabled) uiState.action.label else "Recharge unavailable: ${uiState.message}"
+        recharge.contentDescription = if (recharge.isEnabled) actionLabel else message
         recharge.stateDescription = if (busy) lastStatus else null
         privacy.alpha = if (privacy.isEnabled) 1f else .68f
     }

@@ -26,6 +26,15 @@ class DesktopLayoutPolicyTest {
         assertTrue(large.columns <= standard.columns)
     }
 
+    @Test fun tallNarrowCatalogCanUseAThirdLabelLineWithoutCrowdingShortScreens() {
+        assertEquals(3, DesktopLayoutPolicy.catalog(320, 660, 1f).labelLines)
+        assertEquals(2, DesktopLayoutPolicy.catalog(320, 250, 1f).labelLines)
+        val fallback = DesktopAppCatalog.Entry("example.reader", "example.reader.Main", "example.reader.Main")
+        assertEquals("Main", fallback.displayLabel)
+        assertEquals("example.reader.Main", fallback.label)
+        assertEquals("Local news", fallback.copy(label = "Local news").displayLabel)
+    }
+
     @Test fun wideScreenUsesMoreColumnsWithoutOvercrowding() {
         assertTrue(DesktopLayoutPolicy.catalog(1000, 500, 1f).columns >
             DesktopLayoutPolicy.catalog(320, 900, 1f).columns)

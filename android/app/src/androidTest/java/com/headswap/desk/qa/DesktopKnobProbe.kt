@@ -21,6 +21,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.GridView
 import android.widget.Button
+import android.widget.LinearLayout
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.BridgeService
 import com.headswap.desk.Ch
@@ -100,7 +101,11 @@ internal object DesktopKnobProbe {
                 check(bound && ready.await(8, TimeUnit.SECONDS))
                 val service = checkNotNull(remote)
                 // Use a smaller logical viewport within the supported CarLife video sizes.
-                val density = if (wirelessDashboard) 128 else 192
+                val density = when {
+                    wirelessDashboard -> 128
+                    catalogOnly -> 320
+                    else -> 192
+                }
                 ImageReader.newInstance(640, 480, PixelFormat.RGBA_8888, 3).use { pixels ->
                     val drain = HandlerThread("qa-knob-images").apply { start() }
                     val focusPixels = AtomicInteger()
@@ -178,6 +183,7 @@ internal object DesktopKnobProbe {
                             onMain(test) { checkDockDialog(catalog, count - 1, parent) }
                             result.putBoolean("dockMenuOwnsHardwareBack", true)
                             verifyCarAppClose(test, activity, catalog, parent, result)
+                            verifyPersistentFailure(test, activity, catalog, result)
                             return@use
                         }
                         await { focusPixels.get() > 5 }
@@ -311,6 +317,12 @@ internal object DesktopKnobProbe {
         await(30_000) { fixtureDisplay()?.also { child = it } != null }
         val oldDisplay = checkNotNull(child)
         await { close.isShown && !catalog.isShown }
+        val navigation = field(activity, "navigation") as LinearLayout
+        onMain(test) {
+            check(navigation.orientation == LinearLayout.HORIZONTAL)
+            check(close.height >= (60 * close.resources.displayMetrics.density).toInt())
+        }
+        result.putBoolean("compactBottomControlsVisible", true)
         onMain(test) { check(home.performClick()) }
         await { catalog.isShown && close.isShown }
         check(fixtureDisplay() == oldDisplay) { "Home should leave the projected app running" }
@@ -347,6 +359,29 @@ internal object DesktopKnobProbe {
         }
         await(30_000) { fixtureDisplay() != null && close.isShown }
         result.putBoolean("carAppsCanReopenAfterClose", true)
+    }
+
+    private fun verifyPersistentFailure(test: Instrumentation, activity: Activity, catalog: GridView, result: Bundle) {
+        val entry = DesktopAppCatalog.Entry(test.context.packageName, "com.headswap.desk.qa.MissingFixture", "Unavailable test app")
+        val launch = activity.javaClass.getDeclaredMethod("launchApp", DesktopAppCatalog.Entry::class.java,
+            Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        onMain(test) { launch.invoke(activity, entry, false, false) }
+        await(20_000) { (fieldOrNull(activity, "lastAppError") as? String)?.contains(entry.label) == true }
+        onMain(test) {
+            check(!catalog.isShown) { "A failed switch should preserve the visible app" }
+            check((field(activity, "homeButton") as Button).performClick())
+            catalog.setSelection(0)
+        }
+        await { catalog.isShown && catalog.firstVisiblePosition == 0 && catalog.childCount > 0 }
+        onMain(test) {
+            // Home cleared the temporary overlay. The first catalog tile still exposes the failure.
+            check(!(field(activity, "launchFeedback") as View).isShown)
+            check(catalog.performItemClick(catalog.getChildAt(0), 0, catalog.adapter.getItemId(0)))
+            val dialog = field(activity, "errorDetailsDialog") as AlertDialog
+            check(dialog.isShowing && dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick())
+        }
+        await { fieldOrNull(activity, "lastAppError") == null }
+        result.putBoolean("launchErrorSurvivesHomeUntilDismissed", true)
     }
 
     private fun checkDockDialog(catalog: GridView, position: Int, parent: Int) {
