@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application>
+        <activity android:name=".StartIoProbeActivity" android:exported="true" android:process=":startio_probe" />
         <service
             android:name=".BridgeService"
             android:exported="false"

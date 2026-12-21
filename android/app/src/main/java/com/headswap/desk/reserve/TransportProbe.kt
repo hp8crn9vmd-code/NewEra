@@ -20,7 +20,7 @@ import javax.net.ssl.SSLException
 internal object TransportProbe {
     enum class Reach(val label: String, val advice: String) {
         REACHABLE("Reachable now", "Reward service reachable now · try again (START-TRANSPORT)"),
-        DNS("DNS lookup failed", "Reward service blocked by DNS · turn off ad blocker/VPN or try Wi-Fi (START-DNS)"),
+        DNS("DNS lookup failed", "Reward service DNS lookup failed · check network DNS settings (START-DNS)"),
         TLS("Secure connection failed", "Secure connection intercepted · check VPN, ad blocker and date/time (START-TLS)"),
         TIMEOUT("Connection timed out", "Reward service too slow on this network · try Wi-Fi (START-TIMEOUT-NET)"),
         REFUSED("Connection refused", "Reward service blocked on this network · try another connection (START-BLOCKED)"),
