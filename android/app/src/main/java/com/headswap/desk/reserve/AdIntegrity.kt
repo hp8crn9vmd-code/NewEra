@@ -110,5 +110,6 @@ internal object AdIntegrity {
 
     data class Diagnostic(val stage: Stage, val failure: Failure, val network: Network,
         val exceptionType: String? = null, val sdkHint: String? = null,
-        val networkFlags: String = "Unknown", val request: RequestEvidence? = null)
+        val networkFlags: String = "Unknown", val request: RequestEvidence? = null,
+        val probe: TransportProbe.Result? = null)
 }
