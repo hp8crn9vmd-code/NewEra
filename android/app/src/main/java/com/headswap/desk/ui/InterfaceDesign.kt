@@ -42,10 +42,10 @@ internal object InterfaceDesign {
 
     /** Keep room for the workspace and other controls even on exceptionally small receivers. */
     data class Rail(val width: Int, val itemHeight: Int)
-    fun carRail(width: Int, height: Int, target: Int): Rail {
-        require(width > 0 && height > 0 && target > 0)
+    fun carRail(width: Int, height: Int, target: Int, actions: Int = 2): Rail {
+        require(width > 0 && height > 0 && target > 0 && actions in 2..3)
         return Rail(minOf(target, (width / 3).coerceAtLeast(1)),
-            minOf(target, (height / 3).coerceAtLeast(1)))
+            minOf(target, (height / (actions + 1)).coerceAtLeast(1)))
     }
 
     fun carOverlayDiameter(width: Int, height: Int, target: Int, edge: Int, gap: Int): Int {

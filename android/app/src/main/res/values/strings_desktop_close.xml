@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_close_short">Close</string>
+    <string name="desktop_close_apps">Close car apps</string>
+    <string name="desktop_close_title">Close apps on the car display?</string>
+    <string name="desktop_close_explanation">This closes the apps kept open in the car window and returns to Home. Save unfinished work before closing.</string>
+    <string name="desktop_close_progress">Closing car apps…</string>
+    <string name="desktop_close_done">Car apps closed</string>
+    <string name="desktop_close_failed">Couldn’t close all car apps. Try again.</string>
+</resources>

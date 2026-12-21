@@ -41,6 +41,8 @@ internal class DesktopAppPane(
     private val motionQueue = com.headswap.desk.shared.MotionDispatchBuffer(work)
     private val inputTiming = com.headswap.desk.dex.DesktopInputDiagnostics("child-pane")
     private val uid = Process.myUid()
+    // Keep detached outputs until the producer confirms release. Only the main thread uses this set.
+    private val outputs = mutableSetOf<Output>()
     @Volatile private var current: Output? = null
     private var wanted: DesktopAppCatalog.Entry? = null
     private var keepPreviousApp = false
@@ -141,6 +143,25 @@ internal class DesktopAppPane(
         home()
     }
 
+    fun closeCarApps(onClosed: (Boolean) -> Unit) {
+        check(component == null && dashboardLaunch == null && notification == null && !fullscreenDriveDeck)
+        val ownedOutputs = outputs.toList()
+        home() // Invalidates queued app launches and the input owned by this window.
+        work.execute {
+            var closed = true
+            for (output in ownedOutputs) {
+                output.needsFreshChild = true
+                try {
+                    releaseChild(output)
+                } catch (error: Exception) {
+                    Log.w(TAG, "Car app display release pending", error)
+                    closed = false
+                }
+            }
+            main.post { onClosed(closed) }
+        }
+    }
+
     fun home() {
         notification = null
         dashboardLaunch = null
@@ -176,6 +197,7 @@ internal class DesktopAppPane(
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
         texture.setDefaultBufferSize(width, height)
         val output = Output(texture)
+        outputs.add(output)
         current = output
         wanted?.let { launch(output, it) }
     }
@@ -237,6 +259,7 @@ internal class DesktopAppPane(
             EmbeddedSessionRegistry.releaseOwnSurface(uid, output.token)
             output.surface.release()
             output.texture.release()
+            main.post { outputs.remove(output) }
         } catch (error: Exception) {
             Log.w(TAG, "Waiting for desktop viewport release", error)
             work.schedule({ retire(output) }, 1, TimeUnit.SECONDS)

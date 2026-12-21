@@ -13,12 +13,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.media.ImageReader
 import android.os.*
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.GridView
+import android.widget.Button
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.BridgeService
 import com.headswap.desk.Ch
@@ -175,6 +177,7 @@ internal object DesktopKnobProbe {
                             result.putInt("nativeViewFocusPixels", focusCount)
                             onMain(test) { checkDockDialog(catalog, count - 1, parent) }
                             result.putBoolean("dockMenuOwnsHardwareBack", true)
+                            verifyCarAppClose(test, activity, catalog, parent, result)
                             return@use
                         }
                         await { focusPixels.get() > 5 }
@@ -287,6 +290,63 @@ internal object DesktopKnobProbe {
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyCarAppClose(test: Instrumentation, activity: Activity, catalog: GridView, parent: Int, result: Bundle) {
+        val tasks = activity.getSystemService(ActivityManager::class.java)
+        val displays = activity.getSystemService(DisplayManager::class.java)
+        val close = field(activity, "closeButton") as Button
+        val home = field(activity, "homeButton") as Button
+        val focus = field(activity, "knobFocus") as DesktopKnobFocus
+        fun fixtureDisplay() = tasks.getRunningTasks(100).asSequence()
+            .filter { it.topActivity?.packageName == test.context.packageName }
+            .mapNotNull { FrameworkTaskIdentityReader.read(it)?.displayId }
+            .firstOrNull { it > 0 && it != parent }
+        fun keyOk() { onMain(test) { check(DesktopHardwareUi.key(parent, KeyEvent.KEYCODE_DPAD_CENTER)) } }
+
+        onMain(test) { check(!close.isShown) }
+        keyOk()
+        var child: Int? = null
+        await(30_000) { fixtureDisplay()?.also { child = it } != null }
+        val oldDisplay = checkNotNull(child)
+        await { close.isShown && !catalog.isShown }
+        onMain(test) { check(home.performClick()) }
+        await { catalog.isShown && close.isShown }
+        check(fixtureDisplay() == oldDisplay) { "Home should leave the projected app running" }
+
+        onMain(test) {
+            repeat(catalog.count + 12) {
+                if (!focus.visible || focus.selected != "close") check(DesktopHardwareUi.rotate(parent, 1))
+            }
+            check(focus.visible && focus.selected == "close")
+        }
+        keyOk()
+        onMain(test) {
+            val cancel = checkNotNull(DesktopHardwareUi.captureBack(parent))
+            check(cancel.modal && cancel.dispatch())
+        }
+        check(fixtureDisplay() == oldDisplay) { "Cancelling should leave the projected app running" }
+
+        onMain(test) {
+            check(close.performClick())
+            val confirmation = field(activity, "closeConfirmation") as AlertDialog
+            check(confirmation.getButton(AlertDialog.BUTTON_POSITIVE).performClick())
+        }
+        await(40_000) { !close.isShown && displays.getDisplay(oldDisplay)?.isValid != true && fixtureDisplay() == null }
+        check(catalog.isShown && displays.getDisplay(parent)?.isValid == true) { "Closing apps should preserve the car desktop" }
+        result.putBoolean("homeAndCancelPreserveCarApps", true)
+        result.putBoolean("closeReleasesOnlyChildDisplay", true)
+
+        val position = catalog.count - 1
+        onMain(test) { catalog.setSelection(position) }
+        await { position in catalog.firstVisiblePosition..catalog.lastVisiblePosition }
+        onMain(test) {
+            val card = catalog.getChildAt(position - catalog.firstVisiblePosition)
+            check(catalog.performItemClick(card, position, catalog.adapter.getItemId(position)))
+        }
+        await(30_000) { fixtureDisplay() != null && close.isShown }
+        result.putBoolean("carAppsCanReopenAfterClose", true)
     }
 
     private fun checkDockDialog(catalog: GridView, position: Int, parent: Int) {
@@ -442,8 +502,8 @@ internal object DesktopKnobProbe {
         if (view is ViewGroup) for (i in 0 until view.childCount) findGrid(view.getChildAt(i))?.let { return it }
         return null
     }
-    private fun await(condition: () -> Boolean) {
-        val end = SystemClock.elapsedRealtime() + 10000
+    private fun await(timeout: Long = 10_000, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + timeout
         while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for catalog input" }; SystemClock.sleep(40) }
     }
 }

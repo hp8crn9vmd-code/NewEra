@@ -40,3 +40,7 @@ The review followed Android Desktop from display ownership through the catalog, 
 | A batch of rotary detents rebuilt the catalog targets and moved the viewport for each detent. | Resolve the group against one set of targets and scroll only once to reveal the final selection. |
 
 The viewport tests cover narrow, portrait, wide and split dimensions, including 200% font scaling. The Android `desktop-catalog` probe draws the native catalog, checks the focus stroke, and verifies that the dock dialog captures hardware Back. Its two screenshots are saved in the test device's NewEra cache. The `desktop-knob` probe also checks the projected frames and input to the separate app window. Physical validation still needs a parked head unit to verify daylight readability, touch calibration, OEM overlays and the receiver's rotary mapping.
+
+## Closing car apps
+
+Once an Android Desktop app opens, the dock offers **Close** on both the app screen and Home. The confirmation explains that the shared car window can hold multiple apps. Android closes those tasks when NewEra releases its child display. The CarLife desktop stays connected, and the next launch creates a fresh app window. Use Home for a quick return to the catalog while keeping the apps open. A rotary controller can reach Close from the catalog and cancel the confirmation with Back.

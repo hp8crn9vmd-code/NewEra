@@ -84,6 +84,9 @@ class AndroidDesktopActivity : Activity() {
     private var dockHeightPx: Int? = null
     private var phoneConfirmation: AlertDialog? = null
     private var confirmMove: AlertDialog? = null
+    private var closeConfirmation: AlertDialog? = null
+    private var carAppsOpen = false
+    private var closingCarApps = false
     private lateinit var pane: DesktopAppPane
     private lateinit var rail: ListView
     private lateinit var railDrag: DesktopRailDrag
@@ -95,6 +98,7 @@ class AndroidDesktopActivity : Activity() {
         java.util.IdentityHashMap<AlertDialog, Boolean>())
     private lateinit var backButton: Button
     private lateinit var homeButton: Button
+    private lateinit var closeButton: Button
     private var pendingAppKey: String? = null
     private var activeAppKey: String? = null
     private val knobFocus = DesktopKnobFocus()
@@ -160,7 +164,7 @@ class AndroidDesktopActivity : Activity() {
                 dispatchDialogKey(dialog, code)
                 return true
             }
-            if (!hardwareAvailable()) return false
+            if (!hardwareAvailable() || closingCarApps) return false
             if (code == 65538 || code == KeyEvent.KEYCODE_MUSIC) {
                 if (dashboard) return false // The selected component owns its navigation/music controls.
                 openHardwareCategory(if (code == 65538) Intent.CATEGORY_APP_MAPS else Intent.CATEGORY_APP_MUSIC)
@@ -243,6 +247,7 @@ class AndroidDesktopActivity : Activity() {
                 ownsDisplay() -> {
                     layout.visibility = View.VISIBLE
                     connectingPlaceholder.visibility = View.GONE
+                    if (closingCarApps) showFeedback(getString(R.string.desktop_close_progress), 0, false)
                     if (dashboard) updateTargetGuidance()
                     pane.refreshBuffer()
                     musicPane.refreshBuffer()
@@ -309,6 +314,7 @@ class AndroidDesktopActivity : Activity() {
         clearLaunchFeedback()
         main.removeCallbacks(reloadCatalog)
         pinMenu?.dismiss()
+        closeConfirmation?.dismiss()
         main.removeCallbacks(awaitOwnership)
         super.onPause()
     }
@@ -331,6 +337,8 @@ class AndroidDesktopActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        closeConfirmation?.dismiss()
+        if (closingCarApps) return
         if (::pane.isInitialized && ownsDisplay()) { if (dashboard) revealProfile() else pane.home() }
     }
 
@@ -338,7 +346,7 @@ class AndroidDesktopActivity : Activity() {
     override fun onBackPressed() = handleDesktopBack()
 
     private fun handleDesktopBack() {
-        if (::pane.isInitialized && ownsDisplay()) {
+        if (::pane.isInitialized && ownsDisplay() && !closingCarApps) {
             if (dashboard && !targetVisible) musicPane.back()
             else if (dashboard && menu.isShown) revealProfile()
             else if (menu.isShown) { if (pendingAppKey != null) pane.home() }
@@ -358,7 +366,9 @@ class AndroidDesktopActivity : Activity() {
             else resources.displayMetrics.widthPixels
         val h = if (::layout.isInitialized && layout.height > 0) layout.height - layout.paddingTop - layout.paddingBottom
             else resources.displayMetrics.heightPixels
-        return InterfaceDesign.carRail(w.coerceAtLeast(1), h.coerceAtLeast(1), dp(InterfaceDesign.CAR_TARGET_DP).coerceAtLeast(1))
+        val actions = if (::closeButton.isInitialized && closeButton.visibility == View.VISIBLE) 3 else 2
+        return InterfaceDesign.carRail(w.coerceAtLeast(1), h.coerceAtLeast(1),
+            dp(InterfaceDesign.CAR_TARGET_DP).coerceAtLeast(1), actions)
     }
 
     private fun appCardHeight(): Int = dp(catalogSpec.cardHeight)
@@ -369,6 +379,7 @@ class AndroidDesktopActivity : Activity() {
         if (appliedRail == geometry) return
         appliedRail = geometry
         sidebar.layoutParams = LinearLayout.LayoutParams(geometry.width, -1)
+        sizeNavButton(closeButton, R.drawable.ic_close, geometry, getText(R.string.desktop_close_short))
         sizeNavButton(backButton, R.drawable.desktop_back, geometry)
         sizeNavButton(homeButton, R.drawable.desktop_home, geometry)
         railAdapter.notifyDataSetChanged()
@@ -498,10 +509,12 @@ class AndroidDesktopActivity : Activity() {
         }
         railDrag = DesktopRailDrag(layout, rail, ::dropOnRail, ::showPinMenu)
         sidebar.addView(rail, LinearLayout.LayoutParams(-1, 0, 1f))
+        closeButton = navButton(getString(R.string.desktop_close_apps), ::requestCloseCarApps).apply { visibility = View.GONE }
+        sidebar.addView(closeButton, LinearLayout.LayoutParams(-1, buttonHeight))
         backButton = navButton("Back", ::handleDesktopBack)
         sidebar.addView(backButton, LinearLayout.LayoutParams(-1, buttonHeight))
         homeButton = navButton("Home") {
-            if (ownsDisplay()) { autoOpenPanel = false; pane.home() }
+            if (ownsDisplay() && !closingCarApps) { autoOpenPanel = false; pane.home() }
         }
         sidebar.addView(homeButton, LinearLayout.LayoutParams(-1, buttonHeight))
         layout.addView(sidebar, LinearLayout.LayoutParams(railWidth, -1))
@@ -524,7 +537,10 @@ class AndroidDesktopActivity : Activity() {
             clearLaunchFeedback()
             activeAppKey = pendingAppKey
             knobFocus.touch()
-            if (!dashboard) panelPlaced = panelSession != null
+            if (!dashboard) {
+                panelPlaced = panelSession != null
+                carAppsOpen = activeAppKey != null
+            }
             setChildInputFocus(true)
             menu.visibility = View.GONE
             updateNavigation()
@@ -708,12 +724,16 @@ class AndroidDesktopActivity : Activity() {
         setOnClickListener { action() }
     }
 
-    private fun sizeNavButton(button: Button, icon: Int, geometry: InterfaceDesign.Rail) {
+    private fun sizeNavButton(button: Button, icon: Int, geometry: InterfaceDesign.Rail,
+        label: CharSequence = button.contentDescription) {
         button.layoutParams = LinearLayout.LayoutParams(-1, geometry.itemHeight)
         val labelled = railLabels(geometry)
         val size = minOf(dp(if (labelled) 25 else 28), geometry.width / 2, geometry.itemHeight / 2).coerceAtLeast(1)
-        val glyph = getDrawable(icon)?.mutate()?.apply { setBounds(0, 0, size, size) }
-        button.text = if (labelled) button.contentDescription else ""
+        val glyph = getDrawable(icon)?.mutate()?.apply {
+            setBounds(0, 0, size, size)
+            setTint(InterfaceDesign.TEXT)
+        }
+        button.text = if (labelled) label else ""
         button.compoundDrawablePadding = if (labelled) dp(4) else 0
         button.setCompoundDrawables(null, glyph, null, null)
         val inset = minOf(dp(4), geometry.width / 5, geometry.itemHeight / 5)
@@ -726,11 +746,50 @@ class AndroidDesktopActivity : Activity() {
         backButton.alpha = if (backButton.isEnabled) 1f else .48f
         homeButton.isActivated = atHome
         homeButton.stateDescription = if (atHome) "Current screen" else null
+        closeButton.visibility = if (carAppsOpen && !dashboard && panelSession == null) View.VISIBLE else View.GONE
+        closeButton.isEnabled = !closingCarApps
+        closeButton.alpha = if (closingCarApps) .48f else 1f
+        grid.isEnabled = !closingCarApps
+        rail.isEnabled = !closingCarApps
+        applyRailGeometry()
         for (i in 0 until rail.childCount) {
             val entry = pinnedEntries.getOrNull(rail.firstVisiblePosition + i) ?: continue
             markActivePin(rail.getChildAt(i), entry)
         }
         paintKnobFocus()
+    }
+
+    private fun canCloseCarApps() = visible && !isFinishing && ownsDisplay() && carAppsOpen &&
+        !closingCarApps && !dashboard && panelSession == null
+
+    private fun requestCloseCarApps() {
+        if (!canCloseCarApps() || ownedHardwareDialog() != null) return
+        val sameWindow = pane.captureBackOwner()
+        closeConfirmation = showHardwareDialog(AlertDialog.Builder(this)
+            .setTitle(R.string.desktop_close_title)
+            .setMessage(R.string.desktop_close_explanation)
+            .setNegativeButton(R.string.act_cancel, null)
+            .setPositiveButton(R.string.desktop_close_apps) { _, _ ->
+                if (canCloseCarApps() && sameWindow()) closeCarApps()
+            }.create()) { dialog ->
+            if (closeConfirmation === dialog) closeConfirmation = null
+        }
+        closeConfirmation?.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocusFromTouch()
+    }
+
+    private fun closeCarApps() {
+        closingCarApps = true
+        pane.closeCarApps onClosed@{ closed ->
+            if (isDestroyed || isFinishing) return@onClosed
+            closingCarApps = false
+            if (closed) carAppsOpen = false
+            updateNavigation()
+            if (visible && ownsDisplay()) {
+                if (closed) showFeedback(getString(R.string.desktop_close_done), 3_500, false)
+                else showError(getString(R.string.desktop_close_failed))
+            }
+        }
+        showFeedback(getString(R.string.desktop_close_progress), 0, false)
     }
 
     private fun markActivePin(view: View, entry: DesktopAppCatalog.Entry) {
@@ -856,7 +915,7 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun showPinMenu(anchor: View, entry: DesktopAppCatalog.Entry) {
-        if (!pro || !ownsDisplay() || !anchor.isAttachedToWindow) return
+        if (closingCarApps || !pro || !ownsDisplay() || !anchor.isAttachedToWindow) return
         pinMenu?.dismiss()
         val position = pinnedEntries.indexOfFirst { it.key == entry.key }
         val actions = buildList {
@@ -909,6 +968,7 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun panelChoiceChanged() {
+        closeConfirmation?.dismiss()
         choiceQuery++
         if (dashboard) musicPane.home() else if (panelSession != null) pane.home()
         panelChoice = null
@@ -917,7 +977,7 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun openPanel(entry: DesktopComponentEntry) {
-        if (!pro || !ownsDisplay()) return
+        if (closingCarApps || !pro || !ownsDisplay()) return
         autoOpenPanel = false
         pendingAppKey = null
         revokePanel()
@@ -975,6 +1035,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun launchApp(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false,
         allowTaskMove: Boolean = false) {
+        if (closingCarApps) return
         if (!ownsDisplay()) {
             showError("The desktop connection is not ready yet or has already ended")
             return
@@ -1031,6 +1092,7 @@ class AndroidDesktopActivity : Activity() {
     private fun leaveDashboard() {
         targetGuidance.show(false)
         dashboard = false
+        carAppsOpen = false
         profileExposed = false
         confirmMove?.dismiss()
         phoneConfirmation?.dismiss()
@@ -1110,7 +1172,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun ownedHardwareDialog(): AlertDialog? {
         if (!visible || isDestroyed || !ownsDisplay()) return null
-        return listOf(phoneConfirmation, confirmMove, categoryChoice, pinMenu).firstOrNull { it?.isShowing == true }
+        return listOf(phoneConfirmation, confirmMove, categoryChoice, pinMenu, closeConfirmation).firstOrNull { it?.isShowing == true }
     }
 
     private fun dispatchDialogKey(dialog: AlertDialog, code: Int, meta: Int = 0) {
@@ -1143,7 +1205,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun hardwareAvailable() = visible && !isDestroyed && ownsDisplay() && ownedHardwareDialog() == null
 
-    private fun catalogTakesHardware() = hardwareAvailable() && menu.isShown && (!dashboard || targetVisible)
+    private fun catalogTakesHardware() = hardwareAvailable() && !closingCarApps && menu.isShown && (!dashboard || targetVisible)
 
     private fun moveKnob(direction: DesktopKnobFocus.Move) {
         val targets = knobTargets()
@@ -1190,6 +1252,7 @@ class AndroidDesktopActivity : Activity() {
         rows(rail, pinnedEntries.map { "rail:${it.key}" }, 1) { position ->
             pinnedEntries.getOrNull(position)?.let { launchApp(it) }
         }
+        button("close", closeButton)
         button("back", backButton)
         button("home", homeButton)
     }
@@ -1212,6 +1275,7 @@ class AndroidDesktopActivity : Activity() {
         for (i in 0 until rail.childCount) pinnedEntries.getOrNull(rail.firstVisiblePosition + i)?.let {
             paintKnob(rail.getChildAt(i), "rail:" + it.key)
         }
+        paintKnob(closeButton, "close")
         paintKnob(backButton, "back"); paintKnob(homeButton, "home")
     }
 
@@ -1262,7 +1326,7 @@ class AndroidDesktopActivity : Activity() {
         launchFeedback.text = message
         launchFeedback.setTextColor(if (error) InterfaceDesign.DANGER else InterfaceDesign.TEXT)
         launchFeedback.visibility = View.VISIBLE
-        main.postDelayed(hideFeedback, duration)
+        if (duration > 0) main.postDelayed(hideFeedback, duration)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()

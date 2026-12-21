@@ -30,6 +30,13 @@ class InterfaceDesignTest {
         assertEquals(InterfaceDesign.Rail(1, 1), InterfaceDesign.carRail(1, 1, 76))
     }
 
+    @Test fun closeActionLeavesRoomForFavoritesOnShortReceivers() {
+        assertEquals(InterfaceDesign.Rail(76, 76), InterfaceDesign.carRail(800, 480, 76, actions = 3))
+        val rail = InterfaceDesign.carRail(240, 180, 76, actions = 3)
+        assertEquals(45, rail.itemHeight)
+        assertTrue(3 * rail.itemHeight + rail.itemHeight <= 180)
+    }
+
     @Test fun twoOverlaysFitVertically() {
         assertEquals(76, InterfaceDesign.carOverlayDiameter(480, 800, 76, 12, 8))
         val small = InterfaceDesign.carOverlayDiameter(140, 140, 76, 12, 8)
