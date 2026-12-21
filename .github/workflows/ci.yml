@@ -29,7 +29,7 @@ jobs:
         env:
           # Head-unit key for CarLife RSA authentication, from the repository secret MY.
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug --continue
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :startio-probe:assembleDebug --continue
       - name: Signed release APK
         env:
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
@@ -50,4 +50,6 @@ jobs:
         if: always()
         with:
           name: NewEra-apk
-          path: android/app/build/outputs/apk/**/*.apk
+          path: |
+            android/app/build/outputs/apk/**/*.apk
+            android/startio-probe/build/outputs/apk/**/*.apk
