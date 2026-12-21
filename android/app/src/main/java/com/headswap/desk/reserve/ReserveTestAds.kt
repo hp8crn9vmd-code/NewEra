@@ -45,6 +45,8 @@ class ReserveTestAds(
     private var dialog: AlertDialog? = null
     private var stage = AdIntegrity.Stage.PREFLIGHT
     private var diagnostic: AdIntegrity.Diagnostic? = null
+    private var dnsTunnel: StartIoDnsCompat? = null
+    private var dnsEvidence = "Not attempted"
     private val timeout = Runnable {
         if (busy && !closed) {
             val waiting = stage == AdIntegrity.Stage.SDK_WAIT
@@ -88,6 +90,7 @@ class ReserveTestAds(
             append("\nStart.io SDK: ").append(SDK_VERSION)
             append("\nApp ID: ").append(APP_ID)
             append("\nMode: ").append(if (PRODUCTION_ENABLED) "Production" else if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "Official demo ID (test)" else "Test")
+            if (DNS_COMPAT_ENABLED) append("\nDNS compatibility: ").append(dnsEvidence)
             append("\nStage: ").append(d.stage.name)
             append("\nResult: ").append(d.failure.name)
             append("\nNetwork: ").append(d.network.name)
@@ -148,6 +151,11 @@ class ReserveTestAds(
 
     /** The SDK hides why the connection failed; name the failing layer before reporting. */
     private fun failTransport(attempt: Long, id: String, hint: String?) {
+        if (DNS_COMPAT_ENABLED) {
+            // Do not run a separate HTTP probe through the tunnel: counts must reflect SDK traffic.
+            fail(AdIntegrity.Failure.TRANSPORT, AdIntegrity.Stage.LOAD_CALLBACK, hint = hint, closeAd = true)
+            return
+        }
         currentAd?.let { ad -> runCatching { ad.close() } }
         currentAd = null
         onStatus("Checking connection to reward service")
@@ -185,6 +193,13 @@ class ReserveTestAds(
         val ad = currentAd
         currentAd = null
         if (closeAd) runCatching { ad?.close() }
+        dnsTunnel?.let { tunnel ->
+            dnsEvidence += " · " + tunnel.evidence()
+            tunnel.close()
+        }
+        dnsTunnel = null
+        if (DNS_COMPAT_ENABLED && dnsEvidence != "Not attempted")
+            Log.i(TAG, "DNS compatibility: $dnsEvidence") // Local, count-only connection evidence.
         lease?.let { ReserveAdLease.release(it) }
         lease = null
         if (!closed) onStatus(status)
@@ -254,6 +269,7 @@ class ReserveTestAds(
             return
         }
         diagnostic = null
+        dnsEvidence = "Not attempted"
         stage = AdIntegrity.Stage.PREFLIGHT
         busy = true
         val attempt = ++generation
@@ -300,7 +316,37 @@ class ReserveTestAds(
         lease = id
         receipt = RewardReceipt()
         main.post(safetyMonitor)
-        initializeAndWait(attempt, id)
+        if (DNS_COMPAT_ENABLED) prepareDnsCompatibility(attempt, id)
+        else initializeAndWait(attempt, id)
+    }
+
+    private fun prepareDnsCompatibility(attempt: Long, id: String) {
+        onStatus("Preparing Start.io DNS compatibility")
+        armTimeout(30_000L)
+        val context = activity.applicationContext
+        Thread({
+            val prepared = StartIoDnsCompat.prepare(context)
+            main.post {
+                if (!current(attempt) || lease != id || !transportSafe() || !allowed()) {
+                    prepared.tunnel?.close()
+                    if (current(attempt)) finish("Recharge cancelled", closeAd = true)
+                    return@post
+                }
+                dnsEvidence = prepared.status
+                val tunnel = prepared.tunnel
+                if (tunnel != null) {
+                    if (tunnel.activate()) {
+                        dnsTunnel = tunnel
+                        dnsEvidence += " · forwarding original HTTPS"
+                        onStatus("Start.io DNS compatibility active")
+                    } else {
+                        tunnel.close()
+                        dnsEvidence += " · not activated"
+                    }
+                }
+                awaitReady(attempt) { initializeAndWait(attempt, id) }
+            }
+        }, "startio-dns-compatibility").apply { isDaemon = true }.start()
     }
 
     private fun initializeAndWait(attempt: Long, id: String) {
@@ -447,6 +493,7 @@ class ReserveTestAds(
 
     companion object {
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
+        private val DNS_COMPAT_ENABLED = com.headswap.desk.BuildConfig.RESERVE_DNS_COMPAT
         private val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211578051"
         private const val SDK_VERSION = "5.5.2"
         private const val TAG = "DriveReserveAds"
