@@ -29,7 +29,7 @@ jobs:
         env:
           # Head-unit key for CarLife RSA authentication, from the repository secret MY.
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug --continue
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -Pnewera.reserve.demoAds=true -Pnewera.reserve.dnsCompat=true --continue
       - name: Signed release APK
         env:
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
@@ -44,10 +44,10 @@ jobs:
           fi
           export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
           echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
-          ./gradlew --no-daemon :app:assembleRelease -Pnewera.reserve.productionAds=true
+          ./gradlew --no-daemon :app:assembleRelease -Pnewera.reserve.demoAds=true -Pnewera.reserve.dnsCompat=true
           rm -f "$SIGNING_STORE_FILE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: NewEra-apk
+          name: NewEra-0.0.29-dns-test-apk
           path: android/app/build/outputs/apk/**/*.apk
