@@ -28,13 +28,11 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ListView
-import android.widget.ImageButton
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.TextClock
 import android.text.TextUtils
@@ -57,19 +55,20 @@ import com.headswap.desk.dex.DexState
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.embed.GuidancePaneVisibility
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /** Own launcher for the session's second display. It never becomes the phone's HOME app. */
 class AndroidDesktopActivity : Activity() {
     private lateinit var grid: GridView
-    private lateinit var status: TextView
+    private lateinit var catalogHeader: LinearLayout
     private lateinit var catalogTitle: TextView
     private lateinit var catalogClock: TextClock
+    private lateinit var catalogNotice: TextView
     private lateinit var catalogEmpty: TextView
     private lateinit var launchFeedback: TextView
     private lateinit var catalogSpec: DesktopLayoutPolicy.Catalog
     private var appliedRail: InterfaceDesign.Rail? = null
     private lateinit var connectingPlaceholder: TextView
-    private lateinit var catalogRetry: Button
     private lateinit var layout: LinearLayout
     private lateinit var menu: LinearLayout
     private lateinit var sidebar: LinearLayout
@@ -88,20 +87,22 @@ class AndroidDesktopActivity : Activity() {
     private lateinit var pane: DesktopAppPane
     private lateinit var rail: ListView
     private lateinit var railDrag: DesktopRailDrag
-    private var pinMenu: PopupMenu? = null
+    private var pinMenu: AlertDialog? = null
     private var categoryChoice: AlertDialog? = null
     private var requestedChildFocus = false
     private var modalFocusDestroyed = false
     private val modalFocusOwners = java.util.Collections.newSetFromMap(
         java.util.IdentityHashMap<AlertDialog, Boolean>())
-    private lateinit var backButton: ImageButton
-    private lateinit var homeButton: ImageButton
+    private lateinit var backButton: Button
+    private lateinit var homeButton: Button
+    private var pendingAppKey: String? = null
+    private var activeAppKey: String? = null
     private val knobFocus = DesktopKnobFocus()
     private data class KnobTarget(val item: DesktopKnobFocus.Item, val select: () -> Unit, val click: () -> Unit)
     private val hardwareUi = object : DesktopHardwareUi.Sink {
         override fun hasModal(): Boolean = ownedHardwareDialog() != null
         override fun captureBack(): DesktopHardwareUi.BackTarget? {
-            if (!visible || isDestroyed || !ownsDisplay() || pinMenu != null) return null
+            if (!visible || isDestroyed || !ownsDisplay()) return null
             val dialog = ownedHardwareDialog()
             val targetOwner = pane.captureBackOwner()
             val musicOwner = musicPane.captureBackOwner()
@@ -120,7 +121,7 @@ class AndroidDesktopActivity : Activity() {
                         dialog.onBackPressed()
                     } else {
                         // A new modal may have appeared while the service was checking IME.
-                        if (ownedHardwareDialog() != null || pinMenu != null ||
+                        if (ownedHardwareDialog() != null ||
                             dashboard != wasDashboard || targetVisible != wasTargetVisible ||
                             profileExposed != wasProfileExposed || menu.isShown != wasMenuShown ||
                             panelSession !== session || !targetOwner() || !musicOwner()) return false
@@ -145,7 +146,10 @@ class AndroidDesktopActivity : Activity() {
             }
             if (!catalogTakesHardware()) return false
             val direction = if (delta > 0) DesktopKnobFocus.Move.NEXT else DesktopKnobFocus.Move.PREVIOUS
-            repeat(kotlin.math.abs(delta.toLong()).coerceAtMost(8).toInt()) { moveKnob(direction) }
+            val targets = knobTargets()
+            val items = targets.map { it.item }
+            repeat(kotlin.math.abs(delta.toLong()).coerceAtMost(8).toInt()) { knobFocus.move(items, direction) }
+            showKnobSelection(targets)
             return true
         }
         override fun key(code: Int): Boolean {
@@ -188,7 +192,19 @@ class AndroidDesktopActivity : Activity() {
     private val pro: Boolean get() = com.headswap.desk.reserve.ReserveTierAccess.drivingPro(this)
     // Full admitted catalog is independent of the visible grid. Never use filtered UI for authorization.
     private var entries: List<DesktopAppCatalog.Entry> = emptyList()
-    private var gridEntries: List<DesktopAppCatalog.Entry> = emptyList()
+    private enum class CatalogPhase { LOADING, READY, FAILED }
+    private var catalogPhase = CatalogPhase.LOADING
+    private sealed interface CatalogTile {
+        val id: String
+        data class App(val entry: DesktopAppCatalog.Entry) : CatalogTile {
+            override val id get() = "app:${entry.key}"
+        }
+        data class Panel(val entry: DesktopComponentEntry) : CatalogTile {
+            override val id get() = "panel"
+        }
+        data object Reload : CatalogTile { override val id = "reload" }
+    }
+    private var gridTiles: List<CatalogTile> = emptyList()
     private var catalogDirty = false
     private var icons: Map<String, Drawable> = emptyMap()
     private var loading = false
@@ -199,7 +215,6 @@ class AndroidDesktopActivity : Activity() {
 
     private data class LoadedApps(val entries: List<DesktopAppCatalog.Entry>, val icons: Map<String, Drawable>)
 
-    private lateinit var panelButton: Button
     private var panelChoice: DesktopComponentEntry? = null
     @Volatile private var panelSession: PanelLaunchSession? = null
     @Volatile private var panelPlaced = false
@@ -274,7 +289,6 @@ class AndroidDesktopActivity : Activity() {
         if (!ownsDisplay()) {
             layout.visibility = View.INVISIBLE
             connectingPlaceholder.visibility = View.VISIBLE
-            status.text = "Connecting desktop…"
         }
         window.insetsController?.apply {
             hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
@@ -325,6 +339,7 @@ class AndroidDesktopActivity : Activity() {
         if (::pane.isInitialized && ownsDisplay()) {
             if (dashboard && !targetVisible) musicPane.back()
             else if (dashboard && menu.isShown) revealProfile()
+            else if (menu.isShown) { if (pendingAppKey != null) pane.home() }
             else pane.back()
         }
     }
@@ -352,12 +367,15 @@ class AndroidDesktopActivity : Activity() {
         if (appliedRail == geometry) return
         appliedRail = geometry
         sidebar.layoutParams = LinearLayout.LayoutParams(geometry.width, -1)
-        for (button in listOf(backButton, homeButton)) {
-            button.layoutParams = LinearLayout.LayoutParams(-1, geometry.itemHeight)
-            val inset = minOf(dp(17), geometry.width / 4, geometry.itemHeight / 4)
-            button.setPadding(inset, inset, inset, inset)
-        }
+        sizeNavButton(backButton, R.drawable.desktop_back, geometry)
+        sizeNavButton(homeButton, R.drawable.desktop_home, geometry)
         railAdapter.notifyDataSetChanged()
+    }
+
+    private fun railLabels(geometry: InterfaceDesign.Rail): Boolean {
+        val density = resources.displayMetrics.density
+        return DesktopLayoutPolicy.railLabels((geometry.width / density).roundToInt(),
+            (geometry.itemHeight / density).roundToInt(), resources.configuration.fontScale)
     }
 
     private fun applyCatalogGeometry(width: Int, height: Int, force: Boolean = false) {
@@ -368,17 +386,20 @@ class AndroidDesktopActivity : Activity() {
         if (!force && catalogSpec == spec) return
         catalogSpec = spec
         menu.setPadding(dp(spec.edge), dp(spec.verticalEdge), dp(spec.edge), dp(spec.verticalEdge))
+        catalogHeader.visibility = if (spec.header) View.VISIBLE else View.GONE
+        catalogHeader.setPadding(0, 0, 0, dp(spec.gap))
         catalogTitle.textSize = spec.titleSp.toFloat()
-        catalogClock.textSize = spec.titleSp.toFloat()
+        catalogClock.textSize = (spec.titleSp - 4).toFloat()
         catalogClock.visibility = if (spec.clock) View.VISIBLE else View.GONE
-        status.textSize = spec.labelSp.toFloat()
-        status.setPadding(0, dp(5), 0, dp(spec.gap))
+        catalogNotice.textSize = spec.labelSp.toFloat()
+        catalogNotice.setPadding(0, 0, 0, dp(spec.gap))
         catalogEmpty.textSize = spec.labelSp.toFloat()
         grid.numColumns = spec.columns
         grid.columnWidth = dp(spec.columnWidth)
         grid.horizontalSpacing = dp(spec.gap)
         grid.verticalSpacing = dp(spec.gap)
         adapter.notifyDataSetChanged()
+        updateCatalogMessage()
     }
 
     private fun fill(top: Int, bottom: Int, radius: Int = 0, outline: Int? = null) =
@@ -388,29 +409,16 @@ class AndroidDesktopActivity : Activity() {
         }
 
     private fun touchSurface(dock: Boolean = false): StateListDrawable {
-        val normal = if (dock) 0xff19232d.toInt() else 0xff18242f.toInt()
-        val raised = if (dock) 0xff253340.toInt() else 0xff1d2a36.toInt()
-        fun shape(active: Boolean) = fill(if (active) 0xff304653.toInt() else raised,
-            if (active) 0xff253440.toInt() else normal, if (dock) 13 else 18,
-            if (active) InterfaceDesign.ACCENT else 0xff30414e.toInt())
+        val radius = if (dock) 13 else 18
+        fun shape(top: Int, bottom: Int, outline: Int? = null) = fill(top, bottom, radius, outline)
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(true))
-            addState(intArrayOf(android.R.attr.state_selected), shape(true))
-            addState(intArrayOf(android.R.attr.state_focused), shape(true))
-            addState(intArrayOf(), shape(false))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(0xff364b5c.toInt(), 0xff2a3d4c.toInt(), InterfaceDesign.ACCENT))
+            addState(intArrayOf(android.R.attr.state_selected), shape(0xff304653.toInt(), 0xff253440.toInt(), InterfaceDesign.ACCENT))
+            addState(intArrayOf(android.R.attr.state_focused), shape(0xff304653.toInt(), 0xff253440.toInt(), InterfaceDesign.ACCENT))
+            addState(intArrayOf(android.R.attr.state_activated), shape(0xff254351.toInt(), 0xff19323f.toInt(), InterfaceDesign.ACCENT))
+            addState(intArrayOf(), if (dock) shape(InterfaceDesign.SURFACE, InterfaceDesign.SURFACE)
+                else shape(0xff23323f.toInt(), 0xff17232e.toInt(), InterfaceDesign.OUTLINE))
         }
-    }
-
-    private fun styleCatalogAction(button: Button) {
-        button.isAllCaps = false
-        button.minHeight = dp(InterfaceDesign.CAR_TARGET_DP)
-        button.minimumHeight = dp(InterfaceDesign.CAR_TARGET_DP)
-        button.setTextColor(InterfaceDesign.TEXT)
-        button.textSize = 15f
-        button.backgroundTintList = null
-        button.background = touchSurface()
-        button.stateListAnimator = null
-        button.setPadding(dp(14), dp(8), dp(14), dp(8))
     }
 
     private fun clearLaunchFeedback() {
@@ -419,21 +427,31 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun showOpening(label: String) {
-        status.text = "Opening $label…"
-        status.setTextColor(InterfaceDesign.MUTED)
-        clearLaunchFeedback()
-        if (!menu.isShown) {
-            launchFeedback.text = status.text
-            launchFeedback.visibility = View.VISIBLE
-            main.postDelayed(hideFeedback, 3_500)
-        }
+        showFeedback("Opening $label…", 3_500, false)
     }
 
-    private fun updateCatalogEmpty() {
-        if (!::catalogEmpty.isInitialized) return
-        val allPinned = !dashboard && pro && entries.isNotEmpty() && gridEntries.isEmpty()
-        catalogEmpty.visibility = if (allPinned) View.VISIBLE else View.GONE
-        grid.visibility = if (allPinned) View.INVISIBLE else View.VISIBLE
+    private fun catalogMessage() = when {
+        catalogPhase == CatalogPhase.FAILED -> "Couldn't load apps"
+        entries.isEmpty() && catalogPhase == CatalogPhase.LOADING -> "Loading apps…"
+        entries.isEmpty() && !pro -> "No supported Maps or Phone apps"
+        entries.isEmpty() -> "No apps found"
+        !dashboard && pinnedEntries.size == entries.size -> "Your apps are in the dock"
+        !dashboard && pro && pinnedEntries.isEmpty() -> "Hold an app to pin it when parked"
+        else -> ""
+    }
+
+    private fun updateCatalogMessage() {
+        val message = catalogMessage()
+        val onlyMessage = gridTiles.isEmpty() && message.isNotEmpty()
+        val inlineMessage = !onlyMessage && message.isNotEmpty() && catalogSpec.notice
+        val color = if (catalogPhase == CatalogPhase.FAILED) InterfaceDesign.DANGER else InterfaceDesign.MUTED
+        if (!TextUtils.equals(catalogEmpty.text, message)) catalogEmpty.text = message
+        if (!TextUtils.equals(catalogNotice.text, message)) catalogNotice.text = message
+        catalogEmpty.setTextColor(color)
+        catalogNotice.setTextColor(color)
+        catalogEmpty.visibility = if (onlyMessage) View.VISIBLE else View.GONE
+        catalogNotice.visibility = if (inlineMessage) View.VISIBLE else View.GONE
+        grid.visibility = if (onlyMessage) View.INVISIBLE else View.VISIBLE
     }
 
     private fun buildView() {
@@ -454,7 +472,6 @@ class AndroidDesktopActivity : Activity() {
             if (r - l != oldR - oldL || b - t != oldB - oldT) applyRailGeometry()
         }
         val geometry = railGeometry()
-        appliedRail = geometry
         catalogSpec = DesktopLayoutPolicy.catalog(
             resources.configuration.screenWidthDp.coerceAtLeast(1),
             resources.configuration.screenHeightDp.coerceAtLeast(1), resources.configuration.fontScale, maxColumns = if (pro) 6 else 2)
@@ -462,14 +479,14 @@ class AndroidDesktopActivity : Activity() {
         val buttonHeight = geometry.itemHeight
         sidebar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = fill(0xff202b35.toInt(), 0xff101820.toInt())
+            background = fill(0xff16212c.toInt(), 0xff10171f.toInt())
         }
         rail = ListView(this).apply {
             adapter = railAdapter
             divider = null
             // Children provide their own pressed/focus surface; no bright full-width selector.
             setSelector(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            isVerticalScrollBarEnabled = false
+            isVerticalScrollBarEnabled = true
             contentDescription = "Pinned apps dock"
             setOnItemClickListener { _, _, position, _ -> pinnedEntries.getOrNull(position)?.let { launchApp(it) } }
             setOnItemLongClickListener { _, row, position, _ ->
@@ -479,11 +496,11 @@ class AndroidDesktopActivity : Activity() {
         }
         railDrag = DesktopRailDrag(layout, rail, ::dropOnRail, ::showPinMenu)
         sidebar.addView(rail, LinearLayout.LayoutParams(-1, 0, 1f))
-        backButton = navButton("Back", com.headswap.desk.R.drawable.desktop_back) {
-            if (ownsDisplay()) pane.back()
+        backButton = navButton("Back") {
+            onBackPressed()
         }
         sidebar.addView(backButton, LinearLayout.LayoutParams(-1, buttonHeight))
-        homeButton = navButton("Home", com.headswap.desk.R.drawable.desktop_home) {
+        homeButton = navButton("Home") {
             if (ownsDisplay()) { autoOpenPanel = false; pane.home() }
         }
         sidebar.addView(homeButton, LinearLayout.LayoutParams(-1, buttonHeight))
@@ -505,75 +522,65 @@ class AndroidDesktopActivity : Activity() {
         }
         pane = DesktopAppPane(this, onOpened = {
             clearLaunchFeedback()
+            activeAppKey = pendingAppKey
             knobFocus.touch()
-            paintKnobFocus()
             if (!dashboard) panelPlaced = panelSession != null
             setChildInputFocus(true)
             menu.visibility = View.GONE
+            updateNavigation()
             if (dashboard) updateTargetGuidance() else targetGuidance.show(true)
         }, onHome = {
             clearLaunchFeedback()
+            pendingAppKey = null
+            activeAppKey = null
             autoOpenPanel = false
             if (!dashboard) revokePanel()
             setChildInputFocus(dashboard && panelPlaced)
             menu.visibility = View.VISIBLE
             if (dashboard) targetGuidance.show(false)
-            status.setTextColor(NewEraPalette.textSecondary)
-            status.text = when {
-                entries.isNotEmpty() -> catalogHint()
-                loading -> "Loading apps…"
-                else -> "No apps found"
-            }
-            updateCatalogEmpty()
+            updateNavigation()
             // Keep the previous scroll position when returning from an app.
-        }, onError = ::showError, guidanceVisibility = targetGuidance)
+        }, onError = ::showError, guidanceVisibility = targetGuidance, onAppRetained = { retained ->
+            pendingAppKey = retained.key
+            activeAppKey = retained.key
+            updateNavigation()
+        })
         // Keep the app display alive behind the opaque catalog, preserving tasks across Home.
         appsWindow.addView(pane.view, FrameLayout.LayoutParams(-1, -1))
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = fill(0xff17222d.toInt(), 0xff0a1016.toInt())
+            background = fill(0xff17212d.toInt(), InterfaceDesign.BACKGROUND)
         }
-        val header = LinearLayout(this).apply {
+        catalogHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         catalogTitle = TextView(this).apply {
-            text = "Apps"
+            text = if (pro) "Apps" else "Maps & Phone"
             isAccessibilityHeading = true
             setTextColor(InterfaceDesign.TEXT)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        header.addView(catalogTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        catalogHeader.addView(catalogTitle, LinearLayout.LayoutParams(0, -2, 1f))
         catalogClock = TextClock(this).apply {
-            format12Hour = "h:mm a"
-            format24Hour = "HH:mm"
+            val locale = resources.configuration.locales[0]
+            format12Hour = android.text.format.DateFormat.getBestDateTimePattern(locale, "hm")
+            format24Hour = android.text.format.DateFormat.getBestDateTimePattern(locale, "Hm")
             setTextColor(InterfaceDesign.ACCENT)
-            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
         }
-        header.addView(catalogClock, LinearLayout.LayoutParams(-2, -2))
-        body.addView(header, LinearLayout.LayoutParams(-1, -2))
-        status = TextView(this).apply {
-            text = "Connecting desktop…"
+        catalogHeader.addView(catalogClock, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        body.addView(catalogHeader, LinearLayout.LayoutParams(-1, -2))
+        catalogNotice = TextView(this).apply {
             setTextColor(InterfaceDesign.MUTED)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        body.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        panelButton = Button(this).apply {
-            styleCatalogAction(this)
-            visibility = View.GONE
-            setOnClickListener { panelChoice?.let(::openPanel) }
-        }
-        body.addView(panelButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        catalogRetry = Button(this).apply {
-            text = "Reload apps"
-            styleCatalogAction(this)
-            visibility = View.GONE
-            setOnClickListener { if (ownsDisplay() && !loading) loadApps() }
-        }
-        body.addView(catalogRetry, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        body.addView(catalogNotice, LinearLayout.LayoutParams(-1, -2))
         grid = GridView(this).apply {
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
             gravity = Gravity.CENTER
@@ -581,22 +588,22 @@ class AndroidDesktopActivity : Activity() {
             setSelector(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             adapter = this@AndroidDesktopActivity.adapter
             contentDescription = "Available apps"
-            setOnItemClickListener { _, _, position, _ -> gridEntries.getOrNull(position)?.let { launchApp(it) } }
+            setOnItemClickListener { _, _, position, _ -> gridTiles.getOrNull(position)?.let(::launchTile) }
             setOnItemLongClickListener { _, card, position, _ ->
-                val entry = gridEntries.getOrNull(position)
+                val entry = (gridTiles.getOrNull(position) as? CatalogTile.App)?.entry
                 if (pro && entry != null && ownsDisplay()) {
                     val icon = icons[entry.key] ?: packageManager.defaultActivityIcon
                     if (dashboard) showPinMenu(card, entry) else railDrag.begin(card, entry, icon)
-                }
-                true
+                    true
+                } else false
             }
         }
         val catalogArea = FrameLayout(this)
         catalogArea.addView(grid, FrameLayout.LayoutParams(-1, -1))
         catalogEmpty = TextView(this).apply {
-            text = "Your apps are in the dock."
             gravity = Gravity.CENTER
             setTextColor(InterfaceDesign.MUTED)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setPadding(dp(12), dp(12), dp(12), dp(12))
             visibility = View.GONE
         }
@@ -612,6 +619,8 @@ class AndroidDesktopActivity : Activity() {
             gravity = Gravity.CENTER
             textSize = 15f
             setTextColor(InterfaceDesign.TEXT)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
             background = fill(0xff253441.toInt(), 0xff17222c.toInt(), 16, InterfaceDesign.OUTLINE)
             setPadding(dp(18), dp(10), dp(18), dp(10))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -623,6 +632,8 @@ class AndroidDesktopActivity : Activity() {
         })
         applyCatalogGeometry(resources.displayMetrics.widthPixels.coerceAtLeast(1),
             resources.displayMetrics.heightPixels.coerceAtLeast(1), force = true)
+        applyRailGeometry()
+        updateNavigation()
         // Keep catalog and all input hidden until display ownership is proved.
         // The neutral status frame explains the wait instead of showing a black screen.
         connectingPlaceholder = TextView(this).apply {
@@ -678,16 +689,52 @@ class AndroidDesktopActivity : Activity() {
         }
     }
 
-    private fun navButton(label: String, icon: Int, action: () -> Unit) = ImageButton(this).apply {
-        setImageResource(icon)
+    private fun navButton(label: String, action: () -> Unit) = Button(this).apply {
         contentDescription = label
+        isAllCaps = false
+        minWidth = 0
+        minHeight = 0
+        minimumWidth = 0
+        minimumHeight = 0
+        gravity = Gravity.CENTER
+        textSize = 13f
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        backgroundTintList = null
         background = touchSurface(dock = true)
-        imageTintList = android.content.res.ColorStateList.valueOf(InterfaceDesign.TEXT)
-        scaleType = ImageView.ScaleType.FIT_CENTER
-        val geometry = railGeometry()
-        val inset = minOf(dp(16), geometry.width / 4, geometry.itemHeight / 4)
-        setPadding(inset, inset, inset, inset)
+        setTextColor(InterfaceDesign.TEXT)
+        stateListAnimator = null
         setOnClickListener { action() }
+    }
+
+    private fun sizeNavButton(button: Button, icon: Int, geometry: InterfaceDesign.Rail) {
+        button.layoutParams = LinearLayout.LayoutParams(-1, geometry.itemHeight)
+        val labelled = railLabels(geometry)
+        val size = minOf(dp(if (labelled) 25 else 28), geometry.width / 2, geometry.itemHeight / 2).coerceAtLeast(1)
+        val glyph = getDrawable(icon)?.mutate()?.apply { setBounds(0, 0, size, size) }
+        button.text = if (labelled) button.contentDescription else ""
+        button.compoundDrawablePadding = if (labelled) dp(4) else 0
+        button.setCompoundDrawables(null, glyph, null, null)
+        val inset = minOf(dp(4), geometry.width / 5, geometry.itemHeight / 5)
+        button.setPadding(inset, inset, inset, inset)
+    }
+
+    private fun updateNavigation() {
+        val atHome = menu.visibility == View.VISIBLE
+        backButton.isEnabled = !atHome || pendingAppKey != null
+        backButton.alpha = if (backButton.isEnabled) 1f else .48f
+        homeButton.isActivated = atHome
+        homeButton.stateDescription = if (atHome) "Current screen" else null
+        for (i in 0 until rail.childCount) {
+            val entry = pinnedEntries.getOrNull(rail.firstVisiblePosition + i) ?: continue
+            markActivePin(rail.getChildAt(i), entry)
+        }
+        paintKnobFocus()
+    }
+
+    private fun markActivePin(view: View, entry: DesktopAppCatalog.Entry) {
+        view.isActivated = menu.visibility == View.GONE && activeAppKey == entry.key
+        view.stateDescription = if (view.isActivated) "Open" else null
     }
 
     private fun loadApps() {
@@ -695,11 +742,8 @@ class AndroidDesktopActivity : Activity() {
         main.removeCallbacks(reloadCatalog)
         catalogDirty = false
         loading = true
-        catalogRetry.visibility = View.GONE
-        if (entries.isEmpty()) {
-            status.text = "Loading apps…"
-            status.setTextColor(NewEraPalette.textSecondary)
-        }
+        catalogPhase = CatalogPhase.LOADING
+        refreshTiles()
         loader.execute {
             val result = runCatching {
                 val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -729,8 +773,8 @@ class AndroidDesktopActivity : Activity() {
                     showEntries(it.entries)
                     updateVisibleIcons()
                 }, onFailure = {
-                    showError("Couldn't load the app list. Reload when parked.")
-                    catalogRetry.visibility = View.VISIBLE
+                    catalogPhase = CatalogPhase.FAILED
+                    refreshTiles()
                     AppLog.i("Android Desktop catalog: ${it.javaClass.simpleName}", false)
                 })
             }
@@ -739,13 +783,8 @@ class AndroidDesktopActivity : Activity() {
 
     private fun showEntries(selected: List<DesktopAppCatalog.Entry>) {
         entries = selected
+        catalogPhase = CatalogPhase.READY
         refreshPins()
-        updateCatalogEmpty()
-        catalogRetry.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
-        if (status.text.toString() in setOf("Loading apps…", "Connecting desktop…", "Couldn't load the app list. Reload when parked.", "No apps found", "Install a supported Maps or Phone app", CATALOG_HINT, ALL_PINNED_HINT, DASHBOARD_HINT, "Basic · Maps & Phone")) {
-            status.text = if (entries.isEmpty() && !pro) "Install a supported Maps or Phone app" else if (entries.isEmpty()) "No apps found" else catalogHint()
-            status.setTextColor(NewEraPalette.textSecondary)
-        }
     }
 
     private fun refreshPins() {
@@ -754,14 +793,38 @@ class AndroidDesktopActivity : Activity() {
             pinnedEntries = selected
             railAdapter.notifyDataSetChanged()
         }
-        val next = DesktopLayoutPolicy.visibleApps(entries, pinnedEntries, dockVisible = !dashboard)
-        if (gridEntries != next) {
-            gridEntries = next
+        refreshTiles()
+        updateNavigation()
+    }
+
+    private fun refreshTiles() {
+        val next = buildList {
+            if (catalogPhase == CatalogPhase.FAILED || catalogPhase == CatalogPhase.READY && entries.isEmpty()) {
+                add(CatalogTile.Reload)
+            }
+            if (!dashboard) panelChoice?.let { add(CatalogTile.Panel(it)) }
+            DesktopLayoutPolicy.visibleApps(entries, pinnedEntries, dockVisible = !dashboard)
+                .forEach { add(CatalogTile.App(it)) }
+        }
+        if (gridTiles != next) {
+            gridTiles = next
             adapter.notifyDataSetChanged()
         }
-        updateCatalogEmpty()
-        if (status.text.toString() in setOf(CATALOG_HINT, ALL_PINNED_HINT, DASHBOARD_HINT)) status.text = catalogHint()
-        paintKnobFocus()
+        catalogTitle.text = when {
+            dashboard -> "Second window"
+            pro -> "Apps"
+            else -> "Maps & Phone"
+        }
+        updateCatalogMessage()
+    }
+
+    private fun launchTile(tile: CatalogTile) {
+        if (!ownsDisplay() || tile !in gridTiles) return
+        when (tile) {
+            is CatalogTile.App -> launchApp(tile.entry)
+            is CatalogTile.Panel -> openPanel(tile.entry)
+            CatalogTile.Reload -> if (!loading) loadApps()
+        }
     }
 
     // A ListView/GridView adapter refresh cancels a long press already in progress.
@@ -769,10 +832,11 @@ class AndroidDesktopActivity : Activity() {
     private fun updateVisibleIcons() {
         for (i in 0 until rail.childCount) {
             val entry = pinnedEntries.getOrNull(rail.firstVisiblePosition + i) ?: continue
-            (rail.getChildAt(i) as? ImageView)?.let { setAppIcon(it, entry) }
+            val row = rail.getChildAt(i) as? LinearLayout ?: continue
+            (row.getChildAt(0) as? ImageView)?.let { setAppIcon(it, entry) }
         }
         for (i in 0 until grid.childCount) {
-            val entry = gridEntries.getOrNull(grid.firstVisiblePosition + i) ?: continue
+            val entry = (gridTiles.getOrNull(grid.firstVisiblePosition + i) as? CatalogTile.App)?.entry ?: continue
             val card = grid.getChildAt(i) as? LinearLayout ?: continue
             (card.getChildAt(0) as? ImageView)?.let { setAppIcon(it, entry) }
         }
@@ -794,28 +858,33 @@ class AndroidDesktopActivity : Activity() {
         if (!pro || !ownsDisplay() || !anchor.isAttachedToWindow) return
         pinMenu?.dismiss()
         val position = pinnedEntries.indexOfFirst { it.key == entry.key }
-        val pinned = position >= 0
-        val popup = PopupMenu(this, anchor)
-        popup.setForceShowIcon(true)
-        popup.menu.add(0, 1, 0, if (pinned) "Unpin from dock" else "Pin to dock").setIcon(
-            if (pinned) R.drawable.desktop_unpin else R.drawable.desktop_pin)
-        if (pinned && position > 0) popup.menu.add(0, 2, 1, "Move up")
-        if (pinned && position < pinnedEntries.lastIndex) popup.menu.add(0, 3, 2, "Move down")
-        popup.setOnMenuItemClickListener { item ->
-            if (ownsDisplay() && pro) {
+        val actions = buildList {
+            add(0 to if (position >= 0) "Unpin from dock" else "Pin to dock")
+            if (position > 0) add(-1 to "Move up")
+            if (position in 0 until pinnedEntries.lastIndex) add(1 to "Move down")
+        }
+        val rows = object : android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, actions.map { it.second }) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                (super.getView(position, convertView, parent) as TextView).apply {
+                    minHeight = railGeometry().itemHeight
+                    setTextColor(InterfaceDesign.TEXT)
+                    setPadding(dp(20), dp(8), dp(20), dp(8))
+                }
+        }
+        pinMenu = showHardwareDialog(AlertDialog.Builder(this)
+            .setTitle(entry.label)
+            .setAdapter(rows) { _, choice ->
+                if (!ownsDisplay() || !pro) return@setAdapter
                 val index = pinnedEntries.indexOfFirst { it.key == entry.key }
-                when (item.itemId) {
-                    1 -> if (index >= 0) pins.remove(entries, entry.key) else pins.pin(entries, entry.key)
-                    2 -> if (index > 0) pins.pin(entries, entry.key, index - 1)
-                    3 -> if (index in 0 until pinnedEntries.lastIndex) pins.pin(entries, entry.key, index + 1)
+                when (actions[choice].first) {
+                    0 -> if (position >= 0) pins.remove(entries, entry.key) else pins.pin(entries, entry.key)
+                    -1 -> if (index > 0) pins.pin(entries, entry.key, index - 1) else Unit
+                    1 -> if (index in 0 until pinnedEntries.lastIndex) pins.pin(entries, entry.key, index + 1) else Unit
                 }
                 refreshPins()
-            }
-            true
+            }.setNegativeButton("Cancel", null).create()) { dismissed ->
+            if (pinMenu === dismissed) pinMenu = null
         }
-        popup.setOnDismissListener { if (pinMenu === popup) pinMenu = null }
-        pinMenu = popup
-        popup.show()
     }
 
     private fun refreshPanelChoice() {
@@ -823,7 +892,7 @@ class AndroidDesktopActivity : Activity() {
         if (!pro) {
             autoOpenPanel = false
             panelChoice = null
-            panelButton.visibility = View.GONE
+            refreshTiles()
             return
         }
         loader.execute {
@@ -831,11 +900,8 @@ class AndroidDesktopActivity : Activity() {
             main.post {
                 if (isDestroyed || !visible || generation != choiceQuery || !ownsDisplay()) return@post
                 panelChoice = choice
-                panelButton.visibility = if (choice != null && !dashboard) View.VISIBLE else View.GONE
-                if (choice != null) {
-                    panelButton.text = "Open “${choice.label}” panel"
-                    if (autoOpenPanel) openPanel(choice)
-                }
+                refreshTiles()
+                if (choice != null && autoOpenPanel) openPanel(choice)
                 autoOpenPanel = false
             }
         }
@@ -845,13 +911,14 @@ class AndroidDesktopActivity : Activity() {
         choiceQuery++
         if (dashboard) musicPane.home() else if (panelSession != null) pane.home()
         panelChoice = null
-        panelButton.visibility = View.GONE
+        refreshTiles()
         if (visible && ownsDisplay()) refreshPanelChoice()
     }
 
     private fun openPanel(entry: DesktopComponentEntry) {
         if (!pro || !ownsDisplay()) return
         autoOpenPanel = false
+        pendingAppKey = null
         revokePanel()
         if (entry.profileChrome && !dashboard) enterDashboard()
         val providerPane = if (dashboard) musicPane else pane
@@ -891,7 +958,7 @@ class AndroidDesktopActivity : Activity() {
                 }
             }
             panelSession = session
-            if (!dashboard) status.text = "Opening ${entry.label}…"
+            if (!dashboard) showOpening(entry.label)
             providerPane.openComponent(entry, session::attach)
         } catch (e: Exception) {
             providerPane.home()
@@ -916,12 +983,22 @@ class AndroidDesktopActivity : Activity() {
             return
         }
         autoOpenPanel = false
-        if (!dashboard) revokePanel() else showTarget()
-        showOpening(entry.label)
+        if (!dashboard) {
+            revokePanel()
+            pendingAppKey = entry.key
+            showOpening(entry.label)
+            updateNavigation()
+            pane.open(entry, requestedByPanel, keepPrevious = !requestedByPanel && !menu.isShown && activeAppKey != null)
+            return
+        }
         val owner = panelChoice
         val session = panelSession
-        if (!dashboard) { pane.open(entry, requestedByPanel); return }
-        if (owner?.profileChrome != true || session == null) return
+        if (owner?.profileChrome != true || session == null) {
+            showError("The panel is no longer available")
+            return
+        }
+        showTarget()
+        showOpening(entry.label)
         val current = { visible && dashboard && !isDestroyed && !isFinishing && panelPlaced &&
             panelSession === session && CarLifeState.running && ownsDisplay() }
         pane.open(entry, requestedByPanel, DesktopAppPane.DashboardLaunch(owner, allowTaskMove, current) {
@@ -947,9 +1024,7 @@ class AndroidDesktopActivity : Activity() {
         profileExposed = false
         dockHeightPx = null
         musicPane.view.visibility = View.VISIBLE
-        panelButton.visibility = View.GONE
         layoutDashboard()
-        status.text = DASHBOARD_HINT
     }
 
     private fun leaveDashboard() {
@@ -964,7 +1039,6 @@ class AndroidDesktopActivity : Activity() {
         appsWindow.layoutParams = FrameLayout.LayoutParams(-1, -1)
         sidebar.visibility = View.VISIBLE
         refreshPins()
-        panelButton.visibility = if (panelChoice != null) View.VISIBLE else View.GONE
     }
 
     // The author owns its entire screen, including the bottom bar. Android draws the
@@ -1033,16 +1107,9 @@ class AndroidDesktopActivity : Activity() {
             }.create())
     }
 
-    private fun catalogHint() = when {
-        !pro -> "Basic · Maps & Phone"
-        dashboard -> DASHBOARD_HINT
-        entries.isNotEmpty() && gridEntries.isEmpty() -> ALL_PINNED_HINT
-        else -> CATALOG_HINT
-    }
-
     private fun ownedHardwareDialog(): AlertDialog? {
         if (!visible || isDestroyed || !ownsDisplay()) return null
-        return listOf(phoneConfirmation, confirmMove, categoryChoice).firstOrNull { it?.isShowing == true }
+        return listOf(phoneConfirmation, confirmMove, categoryChoice, pinMenu).firstOrNull { it?.isShowing == true }
     }
 
     private fun dispatchDialogKey(dialog: AlertDialog, code: Int, meta: Int = 0) {
@@ -1073,8 +1140,7 @@ class AndroidDesktopActivity : Activity() {
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,
         KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
-    private fun hardwareAvailable() = visible && !isDestroyed && ownsDisplay() &&
-        pinMenu == null && categoryChoice?.isShowing != true && confirmMove?.isShowing != true && phoneConfirmation?.isShowing != true
+    private fun hardwareAvailable() = visible && !isDestroyed && ownsDisplay() && ownedHardwareDialog() == null
 
     private fun catalogTakesHardware() = hardwareAvailable() && menu.isShown && (!dashboard || targetVisible)
 
@@ -1097,35 +1163,40 @@ class AndroidDesktopActivity : Activity() {
             add(KnobTarget(DesktopKnobFocus.Item(id, point[0] + view.width / 2, point[1] + view.height / 2),
                 { view.requestFocus() }, { view.performClick() }))
         }
-        fun rows(view: android.widget.AbsListView, values: List<DesktopAppCatalog.Entry>, prefix: String, columns: Int) {
-            if (!view.isShown || values.isEmpty()) return
+        fun rows(view: android.widget.AbsListView, ids: List<String>, columns: Int, click: (Int) -> Unit) {
+            if (!view.isShown || ids.isEmpty()) return
             val point = IntArray(2); view.getLocationOnScreen(point)
             val first = view.getChildAt(0)
-            val rowHeight = first?.height?.takeIf { it > 0 } ?: if (prefix == "app:") appCardHeight() else railGeometry().itemHeight
+            val rowHeight = first?.height?.takeIf { it > 0 } ?: if (view === grid) appCardHeight() else railGeometry().itemHeight
             val gap = if (view === grid) grid.verticalSpacing else 0
             val originY = (first?.top ?: view.paddingTop) - view.firstVisiblePosition / columns * (rowHeight + gap)
             val xGap = if (view === grid) grid.horizontalSpacing else 0
             val width = ((view.width - view.paddingLeft - view.paddingRight - (columns - 1) * xGap) / columns).coerceAtLeast(1)
-            values.forEachIndexed { position, entry ->
-                val id = prefix + entry.key
+            ids.forEachIndexed { position, id ->
                 add(KnobTarget(DesktopKnobFocus.Item(id,
                     point[0] + view.paddingLeft + position % columns * (width + xGap) + width / 2,
                     point[1] + originY + position / columns * (rowHeight + gap) + rowHeight / 2), {
-                    // Selection also scrolls an off-screen row into view. Rendering uses stable IDs.
-                    view.setSelection(position)
-                }, { launchApp(entry) }))
+                    val row = view.getChildAt(position - view.firstVisiblePosition)
+                    if (row == null || row.top < view.paddingTop || row.bottom > view.height - view.paddingBottom) {
+                        view.setSelection(position)
+                    }
+                }, { click(position) }))
             }
         }
-        button("panel", panelButton)
-        button("reload", catalogRetry)
-        rows(grid, gridEntries, "app:", grid.numColumns.coerceAtLeast(1))
-        rows(rail, pinnedEntries, "rail:", 1)
+        rows(grid, gridTiles.map { it.id }, grid.numColumns.coerceAtLeast(1)) { position ->
+            gridTiles.getOrNull(position)?.let(::launchTile)
+        }
+        rows(rail, pinnedEntries.map { "rail:${it.key}" }, 1) { position ->
+            pinnedEntries.getOrNull(position)?.let { launchApp(it) }
+        }
         button("back", backButton)
         button("home", homeButton)
     }
 
     private fun paintKnob(view: View, id: String) {
-        view.foreground = if (knobFocus.visible && knobFocus.selected == id) GradientDrawable().apply {
+        val focused = knobFocus.visible && knobFocus.selected == id
+        if (focused == (view.foreground != null)) return
+        view.foreground = if (focused) GradientDrawable().apply {
             setColor(Color.TRANSPARENT)
             setStroke(dp(3).coerceAtLeast(2), InterfaceDesign.ACCENT)
             cornerRadius = dp(12).toFloat()
@@ -1134,13 +1205,12 @@ class AndroidDesktopActivity : Activity() {
 
     private fun paintKnobFocus() {
         if (!::grid.isInitialized) return
-        for (i in 0 until grid.childCount) gridEntries.getOrNull(grid.firstVisiblePosition + i)?.let {
-            paintKnob(grid.getChildAt(i), "app:" + it.key)
+        for (i in 0 until grid.childCount) gridTiles.getOrNull(grid.firstVisiblePosition + i)?.let {
+            paintKnob(grid.getChildAt(i), it.id)
         }
         for (i in 0 until rail.childCount) pinnedEntries.getOrNull(rail.firstVisiblePosition + i)?.let {
             paintKnob(rail.getChildAt(i), "rail:" + it.key)
         }
-        paintKnob(panelButton, "panel"); paintKnob(catalogRetry, "reload")
         paintKnob(backButton, "back"); paintKnob(homeButton, "home")
     }
 
@@ -1183,46 +1253,69 @@ class AndroidDesktopActivity : Activity() {
         EmbeddedSessionRegistry.isAndroidDesktop(currentDisplayId())
 
     private fun showError(message: String) {
+        showFeedback(message, 5_000, true)
+    }
+
+    private fun showFeedback(message: String, duration: Long, error: Boolean) {
         clearLaunchFeedback()
-        status.text = message
-        status.setTextColor(NewEraPalette.danger)
-        // The catalog's status is hidden while a previous app remains visible.
-        // Report failure without stealing focus or replacing the current app.
-        if (!menu.isShown) {
-            launchFeedback.text = message
-            launchFeedback.visibility = View.VISIBLE
-            main.postDelayed(hideFeedback, 5_000)
-        }
+        launchFeedback.text = message
+        launchFeedback.setTextColor(if (error) InterfaceDesign.DANGER else InterfaceDesign.TEXT)
+        launchFeedback.visibility = View.VISIBLE
+        main.postDelayed(hideFeedback, duration)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun tileIcon() = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun tileLabel() = TextView(this).apply {
+        setTextColor(InterfaceDesign.TEXT)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        gravity = Gravity.CENTER
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
 
     private inner class RailAdapter : BaseAdapter() {
         override fun getCount(): Int = pinnedEntries.size
         override fun getItem(position: Int): DesktopAppCatalog.Entry = pinnedEntries[position]
         override fun getItemId(position: Int): Long = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val icon = (convertView as? ImageView) ?: ImageView(this@AndroidDesktopActivity).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER
+            val row = (convertView as? LinearLayout) ?: LinearLayout(this@AndroidDesktopActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
                 background = touchSurface(dock = true)
+                addView(tileIcon(), LinearLayout.LayoutParams(dp(36), dp(36)))
+                addView(tileLabel().apply { maxLines = 1; textSize = 12f }, LinearLayout.LayoutParams(-1, -2))
             }
             val geometry = appliedRail ?: railGeometry()
             val height = geometry.itemHeight
-            val inset = minOf(dp(17), height / 4, geometry.width / 4)
-            icon.setPadding(inset, inset, inset, inset)
-            if (icon.layoutParams?.height != height) icon.layoutParams = android.widget.AbsListView.LayoutParams(-1, height)
+            val labelled = railLabels(geometry)
+            val inset = minOf(dp(4), height / 5, geometry.width / 5)
+            row.setPadding(inset, 0, inset, 0)
+            if (row.layoutParams?.height != height) row.layoutParams = android.widget.AbsListView.LayoutParams(-1, height)
+            val icon = row.getChildAt(0) as ImageView
+            val size = minOf(dp(if (labelled) 34 else 43), height, geometry.width - inset * 2)
+            if (icon.layoutParams.width != size) icon.layoutParams = LinearLayout.LayoutParams(size, size)
             val entry = getItem(position)
             setAppIcon(icon, entry)
-            icon.contentDescription = entry.label
-            paintKnob(icon, "rail:" + entry.key)
-            // The ListView handles taps and scrolls; a tooltip would consume the row touch.
-            return icon
+            val label = row.getChildAt(1) as TextView
+            label.text = entry.label
+            label.visibility = if (labelled) View.VISIBLE else View.GONE
+            row.contentDescription = entry.label
+            markActivePin(row, entry)
+            paintKnob(row, "rail:" + entry.key)
+            return row
         }
     }
 
     private inner class AppsAdapter : BaseAdapter() {
-        override fun getCount(): Int = gridEntries.size
-        override fun getItem(position: Int): DesktopAppCatalog.Entry = gridEntries[position]
+        override fun getCount(): Int = gridTiles.size
+        override fun getItem(position: Int): CatalogTile = gridTiles[position]
         override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -1230,23 +1323,16 @@ class AndroidDesktopActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 background = touchSurface()
-                addView(ImageView(context).apply {
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(dp(48), dp(48)))
-                addView(TextView(context).apply {
-                    setTextColor(InterfaceDesign.TEXT)
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    gravity = Gravity.CENTER
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(-1, 0, 1f))
+                addView(tileIcon(), LinearLayout.LayoutParams(dp(48), dp(48)))
+                addView(tileLabel(), LinearLayout.LayoutParams(-1, 0, 1f))
                 descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             }
             val spec = catalogSpec
+            val horizontal = spec.horizontalCards
+            val orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             val height = appCardHeight()
             val padding = dp(spec.cardPadding)
+            card.orientation = orientation
             card.setPadding(padding, padding, padding, padding)
             if (card.layoutParams?.height != height) card.layoutParams = android.widget.AbsListView.LayoutParams(-1, height)
             val icon = card.getChildAt(0) as ImageView
@@ -1254,20 +1340,36 @@ class AndroidDesktopActivity : Activity() {
             if (icon.layoutParams.width != iconSize || icon.layoutParams.height != iconSize)
                 icon.layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
             val label = card.getChildAt(1) as TextView
+            val labelWidth = if (horizontal) 0 else -1
+            if (label.layoutParams.width != labelWidth) {
+                label.layoutParams = LinearLayout.LayoutParams(labelWidth, if (horizontal) -1 else 0, 1f)
+            }
             label.textSize = spec.labelSp.toFloat()
-            label.setPadding(0, dp(spec.labelGap), 0, 0)
-            val entry = getItem(position)
-            setAppIcon(icon, entry)
-            label.text = entry.label
-            card.contentDescription = entry.label
-            paintKnob(card, "app:" + entry.key)
+            label.gravity = if (horizontal) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
+            val gap = dp(spec.labelGap)
+            label.setPadding(if (horizontal) gap else 0, if (horizontal) 0 else gap, 0, 0)
+            val tile = getItem(position)
+            when (tile) {
+                is CatalogTile.App -> {
+                    setAppIcon(icon, tile.entry)
+                    icon.imageTintList = null
+                    label.text = tile.entry.label
+                    card.contentDescription = tile.entry.label
+                }
+                is CatalogTile.Panel -> {
+                    icon.setImageResource(R.drawable.ic_open)
+                    label.text = "${tile.entry.label} panel"
+                    card.contentDescription = "Open ${tile.entry.label} panel"
+                }
+                CatalogTile.Reload -> {
+                    icon.setImageResource(R.drawable.ic_refresh)
+                    label.text = "Reload apps"
+                    card.contentDescription = "${catalogMessage()}. Reload apps"
+                }
+            }
+            if (tile !is CatalogTile.App) icon.imageTintList = android.content.res.ColorStateList.valueOf(InterfaceDesign.ACCENT)
+            paintKnob(card, tile.id)
             return card
         }
-    }
-
-    private companion object {
-        const val CATALOG_HINT = "Hold an app to pin it when parked."
-        const val ALL_PINNED_HINT = "Hold a dock icon to reorder or unpin when parked."
-        const val DASHBOARD_HINT = "Choose an app for the second window."
     }
 }

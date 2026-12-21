@@ -31,6 +31,28 @@ class DesktopLayoutPolicyTest {
             DesktopLayoutPolicy.catalog(320, 900, 1f).columns)
     }
 
+    @Test fun shortDisplaysKeepATapTargetAndMoveLabelsBesideAppIcons() {
+        val short = DesktopLayoutPolicy.catalog(540, 180, 1f)
+        val tall = DesktopLayoutPolicy.catalog(540, 500, 1f)
+        assertTrue(short.horizontalCards)
+        assertEquals(InterfaceDesign.CAR_TARGET_DP, short.cardHeight)
+        assertFalse(tall.horizontalCards)
+        assertTrue(tall.cardHeight > short.cardHeight)
+
+        val split = DesktopLayoutPolicy.catalog(360, 120, 2f)
+        assertFalse(split.header)
+        assertFalse(split.notice)
+        assertFalse(split.clock)
+        assertTrue(split.cardHeight + 2 * split.verticalEdge <= 120)
+    }
+
+    @Test fun railUsesLabelsWhenTheyCanFitBesideTouchAndIconRequirements() {
+        assertTrue(DesktopLayoutPolicy.railLabels(76, 76, 1.3f))
+        assertFalse(DesktopLayoutPolicy.railLabels(54, 76, 1f))
+        assertFalse(DesktopLayoutPolicy.railLabels(76, 56, 1f))
+        assertFalse(DesktopLayoutPolicy.railLabels(76, 76, 2f))
+    }
+
     @Test fun basicModePrioritizesTwoVisibleEssentialApps() {
         for (width in listOf(200, 320, 480, 720, 1280, 1920)) {
             val spec = DesktopLayoutPolicy.catalog(width, 720, 1f, maxColumns = 2)
@@ -53,7 +75,8 @@ class DesktopLayoutPolicyTest {
     }
 
     @Test fun textAndFocusContrastOnDesktopSurfaces() {
-        for (surface in listOf(0xff18242f.toInt(), 0xff202b35.toInt(), 0xff304653.toInt(), 0xff0a1016.toInt())) {
+        for (surface in listOf(0xff23323f.toInt(), 0xff17232e.toInt(), 0xff254351.toInt(),
+            0xff364b5c.toInt(), 0xff304653.toInt(), InterfaceDesign.BACKGROUND)) {
             assertTrue(InterfaceDesign.contrast(InterfaceDesign.TEXT, surface) >= 4.5)
             assertTrue(InterfaceDesign.contrast(InterfaceDesign.MUTED, surface) >= 4.5)
             assertTrue(InterfaceDesign.contrast(InterfaceDesign.ACCENT, surface) >= 3.0)

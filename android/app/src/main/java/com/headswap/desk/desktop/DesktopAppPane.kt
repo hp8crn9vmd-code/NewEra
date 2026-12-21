@@ -31,6 +31,7 @@ internal class DesktopAppPane(
     private val fullscreenDriveDeck: Boolean = false,
     private val ownDesktopProfile: Boolean = !fullscreenDriveDeck,
     private val guidanceVisibility: GuidancePaneVisibility? = null,
+    private val onAppRetained: (DesktopAppCatalog.Entry) -> Unit = {},
 ) : TextureView.SurfaceTextureListener {
     val view = TextureView(activity).apply {
         surfaceTextureListener = this@DesktopAppPane
@@ -42,6 +43,7 @@ internal class DesktopAppPane(
     private val uid = Process.myUid()
     @Volatile private var current: Output? = null
     private var wanted: DesktopAppCatalog.Entry? = null
+    private var keepPreviousApp = false
     private var fromPanel = false
     private var notification: com.headswap.desk.notify.HuNotificationLaunch.Ticket? = null
     data class DashboardLaunch(val provider: DesktopComponentEntry, val allowTaskMove: Boolean,
@@ -58,15 +60,18 @@ internal class DesktopAppPane(
         @Volatile var handle = 0 // Written only on the serial worker.
         @Volatile var buffer: Buffer? = null
         var appPackage: String? = null
+        var launcherApp: DesktopAppCatalog.Entry? = null
         var dashboardTarget: ComponentName? = null
         var needsFreshChild = false
     }
 
     private data class Buffer(val width: Int, val height: Int, val density: Int)
 
-    fun open(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false, dashboard: DashboardLaunch? = null) {
+    fun open(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false, dashboard: DashboardLaunch? = null,
+        keepPrevious: Boolean = false) {
         notification = null
         dashboardLaunch = dashboard
+        keepPreviousApp = keepPrevious
         fromPanel = requestedByPanel
         if (component != null) resetChild()
         component = null
@@ -82,6 +87,7 @@ internal class DesktopAppPane(
         component = null
         attachSession = null
         dashboardLaunch = null
+        keepPreviousApp = false
         fromPanel = false
         val entry = DesktopAppCatalog.Entry(ticket.action.packageName, "", ticket.action.packageName)
         wanted = entry
@@ -93,6 +99,7 @@ internal class DesktopAppPane(
         resetChild()
         notification = null
         dashboardLaunch = null
+        keepPreviousApp = false
         fromPanel = false
         component = entry
         attachSession = attach
@@ -137,6 +144,7 @@ internal class DesktopAppPane(
     fun home() {
         notification = null
         dashboardLaunch = null
+        keepPreviousApp = false
         if (component != null) resetChild()
         component = null
         attachSession = null
@@ -160,6 +168,7 @@ internal class DesktopAppPane(
         output.handle = 0
         output.buffer = null
         output.appPackage = null
+        output.launcherApp = null
         output.dashboardTarget = null
         output.needsFreshChild = false
     }
@@ -239,6 +248,7 @@ internal class DesktopAppPane(
         val provider = component
         val publicLaunch = fromPanel
         val dashboard = dashboardLaunch
+        val keepPrevious = keepPreviousApp
         val attach = attachSession
         val notificationTicket = notification
         val parent = activity.display?.displayId ?: -1
@@ -246,6 +256,7 @@ internal class DesktopAppPane(
         val height = view.height
         work.execute {
             if (output.retired || request != serial) return@execute
+            var appLaunchSent = false
             try {
                 if (notificationTicket != null) {
                     check(notificationTicket.current(activity))
@@ -305,8 +316,10 @@ internal class DesktopAppPane(
                 check(pm.queryIntentActivities(intent, 0).any { it.activityInfo?.name == entry.className })
                 configure(output, parent, entry.packageName, width, height)
                 if (request != serial || output.retired) return@execute
+                appLaunchSent = true
                 EmbeddedSessionRegistry.launch(uid, output.handle, entry.packageName, entry.className)
                 output.appPackage = entry.packageName
+                output.launcherApp = entry
                 main.post { if (!output.retired && request == serial) onOpened() }
             } catch (error: Exception) {
                 if (fullscreenDriveDeck && error is FullscreenSlotBusyException && retry < 10) {
@@ -317,9 +330,24 @@ internal class DesktopAppPane(
                 }
                 if (notificationTicket != null) Log.w(TAG, "Notification launch failed: ${error.javaClass.simpleName}")
                 else Log.w(TAG, "Cannot open ${entry.key} on the owned desktop", error)
+                val retained = output.launcherApp?.takeIf { previous ->
+                    keepPrevious && !appLaunchSent && !output.retired && request == serial && output.handle > 0 &&
+                        runCatching {
+                            EmbeddedSessionRegistry.taskState(uid, output.handle, previous.packageName) == 2
+                        }.getOrDefault(false)
+                }
                 main.post {
                     if (!output.retired && request == serial) {
-                        if (fullscreenDriveDeck) { wanted = null; request++ } else home()
+                        when {
+                            retained != null -> {
+                                wanted = retained
+                                keepPreviousApp = false
+                                request++
+                                onAppRetained(retained)
+                            }
+                            fullscreenDriveDeck -> { wanted = null; request++ }
+                            else -> home()
+                        }
                         onError("“${entry.label}” could not be opened on the desktop.")
                     }
                 }
@@ -378,7 +406,7 @@ internal class DesktopAppPane(
         val output = current ?: return home()
         val serial = request
         work.execute {
-            if (output.retired || output.handle <= 0) return@execute
+            if (output.retired || output !== current || output.handle <= 0 || request != serial) return@execute
             runCatching {
                 EmbeddedSessionRegistry.back(uid, output.handle)
                 // Back at an app's root can remove its last task, leaving the child display empty.

@@ -25,3 +25,18 @@ Unit tests validate viewport geometry and icon fit over compact, portrait, lands
 - Head-unit rotary input: select offscreen row, navigate by direction, activate, Back and Home.
 - Large font, display cutouts, system bar reveal, app launch failures and reconnection.
 - Compare launch latency, responsiveness and actual display ratios on hardware; no field measurements claimed.
+
+## Head-unit review based on NewEra 0.0.29
+
+The review followed Android Desktop from display ownership through the catalog, pinned apps, panel selection, app launch, and the return from a child window. It covered touch and rotary input, the Basic catalog, split windows, and empty and failed catalog states. The repository's historical CarLife captures establish the layout context. Current layout measurements come from the launcher policy and its tests.
+
+| Finding | Correction |
+|---|---|
+| A selected panel or a retry added a fixed row above the app grid. A short viewport could lose most of its scroll area. | Put panel and retry actions in the same scrollable catalog as apps. Short layouts place app labels beside their icons. The heading and clock yield to the controls as the viewport shrinks. |
+| Dock icons gave little context, and Back was available on Home. | Show dock labels when they fit, keep native accessibility labels on small receivers, and identify the open app with a distinct state. Back is available while opening or using an app. Home keeps its position. |
+| Dock controls were in a touch popup outside the rotary modal path. | Use the desktop's hardware-aware dialog for pinning, unpinning, and reordering. The dialog owns Back while it is open. |
+| The same text field carried loading, empty, and launch messages. Returning Home or refreshing could overwrite feedback. | Track catalog results separately from temporary launch feedback. Show reload for an empty or failed catalog, and make the app's opening or failure visible over either the catalog or the child window. |
+| A failed new launch could discard a visible app. A queued Back could outlive its target. | Keep the foreground app when the new launch fails before dispatch and the previous task is still confirmed in front. Discard Back if the task request or surface changed before the command ran. |
+| A batch of rotary detents rebuilt the catalog targets and moved the viewport for each detent. | Resolve the group against one set of targets and scroll only once to reveal the final selection. |
+
+The viewport tests cover narrow, portrait, wide and split dimensions, including 200% font scaling. The Android `desktop-knob` probe checks the rendered focus stroke and that the dock dialog captures hardware Back. Physical validation still needs a parked head unit to verify daylight readability, touch calibration, OEM overlays and the receiver's rotary mapping.

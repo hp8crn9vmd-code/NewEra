@@ -8,7 +8,9 @@ import carlife.phone.session.OutCmd
 
 import android.app.*
 import android.content.*
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.media.ImageReader
 import android.os.*
 import android.view.KeyEvent
@@ -23,10 +25,13 @@ import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.desktop.*
 import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.headswap.desk.reserve.ReserveTierAccess
+import com.headswap.desk.ui.InterfaceDesign
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** Real catalog/layout/scroll/action test; never edits or inspects a foreign application's UI. */
 internal object DesktopKnobProbe {
@@ -42,8 +47,11 @@ internal object DesktopKnobProbe {
         val oldMode = prefs.phoneScreenMode
         val oldAlive = BridgeService.alive
         val delivery = DesktopVideoDelivery()
+        var fixtureDriveStarted = false
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish"))
+            ReserveTierAccess.beginDrive(true) // The isolated catalog fixture needs the full app list.
+            fixtureDriveStarted = true
             val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
             ui = automation
             automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY,
@@ -86,12 +94,15 @@ internal object DesktopKnobProbe {
                 val service = checkNotNull(remote)
                 ImageReader.newInstance(640, 480, PixelFormat.RGBA_8888, 3).use { pixels ->
                     val drain = HandlerThread("qa-knob-images").apply { start() }
-                    val greenPixels = AtomicInteger()
+                    val focusPixels = AtomicInteger()
+                    val focusBounds = AtomicReference<Rect>()
                     val childPixels = AtomicInteger()
                     pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image ->
                         if (wirelessDashboard) delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, 1, SystemClock.elapsedRealtime())
                         else {
                             val plane = image.planes[0]
+                            val focus = focusBounds.get()
+                            val accent = InterfaceDesign.ACCENT
                             var count = 0
                             var fixtureCount = 0
                             for (y in 0 until image.height step 2) for (x in 0 until image.width step 2) {
@@ -99,10 +110,11 @@ internal object DesktopKnobProbe {
                                 val red = plane.buffer[index].toInt() and 255
                                 val green = plane.buffer[index + 1].toInt() and 255
                                 val blue = plane.buffer[index + 2].toInt() and 255
-                                if (red in 81..87 && green in 212..218 && blue in 144..150) count++
+                                if (focus?.contains(x, y) == true && red == Color.red(accent) &&
+                                    green == Color.green(accent) && blue == Color.blue(accent)) count++
                                 if (red in 4..10 && green in 88..94 && blue in 45..51) fixtureCount++
                             }
-                            greenPixels.set(count)
+                            focusPixels.set(count)
                             childPixels.set(fixtureCount)
                         }
                     } }, Handler(drain.looper))
@@ -138,17 +150,34 @@ internal object DesktopKnobProbe {
                         val last = selected()
                         check(last?.contains("KnobTarget11") == true) { "Catalog traversal skipped last entry: $last" }
                         await { catalog.lastVisiblePosition == count - 1 && catalog.firstVisiblePosition > 0 }
-                        onMain(test) { check(catalog.getChildAt(count - 1 - catalog.firstVisiblePosition).foreground != null) }
-                        await { greenPixels.get() > 5 }
-                        result.putInt("renderedFocusPixels", greenPixels.get())
+                        onMain(test) {
+                            val card = catalog.getChildAt(count - 1 - catalog.firstVisiblePosition)
+                            check(card.foreground != null)
+                            val location = IntArray(2)
+                            card.getLocationOnScreen(location)
+                            focusBounds.set(Rect(location[0], location[1] + card.height / 4,
+                                location[0] + 4, location[1] + 3 * card.height / 4))
+                        }
+                        await { focusPixels.get() > 5 }
+                        result.putInt("renderedFocusPixels", focusPixels.get())
                         result.putBoolean("semanticNextAndScroll", true)
                         service.injectTouchPoints(0, 0, intArrayOf(0), floatArrayOf(250f), floatArrayOf(10f))
                         service.injectTouchPoints(1, 0, intArrayOf(0), floatArrayOf(250f), floatArrayOf(10f))
                         await { !(field(activity, "knobFocus") as DesktopKnobFocus).visible }
-                        await { greenPixels.get() == 0 }
+                        await { focusPixels.get() == 0 }
                         rotate(-1); check(selected() == last) { "First detent after touch must reveal, not move" }
                         rotate(-1); check(selected() != last); rotate(1); check(selected() == last)
                         result.putBoolean("touchHidesAndFirstDetentReveals", true)
+                        onMain(test) {
+                            val position = count - 1
+                            val card = catalog.getChildAt(position - catalog.firstVisiblePosition)
+                            check(checkNotNull(catalog.onItemLongClickListener).onItemLongClick(catalog, card, position,
+                                catalog.adapter.getItemId(position)))
+                            val pinBack = checkNotNull(DesktopHardwareUi.captureBack(parent))
+                            check(pinBack.modal && pinBack.dispatch())
+                            check(!DesktopHardwareUi.hasModal(parent))
+                        }
+                        result.putBoolean("dockMenuOwnsHardwareBack", true)
                         shell(automation, "run-as com.newera.app.test rm -f files/knob-back.txt")
                         key(23)
                         var fixtureDisplay = -1
@@ -237,6 +266,7 @@ internal object DesktopKnobProbe {
             }
         } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
         finally {
+            if (fixtureDriveStarted) ReserveTierAccess.endDrive()
             runCatching { vdm?.close() }
             onMain(test) { phoneController?.onStop(); phone?.finish() }
             DesktopConnectionState.detach(delivery); delivery.close(); setBridgeAlive(oldAlive)
