@@ -20,4 +20,14 @@ class PhoneHomeActionPolicyTest {
         assertFalse(Action.RECHARGING.enabled)
         assertTrue(Action.DISCONNECT.stopsSession)
     }
+
+    @Test fun wirelessSetupFollowsActivationAndDoesNotReplaceSessionControls() {
+        fun action(connection: State, activated: Boolean) = PhoneHomeActionPolicy.action(
+            connection, activating = false, recharging = false, profileBlocked = false,
+            activationReady = activated, setupRemaining = false, wirelessNeedsSetup = true)
+        assertEquals(Action.SET_UP_WIFI, action(State.IDLE, true))
+        assertEquals(Action.ACTIVATE, action(State.IDLE, false))
+        assertEquals(Action.CANCEL, action(State.CONNECTING, true))
+        assertEquals(Action.DISCONNECT, action(State.CONNECTED, true))
+    }
 }

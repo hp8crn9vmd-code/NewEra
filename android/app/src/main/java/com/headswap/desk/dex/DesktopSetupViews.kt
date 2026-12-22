@@ -135,14 +135,15 @@ internal class DesktopSetupViews(private val context: Context) {
     /** A colored dot and short state word, e.g. "● Connected". */
     class StatusBadge(private val view: TextView, private val dot: GradientDrawable, private val ui: DesktopSetupViews) {
         private var shown: Pair<String, Tone>? = null
-        fun show(label: String, tone: Tone) {
+        fun show(label: String, tone: Tone, visible: Boolean) {
+            val visibility = if (visible) View.VISIBLE else View.GONE
+            if (view.visibility != visibility) view.visibility = visibility
             if (shown == label to tone) return
             shown = label to tone
             view.text = label
             val color = ui.toneColor(tone)
             view.setTextColor(color)
             dot.setColor(color)
-            view.stateDescription = label
         }
     }
 
@@ -434,10 +435,28 @@ internal class DesktopSetupViews(private val context: Context) {
         return HelpRow(row, info)
     }
 
-    class NavigationRow(val view: View, private val summary: TextView) {
+    class NavigationRow(val view: View, private val summary: TextView, private val chevron: ImageView) {
+        private var expanded: Boolean? = null
+        private var summaryValue: String? = null
+
         fun updateSummary(value: String) {
+            if (summaryValue == value) return
+            summaryValue = value
             if (summary.text.toString() != value) summary.text = value
             summary.visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
+            updateStateDescription()
+        }
+
+        fun setExpanded(open: Boolean) {
+            if (expanded == open) return
+            expanded = open
+            chevron.rotation = if (open) -90f else 90f
+            updateStateDescription()
+        }
+
+        private fun updateStateDescription() {
+            val state = expanded?.let { if (it) "Expanded" else "Collapsed" }
+            val value = listOfNotNull(summaryValue?.takeIf { it.isNotEmpty() }, state).joinToString(", ")
             if (view.stateDescription?.toString().orEmpty() != value) view.stateDescription = value.takeIf { it.isNotEmpty() }
         }
     }
@@ -472,13 +491,14 @@ internal class DesktopSetupViews(private val context: Context) {
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
         text(copy, label, 16f, true)
         val detail = text(copy, summary, 13f)
-        row.addView(ImageView(context).apply {
+        val chevron = ImageView(context).apply {
             setImageResource(com.headswap.desk.R.drawable.ic_chevron)
             imageTintList = ColorStateList.valueOf(secondary)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(10) })
+        }
+        row.addView(chevron, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(10) })
         parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        return NavigationRow(row, detail).also { it.updateSummary(summary) }
+        return NavigationRow(row, detail, chevron).also { it.updateSummary(summary) }
     }
 
     class PermissionRow(private val row: NavigationRow, private val mark: ImageView) {

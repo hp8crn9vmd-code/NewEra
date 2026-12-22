@@ -28,6 +28,10 @@ import com.headswap.desk.R
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.headswap.desk.link.car.CarLifeConnectionMode
+import com.headswap.desk.link.car.WirelessCarLife
+import com.headswap.desk.link.car.WirelessPrefs
+import com.headswap.desk.link.car.WirelessSetupActivity
 import com.headswap.desk.reserve.AdIntegrity
 import com.headswap.desk.reserve.ReserveCard
 import com.headswap.desk.shared.DesktopRenderPolicy
@@ -45,7 +49,9 @@ internal object DesktopSettingsProbe {
             if (homeOnly) {
                 checkSettings(test, homeOnly = true)
                 result.putBoolean("connectionOptionsBeforeReserve", true)
+                result.putBoolean("connectionOptionsExpandAndCollapse", true)
                 result.putBoolean("transportFailureOffersSupportAndCopy", true)
+                result.putBoolean("technicalReportExpandsOnDemand", true)
                 result.putBoolean("englishOnlyResources", true)
                 test.finish(Activity.RESULT_OK, result)
                 return
@@ -59,6 +65,8 @@ internal object DesktopSettingsProbe {
             checkMapBuffers()
             result.putString("appBuffers", "screen 160 DPI; selected app buffer 320 DPI at 2x for create and resize")
             checkSettings(test)
+            checkWirelessPrimaryAction(test)
+            result.putBoolean("wirelessHasOnePermissionOrConnectAction", true)
             result.putString("settings", "grouped settings with English labels, actual permission rows, video/audio/phone/HUD choices, Back/recreation and Reserve safety UI")
             result.putString("screenshots", "cache/newera-settings-index.png, cache/newera-settings-hud.png")
             test.finish(Activity.RESULT_OK, result)
@@ -199,14 +207,26 @@ internal object DesktopSettingsProbe {
             var root = checkNotNull(activity).window.decorView
             awaitVisibleWindow(test, root)
 
-            onUi(test) {
-                checkHomeWorkflows(root)
-                if (!homeOnly) root.navigation("Settings").performClick()
-            }
-            if (homeOnly) return
+            onUi(test) { checkHomeWorkflows(root) }
             test.waitForIdleSync()
-            onUi(test) { checkIndex(root) }
-            saveScreenshot(test, "newera-settings-index.png")
+            if (homeOnly) saveScreenshot(test, root, "newera-phone-home-reviewed.png")
+            if (homeOnly) return
+            onUi(test) {
+                check(root.navigation("Connection options").performClick())
+                check(root.navigation("Settings").performClick())
+            }
+            test.waitForIdleSync()
+            onUi(test) {
+                checkIndex(root)
+                val back = root.navigation("Back")
+                val scroll = root.nodes().filterIsInstance<ScrollView>().first { it.isShown }
+                val before = IntArray(2).also(back::getLocationInWindow)
+                check(back !in scroll.nodes()) { "Settings Back must be outside the scrolling content" }
+                scroll.scrollTo(0, scroll.getChildAt(0).height)
+                check(IntArray(2).also(back::getLocationInWindow).contentEquals(before))
+                scroll.scrollTo(0, 0)
+            }
+            saveScreenshot(test, root, "newera-settings-index.png")
 
             onUi(test) {
                 root.navigation("Video and display").performClick()
@@ -255,7 +275,7 @@ internal object DesktopSettingsProbe {
                 street.performClick(); check(AaPrefs(context).metaNaviStreetNames == before)
             }
             test.waitForIdleSync()
-            saveScreenshot(test, "newera-settings-hud.png")
+            saveScreenshot(test, root, "newera-settings-hud.png")
             onUi(test) {
                 root.navigation("Back").performClick()
                 root.navigation("App permissions").performClick()
@@ -289,6 +309,8 @@ internal object DesktopSettingsProbe {
                 root.navigation("Back").performClick()
                 root.navigation("Back").performClick()
                 check(root.navigation("Settings").isShown)
+                check(root.navigation("Connection options").stateDescription.toString().contains("Expanded"))
+                check(root.choice("Profile:").isShown)
             }
         } finally {
             onUi(test) { activity?.finish() }
@@ -311,9 +333,19 @@ internal object DesktopSettingsProbe {
 
     private fun checkHomeWorkflows(root: View) {
         val reserve = root.nodes().filterIsInstance<ReserveCard>().first()
-        val options = root.nodes().filterIsInstance<TextView>().first { it.isShown && it.text == "Connection options" }
+        val options = root.navigation("Connection options")
         fun top(view: View): Int = IntArray(2).also(view::getLocationInWindow)[1]
         check(top(options) < top(reserve)) { "Connection options should be before Drive Reserve" }
+        check(options.stateDescription.toString().contains("Android Desktop"))
+        check(options.stateDescription.toString().contains("Collapsed"))
+        check(!root.choice("Profile:").isShown && !root.choice("Connection:").isShown)
+        check(options.performClick())
+        check(options.stateDescription.toString().contains("Expanded"))
+        check(root.choice("Profile:").isShown && root.choice("Connection:").isShown)
+        check(options.performClick() && !root.choice("Profile:").isShown)
+        if (root.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Activate NewEra" }) {
+            check(root.nodes().none { it.isShown && (it as? TextView)?.text == "Tap Connect to start." })
+        }
         check(root.nodes().none { it.isShown && (it as? TextView)?.text == "Allow restricted settings" })
         check(reserve.nodes().filterIsInstance<TextView>().any { it.text.toString().startsWith("Test reserve ·") })
         check(reserve.nodes().filterIsInstance<TextView>().none { "modules" in it.text.toString() })
@@ -341,6 +373,12 @@ internal object DesktopSettingsProbe {
                 window.nodes().filterIsInstance<Button>().any { it.text == "Copy report" }
             }
             check(dialog.nodes().filterIsInstance<Button>().any { it.text == "Copy report & open support" })
+            check(dialog.nodes().filterIsInstance<TextView>().any { it.text.toString().contains("The video request did not complete") })
+            val details = dialog.navigation("Reward video diagnostics")
+            val report = dialog.nodes().filterIsInstance<TextView>().first { it.text.toString().contains("Result: TRANSPORT") }
+            check(!report.isShown && details.stateDescription.toString().contains("Collapsed"))
+            check(details.performClick() && report.isShown)
+            check(details.performClick() && !report.isShown)
             dialog.nodes().filterIsInstance<Button>().first { it.text == "Cancel" }.performClick()
         } finally {
             diagnostic.set(controller, saved)
@@ -364,6 +402,29 @@ internal object DesktopSettingsProbe {
                 check(page.window.decorView.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Add app" })
             }
         } finally { onUi(test) { page.finish() }; awaitVisibleWindow(test, root) }
+    }
+
+    private fun checkWirelessPrimaryAction(test: Instrumentation) {
+        val context = test.targetContext
+        val prefs = WirelessPrefs(context)
+        val previous = prefs.mode
+        var page: Activity? = null
+        try {
+            prefs.mode = CarLifeConnectionMode.WIFI
+            page = test.startActivitySync(Intent(context, WirelessSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val root = page.window.decorView
+            awaitVisibleWindow(test, root)
+            onUi(test) {
+                val actions = root.nodes().filterIsInstance<Button>().filter { it.isShown }.map { it.text.toString() }.toList()
+                val expected = if (WirelessCarLife.missingPermissions(context).isEmpty()) "Connect over Wi-Fi"
+                else "Allow connection permissions"
+                check(actions.filter { it in listOf("Connect over Wi-Fi", "Allow connection permissions", "Open app permissions") } ==
+                    listOf(expected))
+            }
+        } finally {
+            onUi(test) { page?.finish() }
+            prefs.mode = previous
+        }
     }
 
     private fun checkOnboarding(test: Instrumentation, root: View) {
@@ -406,9 +467,10 @@ internal object DesktopSettingsProbe {
         }
     }
 
-    private fun saveScreenshot(test: Instrumentation, name: String) {
-        val bitmap = checkNotNull(test.uiAutomation.takeScreenshot())
+    private fun saveScreenshot(test: Instrumentation, root: View, name: String) = onUi(test) {
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         try {
+            root.draw(android.graphics.Canvas(bitmap))
             java.io.File(test.targetContext.cacheDir, name).outputStream().use {
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             }

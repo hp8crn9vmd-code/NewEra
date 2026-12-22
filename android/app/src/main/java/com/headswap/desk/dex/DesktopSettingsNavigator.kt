@@ -12,6 +12,7 @@ internal class DesktopSettingsNavigator(
     private val ui: DesktopSetupViews,
     private val scroll: ScrollView,
     container: LinearLayout,
+    header: LinearLayout,
     private val exit: () -> Unit,
 ) {
     private data class Page(val title: String, val body: LinearLayout, val summary: DesktopSetupViews.NavigationRow)
@@ -26,7 +27,7 @@ internal class DesktopSettingsNavigator(
     private var revision = 0
 
     init {
-        heading = ui.pageHeader(container, container.context.getString(R.string.ux_settings), back = ::back).apply {
+        heading = ui.pageHeader(header, container.context.getString(R.string.ux_settings), back = ::back).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         index = ui.group(container)

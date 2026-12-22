@@ -10,6 +10,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import com.headswap.desk.dex.NewEraPalette
+import com.headswap.desk.dex.DesktopSetupViews
 import com.headswap.desk.ui.InterfaceDesign
 import android.view.View
 import android.view.Gravity
@@ -181,8 +182,9 @@ internal class ReserveCard(
         diagnostics.visibility = View.GONE
         diagnostics.setOnClickListener {
             if (controller.isBusy() || blockedReason().let { it != null && it != ReserveBlock.AUTO_CONNECT }) return@setOnClickListener
+            val failure = controller.diagnosticFailure() ?: return@setOnClickListener
             val report = controller.diagnosticReport() ?: return@setOnClickListener
-            showAdHelp(report)
+            showAdHelp(failure, report)
         }
         addView(diagnostics, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         privacy.setText(R.string.ux_ad_privacy)
@@ -195,20 +197,45 @@ internal class ReserveCard(
         addView(privacy, LayoutParams(-1, -2).apply { topMargin = dp(8) })
     }
 
-    private fun showAdHelp(report: String) {
-        android.app.AlertDialog.Builder(activity)
-            .setTitle(R.string.ux_ad_diagnostics)
-            .setMessage(report)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(R.string.ux_ad_copy) { _, _ -> copyDiagnostic(report) }
-            .setPositiveButton(R.string.ux_ad_open_support) { _, _ ->
-                copyDiagnostic(report)
-                val support = Intent(Intent.ACTION_VIEW, Uri.parse("https://support.start.io/hc/en-us/requests/new"))
-                runCatching { activity.startActivity(support) }.onFailure {
-                    Toast.makeText(activity, R.string.ux_ad_support_unavailable, Toast.LENGTH_LONG).show()
-                }
+    private fun showAdHelp(failure: AdIntegrity.Failure, report: String) {
+        val ui = DesktopSetupViews(activity)
+        val body = ui.column().apply { setPadding(dp(24), dp(8), dp(24), dp(16)) }
+        ui.text(body, when (failure) {
+            AdIntegrity.Failure.TRANSPORT, AdIntegrity.Failure.NETWORK ->
+                "The video request did not complete. Check the connection and retry. If it keeps failing, include the report when contacting Start.io."
+            AdIntegrity.Failure.NO_FILL ->
+                "A reward video is unavailable for this request. Try again later."
+            else ->
+                "The reward video could not start or finish. Retry, or include the report when contacting Start.io."
+        }, 15f)
+        lateinit var dialog: android.app.AlertDialog
+        ui.button(body, activity.getString(R.string.ux_ad_open_support), DesktopSetupViews.Emphasis.PRIMARY) {
+            copyDiagnostic(report)
+            dialog.dismiss()
+            val support = Intent(Intent.ACTION_VIEW, Uri.parse("https://support.start.io/hc/en-us/requests/new"))
+            runCatching { activity.startActivity(support) }.onFailure {
+                Toast.makeText(activity, R.string.ux_ad_support_unavailable, Toast.LENGTH_LONG).show()
             }
-            .show()
+        }
+        ui.button(body, activity.getString(R.string.ux_ad_copy)) { copyDiagnostic(report) }
+        lateinit var details: TextView
+        lateinit var reportRow: DesktopSetupViews.NavigationRow
+        reportRow = ui.navigation(body, activity.getString(R.string.ux_ad_diagnostics)) {
+            val open = details.visibility == View.GONE
+            details.visibility = if (open) View.VISIBLE else View.GONE
+            reportRow.setExpanded(open)
+        }
+        reportRow.setExpanded(false)
+        details = ui.text(body, report, 14f).apply {
+            visibility = View.GONE
+            setTextIsSelectable(true)
+        }
+        dialog = android.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.ux_ad_help)
+            .setView(ScrollView(activity).apply { addView(body) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.show()
     }
 
     private fun copyDiagnostic(report: String) {

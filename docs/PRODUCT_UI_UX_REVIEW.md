@@ -24,3 +24,17 @@ New pure policy tests cover next-action priority, exact millisecond boundary, ca
 - Confirm accessibility with TalkBack and physical control, no overlap/clipping at enlarged system text. Verify actual receiver and underlying third-party app behavior separately.
 
 Do not mark field acceptance complete without device evidence.
+
+## Follow-up review of the phone interface
+
+The phone uses native controls, a consistent dark palette, a prominent next action, and grouped settings with explanatory text. Drive Reserve already separates test rewards, privacy controls, eligibility, and the sanitized Start.io report.
+
+| Workflow | Strength | Problem observed | Implemented improvement |
+|---|---|---|---|
+| Activation and connection | One primary button reflects the current operation. | The idle status could say Tap Connect while the button offered activation. The status badge and headline could also repeat each other. | Make routine setup guidance match activation, setup, profile selection, and Wi-Fi prerequisites. Keep specific progress and failure messages visible. Announce a repeated status only once. |
+| Options and balance | Profile, transport, and automatic connection have dedicated controls and explanations. | Keeping every option expanded pushed Drive Reserve farther below the fold. A profile lock explanation was updated but stayed hidden. | Show the current profile and transport in a compact disclosure. Keep the controls and lock explanation one tap away. Restore the disclosure and the Home scroll position when the activity is recreated. |
+| Settings | Routes have clear titles and existing section history. | The Back button disappeared when a long section was scrolled. | Keep the Settings header and Back control above the scroll area. Preserve position and section history when navigating. |
+| Wireless setup | The page already provides native Android permissions and a route to configure the head unit. | Connect and Allow competed for attention. A permission Android no longer prompts for could leave the user repeating the same action. | Show one primary action for the current permission state. Offer Android app permissions after a blocked request, and expose wireless setup directly from Home when it is needed. |
+| Ad recovery | The report preserves useful, sanitized request details. | Ad help opened on a long technical report. | Show a plain-language explanation first, with expandable diagnostics, a separate copy action, and the option to copy the report and open Start.io's support form. |
+
+The phone and car interfaces continue to ship in English. The localization draft remains in the documentation. The phone UI probe covers the disclosure, the pinned Settings header, recreation, a simulated ad transport failure, and the technical report disclosure. Actual connection and ad delivery depend on the receiving hardware and Start.io production service.

@@ -4,11 +4,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
+import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import com.headswap.desk.AppLocale
@@ -17,12 +19,21 @@ import com.headswap.desk.dex.DesktopSetupViews
 
 /** Configuration only. The foreground BridgeService owns all connection resources. */
 class WirelessSetupActivity : Activity() {
+    private enum class ConnectionAction(val label: String) {
+        CONNECT("Connect over Wi-Fi"),
+        ALLOW("Allow connection permissions"),
+        APP_SETTINGS("Open app permissions"),
+    }
+
     private lateinit var ui: DesktopSetupViews
     private lateinit var status: TextView
+    private lateinit var connectionButton: Button
+    private var connectionAction = ConnectionAction.CONNECT
     private lateinit var selectedCar: TextView
     private lateinit var network: TextView
     private val main = Handler(Looper.getMainLooper())
     private var afterPermission: (() -> Unit)? = null
+    private var permissionSettingsNeeded = false
     private val refresh = object : Runnable {
         override fun run() { updateStatus(); main.postDelayed(this, 1000) }
     }
@@ -31,6 +42,7 @@ class WirelessSetupActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        permissionSettingsNeeded = state?.getBoolean("permission_settings_needed") == true
         ui = DesktopSetupViews(this)
         val content = ui.column().apply { setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
         setContentView(ui.phoneScroll(this, content))
@@ -42,8 +54,13 @@ class WirelessSetupActivity : Activity() {
             updateStatus()
         }
         status = ui.text(connection, "", 16f, true).apply { accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        ui.button(connection, "Connect over Wi-Fi", DesktopSetupViews.Emphasis.PRIMARY) { withPermissions { WirelessCarLife.startReady(this); updateStatus() } }
-        ui.button(connection, "Allow connection") { withPermissions { updateStatus() } }
+        connectionButton = ui.button(connection, connectionAction.label, DesktopSetupViews.Emphasis.PRIMARY) {
+            when (connectionAction) {
+                ConnectionAction.CONNECT -> withPermissions { WirelessCarLife.startReady(this); updateStatus() }
+                ConnectionAction.ALLOW -> withPermissions { updateStatus() }
+                ConnectionAction.APP_SETTINGS -> openAppPermissions()
+            }
+        }
         ui.text(connection, "Turn on the phone's Wi-Fi and Bluetooth. Open wireless CarLife on the head unit. The connection, video and audio are carried over Wi-Fi.", 13f)
         val shortcuts = ui.buttonRow(connection)
         ui.inRow(ui.button(shortcuts, "Wi-Fi", DesktopSetupViews.Emphasis.QUIET) { openSettings(Settings.Panel.ACTION_WIFI) }, first = true)
@@ -77,15 +94,34 @@ class WirelessSetupActivity : Activity() {
 
     override fun onResume() { super.onResume(); main.removeCallbacks(refresh); main.post(refresh) }
     override fun onPause() { main.removeCallbacks(refresh); super.onPause() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("permission_settings_needed", permissionSettingsNeeded)
+        super.onSaveInstanceState(outState)
+    }
 
     private fun updateStatus() {
         if (!::status.isInitialized) return
-        val message = WirelessCarLife.unavailableReason(this) ?: when {
-            CarLifeState.wirelessSession && CarLifeState.running -> "CarLife connected over Wi-Fi"
+        val wirelessEnabled = WirelessPrefs(this).enabled
+        val permissionsMissing = wirelessEnabled && WirelessCarLife.missingPermissions(this).isNotEmpty()
+        if (wirelessEnabled && !permissionsMissing) permissionSettingsNeeded = false
+        val connected = CarLifeState.wirelessSession && CarLifeState.running
+        val unavailable = WirelessCarLife.unavailableReason(this)
+        connectionAction = when {
+            connected || !permissionsMissing -> ConnectionAction.CONNECT
+            permissionSettingsNeeded -> ConnectionAction.APP_SETTINGS
+            else -> ConnectionAction.ALLOW
+        }
+        val message = when {
+            connected -> "CarLife connected over Wi-Fi"
+            connectionAction == ConnectionAction.APP_SETTINGS -> "Allow the required permissions in Android app settings."
+            unavailable != null -> unavailable
             CarLifeState.wireless != null -> CarLifeState.wireless
             else -> "Ready to connect"
         }
         if (status.text.toString() != message) status.text = message
+        if (connectionButton.text.toString() != connectionAction.label) connectionButton.text = connectionAction.label
+        val enabled = wirelessEnabled && !connected && (permissionsMissing || unavailable == null)
+        if (connectionButton.isEnabled != enabled) connectionButton.isEnabled = enabled
         val carText = CarProfile(this).let { it.btName ?: if (it.isSet) "Head unit selected" else "No head unit selected yet" }
         val networkText = CarWifi(this).ssid?.let { "Saved network: $it" } ?: "No network set manually"
         if (selectedCar.text.toString() != carText) selectedCar.text = carText
@@ -111,6 +147,7 @@ class WirelessSetupActivity : Activity() {
         }
         val missing = WirelessCarLife.missingPermissions(this)
         if (missing.isEmpty()) { action(); return }
+        if (permissionSettingsNeeded) { openAppPermissions(); return }
         afterPermission = action
         requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
     }
@@ -120,9 +157,22 @@ class WirelessSetupActivity : Activity() {
         if (requestCode != REQUEST_PERMISSIONS) return
         val next = afterPermission
         afterPermission = null
+        permissionSettingsNeeded = permissions.zip(grantResults.toList()).any { (permission, result) ->
+            result != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(permission)
+        }
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } &&
             WirelessCarLife.missingPermissions(this).isEmpty()) next?.invoke()
         updateStatus()
+    }
+
+    private fun openAppPermissions() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }.onFailure {
+            AlertDialog.Builder(this).setTitle("App permissions")
+                .setMessage("Open Android Settings, find NewEra under Apps, then open Permissions.")
+                .setPositiveButton("OK", null).show()
+        }
     }
 
     @Deprecated("Deprecated in Java")
