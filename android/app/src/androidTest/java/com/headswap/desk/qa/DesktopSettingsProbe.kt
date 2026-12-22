@@ -338,11 +338,17 @@ internal object DesktopSettingsProbe {
         check(top(options) < top(reserve)) { "Connection options should be before Drive Reserve" }
         check(options.stateDescription.toString().contains("Android Desktop"))
         check(options.stateDescription.toString().contains("Collapsed"))
-        check(!root.choice("Profile:").isShown && !root.choice("Connection:").isShown)
+        val profile = root.nodes().filterIsInstance<Button>().first {
+            it.contentDescription?.toString()?.startsWith("Profile:") == true
+        }
+        val transport = root.nodes().filterIsInstance<Button>().first {
+            it.contentDescription?.toString()?.startsWith("Connection:") == true
+        }
+        check(!profile.isShown && !transport.isShown)
         check(options.performClick())
         check(options.stateDescription.toString().contains("Expanded"))
-        check(root.choice("Profile:").isShown && root.choice("Connection:").isShown)
-        check(options.performClick() && !root.choice("Profile:").isShown)
+        check(profile.isShown && transport.isShown)
+        check(options.performClick() && !profile.isShown && !transport.isShown)
         if (root.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Activate NewEra" }) {
             check(root.nodes().none { it.isShown && (it as? TextView)?.text == "Tap Connect to start." })
         }
