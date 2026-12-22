@@ -53,7 +53,8 @@ class InterfaceDesignTest {
 
     @Test fun compactAndLargeFontReserveUseNativeText() {
         assertFalse(InterfaceDesign.accessibleReserveLayout(1f, 360))
+        assertFalse(InterfaceDesign.accessibleReserveLayout(1f, 288))
         assertTrue(InterfaceDesign.accessibleReserveLayout(1.3f, 360))
-        assertTrue(InterfaceDesign.accessibleReserveLayout(1f, 320))
+        assertTrue(InterfaceDesign.accessibleReserveLayout(1f, 264))
     }
 }

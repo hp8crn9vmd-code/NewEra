@@ -7,6 +7,19 @@ internal data class ReserveSnapshot(val millis: Long, val readable: Boolean, val
         millis <= (ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) * 1000
 }
 
+/** Both meter layouts show the same remaining time in one segment per reward. */
+internal class ReserveMeter(seconds: Long) {
+    private val remaining = seconds.coerceIn(0, ReservePolicy.CAPACITY_SECONDS)
+    val percentage = (remaining * 100 / ReservePolicy.CAPACITY_SECONDS).toInt()
+
+    fun fill(segment: Int): Float =
+        ((remaining - segment * ReservePolicy.REWARD_SECONDS) / ReservePolicy.REWARD_SECONDS.toFloat()).coerceIn(0f, 1f)
+
+    companion object {
+        val segmentCount = (ReservePolicy.CAPACITY_SECONDS / ReservePolicy.REWARD_SECONDS).toInt()
+    }
+}
+
 internal object ReservePresentation {
     enum class Action(val label: String, val enabled: Boolean) {
         WATCH("Recharge Reserve +12h", true), DISABLE_AUTO("Turn off automatic connection", true),

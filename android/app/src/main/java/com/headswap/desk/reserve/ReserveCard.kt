@@ -29,13 +29,15 @@ internal class ReserveCard(
     private val store = ReserveTestStore(activity)
     private val localStore = LocalReserveStore(activity)
     private val gauge = Gauge()
-    private val accessibleLayout = InterfaceDesign.accessibleReserveLayout(
-        resources.configuration.fontScale, resources.configuration.screenWidthDp)
+    private val instrument = FrameLayout(activity)
+    private val compactProgress = SegmentBar()
+    private var compactLayout: Boolean? = null
+    private var meter = ReserveMeter(0)
     private val nativeTimer = TextView(activity)
     private val nativeState = TextView(activity)
+    private val capacity = TextView(activity)
     private val status = TextView(activity)
     private val sessionNote = TextView(activity)
-    private val compactProgress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal)
     private val recharge = Button(activity)
     private val privacy = Button(activity)
     private val diagnostics = Button(activity)
@@ -43,6 +45,7 @@ internal class ReserveCard(
     private val intro = activity.getString(if (ReserveTestAds.PRODUCTION_ENABLED) R.string.ux_reserve_intro else R.string.ux_reserve_test_intro)
     private var lastStatus = intro
     private var renderedSeconds = -1L
+    private var renderedReadable: Boolean? = null
     private var disposed = false
     private val controller = ReserveTestAds(activity, safe, {
         blockedReason().let { it == null || it == ReserveBlock.AUTO_CONNECT }
@@ -58,7 +61,7 @@ internal class ReserveCard(
         }
     }
 
-    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
     private fun label(value: String, size: Float, color: Int) = TextView(activity).apply {
         text = value
         textSize = size
@@ -68,35 +71,41 @@ internal class ReserveCard(
 
     init {
         orientation = VERTICAL
-        gravity = android.view.Gravity.CENTER_HORIZONTAL
-        setPadding(dp(16), dp(16), dp(16), dp(14))
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(16), dp(18), dp(16), dp(12))
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(NewEraPalette.surfaceRaised, NewEraPalette.background)).apply {
-            cornerRadius = dp(20).toFloat()
-            setStroke(dp(1), NewEraPalette.outline)
+            intArrayOf(0xff151e27.toInt(), NewEraPalette.background)).apply {
+            cornerRadius = dp(24).toFloat()
+            setStroke(dp(1), 0xff344451.toInt())
         }
         val brandRow = LinearLayout(activity).apply {
             orientation = HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        brandRow.addView(Shield().apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-            LayoutParams(dp(22), dp(24)))
-        brandRow.addView(label(activity.getString(R.string.ux_reserve), 19f, NewEraPalette.textPrimary).apply {
+        brandRow.addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_shield)
+            imageTintList = ColorStateList.valueOf(NewEraPalette.accent)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LayoutParams(dp(21), dp(21)))
+        brandRow.addView(label(activity.getString(R.string.ux_reserve), 14f, NewEraPalette.textPrimary).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setPaddingRelative(dp(10), 0, 0, 0)
+            isAllCaps = true
+            letterSpacing = .14f
             isAccessibilityHeading = true
         }, LayoutParams(0, -2, 1f))
         addView(brandRow, LayoutParams(-1, -2))
         if (!ReserveTestAds.PRODUCTION_ENABLED) {
-            addView(label(activity.getString(R.string.ux_reserve_test), 12f, NewEraPalette.textSecondary).apply {
-                setPadding(0, dp(10), 0, 0)
-            }, LayoutParams(-1, -2))
+            addView(label(activity.getString(R.string.ux_reserve_test), 12f, NewEraPalette.textSecondary),
+                LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
         nativeTimer.apply {
-            textSize = if (accessibleLayout) 26f else 22f
+            textSize = 36f
             textDirection = View.TEXT_DIRECTION_LTR
-            typeface = Typeface.MONOSPACE
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            fontFeatureSettings = "'tnum'"
+            includeFontPadding = false
             gravity = Gravity.CENTER
             setTextColor(NewEraPalette.textPrimary)
         }
@@ -104,29 +113,32 @@ internal class ReserveCard(
             orientation = VERTICAL
             gravity = Gravity.CENTER
             addView(nativeTimer, LayoutParams(-1, -2))
-            addView(label(activity.getString(R.string.ux_reserve_time), 13f, NewEraPalette.textSecondary), LayoutParams(-1, -2))
+            addView(label(activity.getString(R.string.ux_reserve_time), 11f, NewEraPalette.textSecondary).apply {
+                isAllCaps = true
+                letterSpacing = .12f
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setPadding(0, dp(4), 0, 0)
+            }, LayoutParams(-1, -2))
         }
-        if (accessibleLayout) {
-            addView(timerGroup, LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(4) })
-            compactProgress.max = ReservePolicy.CAPACITY_SECONDS.toInt()
-            compactProgress.progressTintList = ColorStateList.valueOf(NewEraPalette.accent)
-            compactProgress.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            addView(compactProgress, LayoutParams(-1, dp(6)).apply { bottomMargin = dp(8) })
-        } else {
-            val dial = FrameLayout(activity)
-            dial.addView(gauge.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-                FrameLayout.LayoutParams(-1, -1))
-            dial.addView(timerGroup, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-            addView(dial, LayoutParams(-1, dp(164)))
-        }
+        instrument.addView(gauge, FrameLayout.LayoutParams(-1, -1))
+        instrument.addView(timerGroup, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        addView(instrument, LayoutParams(-1, dp(218)).apply { topMargin = dp(12) })
+        addView(compactProgress, LayoutParams(-1, dp(6)).apply { topMargin = dp(12); bottomMargin = dp(12) })
         nativeState.apply {
-            textSize = 15f
+            textSize = 13f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             setTextColor(NewEraPalette.textPrimary)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        addView(nativeState, LayoutParams(-1, -2))
+        addView(nativeState, LayoutParams(-2, -2))
+        capacity.apply {
+            textSize = 12f
+            setTextColor(NewEraPalette.textSecondary)
+            gravity = Gravity.CENTER
+        }
+        addView(capacity, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         sessionNote.apply {
             textSize = 13f
             gravity = Gravity.CENTER
@@ -137,7 +149,7 @@ internal class ReserveCard(
         addView(sessionNote, LayoutParams(-1, -2))
         status.apply {
             text = lastStatus
-            setTextColor(0xffb6cbd8.toInt())
+            setTextColor(NewEraPalette.textSecondary)
             textSize = 13f
             gravity = android.view.Gravity.CENTER
             setPadding(0, dp(4), 0, dp(10))
@@ -148,11 +160,14 @@ internal class ReserveCard(
         recharge.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, PlayMark(), null)
         recharge.compoundDrawablePadding = dp(8)
         recharge.isAllCaps = false
-        recharge.setTextColor(0xff14212c.toInt())
+        recharge.setTextColor(NewEraPalette.onAccent)
         recharge.backgroundTintList = null
         recharge.background = RippleDrawable(ColorStateList.valueOf(0x30101820),
             GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xffdce7ee.toInt(), 0xffaebfcc.toInt())).apply { cornerRadius = dp(18).toFloat() }, null)
+                intArrayOf(0xffe4edf5.toInt(), 0xffadbfcf.toInt())).apply {
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), 0xffd6e3ed.toInt())
+            }, null)
         recharge.setPadding(dp(14), dp(10), dp(14), dp(10))
         recharge.setSingleLine(false)
         recharge.minHeight = dp(56)
@@ -175,7 +190,7 @@ internal class ReserveCard(
                     .show()
             }
         }
-        addView(recharge, LayoutParams(-1, -2))
+        addView(recharge, LayoutParams(-1, -2).apply { topMargin = dp(12) })
         diagnostics.setText(R.string.ux_ad_help)
         diagnostics.isAllCaps = false
         styleSecondary(diagnostics)
@@ -260,31 +275,58 @@ internal class ReserveCard(
         button.stateListAnimator = null
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val measuredWidthDp = if (View.MeasureSpec.getMode(widthMeasureSpec) == View.MeasureSpec.UNSPECIFIED)
+            resources.configuration.screenWidthDp
+        else (View.MeasureSpec.getSize(widthMeasureSpec) / resources.displayMetrics.density).toInt()
+        val compact = InterfaceDesign.accessibleReserveLayout(resources.configuration.fontScale, measuredWidthDp)
+        if (compactLayout != compact) {
+            compactLayout = compact
+            instrument.layoutParams.height = if (compact) LayoutParams.WRAP_CONTENT else dp(218)
+            gauge.visibility = if (compact) View.GONE else View.VISIBLE
+            compactProgress.visibility = if (compact) View.VISIBLE else View.GONE
+            nativeTimer.textSize = if (compact) 25f else 36f
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     fun refresh() {
         val snapshot = if (ReserveTestAds.PRODUCTION_ENABLED) localStore.snapshot()
             else ReserveSnapshot(store.remaining() * 1000, true, true)
         val seconds = snapshot.seconds
-        if (renderedSeconds != seconds) {
+        if (renderedSeconds != seconds || renderedReadable != snapshot.readable) {
             renderedSeconds = seconds
-            nativeTimer.text = String.format(resources.configuration.locales[0] ?: Locale.getDefault(),
-                "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
-            nativeTimer.contentDescription = activity.getString(R.string.ux_reserve_accessible_time,
-                seconds / 3600, seconds / 60 % 60, seconds % 60)
-            if (accessibleLayout) compactProgress.progress = seconds.toInt()
-            else {
-                gauge.seconds = seconds
-                gauge.invalidate()
-            }
+            renderedReadable = snapshot.readable
+            meter = ReserveMeter(if (snapshot.readable) seconds else 0)
+            nativeTimer.text = if (snapshot.readable)
+                String.format(resources.configuration.locales[0] ?: Locale.getDefault(),
+                    "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+            else "—"
+            nativeTimer.contentDescription = if (snapshot.readable)
+                activity.getString(R.string.ux_reserve_accessible_time, seconds / 3600, seconds / 60 % 60, seconds % 60)
+            else activity.getString(R.string.ux_reserve_unavailable)
+            val percent = "${meter.percentage}% reserve capacity"
+            if (capacity.text.toString() != percent) capacity.text = percent
+            capacity.visibility = if (snapshot.readable) View.VISIBLE else View.GONE
+            gauge.invalidate()
+            compactProgress.invalidate()
         }
-        val pro = seconds > 0L
+        val pro = snapshot.readable && seconds > 0L
         val state = activity.getString(when {
             !snapshot.readable -> R.string.ux_reserve_unavailable
             !pro -> R.string.ux_reserve_basic
             ReserveTestAds.PRODUCTION_ENABLED -> R.string.ux_reserve_pro
             else -> R.string.ux_reserve_test_active
         })
-        if (nativeState.text.toString() != state) nativeState.text = state
-        nativeState.setTextColor(if (pro) NewEraPalette.success else NewEraPalette.textPrimary)
+        if (nativeState.text.toString() != state) {
+            nativeState.text = state
+            nativeState.setTextColor(if (pro) NewEraPalette.success else NewEraPalette.textPrimary)
+            nativeState.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(16).toFloat()
+                setColor(if (pro) 0xff1b302e.toInt() else 0xff1f2b36.toInt())
+            }
+        }
         val continuingPro = CarLifeState.running && !pro && ReserveTierAccess.drivingPro(activity)
         sessionNote.visibility = if (continuingPro) View.VISIBLE else View.GONE
         if (continuingPro && sessionNote.text.isEmpty())
@@ -319,6 +361,10 @@ internal class ReserveCard(
         privacy.isEnabled = !busy && (reason == null || reason == ReserveBlock.AUTO_CONNECT)
         recharge.isEnabled = uiState.action.enabled
         if (status.text.toString() != message) status.text = message
+        status.visibility = if (uiState.action == ReservePresentation.Action.WATCH && message == intro) View.GONE else View.VISIBLE
+        val messageColor = if (!busy && failure != null && uiState.action == ReservePresentation.Action.WATCH)
+            NewEraPalette.warning else NewEraPalette.textSecondary
+        if (status.currentTextColor != messageColor) status.setTextColor(messageColor)
         recharge.alpha = if (recharge.isEnabled) 1f else .58f
         recharge.contentDescription = if (recharge.isEnabled) actionLabel else message
         recharge.stateDescription = if (busy) lastStatus else null
@@ -373,68 +419,90 @@ internal class ReserveCard(
         override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
-    private inner class Shield : View(activity) {
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xff92b8b2.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = dp(2).toFloat()
-            strokeJoin = Paint.Join.ROUND
-            strokeCap = Paint.Cap.ROUND
+    private inner class SegmentBar : View(activity) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+
         override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat()
-            val h = height.toFloat()
-            val outline = Path().apply {
-                moveTo(w*.5f,h*.12f)
-                lineTo(w*.85f,h*.27f)
-                lineTo(w*.82f,h*.58f)
-                quadTo(w*.76f,h*.79f,w*.5f,h*.9f)
-                quadTo(w*.24f,h*.79f,w*.18f,h*.58f)
-                lineTo(w*.15f,h*.27f)
-                close()
+            super.onDraw(canvas)
+            val segments = ReserveMeter.segmentCount
+            val gap = minOf(dp(5).toFloat(), width / (segments * 3f))
+            val segmentWidth = (width - (segments - 1) * gap) / segments
+            val radius = height / 2f
+            for (index in 0 until segments) {
+                val left = index * (segmentWidth + gap)
+                paint.color = 0xff2d3a46.toInt()
+                canvas.drawRoundRect(left, 0f, left + segmentWidth, height.toFloat(), radius, radius, paint)
+                val fill = segmentWidth * meter.fill(index)
+                if (fill > 0f) {
+                    val rounding = minOf(radius, fill / 2f)
+                    paint.color = NewEraPalette.accent
+                    canvas.drawRoundRect(left, 0f, left + fill, height.toFloat(), rounding, rounding, paint)
+                }
             }
-            canvas.drawPath(outline,p)
-            val check = Path().apply {
-                moveTo(w*.33f,h*.48f)
-                lineTo(w*.46f,h*.61f)
-                lineTo(w*.68f,h*.36f)
-            }
-            canvas.drawPath(check,p)
         }
     }
 
     private inner class Gauge : View(activity) {
-        var seconds = 0L
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val ring = RectF()
+        private val ticks = Path()
+        private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = maxOf(1, dp(1)).toFloat()
+            color = 0xff344450.toInt()
+        }
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(9).toFloat()
+            strokeCap = Paint.Cap.ROUND
+        }
+        private var silver: Shader? = null
+
+        init {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val cx = w / 2f
+            val cy = h / 2f
+            val radius = (minOf(cx, cy) - dp(22)).coerceAtLeast(0f)
+            ring.set(cx - radius, cy - radius, cx + radius, cy + radius)
+            ticks.reset()
+            if (radius == 0f) return
+            val outer = radius + dp(15)
+            for (index in 0..60) {
+                val angle = Math.toRadians(150.0 + index * 4.0)
+                val x = kotlin.math.cos(angle).toFloat()
+                val y = kotlin.math.sin(angle).toFloat()
+                val inner = outer - dp(if (index % 5 == 0) 7 else 4)
+                ticks.moveTo(cx + inner * x, cy + inner * y)
+                ticks.lineTo(cx + outer * x, cy + outer * y)
+            }
+            silver = LinearGradient(ring.left, ring.top, ring.right, ring.bottom,
+                intArrayOf(0xffeff6fb.toInt(), 0xffa9bfce.toInt(), 0xffd7e6ef.toInt()),
+                floatArrayOf(0f, .53f, 1f), Shader.TileMode.CLAMP)
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val cx = width / 2f
-            val cy = height / 2f
-            val radius = minOf(cx, cy) - dp(24)
-            if (radius <= 0) return
-            val rect = RectF(cx-radius, cy-radius, cx+radius, cy+radius)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(7).toFloat()
-            paint.strokeCap = Paint.Cap.ROUND
-            for (i in 0..54) {
-                val angle = Math.toRadians((150.0 + i * 240.0 / 54))
-                paint.color = 0xff35434d.toInt()
-                paint.strokeWidth = dp(1).toFloat()
-                val outer = radius + dp(17)
-                val inner = outer - dp(if (i % 5 == 0) 8 else 4)
-                canvas.drawLine(cx + (inner * kotlin.math.cos(angle)).toFloat(), cy + (inner * kotlin.math.sin(angle)).toFloat(), cx + (outer * kotlin.math.cos(angle)).toFloat(), cy + (outer * kotlin.math.sin(angle)).toFloat(), paint)
-            }
-            paint.strokeWidth = dp(10).toFloat()
-            for (i in 0..4) {
-                val start = 150f + i * 48f + 3f
-                paint.color = 0xff42535f.toInt()
-                canvas.drawArc(rect, start, 42f, false, paint)
-                val fraction = ((seconds - i * ReservePolicy.REWARD_SECONDS).toFloat() /
-                    ReservePolicy.REWARD_SECONDS).coerceIn(0f, 1f)
-                if (fraction > 0f) {
-                    paint.shader = LinearGradient(cx-radius, cy-radius, cx+radius, cy+radius, intArrayOf(0xffedf5f9.toInt(), 0xff91a8b7.toInt(), 0xffd1e0e9.toInt()), null, Shader.TileMode.CLAMP)
-                    canvas.drawArc(rect, start, 42f * fraction, false, paint)
-                    paint.shader = null
+            if (ring.isEmpty) return
+            canvas.drawPath(ticks, tickPaint)
+            val segments = ReserveMeter.segmentCount
+            val segmentAngle = 240f / segments
+            val sweep = segmentAngle - 10f
+            for (index in 0 until segments) {
+                val start = 155f + index * segmentAngle
+                arcPaint.color = 0xff2d3b48.toInt()
+                canvas.drawArc(ring, start, sweep, false, arcPaint)
+                val fill = meter.fill(index)
+                if (fill > 0f) {
+                    arcPaint.shader = silver
+                    canvas.drawArc(ring, start, sweep * fill, false, arcPaint)
+                    arcPaint.shader = null
                 }
             }
         }

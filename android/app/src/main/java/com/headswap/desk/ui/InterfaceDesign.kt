@@ -58,7 +58,7 @@ internal object InterfaceDesign {
             ((height - 2 * edge - gap) / 2).coerceAtLeast(1))
     }
 
-    /** Native scalable labels are used instead of fixed-pixel dial text on compact layouts. */
-    fun accessibleReserveLayout(fontScale: Float, widthDp: Int): Boolean =
-        fontScale > 1.15f || widthDp in 1..339
+    /** Give the native timer the full card width when it needs more room than the dial provides. */
+    fun accessibleReserveLayout(fontScale: Float, cardWidthDp: Int): Boolean =
+        fontScale > 1.15f || cardWidthDp in 1..267
 }

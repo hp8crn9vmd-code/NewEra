@@ -20,4 +20,25 @@ class ReservePresentationTest {
         assertEquals(Action.CANCEL, ReservePresentation.state(empty, ReserveBlock.SESSION, true, "Loading").action)
         assertEquals("Loading", ReservePresentation.state(empty, null, true, "Loading").message)
     }
+
+    @Test fun meterFillsOneSegmentPerRewardAndClampsCapacity() {
+        val segments = 0 until ReserveMeter.segmentCount
+        val reward = ReservePolicy.REWARD_SECONDS
+
+        val emptyMeter = ReserveMeter(-1)
+        assertEquals(0, emptyMeter.percentage)
+        assertEquals(List(5) { 0f }, segments.map(emptyMeter::fill))
+
+        val threeRewards = ReserveMeter(3 * reward)
+        assertEquals(60, threeRewards.percentage)
+        assertEquals(listOf(1f, 1f, 1f, 0f, 0f), segments.map(threeRewards::fill))
+
+        val partial = ReserveMeter(3 * reward + reward / 2)
+        assertEquals(70, partial.percentage)
+        assertEquals(listOf(1f, 1f, 1f, .5f, 0f), segments.map(partial::fill))
+
+        val full = ReserveMeter(ReservePolicy.CAPACITY_SECONDS + reward)
+        assertEquals(100, full.percentage)
+        assertEquals(List(5) { 1f }, segments.map(full::fill))
+    }
 }

@@ -14,6 +14,7 @@ import android.os.Binder
 import android.os.IBinder
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Surface
@@ -34,6 +35,8 @@ import com.headswap.desk.link.car.WirelessPrefs
 import com.headswap.desk.link.car.WirelessSetupActivity
 import com.headswap.desk.reserve.AdIntegrity
 import com.headswap.desk.reserve.ReserveCard
+import com.headswap.desk.reserve.ReservePolicy
+import com.headswap.desk.reserve.ReserveTestAds
 import com.headswap.desk.shared.DesktopRenderPolicy
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -53,6 +56,7 @@ internal object DesktopSettingsProbe {
                 result.putBoolean("transportFailureOffersSupportAndCopy", true)
                 result.putBoolean("technicalReportExpandsOnDemand", true)
                 result.putBoolean("englishOnlyResources", true)
+                result.putBoolean("reserveMeterShowsTestBalance", true)
                 test.finish(Activity.RESULT_OK, result)
                 return
             }
@@ -209,8 +213,11 @@ internal object DesktopSettingsProbe {
 
             onUi(test) { checkHomeWorkflows(root) }
             test.waitForIdleSync()
-            if (homeOnly) saveScreenshot(test, root, "newera-phone-home-reviewed.png")
-            if (homeOnly) return
+            if (homeOnly) {
+                saveScreenshot(test, root, "newera-phone-home-reviewed.png")
+                checkReserveMeter(test, root)
+                return
+            }
             onUi(test) {
                 check(root.navigation("Connection options").performClick())
                 check(root.navigation("Settings").performClick())
@@ -389,6 +396,41 @@ internal object DesktopSettingsProbe {
         } finally {
             diagnostic.set(controller, saved)
             reserve.refresh()
+        }
+    }
+
+    private fun checkReserveMeter(test: Instrumentation, root: View) {
+        check(!ReserveTestAds.PRODUCTION_ENABLED)
+        val context = test.targetContext
+        val prefs = context.getSharedPreferences("drive_reserve_test_only", Context.MODE_PRIVATE)
+        val saved = prefs.all
+        val boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT)
+        val reserve = root.nodes().filterIsInstance<ReserveCard>().first()
+        try {
+            onUi(test) {
+                // Set a balance for this emulator capture without loading an ad.
+                check(prefs.edit().putLong("seconds", 3 * ReservePolicy.REWARD_SECONDS)
+                    .putLong("anchor", SystemClock.elapsedRealtime()).putInt("boot", boot).commit())
+                reserve.refresh()
+                val labels = reserve.nodes().filterIsInstance<TextView>()
+                    .filter { it.isShown }.map { it.text.toString() }
+                check(labels.any { it == "36:00:00" || it.startsWith("35:59:") })
+                check(labels.any { it == "60% reserve capacity" || it == "59% reserve capacity" })
+                check(context.getString(R.string.ux_reserve_test_active) in labels)
+            }
+            test.waitForIdleSync()
+            saveScreenshot(test, reserve, "newera-drive-reserve-design-test.png")
+        } finally {
+            val restore = prefs.edit()
+            for (key in listOf("seconds", "anchor", "boot")) {
+                when (val value = saved[key]) {
+                    is Long -> restore.putLong(key, value)
+                    is Int -> restore.putInt(key, value)
+                    else -> restore.remove(key)
+                }
+            }
+            check(restore.commit())
+            onUi(test) { reserve.refresh() }
         }
     }
 
