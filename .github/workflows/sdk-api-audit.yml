@@ -29,6 +29,12 @@ jobs:
               javap -public -classpath "$dir/classes.jar" "$cls" | tee -a "$dir/public-api.txt"
             done
             python3 -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); terms=[b"java/net/ProxySelector",b"java/net/HttpURLConnection",b"java/net/InetAddress",b"okhttp3/",b"org/chromium/net/",b"android/net/DnsResolver",b"javax/net/ssl/HttpsURLConnection"]; print("\\n".join(t.decode()+": "+str(sum(t in z.read(n) for n in z.namelist() if n.endswith(".class"))) for t in terms))' "$dir/classes.jar" | tee "$dir/network-references.txt"
+            python3 -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); print("\n".join(n[:-6].replace("/",".") for n in z.namelist() if n.endswith(".class") and b"java/net/HttpURLConnection" in z.read(n)))' "$dir/classes.jar" > "$dir/network-classes.txt"
+            while IFS= read -r cls; do
+              javap -c -p -classpath "$dir/classes.jar" "$cls" >> "$dir/network-bytecode.txt"
+            done < "$dir/network-classes.txt"
+            echo "=== Network call sites $version ==="
+            grep -nE 'openConnection|NO_PROXY|setProxy|java/net/Proxy|connect:|getResponseCode|android/net/Network|java/net/URL\.' "$dir/network-bytecode.txt" | head -150 || true
             rm "$dir/sdk.aar" "$dir/classes.jar"
           done
       - uses: actions/upload-artifact@v4
