@@ -79,7 +79,7 @@ android {
             // installation's private request file with `run-as`, which only works for
             // debuggable packages. Upstream HeadSwap Desktop ships debug builds for the
             // same reason, so the signed release keeps that property.
-            isDebuggable = true
+            isDebuggable = false
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }
