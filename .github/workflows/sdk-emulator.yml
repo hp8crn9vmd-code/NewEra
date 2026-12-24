@@ -1,0 +1,68 @@
+name: Start.io emulator smoke test
+on:
+  push:
+    branches: ['diagnostics/ads-lab-sdk6']
+    paths: ['.github/workflows/sdk-emulator.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37.0 build-tools;36.0.0'
+      - name: Prepare test-only lab
+        working-directory: android
+        run: |
+          sed -i 's/com.startapp:inapp-sdk:6.0.0/com.startapp:inapp-sdk:5.5.2/' ads-lab/build.gradle.kts
+          sed -i 's/StartAppSDK.isTestAdsEnabled()/test.isChecked()/g; s/StartAppSDK.setTestAdsEnabled(test.isChecked())/StartAppSDK.setTestAdsEnabled(true)/g; s/211578051/205489527/g; s/test.setText("Test ads (select before initialization)")/test.setText("Test ads"); test.setChecked(true)/g' ads-lab/src/main/java/com/newera/adslab/LabActivity.java
+          chmod +x gradlew
+          ./gradlew --no-daemon :ads-lab:assembleDebug
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install android/ads-lab/build/outputs/apk/debug/ads-lab-debug.apk
+            adb shell am start -n com.newera.app/com.newera.adslab.LabActivity
+            sleep 5
+            python3 - <<'PY'
+            import subprocess,time,xml.etree.ElementTree as ET,re
+            def dump():
+                subprocess.run(['adb','shell','uiautomator','dump','/sdcard/window.xml'],check=True,stdout=subprocess.DEVNULL)
+                return ET.fromstring(subprocess.check_output(['adb','shell','cat','/sdcard/window.xml']))
+            def tap(prefix):
+                for n in dump().iter('node'):
+                    if n.get('text','').startswith(prefix):
+                        a=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
+                        subprocess.run(['adb','shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)],check=True)
+                        return
+                raise RuntimeError('Missing UI: '+prefix)
+            tap('I agree')
+            tap('1. Initialize')
+            for _ in range(20):
+                time.sleep(3)
+                if any('SDK READY' in n.get('text','') for n in dump().iter('node')): break
+            else: raise RuntimeError('SDK readiness timeout')
+            tap('2. Load rewarded ad')
+            for _ in range(20):
+                time.sleep(3)
+                t=' '.join(n.get('text','') for n in dump().iter('node'))
+                if 'LOAD SUCCESS' in t or 'LOAD FAILED' in t:
+                    print(t)
+                    if 'LOAD SUCCESS' not in t: raise RuntimeError('Test ad load failed')
+                    break
+            else: raise RuntimeError('Load callback timeout')
+            PY
