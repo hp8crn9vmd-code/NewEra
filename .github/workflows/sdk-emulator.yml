@@ -26,6 +26,37 @@ jobs:
           sed -i 's/StartAppSDK.isTestAdsEnabled()/test.isChecked()/g; s/StartAppSDK.setTestAdsEnabled(test.isChecked())/StartAppSDK.setTestAdsEnabled(true)/g; s/211578051/205489527/g; s/test.setText("Test ads (select before initialization)")/test.setText("Test ads"); test.setChecked(true)/g' ads-lab/src/main/java/com/newera/adslab/LabActivity.java
           chmod +x gradlew
           ./gradlew --no-daemon :ads-lab:assembleDebug
+      - name: Prepare emulator test script
+        run: |
+          cat > /tmp/newera-emulator-test.py <<'PY'
+          import subprocess,time,xml.etree.ElementTree as ET,re
+          def dump():
+              subprocess.run(['adb','shell','uiautomator','dump','/sdcard/window.xml'],check=True,stdout=subprocess.DEVNULL)
+              return ET.fromstring(subprocess.check_output(['adb','shell','cat','/sdcard/window.xml']))
+          def tap(prefix):
+              for n in dump().iter('node'):
+                  if n.get('text','').startswith(prefix):
+                      a=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
+                      subprocess.run(['adb','shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)],check=True)
+                      return
+              raise RuntimeError('Missing UI: '+prefix)
+          tap('I agree')
+          tap('1. Initialize')
+          for _ in range(20):
+              time.sleep(3)
+              if any('SDK READY' in n.get('text','') for n in dump().iter('node')): break
+          else: raise RuntimeError('SDK readiness timeout')
+          tap('2. Load rewarded ad')
+          for _ in range(20):
+              time.sleep(3)
+              t=' '.join(n.get('text','') for n in dump().iter('node'))
+              if 'LOAD SUCCESS' in t or 'LOAD FAILED' in t:
+                  print(t)
+                  if 'LOAD SUCCESS' not in t: raise RuntimeError('Test ad load failed')
+                  break
+          else: raise RuntimeError('Load callback timeout')
+          PY
+          python3 -m py_compile /tmp/newera-emulator-test.py
       - name: Enable KVM
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
@@ -38,31 +69,5 @@ jobs:
             adb install android/ads-lab/build/outputs/apk/debug/ads-lab-debug.apk
             adb shell am start -n com.newera.app/com.newera.adslab.LabActivity
             sleep 5
-            python3 - <<'PY'
-            import subprocess,time,xml.etree.ElementTree as ET,re
-            def dump():
-                subprocess.run(['adb','shell','uiautomator','dump','/sdcard/window.xml'],check=True,stdout=subprocess.DEVNULL)
-                return ET.fromstring(subprocess.check_output(['adb','shell','cat','/sdcard/window.xml']))
-            def tap(prefix):
-                for n in dump().iter('node'):
-                    if n.get('text','').startswith(prefix):
-                        a=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
-                        subprocess.run(['adb','shell','input','tap',str((a[0]+a[2])//2),str((a[1]+a[3])//2)],check=True)
-                        return
-                raise RuntimeError('Missing UI: '+prefix)
-            tap('I agree')
-            tap('1. Initialize')
-            for _ in range(20):
-                time.sleep(3)
-                if any('SDK READY' in n.get('text','') for n in dump().iter('node')): break
-            else: raise RuntimeError('SDK readiness timeout')
-            tap('2. Load rewarded ad')
-            for _ in range(20):
-                time.sleep(3)
-                t=' '.join(n.get('text','') for n in dump().iter('node'))
-                if 'LOAD SUCCESS' in t or 'LOAD FAILED' in t:
-                    print(t)
-                    if 'LOAD SUCCESS' not in t: raise RuntimeError('Test ad load failed')
-                    break
-            else: raise RuntimeError('Load callback timeout')
-            PY
+            python3 /tmp/newera-emulator-test.py
+
