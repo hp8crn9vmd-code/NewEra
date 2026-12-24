@@ -1,7 +1,7 @@
 name: NewEra independent Ads Lab
 on:
   push:
-    branches: ['diagnostics/ads-lab']
+    branches: ['diagnostics/ads-lab-sdk6']
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,9 +35,9 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
           ./gradlew --no-daemon :ads-lab:assembleRelease
           mkdir -p "$RUNNER_TEMP/diagnostic"
-          cp ads-lab/build/outputs/apk/release/ads-lab-release.apk "$RUNNER_TEMP/diagnostic/NewEra-Ads-Lab.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/diagnostic/NewEra-Ads-Lab.apk"
+          cp ads-lab/build/outputs/apk/release/ads-lab-release.apk "$RUNNER_TEMP/diagnostic/NewEra-Ads-Lab-SDK6.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/diagnostic/NewEra-Ads-Lab-SDK6.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: NewEra-Ads-Lab
+          name: NewEra-Ads-Lab-SDK6
           path: ${{ runner.temp }}/diagnostic/
