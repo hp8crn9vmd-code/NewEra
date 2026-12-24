@@ -39,8 +39,8 @@ class StartIoProbeActivity : Activity() {
                     .setCallback {
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
-                            StartAppSDK.setUserConsent(this, "pas", System.currentTimeMillis(), false)
-                            StartAppSDK.getExtras(this).edit().putString("IABUSPrivacy_String", "1YYN").apply()
+                            StartAppSDK.setUserConsent(this, "pas", System.currentTimeMillis(), true)
+                            StartAppSDK.getExtras(this).edit().putString("IABUSPrivacy_String", "1YNN").apply()
                             val request = StartAppAd(this)
                             ad = request
                             output.text = "Loading test video"
