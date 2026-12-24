@@ -1,0 +1,37 @@
+name: Start.io SDK API audit
+on:
+  push:
+    branches: ['diagnostics/ads-lab-sdk6']
+    paths: ['.github/workflows/sdk-api-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Inspect published SDK binaries
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sdk-audit"
+          for version in 5.5.2 6.0.0; do
+            dir="$RUNNER_TEMP/sdk-audit/$version"
+            mkdir -p "$dir"
+            curl --fail --retry 3 -sSL "https://repo.maven.apache.org/maven2/com/startapp/inapp-sdk/$version/inapp-sdk-$version.aar" -o "$dir/sdk.aar"
+            unzip -p "$dir/sdk.aar" classes.jar > "$dir/classes.jar"
+            jar tf "$dir/classes.jar" > "$dir/classes.txt"
+            for cls in com.startapp.sdk.adsbase.StartAppSDK com.startapp.sdk.adsbase.StartAppAd; do
+              javap -public -classpath "$dir/classes.jar" "$cls" | tee -a "$dir/public-api.txt"
+            done
+            python3 -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); terms=[b"java/net/ProxySelector",b"java/net/HttpURLConnection",b"java/net/InetAddress",b"okhttp3/",b"org/chromium/net/",b"android/net/DnsResolver",b"javax/net/ssl/HttpsURLConnection"]; print("\\n".join(t.decode()+": "+str(sum(t in z.read(n) for n in z.namelist() if n.endswith(".class"))) for t in terms))' "$dir/classes.jar" | tee "$dir/network-references.txt"
+            rm "$dir/sdk.aar" "$dir/classes.jar"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StartIo-SDK-API-Audit
+          path: ${{ runner.temp }}/sdk-audit
