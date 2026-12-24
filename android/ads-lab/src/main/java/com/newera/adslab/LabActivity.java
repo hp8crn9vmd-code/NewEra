@@ -8,6 +8,9 @@ public class LabActivity extends Activity {
  private TextView status;
  private Button load, show;
  private StartAppAd ad;
+ private StartIoDnsCompat tunnel;
+ private boolean destroyed;
+ private void closeTunnel(){if(tunnel!=null){log(tunnel.evidence());tunnel.close();tunnel=null;}}
  private boolean ready, loaded;
  private void log(String s){ runOnUiThread(() -> status.append("\n"+s)); }
  @Override public void onCreate(Bundle b){
@@ -22,15 +25,24 @@ public class LabActivity extends Activity {
  Button network=new Button(this); network.setText("Network diagnostics"); network.setOnClickListener(v->probe()); root.addView(network);
  root.addView(consent); root.addView(test); root.addView(init); root.addView(load); root.addView(show); root.addView(status); setContentView(root);
  init.setOnClickListener(v->{ if(!consent.isChecked()){log("Consent required");return;} init.setEnabled(false); test.setEnabled(false); consent.setEnabled(false);
+ new Thread(()->{
+ StartIoDnsCompat.Preparation prep=StartIoDnsCompat.prepare(getApplicationContext());
+ runOnUiThread(()->{
+ if(destroyed){if(prep.tunnel!=null)prep.tunnel.close();return;}
+ tunnel=prep.tunnel;
+ log("DNS compatibility: "+prep.status);
+ if(tunnel!=null)log("Tunnel active: "+tunnel.activate());
  StartAppSDK.setTestAdsEnabled(test.isChecked());
  StartAppSDK.setUserConsent(this,"pas",System.currentTimeMillis(),false);
 
  StartAppSDK.initParams(getApplicationContext(),"211578051").setCallback(()->runOnUiThread(()->{ready=true;load.setEnabled(true);log("SDK READY | "+(test.isChecked()?"TEST":"PRODUCTION"));})).init();
+ new android.os.Handler(getMainLooper()).postDelayed(()->{closeTunnel();load.setEnabled(false);log("Diagnostic session ended; restart app to repeat");},120000);
+ });}).start();
  });
  load.setOnClickListener(v->{if(!ready)return;load.setEnabled(false);show.setEnabled(false);loaded=false;ad=new StartAppAd(this);log("Loading REWARDED_VIDEO");
  ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO,new AdEventListener(){
- public void onReceiveAd(Ad a){runOnUiThread(()->{loaded=true;show.setEnabled(false);load.setEnabled(true);log("LOAD SUCCESS (load-only SDK6 diagnostic)");});}
- public void onFailedToReceiveAd(Ad a){runOnUiThread(()->{load.setEnabled(true);log("LOAD FAILED: "+a.getErrorMessage());});}
+ public void onReceiveAd(Ad a){runOnUiThread(()->{loaded=true;show.setEnabled(false);load.setEnabled(true);log("LOAD SUCCESS (load-only SDK6 diagnostic)");closeTunnel();load.setEnabled(false);});}
+ public void onFailedToReceiveAd(Ad a){runOnUiThread(()->{load.setEnabled(true);log("LOAD FAILED: "+a.getErrorMessage());closeTunnel();load.setEnabled(false);});}
  });});
  show.setOnClickListener(v->{if(!loaded)return;loaded=false;show.setEnabled(false);ad.setVideoListener(()->log("VIDEO COMPLETED (diagnostic only)"));boolean ok=ad.showAd();log("SHOW: "+ok);load.setEnabled(true);});
  }
@@ -72,5 +84,5 @@ public class LabActivity extends Activity {
  try { int p=checkSelfPermission("com.google.android.gms.permission.AD_ID");log("AD_ID permission: "+(p==0?"GRANTED":"NOT GRANTED")); }catch(Exception e){log("Permission check failed");}
  }).start();
  }
- @Override protected void onDestroy(){super.onDestroy();}
+ @Override protected void onDestroy(){destroyed=true;closeTunnel();super.onDestroy();}
 }
