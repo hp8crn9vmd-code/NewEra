@@ -32,7 +32,7 @@ class StartIoProbeActivity : Activity() {
             }
             try {
                 StartAppSDK.setTestAdsEnabled(true)
-                val appId = if (BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211578051"
+                val appId = if (BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211443831"
                 output.text = "Initializing test SDK: " + appId
                 StartAppSDK.initParams(applicationContext, appId)
                     .setReturnAdsEnabled(false)
