@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 @Keep
 public final class ManualAccessLauncher {
     private static final int COMMAND_LIMIT = 16_384;
-    private static final String STATUS = "files/computer-access-status.json";
+    private static final String STATUS = ShellBridgePolicy.COMPUTER_STATUS;
     private static final String END = "\u0000";
     private static final String OVERFLOW = "\u0000OVERFLOW";
     private static final Pattern UID_LINE = Pattern.compile("^package:" + Pattern.quote(ManualAccessPolicy.PACKAGE) + "\\s+uid:(\\d+)\\s*$", Pattern.MULTILINE);
@@ -66,8 +66,8 @@ public final class ManualAccessLauncher {
                  FileLock lock = channel.tryLock()) {
                 check(lock != null, "Another manual activation is still in progress. Wait for it to finish.");
                 int uid = packageUid();
-                String runAsUid = run(5000, "run-as", ManualAccessPolicy.PACKAGE, "--user", Integer.toString(uid / 100000), "id", "-u").trim();
-                check(runAsUid.equals(Integer.toString(uid)), "The status of this APK can't be read safely via run-as. Use the prepared NewEra debug build.");
+                String appUid = run(8000, bridge(ShellBridgePolicy.readArguments(uid, ShellBridgePolicy.UID))).trim();
+                check(appUid.equals(Integer.toString(uid)), "NewEra didn't confirm its identity. Update NewEra and repeat the command.");
                 boolean newActivation = activate(uid, options, phoneRequestToken);
                 if (newActivation) {
                     try {
@@ -203,20 +203,16 @@ public final class ManualAccessLauncher {
                 .map(android.content.ComponentName::unflattenFromString).anyMatch(listener::equals);
             if (!approved) return false;
             // SharedPreferences restores the backup first if its last write was interrupted.
-            byte[] prefs = readCommand(3000, HudActivationPreference.MAX_BYTES, true,
-                "run-as", ManualAccessPolicy.PACKAGE, "--user", user, "sh", "-c",
-                "if [ ! -e shared_prefs ]; then printf '<map/>'; exit; fi; " +
-                "[ -d shared_prefs ] && [ -x shared_prefs ] || exit 1; " +
-                "f=shared_prefs/aa.xml; if [ -e \"$f.bak\" ]; then f=$f.bak; fi; " +
-                "if [ -f \"$f\" ]; then exec cat \"$f\"; fi; [ ! -e \"$f\" ] && printf '<map/>'");
+            // The provider applies SharedPreferences' backup rule and returns <map/> when absent.
+            byte[] prefs = readCommand(5000, HudActivationPreference.MAX_BYTES, true,
+                bridge(ShellBridgePolicy.readArguments(uid, ShellBridgePolicy.HUD_PREFERENCES)));
             return HudActivationPreference.enabled(prefs);
         } catch (Exception unavailable) { return false; }
     }
 
     private static DisplayHelperRendezvous liveRecovery(int uid) {
         try {
-            String raw = run(3000, "run-as", ManualAccessPolicy.PACKAGE, "--user", Integer.toString(uid / 100000),
-                    "cat", DisplayHelperRendezvous.RUN_AS_PATH);
+            String raw = run(5000, bridge(ShellBridgePolicy.readArguments(uid, DisplayHelperRendezvous.RUN_AS_PATH)));
             DisplayHelperRendezvous record = DisplayHelperRendezvous.parse(raw);
             if (record == null || record.uid != uid || record.elapsed > SystemClock.elapsedRealtime()) return null;
             int boot = Integer.parseInt(run(3000, "settings", "get", "global", "boot_count").trim());
@@ -279,7 +275,7 @@ public final class ManualAccessLauncher {
 
     private static JSONObject heartbeat(int uid, Long after) {
         try {
-            String raw = run(3000, "run-as", ManualAccessPolicy.PACKAGE, "--user", Integer.toString(uid / 100000), "cat", STATUS);
+            String raw = run(5000, bridge(ShellBridgePolicy.readArguments(uid, STATUS)));
             if (raw.length() > 4096) return null;
             JSONObject status = new JSONObject(raw);
             if (number(status.opt("protocol")) != 1) return null;
@@ -314,6 +310,8 @@ public final class ManualAccessLauncher {
         check(ManualAccessPolicy.ownsLauncher(owner, token, options), "UID/arguments of our own launch process don't match; termination not allowed.");
         run(5000, "/system/bin/sh", "-c", ManualAccessPolicy.guardedKillCommand(owner, token, options));
     }
+
+    private static String[] bridge(java.util.List<String> arguments) { return arguments.toArray(new String[0]); }
 
     private static String run(long timeoutMs, String... command) throws Exception {
         return new String(readCommand(timeoutMs, COMMAND_LIMIT, false, command), StandardCharsets.UTF_8);

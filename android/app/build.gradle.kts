@@ -75,11 +75,10 @@ android {
 
     buildTypes {
         release {
-            // Phone activation proves ownership of the ADB session by reading this
-            // installation's private request file with `run-as`, which only works for
-            // debuggable packages. Upstream HeadSwap Desktop ships debug builds for the
-            // same reason, so the signed release keeps that property.
-            isDebuggable = true
+            // Activation reaches its private files through ShellBridgeProvider (shell UID only),
+            // so the release no longer needs run-as. Ad SDKs report the debuggable flag with
+            // every request (Start.io: "isddbg"), and paid demand skips debuggable apps.
+            isDebuggable = false
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }

@@ -170,7 +170,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
                     panelReady && requestScreen && DelegatedPanelAccess.usesShellBackend(), token)
                 val output = recoveryFile.startWrite()
                 try {
-                    android.system.Os.fchmod(output.fd, 0x180) // 0600, readable through the authorized run-as launcher.
+                    android.system.Os.fchmod(output.fd, 0x180) // 0600, readable by the shell only through ShellBridgeProvider.
                     output.write(record.encode().toByteArray(Charsets.US_ASCII))
                     recoveryFile.finishWrite(output)
                     recovery = record

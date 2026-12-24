@@ -30,7 +30,7 @@ internal object IndependentRecoveryAccess {
     enum class Kind { DISABLED, OWNED, REUSED, PENDING, RESTORE_REQUIRED }
     data class Snapshot(val kind: Kind, val port: Int = 0)
     private const val STATE = "independent-recovery.json"
-    private const val PROOF = "no_backup/independent-recovery-proof"
+    private const val PROOF = ShellBridgePolicy.RECOVERY_PROOF
     private val operations = Any()
     // Failed live verification invalidates readiness, never the private ownership/rollback record.
     private val readinessProof = RecoveryReadinessProof()
@@ -359,7 +359,7 @@ internal object IndependentRecoveryAccess {
 
     private fun verify(adb: Kadb, endpoint: DexEndpoint, proof: String) {
         DexAccess.verifyShell(adb, endpoint.host, endpoint.port)
-        check(shell(adb, "run-as ${ManualAccessPolicy.PACKAGE} --user ${Process.myUid() / 100000} cat $PROOF") == proof) {
+        check(shell(adb, ShellBridgePolicy.readCommand(Process.myUid(), PROOF)) == proof) {
             "The debugging endpoint doesn't belong to this NewEra installation"
         }
     }

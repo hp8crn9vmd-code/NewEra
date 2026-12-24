@@ -29,7 +29,7 @@ public final class PhoneActivationLauncher {
             uid = Integer.parseInt(args[0]); token = args[1];
             if (uid < 10000 || uid % 100000 < 10000 || !PhoneActivationPolicy.validToken(token))
                 throw new IllegalArgumentException();
-            if (!command(null, "run-as", ManualAccessPolicy.PACKAGE, "--user", Integer.toString(uid / 100000), "id", "-u").trim().equals(Integer.toString(uid)))
+            if (!command(null, shell(ShellBridgePolicy.readArguments(uid, ShellBridgePolicy.UID))).trim().equals(Integer.toString(uid)))
                 throw new IllegalStateException("Application UID mismatch");
             JSONObject request = request(uid, token);
             long started = request.getLong("startedElapsedMs");
@@ -74,8 +74,7 @@ public final class PhoneActivationLauncher {
     }
 
     private static JSONObject request(int uid, String token) throws Exception {
-        JSONObject request = new JSONObject(command(null, "run-as", ManualAccessPolicy.PACKAGE, "--user",
-            Integer.toString(uid / 100000), "cat", PhoneActivationPolicy.REQUEST));
+        JSONObject request = new JSONObject(command(null, shell(ShellBridgePolicy.readArguments(uid, PhoneActivationPolicy.REQUEST))));
         if (!PhoneActivationPolicy.sameBuild(request.optInt("versionCode"), com.headswap.desk.BuildConfig.VERSION_CODE)
                 || request.getInt("protocol") != PhoneActivationPolicy.PROTOCOL || request.getInt("uid") != uid
                 || !token.equals(request.getString("token"))) throw new IllegalStateException("Request changed");
@@ -88,17 +87,17 @@ public final class PhoneActivationLauncher {
             .put("phase", phase).put("message", message).put("elapsedRealtimeMs", SystemClock.elapsedRealtime())
             .toString().getBytes(StandardCharsets.UTF_8);
         String status = PhoneActivationPolicy.statusPath(token);
-        String temporary = status + ".tmp";
-        command(data, "run-as", ManualAccessPolicy.PACKAGE, "--user", Integer.toString(uid / 100000),
-            "/system/bin/sh", "-c", "umask 077; cat > " + temporary + " && mv -f " + temporary + " " + status);
+        // The app's provider writes a temporary file and renames it, readable only by the app.
+        command(data, shell(ShellBridgePolicy.writeArguments(uid, status)));
         try { request(uid, token); }
         catch (Exception replaced) {
             // A late old result has a different path and cannot hide a successor's READY.
             // Remove only this launcher's own result if the app has already moved on.
-            command(null, "run-as", ManualAccessPolicy.PACKAGE, "--user", Integer.toString(uid / 100000),
-                "rm", "-f", status, temporary);
+            command(null, shell(ShellBridgePolicy.deleteArguments(uid, status)));
         }
     }
+
+    private static String[] shell(List<String> arguments) { return arguments.toArray(new String[0]); }
 
     private static void openSetup() {
         try { command(null, "am", "start", "--user", "current", "--display", "0", "-n", ManualAccessPolicy.ACTIVITY); }
