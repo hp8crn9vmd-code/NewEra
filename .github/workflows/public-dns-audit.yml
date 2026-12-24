@@ -1,0 +1,24 @@
+name: Public DNS audit
+on:
+  push:
+    branches: ['diagnostics/ads-lab-sdk6']
+    paths: ['.github/workflows/public-dns-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dns:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare DNS responses without sending ad requests
+        run: |
+          for host in sdkdirect-rtb.startappnetwork.com sdk-exchange.startappservice.com adsmetadata.startappservice.com infoevent.startappservice.com; do
+            echo "=== $host ==="
+            for resolver in 8.8.8.8 1.1.1.1; do
+              echo "Resolver $resolver"
+              dig @"$resolver" "$host" A +time=5 +tries=1 +noall +comments +answer || true
+              dig @"$resolver" "$host" AAAA +time=5 +tries=1 +noall +comments +answer || true
+            done
+            curl -fsS --max-time 15 "https://dns.google/resolve?name=$host&type=A" || true
+            echo
+          done
