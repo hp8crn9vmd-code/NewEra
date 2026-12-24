@@ -7,6 +7,7 @@ internal object AdIntegrity {
     enum class Failure(val message: String) {
         NETWORK("Video unavailable · check your internet (START-NET)"),
         TRANSPORT("Could not reach the reward service · try another connection (START-TRANSPORT)"),
+        HTTP_NO_CONTENT("Reward service returned HTTP 204 · no response content (START-204)"),
         NO_FILL("No reward video available · try again later (START-NOFILL)"),
         SERVING_DISABLED("Reward videos are disabled by the ad service (START-DISABLED)"),
         CONFIGURATION("Reward service configuration unavailable (START-CONFIG)"),
@@ -62,7 +63,7 @@ internal object AdIntegrity {
         val request = requestEvidence(detail)
         val http = request?.httpStatus
         return when {
-            http == 204 -> Failure.NO_FILL
+            http == 204 -> Failure.HTTP_NO_CONTENT
             http == 401 || http == 403 -> Failure.HTTP_REJECTED
             http == 429 -> Failure.HTTP_LIMIT
             http != null && http in 500..599 -> Failure.HTTP_SERVER
@@ -73,7 +74,7 @@ internal object AdIntegrity {
                 "invalid publisher", "publisher disabled", "account disabled", "account suspended").any { it in reason } -> Failure.CONFIGURATION
             listOf("no fill", "no ad available", "no ads available", "no inventory", "no matching ads",
                 "no ads to show", "no ad to show").any { it in reason } -> Failure.NO_FILL
-            listOf("network", "internet", "timeout", "timed out", "connection", "unknown host", "dns",
+            listOf("network", "internet", "timeout", "timed out", "connection", "unknown host", "unknownhostexception", "dns", "sslhandshakeexception", "sockettimeoutexception", "connectexception",
                 "ssl", "socket", "unreachable").any { it in reason } -> Failure.NETWORK
             request?.method == "GET" && http == null && request.providerHost != null -> Failure.TRANSPORT
             else -> Failure.INTERNAL
