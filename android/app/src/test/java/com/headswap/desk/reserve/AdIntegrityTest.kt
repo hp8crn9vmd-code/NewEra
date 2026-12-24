@@ -3,6 +3,7 @@ package com.headswap.desk.reserve
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdIntegrityTest {
@@ -61,5 +62,19 @@ class AdIntegrityTest {
     @Test fun unknownOrMissingMessageIsGeneric() {
         assertEquals(AdIntegrity.Failure.INTERNAL, AdIntegrity.classify(null))
         assertEquals(AdIntegrity.Failure.INTERNAL, AdIntegrity.classify("unexpected error"))
+    }
+    @Test fun fillVerdictSeparatesRewardDemandFromIntegrationFailures() {
+        fun r(label: String, rewarded: Boolean, received: Boolean?) =
+            AdIntegrity.FillResult(label, rewarded, received, "")
+        val rewardMissing = AdIntegrity.fillVerdict(listOf(r("Reward video", true, false),
+            r("Video", false, false), r("Full screen", false, true)))
+        assertTrue(rewardMissing.startsWith("Other ad types were received"))
+        assertTrue(AdIntegrity.fillVerdict(listOf(r("Reward video", true, true), r("Video", false, false)))
+            .startsWith("A reward video was received"))
+        assertTrue(AdIntegrity.fillVerdict(listOf(r("Reward video", true, false), r("Video", false, null)))
+            .startsWith("No ad type was received"))
+        assertTrue(AdIntegrity.fillVerdict(listOf(r("Reward video", true, null), r("Video", false, null)))
+            .startsWith("No ad type answered"))
+        assertEquals("Fill test did not run", AdIntegrity.fillVerdict(emptyList()))
     }
 }

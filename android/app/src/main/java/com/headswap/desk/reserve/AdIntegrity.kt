@@ -108,6 +108,26 @@ internal object AdIntegrity {
             .trim().take(160).ifBlank { null }
     }
 
+    /** One ad type of the fill test. [received] is null when the SDK never answered. */
+    data class FillResult(val label: String, val rewarded: Boolean, val received: Boolean?, val detail: String)
+
+    /**
+     * What a load-only fill test shows. All types use the same SDK session, app ID, consent and
+     * network path, so another type arriving clears those; only reward video demand is missing.
+     */
+    fun fillVerdict(results: List<FillResult>): String {
+        val rewarded = results.filter { it.rewarded }
+        val others = results.filter { !it.rewarded }
+        return when {
+            results.isEmpty() -> "Fill test did not run"
+            results.all { it.received == null } -> "No ad type answered: the SDK or connection did not respond"
+            rewarded.any { it.received == true } -> "A reward video was received: reward demand is available now"
+            others.any { it.received == true } -> "Other ad types were received with the same SDK session, app ID, " +
+                "consent and connection, so these work. Start.io has no reward video for this request"
+            else -> "No ad type was received: the block applies to every ad type, not only reward videos"
+        }
+    }
+
     data class Diagnostic(val stage: Stage, val failure: Failure, val network: Network,
         val exceptionType: String? = null, val sdkHint: String? = null,
         val networkFlags: String = "Unknown", val request: RequestEvidence? = null,

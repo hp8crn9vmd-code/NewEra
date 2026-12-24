@@ -18,7 +18,10 @@ internal object StartIoRewardEngine {
 
     fun create(activity: Activity): StartAppAd = StartAppAd(activity)
 
-    fun load(ad: StartAppAd, listener: AdEventListener) {
-        ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, listener)
+    fun load(ad: StartAppAd, listener: AdEventListener) = load(ad, StartAppAd.AdMode.REWARDED_VIDEO, listener)
+
+    /** The fill test loads other modes only to compare demand; they are never shown. */
+    fun load(ad: StartAppAd, mode: StartAppAd.AdMode, listener: AdEventListener) {
+        ad.loadAd(mode, listener)
     }
 }
