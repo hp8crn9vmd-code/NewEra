@@ -1,0 +1,31 @@
+name: Start.io version inventory
+on:
+  push:
+    branches: ['diagnostics/ads-lab-sdk6']
+    paths: ['.github/workflows/sdk-version-inventory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect Maven release inventory
+        run: |
+          python3 - <<'PY'
+          import urllib.request, xml.etree.ElementTree as ET, zipfile, io, re
+          base='https://repo.maven.apache.org/maven2/com/startapp/inapp-sdk/'
+          versions=[x.text for x in ET.fromstring(urllib.request.urlopen(base+'maven-metadata.xml',timeout=30).read()).findall('./versioning/versions/version')]
+          print('Published versions:', ', '.join(versions),flush=True)
+          stable=[v for v in versions if re.fullmatch(r'\d+\.\d+\.\d+',v) and tuple(map(int,v.split('.'))) >= (5,5,0)]
+          for v in stable[-15:]:
+            try:
+              aar=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(base+v+'/inapp-sdk-'+v+'.aar',timeout=30).read()))
+              jar=zipfile.ZipFile(io.BytesIO(aar.read('classes.jar')))
+              hosts=set()
+              for n in jar.namelist():
+                if n.endswith('.class'):
+                  hosts.update(x.decode() for x in re.findall(rb'[a-zA-Z0-9.-]+\.(?:startappnetwork|startappservice|startappelb)\.com',jar.read(n)))
+              print(v, sorted(hosts),flush=True)
+            except Exception as e: print(v, 'ERROR', str(e),flush=True)
+          PY
