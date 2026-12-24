@@ -47,6 +47,7 @@ class ReserveTestAds(
     private var diagnostic: AdIntegrity.Diagnostic? = null
     private var dnsTunnel: StartIoDnsCompat? = null
     private var dnsEvidence = "Not attempted"
+    private var fillResults: List<AdIntegrity.FillResult>? = null
     private val timeout = Runnable {
         if (busy && !closed) {
             val waiting = stage == AdIntegrity.Stage.SDK_WAIT
@@ -84,31 +85,46 @@ class ReserveTestAds(
     private fun safe() = transportSafe() && activity.hasWindowFocus() && safeToShow()
     private fun privacySafe() = transportSafe() && activity.hasWindowFocus() && safeForPrivacy()
     fun isBusy() = busy
-    internal fun hasDiagnostic() = diagnostic != null
-    internal fun diagnosticReport(): String? = diagnostic?.let { d ->
-        buildString {
+    internal fun hasDiagnostic() = diagnostic != null || fillResults != null
+    internal fun diagnosticReport(): String? {
+        val d = diagnostic
+        val fill = fillResults
+        if (d == null && fill == null) return null
+        return buildString {
             append("NewEra ").append(com.headswap.desk.BuildConfig.VERSION_NAME)
             append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
             append("\nStart.io SDK: ").append(SDK_VERSION)
             append("\nApp ID: ").append(APP_ID)
             append("\nMode: ").append(if (PRODUCTION_ENABLED) "Production" else if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "Official demo ID (test)" else "Test")
             if (DNS_COMPAT_ENABLED) append("\nDNS compatibility: ").append(dnsEvidence)
-            append("\nStage: ").append(d.stage.name)
-            append("\nResult: ").append(d.failure.name)
-            append("\nNetwork: ").append(d.network.name)
-            append("\nSDK ready callback: ").append(sdkReadiness.state.name)
-            append("\nNetwork checks: ").append(d.networkFlags)
-            d.request?.let { evidence ->
-                append("\nRequest: ").append(evidence.method)
-                evidence.providerHost?.let { append(" · ").append(it) }
-                evidence.httpStatus?.let { append("\nReported HTTP status: ").append(it) }
+            if (d != null) {
+                append("\nStage: ").append(d.stage.name)
+                append("\nResult: ").append(d.failure.name)
+                append("\nNetwork: ").append(d.network.name)
+                append("\nSDK ready callback: ").append(sdkReadiness.state.name)
+                append("\nNetwork checks: ").append(d.networkFlags)
+                d.request?.let { evidence ->
+                    append("\nRequest: ").append(evidence.method)
+                    evidence.providerHost?.let { append(" · ").append(it) }
+                    evidence.httpStatus?.let { append("\nReported HTTP status: ").append(it) }
+                }
+                d.probe?.let { probe ->
+                    append("\nReachability check: ").append(probe.reach.label)
+                    probe.exceptionType?.let { append(" · ").append(it) }
+                }
+                d.exceptionType?.let { append("\nException: ").append(it) }
+                d.sdkHint?.let { append("\nSDK hint: ").append(it) }
             }
-            d.probe?.let { probe ->
-                append("\nReachability check: ").append(probe.reach.label)
-                probe.exceptionType?.let { append(" · ").append(it) }
+            if (fill != null) {
+                append("\n\nFill test (loaded only, never shown, no reward):")
+                if (d == null) append("\nNetwork checks: ").append(networkFlags())
+                fill.forEach { r ->
+                    append("\n").append(r.label).append(": ")
+                    append(when (r.received) { true -> "received"; false -> "not received"; null -> "no answer" })
+                    if (r.detail.isNotEmpty()) append(" · ").append(r.detail)
+                }
+                append("\nVerdict: ").append(AdIntegrity.fillVerdict(fill))
             }
-            d.exceptionType?.let { append("\nException: ").append(it) }
-            d.sdkHint?.let { append("\nSDK hint: ").append(it) }
             append("\n\nThis is a local diagnostic, not proof of the underlying cause. Review before sharing.")
         }
     }
@@ -283,6 +299,100 @@ class ReserveTestAds(
 
     fun recharge() = rechargeWhenFocused()
 
+    /**
+     * Loads one ad of each type with the same SDK session, app ID, consent and connection as a
+     * reward request, and never shows any of them. If another type arrives while reward video
+     * does not, the integration works and only reward video demand is missing.
+     */
+    fun runFillTest() {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        if (busy || closed || !alive()) return
+        if (!allowed()) {
+            onStatus("Allow reward videos in Privacy options first")
+            return
+        }
+        stage = AdIntegrity.Stage.PREFLIGHT
+        fillResults = null
+        busy = true
+        val attempt = ++generation
+        onStatus("Running ad fill test")
+        awaitReady(attempt) {
+            if (network() == AdIntegrity.Network.OFFLINE) {
+                finish(AdIntegrity.Failure.NETWORK.message)
+                return@awaitReady
+            }
+            val id = UUID.randomUUID().toString()
+            if (!ReserveAdLease.acquire(id)) {
+                finish("A reward video is already in progress")
+                return@awaitReady
+            }
+            lease = id
+            dnsEvidence = "Not attempted"
+            main.post(safetyMonitor)
+            startSdk(attempt, id) { fillStep(attempt, id, 0, emptyList()) }
+        }
+    }
+
+    private fun fillStep(attempt: Long, id: String, index: Int, results: List<AdIntegrity.FillResult>) {
+        if (!current(attempt) || lease != id) return
+        main.removeCallbacks(timeout) // Each step has its own bounded timer.
+        if (!transportSafe() || !allowed()) {
+            finish("Fill test cancelled", closeAd = true)
+            return
+        }
+        if (index >= FILL_MODES.size) {
+            fillResults = results
+            finish(if (results.any { it.received == true }) "Fill test done · ads received · see Ad diagnostics"
+                else "Fill test done · no ads received · see Ad diagnostics", closeAd = true)
+            return
+        }
+        val (mode, label) = FILL_MODES[index]
+        val rewarded = mode == StartAppAd.AdMode.REWARDED_VIDEO
+        onStatus("Fill test ${index + 1}/${FILL_MODES.size} · $label")
+        val ad = try {
+            stage = AdIntegrity.Stage.SDK_PRIVACY
+            applyPrivacy(preferences.getLong("chosen_at", System.currentTimeMillis()))
+            stage = AdIntegrity.Stage.AD_CREATE
+            StartIoRewardEngine.create(activity)
+        } catch (error: RuntimeException) {
+            fillStep(attempt, id, index + 1,
+                results + AdIntegrity.FillResult(label, rewarded, null, error.javaClass.simpleName))
+            return
+        }
+        currentAd = ad
+        var settled = false
+        lateinit var timer: Runnable
+        fun settle(received: Boolean?, detail: String) {
+            if (settled) return
+            settled = true
+            main.removeCallbacks(timer)
+            if (!current(attempt) || lease != id || currentAd !== ad) return
+            currentAd = null
+            runCatching { ad.close() } // Loaded only for evidence; never shown.
+            fillStep(attempt, id, index + 1, results + AdIntegrity.FillResult(label, rewarded, received, detail))
+        }
+        timer = Runnable { settle(null, "timed out") }
+        main.postDelayed(timer, FILL_STEP_MS)
+        stage = AdIntegrity.Stage.LOAD_REQUEST
+        try {
+            StartIoRewardEngine.load(ad, mode, object : AdEventListener {
+                override fun onReceiveAd(loaded: Ad) {
+                    main.post { settle(true, "") }
+                }
+                override fun onFailedToReceiveAd(failed: Ad?) {
+                    main.post {
+                        val primary = runCatching { failed?.errorMessage }.getOrNull()
+                        val fallback = runCatching { ad.errorMessage }.getOrNull()
+                        val http = AdIntegrity.requestEvidence(AdIntegrity.bestHint(primary, fallback))?.httpStatus
+                        settle(false, AdIntegrity.callback(primary, fallback).name + (http?.let { " · HTTP $it" } ?: ""))
+                    }
+                }
+            })
+        } catch (error: RuntimeException) {
+            settle(null, error.javaClass.simpleName)
+        }
+    }
+
     private fun awaitReady(attempt: Long, next: () -> Unit) {
         val deadline = SystemClock.elapsedRealtime() + 3_000L
         fun poll() {
@@ -322,11 +432,16 @@ class ReserveTestAds(
         lease = id
         receipt = RewardReceipt()
         main.post(safetyMonitor)
-        if (DNS_COMPAT_ENABLED) prepareDnsCompatibility(attempt, id)
-        else initializeAndWait(attempt, id)
+        startSdk(attempt, id) { requestReward(attempt, id) }
     }
 
-    private fun prepareDnsCompatibility(attempt: Long, id: String) {
+    /** Same path for reward requests and the fill test: DNS compatibility, then SDK readiness. */
+    private fun startSdk(attempt: Long, id: String, next: () -> Unit) {
+        if (DNS_COMPAT_ENABLED) prepareDnsCompatibility(attempt, id) { initializeAndWait(attempt, id, next) }
+        else initializeAndWait(attempt, id, next)
+    }
+
+    private fun prepareDnsCompatibility(attempt: Long, id: String, next: () -> Unit) {
         onStatus("Preparing Start.io DNS compatibility")
         armTimeout(30_000L)
         val context = activity.applicationContext
@@ -350,12 +465,12 @@ class ReserveTestAds(
                         dnsEvidence += " · not activated"
                     }
                 }
-                awaitReady(attempt) { initializeAndWait(attempt, id) }
+                awaitReady(attempt) { next() }
             }
         }, "startio-dns-compatibility").apply { isDaemon = true }.start()
     }
 
-    private fun initializeAndWait(attempt: Long, id: String) {
+    private fun initializeAndWait(attempt: Long, id: String, next: () -> Unit) {
         // Explicit opt-in happened before acquiring the lease. Follow the official SDK demo:
         // use initParams and wait for its readiness callback, never request ads while initializing.
         val token = sdkReadiness.begin()
@@ -386,7 +501,7 @@ class ReserveTestAds(
                 return
             }
             when (sdkReadiness.state) {
-                SdkReadinessGate.State.READY -> awaitReady(attempt) { requestReward(attempt, id) }
+                SdkReadinessGate.State.READY -> awaitReady(attempt) { next() }
                 SdkReadinessGate.State.FAILED -> fail(AdIntegrity.Failure.INITIALIZATION, AdIntegrity.Stage.SDK_INIT, closeAd = true)
                 else -> main.postDelayed({ poll() }, 100L)
             }
@@ -503,6 +618,13 @@ class ReserveTestAds(
         private val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211443831"
         private const val SDK_VERSION = "5.5.2"
         private const val CONSENT_VERSION = 2
+        private const val FILL_STEP_MS = 20_000L
+        // AUTOMATIC lets the server pick any available type: the widest check that anything can arrive.
+        private val FILL_MODES = listOf(
+            StartAppAd.AdMode.REWARDED_VIDEO to "Reward video",
+            StartAppAd.AdMode.VIDEO to "Video",
+            StartAppAd.AdMode.FULLPAGE to "Full screen",
+            StartAppAd.AdMode.AUTOMATIC to "Automatic")
         private const val TAG = "DriveReserveAds"
         private const val PRIVACY_URL = "https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADVERTISING_PRIVACY.md"
         // Only read/write on the main thread, after explicit consent.

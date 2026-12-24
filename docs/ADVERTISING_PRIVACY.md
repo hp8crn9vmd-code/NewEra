@@ -12,6 +12,8 @@ When the user taps "Allow reward videos", NewEra sends the SDK a positive person
 
 After you permit reward videos, NewEra may check the Start.io exchange hostname using Android's DNS APIs on your active network. If normal hostname resolution fails but the configured DNS returns usable public addresses, NewEra can temporarily forward the original encrypted HTTPS connection to that hostname through an on-device loopback tunnel. NewEra does not send queries to an additional DNS provider, change DNS settings, override configured VPN/proxy settings, decrypt the ad traffic, or disable TLS validation. The tunnel closes when the reward attempt ends. Local diagnostic messages record connection status and counts, not ad payloads or IP addresses. If the compatibility feature is disabled in a build, the original bounded HTTPS reachability check may run after a transport failure.
 
+Ad diagnostics can run a fill test, only when you start it and only after you permit reward videos. It requests one reward video, one video, one full-screen ad and one automatically chosen ad from Start.io, with the same data as a normal reward request, and shows none of them. No reward is given. The result lists only whether each type arrived and the error category.
+
 Use **Privacy options** on the phone's Drive Reserve card to allow or disable reward videos. Disabling ads stops new app-initiated ad requests; a previously initialized SDK may continue certain processing until the app is restarted. Start.io's privacy policy describes applicable rights and its contact channels.
 
 This notice is specific to advertising; it is not a complete description of all NewEra features or a certification of regulatory compliance.
