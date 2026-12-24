@@ -1,4 +1,4 @@
-name: Start.io emulator smoke test
+name: Start.io NewEra ID test-mode emulator
 on:
   push:
     branches: ['diagnostics/ads-lab-sdk6']
@@ -23,7 +23,7 @@ jobs:
         working-directory: android
         run: |
           sed -i 's/com.startapp:inapp-sdk:6.0.0/com.startapp:inapp-sdk:5.5.2/' ads-lab/build.gradle.kts
-          sed -i 's/StartAppSDK.isTestAdsEnabled()/test.isChecked()/g; s/StartAppSDK.setTestAdsEnabled(test.isChecked())/StartAppSDK.setTestAdsEnabled(true)/g; s/211578051/205489527/g; s/test.setText("Test ads (select before initialization)")/test.setText("Test ads"); test.setChecked(true)/g' ads-lab/src/main/java/com/newera/adslab/LabActivity.java
+          sed -i 's/StartAppSDK.isTestAdsEnabled()/test.isChecked()/g; s/StartAppSDK.setTestAdsEnabled(test.isChecked())/StartAppSDK.setTestAdsEnabled(true)/g; s/test.setText("Test ads (select before initialization)")/test.setText("Test ads"); test.setChecked(true)/g' ads-lab/src/main/java/com/newera/adslab/LabActivity.java
           chmod +x gradlew
           ./gradlew --no-daemon :ads-lab:assembleDebug
       - name: Prepare emulator test script
