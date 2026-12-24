@@ -47,6 +47,7 @@ class ReserveTestAds(
     private var diagnostic: AdIntegrity.Diagnostic? = null
     private var dnsTunnel: StartIoDnsCompat? = null
     private var dnsEvidence = "Not attempted"
+    private var diagnosticMode = StartAppAd.AdMode.REWARDED_VIDEO
     private val timeout = Runnable {
         if (busy && !closed) {
             val waiting = stage == AdIntegrity.Stage.SDK_WAIT
@@ -91,6 +92,7 @@ class ReserveTestAds(
             append("\nApp ID: ").append(APP_ID)
             append("\nMode: ").append(if (PRODUCTION_ENABLED) "Production" else if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "Official demo ID (test)" else "Test")
             if (DNS_COMPAT_ENABLED) append("\nDNS compatibility: ").append(dnsEvidence)
+            append("\nAd format: ").append(diagnosticMode.name)
             append("\nStage: ").append(d.stage.name)
             append("\nResult: ").append(d.failure.name)
             append("\nNetwork: ").append(d.network.name)
@@ -268,6 +270,19 @@ class ReserveTestAds(
             onStatus(if (remaining() > ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS) "Reserve full" else "Reserve storage unavailable (LEDGER)")
             return
         }
+        if (PRODUCTION_ENABLED) {
+            AlertDialog.Builder(activity).setTitle("Live ad diagnostic — load only")
+                .setItems(arrayOf("Rewarded video", "Full page", "Automatic")) { _, which ->
+                    diagnosticMode = arrayOf(StartAppAd.AdMode.REWARDED_VIDEO, StartAppAd.AdMode.FULLPAGE, StartAppAd.AdMode.AUTOMATIC)[which]
+                    beginDiagnostic()
+                }.show()
+            return
+        }
+        beginDiagnostic()
+    }
+
+    private fun beginDiagnostic() {
+        if (busy || closed || !alive()) return
         diagnostic = null
         dnsEvidence = "Not attempted"
         stage = AdIntegrity.Stage.PREFLIGHT
@@ -407,12 +422,13 @@ class ReserveTestAds(
             val ad = StartIoRewardEngine.create(activity)
             currentAd = ad
             stage = AdIntegrity.Stage.LOAD_REQUEST
-            StartIoRewardEngine.load(ad, object : AdEventListener {
+            ad.loadAd(diagnosticMode, object : AdEventListener {
                 override fun onReceiveAd(loaded: Ad) {
                     main.post {
                         if (!current(attempt) || currentAd !== ad || stage != AdIntegrity.Stage.LOAD_REQUEST) return@post
                         stage = AdIntegrity.Stage.LOAD_CALLBACK
-                        awaitReady(attempt) { show(attempt, id, ad) }
+                        if (PRODUCTION_ENABLED) finish("LIVE LOAD SUCCESS · " + diagnosticMode.name + " · no reward", closeAd = true)
+                        else awaitReady(attempt) { show(attempt, id, ad) }
                     }
                 }
                 override fun onFailedToReceiveAd(failed: Ad?) {
