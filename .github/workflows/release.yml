@@ -64,14 +64,14 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease -Pnewera.reserve.productionAds=true
           rm -f "$SIGNING_STORE_FILE"
-      - name: Check the APK is debuggable
-        # Phone activation and access recovery verify ADB ownership with run-as,
-        # which Android refuses for non-debuggable packages.
+      - name: Check the APK is not debuggable
+        # Activation reaches its files through ShellBridgeProvider, not run-as. Ad networks
+        # receive the debuggable flag with every request and withhold paid ads from such apps.
         run: |
           aapt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt"
           badging=$("$aapt" dump badging app/build/outputs/apk/release/app-release.apk)
           grep -F "package: name='${{ steps.version.outputs.package_id }}' " <<< "$badging"
-          grep -qx "application-debuggable" <<< "$badging"
+          if grep -qx "application-debuggable" <<< "$badging"; then echo "::error::Release APK is debuggable"; exit 1; fi
       - name: Upload APK to the release
         env:
           GH_TOKEN: ${{ github.token }}

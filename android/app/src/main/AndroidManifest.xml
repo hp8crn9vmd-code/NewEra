@@ -170,6 +170,13 @@
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
+        <!-- Activation files for the ADB shell; replaces run-as so the release APK is not debuggable. -->
+        <provider
+            android:name=".dex.ShellBridgeProvider"
+            android:authorities="${applicationId}.shellbridge"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- Explicitly launched by the shell service on its own display only; never a phone HOME. -->
         <activity
             android:name=".desktop.AndroidDesktopActivity"
