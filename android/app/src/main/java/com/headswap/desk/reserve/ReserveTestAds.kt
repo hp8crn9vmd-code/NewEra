@@ -221,10 +221,10 @@ class ReserveTestAds(
         privacyDialog(attempt, recharge = false)
     }
 
-    private fun persistChoice(allow: Boolean): Boolean {
+    private fun persistChoice(allow: Boolean, personalized: Boolean = false): Boolean {
         val now = System.currentTimeMillis()
-        if (!preferences.edit().putBoolean("allowed", allow).putLong("chosen_at", now).commit()) return false
-        // Always decline personalized ads. Revocation prevents future app-initiated ad requests.
+        if (!preferences.edit().putBoolean("allowed", allow).putBoolean("personalized", allow && personalized).putLong("chosen_at", now).commit()) return false
+        // Personalization requires separate explicit consent. Revocation stops new requests.
         if (sdkReadiness.state == SdkReadinessGate.State.WAITING || sdkReadiness.canRequest())
             runCatching { applyPrivacy(now) }
         return true
@@ -238,12 +238,20 @@ class ReserveTestAds(
         // This is separate from permission to personalize ads, which is always false.
         dialog = AlertDialog.Builder(activity)
             .setTitle("Advertising privacy")
-            .setMessage("Reward videos are served by Start.io. Its SDK may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. NewEra requests non-personalized ads and opts out of sale under the US privacy setting.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
+            .setMessage("Reward videos are served by Start.io. Its SDK may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. You may separately choose personalized or non-personalized ads. NewEra retains the US privacy opt-out.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
             .setPositiveButton("Allow reward videos") { _, _ ->
                 if (current(attempt)) {
-                    if (!persistChoice(true)) finish("Privacy setting could not be saved")
-                    else if (recharge) awaitReady(attempt) { load(attempt) }
-                    else finish("Reward videos enabled")
+                    main.post {
+                        if (current(attempt)) {
+                            dialog = AlertDialog.Builder(activity)
+                                .setTitle("Ad personalization")
+                                .setMessage("Allow Start.io to use your app data for personalized advertising? You can decline and still request reward videos.")
+                                .setPositiveButton("Allow personalization") { _, _ -> completeConsent(attempt, recharge, true) }
+                                .setNegativeButton("Non-personalized") { _, _ -> completeConsent(attempt, recharge, false) }
+                                .setOnCancelListener { if (current(attempt)) finish("Privacy choice unchanged") }
+                                .show()
+                        }
+                    }
                 }
             }
             .setNegativeButton("Disable ads") { _, _ ->
@@ -259,6 +267,14 @@ class ReserveTestAds(
             .create()
         dialog?.setOnDismissListener { dialog = null }
         dialog?.show()
+    }
+
+    private fun completeConsent(attempt: Long, recharge: Boolean, personalized: Boolean) {
+        if (!current(attempt)) return
+        dialog = null
+        if (!persistChoice(true, personalized)) finish("Privacy setting could not be saved")
+        else if (recharge) awaitReady(attempt) { load(attempt) }
+        else finish("Reward videos enabled")
     }
 
     fun rechargeWhenFocused() {
@@ -295,7 +311,7 @@ class ReserveTestAds(
     }
 
     private fun applyPrivacy(timestamp: Long) {
-        StartAppSDK.setUserConsent(activity, "pas", timestamp, false)
+        StartAppSDK.setUserConsent(activity, "pas", timestamp, allowed() && preferences.getBoolean("personalized", false))
         StartAppSDK.getExtras(activity).edit().putString("IABUSPrivacy_String", "1YYN").apply()
     }
 
