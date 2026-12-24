@@ -34,6 +34,7 @@ public final class StartIoDnsCompat implements AutoCloseable {
     private final ExecutorService workers = new ThreadPoolExecutor(4, 4, 0,
             TimeUnit.SECONDS, new SynchronousQueue<>(), r -> daemon(r, "startio-dns-tunnel"));
     private volatile boolean closed;
+    private final Set<String> observedHosts = ConcurrentHashMap.newKeySet();
     private ProxySelector selector;
 
     public static final class Preparation {
@@ -129,6 +130,7 @@ public final class StartIoDnsCompat implements AutoCloseable {
                     new InetSocketAddress(server.getInetAddress(), server.getLocalPort()));
             selector = new ProxySelector() {
                 @Override public List<Proxy> select(URI uri) {
+                    if (!closed && uri != null && uri.getHost() != null && observedHosts.size() < 32) observedHosts.add(uri.getHost());
                     if (!closed && matches(uri) && canUse(manager, network)) {
                         selected.incrementAndGet();
                         return Collections.singletonList(local);
@@ -265,7 +267,7 @@ public final class StartIoDnsCompat implements AutoCloseable {
     }
 
     public String evidence() {
-        return "SDK proxy selections=" + selected.get() + "; TCP tunnels=" + connected.get();
+        return "SDK proxy selections=" + selected.get() + "; TCP tunnels=" + connected.get() + "; observed hosts=" + new java.util.TreeSet<>(observedHosts);
     }
 
     @Override public void close() {
