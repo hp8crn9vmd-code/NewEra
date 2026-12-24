@@ -125,7 +125,7 @@ androidComponents {
 
 dependencies {
     // Direct Start.io integration; no AdMob mediation or UMP.
-    implementation("com.startapp:inapp-sdk:5.5.2")
+    implementation("com.startapp:inapp-sdk:6.0.0")
     implementation(project(":desktop-panel-sdk"))
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs
     implementation("androidx.annotation:annotation:1.8.1")
