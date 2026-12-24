@@ -46,43 +46,42 @@ public class LabActivity extends Activity {
  });});
  show.setOnClickListener(v->{if(!loaded)return;loaded=false;show.setEnabled(false);ad.setVideoListener(()->log("VIDEO COMPLETED (diagnostic only)"));boolean ok=ad.showAd();log("SHOW: "+ok);load.setEnabled(true);});
  }
- private void configuredDns(){
+ private static final String[] HOSTS={"sdk-exchange.startappservice.com","adsmetadata.startappservice.com","infoevent.startappservice.com","sdkdirect-rtb.startappnetwork.com"};
+ private void configuredDns(String host){
  android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
  android.net.Network net=cm.getActiveNetwork();
  if(net==null){log("No active network");return;}
  android.net.LinkProperties lp=cm.getLinkProperties(net);
  log("Configured DNS servers: "+(lp==null?0:lp.getDnsServers().size())+" | Private DNS: "+(lp!=null && lp.isPrivateDnsActive()));
- android.net.DnsResolver.getInstance().query(net,"sdk-exchange.startappservice.com",android.net.DnsResolver.FLAG_NO_CACHE_LOOKUP,getMainExecutor(),null,new android.net.DnsResolver.Callback<java.util.List<java.net.InetAddress>>(){
- public void onAnswer(java.util.List<java.net.InetAddress> a,int rcode){log("Android DnsResolver: rcode="+rcode+" addresses="+a.size()); if(!a.isEmpty()) new Thread(()->tlsProbe(net,a.get(0))).start();}
- public void onError(android.net.DnsResolver.DnsException e){log("Android DnsResolver FAILED: "+e.code+" "+e.getMessage());}
+ android.net.DnsResolver.getInstance().query(net,host,android.net.DnsResolver.FLAG_NO_CACHE_LOOKUP,getMainExecutor(),null,new android.net.DnsResolver.Callback<java.util.List<java.net.InetAddress>>(){
+ public void onAnswer(java.util.List<java.net.InetAddress> a,int rcode){log(host+" | Android DNS: rcode="+rcode+" addresses="+a.size()); if(!a.isEmpty()) new Thread(()->tlsProbe(net,a.get(0),host)).start();}
+ public void onError(android.net.DnsResolver.DnsException e){log(host+" | Android DNS FAILED: "+e.code+" "+e.getMessage());}
  });
  }
- private void tlsProbe(android.net.Network net,java.net.InetAddress address){
- String host="sdk-exchange.startappservice.com";
+ private void tlsProbe(android.net.Network net,java.net.InetAddress address,String host){
  try(java.net.Socket raw=net.getSocketFactory().createSocket()){
  raw.connect(new java.net.InetSocketAddress(address,443),8000);raw.setSoTimeout(8000);
  javax.net.ssl.SSLSocketFactory factory=(javax.net.ssl.SSLSocketFactory)javax.net.ssl.SSLSocketFactory.getDefault();
  try(javax.net.ssl.SSLSocket tls=(javax.net.ssl.SSLSocket)factory.createSocket(raw,host,443,true)){
  javax.net.ssl.SSLParameters params=tls.getSSLParameters();params.setEndpointIdentificationAlgorithm("HTTPS");params.setServerNames(java.util.Collections.singletonList(new javax.net.ssl.SNIHostName(host)));tls.setSSLParameters(params);tls.startHandshake();
- log("Configured DNS TLS: verified "+tls.getSession().getProtocol());
+ log(host+" | TLS verified "+tls.getSession().getProtocol());
  tls.getOutputStream().write(("HEAD / HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));tls.getOutputStream().flush();
- log("Direct HTTPS root (not ad request): "+new java.io.BufferedReader(new java.io.InputStreamReader(tls.getInputStream())).readLine());
+ log(host+" | HTTPS root (not ad request): "+new java.io.BufferedReader(new java.io.InputStreamReader(tls.getInputStream())).readLine());
  }
- }catch(Exception e){log("Configured DNS TLS FAILED: "+e.getClass().getSimpleName()+": "+e.getMessage());}
+ }catch(Exception e){log(host+" | TLS FAILED: "+e.getClass().getSimpleName()+": "+e.getMessage());}
  }
  private void probe(){
- configuredDns();
+ for(String host:HOSTS){configuredDns(host);
  new Thread(()->{
- String host="sdk-exchange.startappservice.com";
- try { java.net.InetAddress[] addresses=java.net.InetAddress.getAllByName(host); log("System DNS OK: "+addresses.length+" addresses"); }
- catch(Exception e){log("System DNS FAILED: "+e.getClass().getSimpleName()+": "+e.getMessage());}
+ try { java.net.InetAddress[] addresses=java.net.InetAddress.getAllByName(host); log(host+" | System DNS OK: "+addresses.length+" addresses"); }
+ catch(Exception e){log(host+" | System DNS FAILED: "+e.getClass().getSimpleName()+": "+e.getMessage());}
  try {
  javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://"+host+"/").openConnection();
  c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setInstanceFollowRedirects(false);
- try{log("HTTPS root probe (not ad request): HTTP "+c.getResponseCode());}finally{c.disconnect();}
- }catch(Exception e){log("HTTPS FAILED: "+e.getClass().getSimpleName()+": "+e.getMessage());}
+ try{log(host+" | HTTPS root probe (not ad request): HTTP "+c.getResponseCode());}finally{c.disconnect();}
+ }catch(Exception e){log(host+" | HTTPS FAILED: "+e.getClass().getSimpleName()+": "+e.getMessage());}
  try { int p=checkSelfPermission("com.google.android.gms.permission.AD_ID");log("AD_ID permission: "+(p==0?"GRANTED":"NOT GRANTED")); }catch(Exception e){log("Permission check failed");}
- }).start();
+ }).start();}
  }
  @Override protected void onDestroy(){destroyed=true;closeTunnel();super.onDestroy();}
 }
