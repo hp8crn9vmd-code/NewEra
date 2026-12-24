@@ -70,7 +70,9 @@ class ReserveTestAds(
     private fun canRecharge() = if (PRODUCTION_ENABLED) localStore.canRecharge()
         else remaining() <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
     private fun credit(id: String) = if (PRODUCTION_ENABLED) localStore.recordEarnedReward(id) else testStore.recordTestReward(id)
-    private fun allowed() = preferences.getBoolean("allowed", false)
+    // Choices made under the earlier non-personalized wording must be asked again.
+    private fun allowed() = preferences.getBoolean("allowed", false) &&
+        preferences.getInt("consent_version", 1) >= CONSENT_VERSION
     private fun current(attempt: Long) = !closed && busy && generation == attempt
     private fun alive() = !closed && !activity.isFinishing && !activity.isDestroyed
     // During the SDK's own fullscreen Activity the host legitimately loses focus.
@@ -223,8 +225,9 @@ class ReserveTestAds(
 
     private fun persistChoice(allow: Boolean): Boolean {
         val now = System.currentTimeMillis()
-        if (!preferences.edit().putBoolean("allowed", allow).putLong("chosen_at", now).commit()) return false
-        // Always decline personalized ads. Revocation prevents future app-initiated ad requests.
+        if (!preferences.edit().putBoolean("allowed", allow).putLong("chosen_at", now)
+                .putInt("consent_version", CONSENT_VERSION).commit()) return false
+        // Revocation prevents future app-initiated ad requests.
         if (sdkReadiness.state == SdkReadinessGate.State.WAITING || sdkReadiness.canRequest())
             runCatching { applyPrivacy(now) }
         return true
@@ -235,10 +238,9 @@ class ReserveTestAds(
             finish("Privacy options unavailable")
             return
         }
-        // This is separate from permission to personalize ads, which is always false.
         dialog = AlertDialog.Builder(activity)
             .setTitle("Advertising privacy")
-            .setMessage("Reward videos are served by Start.io. Its SDK may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. NewEra requests non-personalized ads and opts out of sale under the US privacy setting.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
+            .setMessage("Reward videos are served by Start.io. Its SDK may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. Allowing reward videos lets Start.io and its partners use this information to choose relevant ads.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
             .setPositiveButton("Allow reward videos") { _, _ ->
                 if (current(attempt)) {
                     if (!persistChoice(true)) finish("Privacy setting could not be saved")
@@ -295,8 +297,12 @@ class ReserveTestAds(
     }
 
     private fun applyPrivacy(timestamp: Long) {
-        StartAppSDK.setUserConsent(activity, "pas", timestamp, false)
-        StartAppSDK.getExtras(activity).edit().putString("IABUSPrivacy_String", "1YYN").apply()
+        // Match the user's explicit choice. Sending a refusal plus the US "opted out of sale"
+        // string to every user lets most bidders skip the request (HTTP 204, NO_FILL).
+        val allow = allowed()
+        StartAppSDK.setUserConsent(activity, "pas", timestamp, allow)
+        StartAppSDK.getExtras(activity).edit()
+            .putString("IABUSPrivacy_String", if (allow) "1YNN" else "1YYN").apply()
     }
 
     private fun load(attempt: Long) {
@@ -496,6 +502,7 @@ class ReserveTestAds(
         private val DNS_COMPAT_ENABLED = com.headswap.desk.BuildConfig.RESERVE_DNS_COMPAT
         private val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211443831"
         private const val SDK_VERSION = "5.5.2"
+        private const val CONSENT_VERSION = 2
         private const val TAG = "DriveReserveAds"
         private const val PRIVACY_URL = "https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADVERTISING_PRIVACY.md"
         // Only read/write on the main thread, after explicit consent.
