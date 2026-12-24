@@ -39,10 +39,10 @@ public class LabActivity extends Activity {
  new android.os.Handler(getMainLooper()).postDelayed(()->{closeTunnel();load.setEnabled(false);log("Diagnostic session ended; restart app to repeat");},120000);
  });}).start();
  });
- load.setOnClickListener(v->{if(!ready)return;load.setEnabled(false);show.setEnabled(false);loaded=false;ad=new StartAppAd(this);log("Loading REWARDED_VIDEO");
+ load.setOnClickListener(v->{if(!ready)return;load.setEnabled(false);show.setEnabled(false);loaded=false;ad=new StartAppAd(this);log("Loading REWARDED_VIDEO | SDK="+StartAppSDK.getVersion()+" | test="+StartAppSDK.isTestAdsEnabled()+" | initial state="+ad.getState());
  ad.loadAd(StartAppAd.AdMode.REWARDED_VIDEO,new AdEventListener(){
- public void onReceiveAd(Ad a){runOnUiThread(()->{loaded=true;show.setEnabled(false);load.setEnabled(true);log("LOAD SUCCESS (load-only SDK6 diagnostic)");closeTunnel();load.setEnabled(false);});}
- public void onFailedToReceiveAd(Ad a){runOnUiThread(()->{load.setEnabled(true);log("LOAD FAILED: "+a.getErrorMessage());closeTunnel();load.setEnabled(false);});}
+ public void onReceiveAd(Ad a){runOnUiThread(()->{loaded=true;show.setEnabled(false);load.setEnabled(true);log("LOAD SUCCESS (load-only SDK6 diagnostic) | state="+ad.getState()+" | ready="+ad.isReady());closeTunnel();load.setEnabled(false);});}
+ public void onFailedToReceiveAd(Ad a){runOnUiThread(()->{load.setEnabled(true);log("LOAD FAILED: "+a.getErrorMessage()+" | state="+ad.getState()+" | ready="+ad.isReady()+" | belowMinCPM="+ad.isBelowMinCPM());closeTunnel();load.setEnabled(false);});}
  });});
  show.setOnClickListener(v->{if(!loaded)return;loaded=false;show.setEnabled(false);ad.setVideoListener(()->log("VIDEO COMPLETED (diagnostic only)"));boolean ok=ad.showAd();log("SHOW: "+ok);load.setEnabled(true);});
  }
