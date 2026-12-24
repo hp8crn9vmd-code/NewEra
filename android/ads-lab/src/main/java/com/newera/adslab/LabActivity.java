@@ -16,14 +16,14 @@ public class LabActivity extends Activity {
  @Override public void onCreate(Bundle b){
  super.onCreate(b);
  LinearLayout root=new LinearLayout(this); root.setOrientation(1); root.setPadding(32,48,32,32);
- status=new TextView(this); status.setText("NewEra Ads Lab | SDK 6.0.0 | App ID 211578051");
+ status=new TextView(this); status.setText("NewEra Ads Lab V8 | SDK 6.0.0 | App ID 211578051");
  CheckBox consent=new CheckBox(this); consent.setText("I agree to request ads from Start.io (non-personalized).");
  CheckBox test=new CheckBox(this); test.setText("Test ads (select before initialization)");
  Button init=new Button(this); init.setText("1. Initialize");
  load=new Button(this); load.setText("2. Load rewarded ad"); load.setEnabled(false);
  show=new Button(this); show.setText("3. Display disabled in SDK6 diagnostic"); show.setEnabled(false);
  Button network=new Button(this); network.setText("Network diagnostics"); network.setOnClickListener(v->probe()); root.addView(network);
- root.addView(consent); root.addView(test); root.addView(init); root.addView(load); root.addView(show); root.addView(status); setContentView(root);
+ root.addView(consent); root.addView(test); root.addView(init); root.addView(load); root.addView(show); Button copy=new Button(this); copy.setText("Copy complete diagnostic log"); copy.setOnClickListener(v->{android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);clipboard.setPrimaryClip(android.content.ClipData.newPlainText("NewEra diagnostics",status.getText()));}); root.addView(copy); ScrollView scroll=new ScrollView(this); scroll.addView(status); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1)); setContentView(root);
  init.setOnClickListener(v->{ if(!consent.isChecked()){log("Consent required");return;} init.setEnabled(false); test.setEnabled(false); consent.setEnabled(false);
  new Thread(()->{
  StartIoDnsCompat.Preparation prep=StartIoDnsCompat.prepare(getApplicationContext());
