@@ -98,6 +98,35 @@ class DelegatedDesktopPolicyTest {
         DelegatedDesktopPolicy.taskState(0, 0, "com.example.map", false, null)
     }
 
+    private fun open(display: Int, app: String?, id: Int, user: Int = 0, top: String? = app) =
+        DelegatedDesktopPolicy.Task(display, user, app, top, id)
+
+    @Test fun closingEndsOnlyTheAppInFrontOnThisOneDisplay() {
+        fun closed(vararg tasks: DelegatedDesktopPolicy.Task) = AppClosePolicy.tasks(42, 0, app, tasks.toList()).map { it.taskId }
+        val phone = open(0, "com.example.map", 1)
+        val behind = open(42, "com.example.music", 2)
+        val front = open(42, "com.example.map", 3)
+        assertEquals(listOf(3), closed(phone, open(43, "com.example.map", 9), front, behind))
+        assertEquals("A second window of the same app goes with it", listOf(3, 4),
+            closed(front, behind, open(42, "com.example.map", 4), phone))
+        assertEquals("Another user's app is never first", listOf(3), closed(open(42, "com.example.music", 5, user = 10), front))
+        assertEquals("A page of another app inside the task belongs to it", listOf(6),
+            closed(open(42, "com.example.map", 6, top = "com.example.dialog")))
+    }
+
+    @Test fun closingDoesNothingWhereItCannotBeSure() {
+        assertTrue(AppClosePolicy.tasks(42, 0, app, null).isEmpty())
+        assertTrue(AppClosePolicy.tasks(42, 0, app, emptyList()).isEmpty())
+        assertTrue(AppClosePolicy.tasks(42, 0, app, listOf(open(0, "com.example.map", 1))).isEmpty())
+        assertTrue("NewEra never closes itself", AppClosePolicy.tasks(42, 0, app, listOf(open(42, app, 1), open(42, "com.example.map", 2))).isEmpty())
+        assertTrue(AppClosePolicy.tasks(42, 0, app, listOf(open(42, null, 1), open(42, "com.example.map", 2))).isEmpty())
+        assertTrue("Without its number", AppClosePolicy.tasks(42, 0, app, listOf(task(42))).isEmpty())
+        for (id in listOf(-1, 0)) {
+            try { AppClosePolicy.tasks(id, 0, app, listOf(open(id, "com.example.map", 1))); fail("Accepted the phone's screen") }
+            catch (_: IllegalArgumentException) { }
+        }
+    }
+
     @Test fun concurrentShutdownCannotAcknowledgeBeforeFirstProducerRelease() {
         val gate = DelegatedShutdownGate()
         val releasing = CountDownLatch(1)

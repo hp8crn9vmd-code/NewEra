@@ -103,7 +103,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             val permissions = mutableListOf(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY,
                 DelegatedDesktopAccess.INJECT_EVENTS, DelegatedDesktopAccess.REAL_GET_TASKS,
                 DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION,
-                DelegatedDesktopAccess.ADD_ALWAYS_UNLOCKED_DISPLAY)
+                DelegatedDesktopAccess.ADD_ALWAYS_UNLOCKED_DISPLAY, DelegatedDesktopAccess.REMOVE_TASKS)
             if (requestHudApi && CarLifeForegroundGuidance.requestedForActivation(context)) {
                 permissions.add(CarLifeForegroundGuidance.TASK_ASSIST_PERMISSION)
             }

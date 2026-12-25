@@ -32,7 +32,7 @@ internal object DelegatedDesktopPolicy {
         } else Component(appPackage, DesktopModePolicy.ANDROID_HOME_CLASS, true)
     }
 
-    data class Task(val displayId: Int, val userId: Int, val basePackage: String?, val topPackage: String?)
+    data class Task(val displayId: Int, val userId: Int, val basePackage: String?, val topPackage: String?, val taskId: Int = -1)
 
     /** null means unavailable/filtered, not an empty display. Never examine another display or user. */
     fun taskState(id: Int, userId: Int, packageName: String, permitted: Boolean, tasks: List<Task>?): Int {
@@ -49,6 +49,21 @@ internal object DelegatedDesktopPolicy {
             owned.any { it.basePackage == packageName || it.topPackage == packageName } -> 1
             else -> 0
         }
+    }
+}
+
+/** Which tasks end when the driver closes the app that is on the car screen. */
+internal object AppClosePolicy {
+    /**
+     * The task in front on this one display with every other task of the same app beside it. Nothing on the phone's
+     * own screen, on another display, of another user, or of NewEra itself; nothing at all if a task is unknown.
+     */
+    fun tasks(id: Int, userId: Int, own: String, tasks: List<DelegatedDesktopPolicy.Task>?): List<DelegatedDesktopPolicy.Task> {
+        require(id > 0) { "Closing an app on the main display is not allowed" }
+        val here = tasks.orEmpty().filter { it.displayId == id && it.userId == userId }
+        val app = here.firstOrNull()?.basePackage ?: return emptyList()
+        if (app == own) return emptyList()
+        return here.filter { it.basePackage == app && it.taskId >= 0 }
     }
 }
 

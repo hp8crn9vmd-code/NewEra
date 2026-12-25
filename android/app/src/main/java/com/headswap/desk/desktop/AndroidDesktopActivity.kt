@@ -49,7 +49,6 @@ import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.api.ProfileContract
 import com.headswap.desk.dex.DexPrefs
-import com.headswap.desk.dex.NewEraPalette
 import com.headswap.desk.ui.InterfaceDesign
 import com.headswap.desk.dex.DelegatedPanelAccess
 import com.headswap.desk.dex.DesktopConnectionState
@@ -66,6 +65,7 @@ import java.util.concurrent.Executors
 class AndroidDesktopActivity : Activity() {
     private lateinit var grid: GridView
     private lateinit var status: TextView
+    private val strong by lazy { Typeface.create(resources.getFont(com.newera.launcher.R.font.nl_barlow), 700, false) }
     private lateinit var railClock: TextClock
     private lateinit var catalogEmpty: TextView
     private lateinit var launchFeedback: TextView
@@ -420,19 +420,16 @@ class AndroidDesktopActivity : Activity() {
         adapter.notifyDataSetChanged()
     }
 
-    private fun fill(top: Int, bottom: Int, radius: Int = 0, outline: Int? = null) =
-        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, bottom)).apply {
-            cornerRadius = dp(radius).toFloat()
-            outline?.let { setStroke(dp(1).coerceAtLeast(1), it) }
-        }
+    private fun fill(color: Int, outline: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(InterfaceDesign.RADIUS_DP).toFloat()
+        setStroke(dp(1).coerceAtLeast(1), outline)
+    }
 
     /** [quiet] draws nothing until the button is pressed, chosen or opening. */
     private fun touchSurface(dock: Boolean = false, quiet: Boolean = dock): StateListDrawable {
-        val normal = if (dock) 0xff19232d.toInt() else 0xff18242f.toInt()
-        val raised = if (dock) 0xff253340.toInt() else 0xff1d2a36.toInt()
-        fun shape(active: Boolean) = fill(if (active) 0xff304653.toInt() else raised,
-            if (active) 0xff253440.toInt() else normal, if (dock) 13 else 18,
-            if (active) InterfaceDesign.ACCENT else 0xff30414e.toInt())
+        fun shape(active: Boolean) = if (active) fill(InterfaceDesign.SURFACE, InterfaceDesign.TEXT)
+            else fill(Color.TRANSPARENT, InterfaceDesign.OUTLINE)
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), shape(true))
             addState(intArrayOf(android.R.attr.state_selected), shape(true))
@@ -498,7 +495,7 @@ class AndroidDesktopActivity : Activity() {
     /** One line above the apps, which takes no space when there is nothing to say. */
     private fun showStatus(message: String?, failure: Boolean = false) {
         status.text = message.orEmpty()
-        status.setTextColor(if (failure) NewEraPalette.danger else NewEraPalette.textSecondary)
+        status.setTextColor(if (failure) InterfaceDesign.TEXT else InterfaceDesign.MUTED)
         status.visibility = if (message == null) View.GONE else View.VISIBLE
     }
 
@@ -541,7 +538,12 @@ class AndroidDesktopActivity : Activity() {
         val buttonHeight = geometry.itemHeight
         sidebar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = fill(0xff202b35.toInt(), 0xff101820.toInt())
+            setBackgroundColor(InterfaceDesign.BACKGROUND)
+            // The fine line between the dock and the apps.
+            foreground = android.graphics.drawable.LayerDrawable(arrayOf(android.graphics.drawable.ColorDrawable(InterfaceDesign.OUTLINE))).apply {
+                setLayerGravity(0, Gravity.END or Gravity.FILL_VERTICAL)
+                setLayerWidth(0, dp(1).coerceAtLeast(1))
+            }
         }
         rail = ListView(this).apply {
             adapter = railAdapter
@@ -564,10 +566,10 @@ class AndroidDesktopActivity : Activity() {
         }.apply {
             format12Hour = "h:mm"
             format24Hour = "HH:mm"
-            setTextColor(InterfaceDesign.ACCENT)
+            setTextColor(InterfaceDesign.TEXT)
             gravity = Gravity.CENTER
             maxLines = 1
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = strong
             setAutoSizeTextTypeUniformWithConfiguration(10, 22, 1, android.util.TypedValue.COMPLEX_UNIT_DIP)
             setPadding(dp(4), dp(4), dp(4), 0)
         }
@@ -608,7 +610,7 @@ class AndroidDesktopActivity : Activity() {
             visibility = View.GONE
             gravity = Gravity.CENTER
             textSize = 20f
-            background = fill(0xff253441.toInt(), 0xff17222c.toInt(), 16, InterfaceDesign.OUTLINE)
+            background = fill(InterfaceDesign.BACKGROUND, InterfaceDesign.OUTLINE)
             setPadding(dp(24), dp(14), dp(24), dp(14))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             isClickable = false
@@ -659,7 +661,7 @@ class AndroidDesktopActivity : Activity() {
         appsWindow.addView(pane.view, FrameLayout.LayoutParams(-1, -1))
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = fill(0xff17222d.toInt(), 0xff0a1016.toInt())
+            setBackgroundColor(InterfaceDesign.BACKGROUND)
             clipToPadding = false
         }
         status = TextView(this).apply {
@@ -732,7 +734,7 @@ class AndroidDesktopActivity : Activity() {
         // The neutral status frame explains the wait instead of showing a black screen.
         connectingPlaceholder = TextView(this).apply {
             text = "Connecting desktop…"
-            setTextColor(NewEraPalette.textSecondary)
+            setTextColor(InterfaceDesign.MUTED)
             setBackgroundColor(Color.BLACK)
             textSize = 18f
             gravity = Gravity.CENTER
@@ -1070,6 +1072,9 @@ class AndroidDesktopActivity : Activity() {
                         layoutDashboard()
                     }
                 }
+            }, onCloseApp = {
+                // Only the window beside this launcher, where the driver sees the app.
+                if (dashboard) pane.closeShown() else null
             }, onCatalog = {
                 providerPane.ifComponentForeground(entry) {
                     if (current() && (!dashboard || profileExposed)) { if (dashboard) showTarget(); pane.home() }
@@ -1315,7 +1320,7 @@ class AndroidDesktopActivity : Activity() {
         view.foreground = if (knobFocus.visible && knobFocus.selected == id) GradientDrawable().apply {
             setColor(Color.TRANSPARENT)
             setStroke(dp(3).coerceAtLeast(2), InterfaceDesign.ACCENT)
-            cornerRadius = dp(12).toFloat()
+            cornerRadius = dp(InterfaceDesign.RADIUS_DP).toFloat()
         } else null
     }
 
@@ -1372,7 +1377,7 @@ class AndroidDesktopActivity : Activity() {
         launching = null
         paintLaunch()
         // Report failure without stealing focus, replacing the current app or moving the page.
-        showFeedback(message, NewEraPalette.danger, 8_000)
+        showFeedback(message, InterfaceDesign.TEXT, 8_000)
         if (entries.isEmpty()) showStatus(message, failure = true)
     }
 
@@ -1421,7 +1426,7 @@ class AndroidDesktopActivity : Activity() {
                 }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 addView(TextView(context).apply {
                     setTextColor(InterfaceDesign.TEXT)
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    typeface = strong
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END

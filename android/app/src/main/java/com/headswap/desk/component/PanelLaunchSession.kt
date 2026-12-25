@@ -25,6 +25,8 @@ internal class PanelLaunchSession(
     private val appStatus: () -> Int = { -1 },
     private val onDashboardAction: (Int) -> Unit = {},
     private val onDashboardLayout: (Boolean, Boolean, Boolean, Int) -> Unit = { _, _, _, _ -> },
+    /** Ends the app in front on the car screen and names its package; null if nothing was closed. */
+    private val onCloseApp: () -> String? = { null },
     private val onCatalog: () -> Unit,
     private val onLaunch: (ComponentName) -> Unit,
 ) : IDesktopPanelSession.Stub() {
@@ -42,7 +44,8 @@ internal class PanelLaunchSession(
         check(gate.live && intent.component == entry.componentName && intent.action == DesktopComponents.ACTION)
         attachedMedia = DesktopComponents.mediaAllowed(app, entry)
         val mediaCap = if (attachedMedia) ProfileContract.CAP_MEDIA else 0
-        val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME or ProfileContract.CAP_APP_STATUS else 0
+        val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME or
+            ProfileContract.CAP_APP_STATUS or ProfileContract.CAP_CLOSE_APP else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
             putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
@@ -67,7 +70,29 @@ internal class PanelLaunchSession(
     override fun requestLaunch(packageName: String?, activityName: String?): Boolean {
         if (!gate.reserve(Binder.getCallingUid(), packageName, activityName, SystemClock.elapsedRealtime())) return false
         val target = ComponentName(requireNotNull(packageName), requireNotNull(activityName))
-        return submit({ (!entry.profileChrome || chromeVisible()) && publicLauncher(target) }) { onLaunch(target) }
+        return submit({ (!entry.profileChrome || chromeVisible()) && publicLauncher(target) }) {
+            opened += target.packageName
+            onLaunch(target)
+        }
+    }
+
+    /** The packages that this launcher itself opened. It hears of no other. */
+    private val opened: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Waits for Android, so that the launcher hears what really happened. */
+    override fun closeApp(): String? {
+        if (!entry.profileChrome || !gate.reserveCatalog(Binder.getCallingUid(), SystemClock.elapsedRealtime())) return null
+        val identity = Binder.clearCallingIdentity()
+        return try {
+            if (!isCurrent() || !stillSelected() || !chromeVisible() || !chromeForeground() || !gate.live) null
+            else onCloseApp()?.let { if (opened.remove(it)) it else "" }
+        } catch (error: Exception) {
+            android.util.Log.w("NewEra", "The app could not be closed", error)
+            null
+        } finally {
+            Binder.restoreCallingIdentity(identity)
+            gate.finish()
+        }
     }
 
     override fun requestCatalog(): Boolean {

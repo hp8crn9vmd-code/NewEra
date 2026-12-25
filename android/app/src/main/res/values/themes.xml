@@ -1,25 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Setup uses a dark canvas; native fields and system icons must match it in light mode too. -->
-    <style name="Theme.Headswap.Dex" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">#0C1117</item>
-        <item name="android:colorBackground">#0C1117</item>
-        <item name="android:colorAccent">#B9D0DF</item>
-        <item name="android:colorControlActivated">#B9D0DF</item>
-        <item name="android:textColorPrimary">#EEF3FA</item>
-        <item name="android:textColorSecondary">#B0C0CE</item>
-        <item name="android:alertDialogTheme">@style/Theme.NewEra.Dialog</item>
+    <!-- What NewEra draws on the car screen: always dark, in the colors of the launcher. -->
+    <style name="Theme.Headswap.Dex" parent="NlTheme.NewEraLauncher">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:fontFamily">@font/golos</item>
     </style>
-    <style name="Theme.NewEra.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
-        <item name="android:colorAccent">#B9D0DF</item>
-        <item name="android:textColorPrimary">#EEF3FA</item>
-        <item name="android:textColorSecondary">#B0C0CE</item>
-        <item name="android:fontFamily">@font/golos</item>
+    <!-- NewEra on the phone: the same language, light or dark as the phone is. -->
+    <style name="Theme.NewEra.Phone" parent="NlTheme.NewEraLauncher.Light">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
     <!-- The theme follows the system one (DayNight); colors come from values/colors.xml and values-night/colors.xml -->
     <style name="Theme.Headswap" parent="android:Theme.DeviceDefault.DayNight">

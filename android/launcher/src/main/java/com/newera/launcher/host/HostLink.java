@@ -84,6 +84,10 @@ public final class HostLink {
     public boolean canAppStatus() { ProfileSession s = lifecycle.snapshot().session(); return s != null && s.canReadAppStatus(); }
     public void appStatus(Consumer<Integer> done) { call(ProfileSession::getAppStatus, -1, done); }
 
+    public boolean canCloseApp() { ProfileSession s = lifecycle.snapshot().session(); return s != null && s.canCloseApp(); }
+    /** The answer is the package that was closed, "" for an app that this launcher did not open, null for a failure. */
+    public void closeApp(Consumer<String> done) { call(ProfileSession::closeApp, null, done); }
+
     public void setSplitLayout(boolean enabled, int dividerPermille, int dockPx, Consumer<Boolean> done) {
         call(s -> s.setSplitLayout(enabled, dividerPermille, dockPx), false, done);
     }

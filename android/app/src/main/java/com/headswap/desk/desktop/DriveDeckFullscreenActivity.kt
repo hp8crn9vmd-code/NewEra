@@ -183,7 +183,7 @@ class DriveDeckFullscreenActivity : Activity() {
         setImageResource(icon)
         val circle = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(0xD9212932.toInt())
+            setColor(0xD93A3A3A.toInt())
             setStroke(dp(1), 0x66FFFFFF)
         }
         val visualInset = ((overlayDiameter() - dp(48)) / 2).coerceAtLeast(0)

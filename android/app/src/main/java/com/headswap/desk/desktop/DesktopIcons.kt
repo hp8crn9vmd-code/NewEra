@@ -17,8 +17,8 @@ import android.graphics.drawable.GradientDrawable
 
 /** Gives every app icon the same outline and size, so the car screen reads as one set. */
 internal object DesktopIcons {
-    private const val PLATE = 0xff2a3946.toInt()
-    private fun radius(size: Int) = size * .24f
+    private const val PLATE = 0xff525252.toInt()
+    private fun radius(size: Int) = size * .14f
 
     /** What the opaque part of an icon looks like, measured on a square bitmap. */
     data class Shape(val left: Int, val top: Int, val right: Int, val bottom: Int, val opaque: Int) {

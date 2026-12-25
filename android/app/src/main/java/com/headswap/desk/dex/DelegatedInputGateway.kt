@@ -239,19 +239,29 @@ internal class DelegatedInputGateway(context: Context,
             registry.requireDisplay(displayId, token).also { check(it.parent != null) { "A widget display was expected" } }
         }
         EmbeddedDisplayPolicy.requirePackage(packageName)
-        val tasks = runCatching {
-            context.getSystemService(ActivityManager::class.java).getRunningTasks(100).map {
-                val identity = FrameworkTaskIdentityReader.read(it) ?: return@runCatching null
-                DelegatedDesktopPolicy.Task(identity.displayId, identity.userId,
-                    it.baseActivity?.packageName, it.topActivity?.packageName)
-            }
-        }.getOrNull()
+        val tasks = readTasks()
         return synchronized(this) {
             requireActive()
             check(registry.requireDisplay(displayId, token) === owned) { "The widget display has changed" }
             DelegatedDesktopPolicy.taskState(displayId, context.applicationInfo.uid / 100000, packageName,
                 DelegatedDesktopAccess.hasPermissions(context), tasks)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readTasks(): List<DelegatedDesktopPolicy.Task>? = runCatching {
+        FrameworkTasks.identified(context.getSystemService(ActivityManager::class.java).getRunningTasks(100))
+    }.getOrNull()
+
+    override fun closeChildApp(displayId: Int, token: IBinder): String? {
+        synchronized(this) {
+            requireActive()
+            requireTrustedDisplay(displayId)
+            check(registry.requireDisplay(displayId, token).parent != null) { "A widget display was expected" }
+        }
+        // Without the right to see all tasks the list would hold only our own.
+        if (!DelegatedDesktopAccess.hasPermissions(context)) return null
+        return FrameworkTasks.close(AppClosePolicy.tasks(displayId, context.applicationInfo.uid / 100000, context.packageName, readTasks()))
     }
 
     internal fun setLocalPanelOff(generation: Long, off: Boolean) {

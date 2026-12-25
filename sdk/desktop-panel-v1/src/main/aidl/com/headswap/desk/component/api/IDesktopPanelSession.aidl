@@ -25,4 +25,7 @@ interface IDesktopPanelSession {
     boolean requestCatalogWorkspace(int edge, int dockThicknessPx, int appRatioPermille, boolean catalogFirst, long revision) = 12;
     /** Optional CAP_APP_STATUS: APP_NONE, APP_OPENING or APP_OPEN for this session's app area; -1 is unknown. */
     int getAppStatus() = 100;
+    /** Optional CAP_CLOSE_APP: ends the app in front in this session's app area and waits for the answer. Its package
+     * if this panel opened it, "" for any other app, null if nothing was closed. */
+    @nullable String closeApp() = 101;
 }

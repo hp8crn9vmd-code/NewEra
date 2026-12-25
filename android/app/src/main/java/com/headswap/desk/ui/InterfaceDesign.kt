@@ -1,44 +1,21 @@
 package com.headswap.desk.ui
 
-import kotlin.math.pow
+import com.newera.launcher.core.Palette
 
-/** Shared, testable visual rules. No Android dependencies, so CI can verify contrast and geometry. */
+/** Shared, testable visual rules. No Android dependencies, so CI can verify the geometry. */
 internal object InterfaceDesign {
-    val BACKGROUND = 0xff0c1117.toInt()
-    val SURFACE = 0xff17212b.toInt()
-    val SURFACE_RAISED = 0xff222f3c.toInt()
-    val OUTLINE = 0xff3f5160.toInt()
-    val TEXT = 0xffeef3fa.toInt()
-    val MUTED = 0xffb0c0ce.toInt()
-    val ACCENT = 0xffb9d0df.toInt()
-    val SUCCESS = 0xff78d5ad.toInt()
-    val WARNING = 0xfff4cb85.toInt()
-    val DANGER = 0xffffaba5.toInt()
-    val NEUTRAL = 0xffa7b7c6.toInt()
-    val POSITIVE_FILL = 0xff1a8048.toInt()
-    val DANGER_FILL = 0xffa82c34.toInt()
-    val DARK_INK = 0xff101820.toInt()
-    const val WHITE = -1
+    // The car's desktop is always dark. Its colors are those of the launcher.
+    val BACKGROUND = Palette.DARK.bg
+    val SURFACE = Palette.DARK.surface
+    val OUTLINE = Palette.DARK.line
+    val TEXT = Palette.DARK.text
+    val MUTED = Palette.DARK.textMuted
+    /** For one mark at a time, never for text. */
+    val ACCENT = Palette.DARK.accent
+    /** A square with slightly soft corners, everywhere. */
+    const val RADIUS_DP = 6
     const val PHONE_TARGET_DP = 48
     const val CAR_TARGET_DP = 76
-
-    private fun luminance(color: Int): Double {
-        fun linear(shift: Int): Double {
-            val c = ((color ushr shift) and 0xff) / 255.0
-            return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-        }
-        return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
-    }
-
-    fun contrast(first: Int, second: Int): Double {
-        val a = luminance(first)
-        val b = luminance(second)
-        return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
-    }
-
-    /** Choose the readable foreground for the actual fill, not just its semantic state. */
-    fun foreground(fill: Int): Int =
-        if (contrast(DARK_INK, fill) >= contrast(WHITE, fill)) DARK_INK else WHITE
 
     /** Keep room for the workspace and other controls even on exceptionally small receivers. */
     data class Rail(val width: Int, val itemHeight: Int)

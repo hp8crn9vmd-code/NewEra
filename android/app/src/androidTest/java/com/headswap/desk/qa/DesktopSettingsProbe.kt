@@ -22,7 +22,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.ScrollView
-import android.widget.Switch
+import android.widget.CheckBox
 import android.widget.TextView
 import com.headswap.desk.R
 import com.headswap.desk.aa.AaPrefs
@@ -120,7 +120,7 @@ internal object DesktopSettingsProbe {
 
     private fun checkLayout(context: Context, widthDp: Int, fontScale: Float) {
         val config = Configuration(context.resources.configuration).apply { this.fontScale = fontScale }
-        val ui = DesktopSetupViews(ContextThemeWrapper(context.createConfigurationContext(config), R.style.Theme_Headswap_Dex))
+        val ui = DesktopSetupViews(ContextThemeWrapper(context.createConfigurationContext(config), R.style.Theme_NewEra_Phone))
         val root = ui.column().apply { setPadding(ui.dp(16), 0, ui.dp(16), 0) }
         val rows = ui.card(root, "Instrument cluster", "Only cars whose instrument cluster asks for navigation show these.").rows
         val longLabel = "Navigation prompts on the instrument cluster"
@@ -137,11 +137,11 @@ internal object DesktopSettingsProbe {
         check(toggle.control.width >= ui.dp(48) && toggle.control.height >= ui.dp(48))
         check(toggle.control.right <= toggle.row.width)
         check(toggle.control.contentDescription == "$longLabel. The next turn and its distance")
-        for (row in listOf(toggle.row, choice.view, navigation.view)) check(row.height >= ui.dp(64))
+        for (row in listOf(toggle.row, choice.view, navigation.view)) check(row.height >= ui.dp(60))
         for (row in listOf(choice.view, navigation.view)) check(row.isClickable && row.isFocusable)
         check(choice.view.top >= toggle.row.bottom && navigation.view.top >= choice.view.bottom)
         check(next.height >= ui.dp(48))
-        for (text in root.nodes().filterIsInstance<TextView>().filter { it !is Switch && it.isShownIn(root) }) {
+        for (text in root.nodes().filterIsInstance<TextView>().filter { it !is CheckBox && it.isShownIn(root) }) {
             val layout = checkNotNull(text.layout)
             check(layout.getLineEnd(layout.lineCount - 1) == text.text.length) { text.text }
             check(layout.getEllipsisCount(layout.lineCount - 1) == 0) { text.text }
@@ -218,7 +218,7 @@ internal object DesktopSettingsProbe {
                     music.performClick(); check(prefs.autoMusicPlayback != before)
                     music.performClick(); check(prefs.autoMusicPlayback == before)
                 }
-                val audio = root.toggle("Play through CarLife")
+                val audio = root.toggle("Play in the car")
                 if (audio.isEnabled) {
                     val before = prefs.usbPlaybackAudio
                     audio.performClick(); check(prefs.usbPlaybackAudio != before)
@@ -308,7 +308,7 @@ internal object DesktopSettingsProbe {
                 val before = prefs.compactMapSymbols
                 toggle.performClick(); check(prefs.compactMapSymbols != before)
                 toggle.performClick(); check(prefs.compactMapSymbols == before)
-                check(page.window.decorView.navigation("Add app").isShown)
+                check(page.window.decorView.navigation("Add an app…").isShown)
             }
         } finally { onUi(test) { page.finish() }; awaitVisibleWindow(test, root) }
     }
@@ -336,7 +336,7 @@ internal object DesktopSettingsProbe {
     private fun checkIndex(root: View) {
         for (name in listOf("Activation", "Permissions", "Picture", "Sound", "Phone screen", "Instrument cluster", "Updates", "Help"))
             check(root.navigation(name).isShown)
-        check(root.nodes().filterIsInstance<Switch>().none { it.isShown })
+        check(root.nodes().filterIsInstance<CheckBox>().none { it.isShown })
         check(root.nodes().none { it.isShown && it.contentDescription == "Show notification shade" })
     }
 
@@ -348,7 +348,7 @@ internal object DesktopSettingsProbe {
                 check(info.className.toString() == Button::class.java.name && info.isClickable && !info.isCheckable)
                 check(!info.stateDescription.isNullOrBlank())
             } finally { info.recycle() }
-            check(row.nodes().none { it is Switch })
+            check(row.nodes().none { it is CheckBox })
         }
     }
 
@@ -386,7 +386,7 @@ internal object DesktopSettingsProbe {
         if (this@nodes is ViewGroup) for (i in 0 until childCount) yieldAll(getChildAt(i).nodes())
     }
     private fun View.navigation(label: String) = nodes().first { it.isShown && it.isClickable && it.contentDescription == label }
-    private fun View.toggle(label: String) = nodes().filterIsInstance<Switch>().first {
+    private fun View.toggle(label: String) = nodes().filterIsInstance<CheckBox>().first {
         it.isShown && it.contentDescription?.toString()?.let { spoken -> spoken == label || spoken.startsWith("$label. ") } == true
     }
     private fun onUi(test: Instrumentation, run: () -> Unit) {

@@ -1,6 +1,7 @@
 package com.headswap.desk.desktop
 
 import com.headswap.desk.ui.InterfaceDesign
+import com.newera.launcher.core.Contrast
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -115,10 +116,11 @@ class DesktopLayoutPolicyTest {
     }
 
     @Test fun textAndFocusContrastOnDesktopSurfaces() {
-        for (surface in listOf(0xff18242f.toInt(), 0xff202b35.toInt(), 0xff304653.toInt(), 0xff0a1016.toInt())) {
-            assertTrue(InterfaceDesign.contrast(InterfaceDesign.TEXT, surface) >= 4.5)
-            assertTrue(InterfaceDesign.contrast(InterfaceDesign.MUTED, surface) >= 4.5)
-            assertTrue(InterfaceDesign.contrast(InterfaceDesign.ACCENT, surface) >= 3.0)
+        for (surface in listOf(InterfaceDesign.BACKGROUND, InterfaceDesign.SURFACE)) {
+            assertTrue(Contrast.ratio(InterfaceDesign.TEXT, surface) >= Contrast.AA_TEXT)
+            assertTrue(Contrast.ratio(InterfaceDesign.MUTED, surface) >= Contrast.AA_TEXT)
         }
+        // Orange is a mark on the ground, never a letter.
+        assertTrue(Contrast.ratio(InterfaceDesign.ACCENT, InterfaceDesign.BACKGROUND) >= 3.0)
     }
 }

@@ -102,6 +102,7 @@
 
         <activity
             android:name=".dex.DexSetupActivity"
+            android:theme="@style/Theme.NewEra.Phone"
             android:exported="true"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
@@ -119,10 +120,10 @@
         </activity>
 
         <activity android:name=".MainActivity" android:exported="false" />
-        <activity android:name=".dex.DesktopWizardActivationActivity" android:exported="false" android:resizeableActivity="true"
+        <activity android:name=".dex.DesktopWizardActivationActivity" android:exported="false" android:theme="@style/Theme.NewEra.Phone" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
-        <activity android:name=".dex.DesktopOnboardingActivity" android:exported="false" />
-        <activity android:name=".link.car.WirelessSetupActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
+        <activity android:name=".dex.DesktopOnboardingActivity" android:exported="false" android:theme="@style/Theme.NewEra.Phone" />
+        <activity android:name=".link.car.WirelessSetupActivity" android:exported="false" android:theme="@style/Theme.NewEra.Phone" />
         <service android:name=".dex.PhonePairingService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <receiver android:name=".link.car.CarAclReceiver" android:exported="true" android:enabled="false">
             <intent-filter>
@@ -145,9 +146,9 @@
             android:taskAffinity="${applicationId}.notification.fullscreen"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.Headswap.Dex" />
-        <activity android:name=".dex.DpiCorrectionActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
+        <activity android:name=".dex.DpiCorrectionActivity" android:exported="false" android:theme="@style/Theme.NewEra.Phone" />
         <!-- Settings of NewEra Launcher on the phone. The process of the launcher, because both write them. -->
-        <activity android:name=".dex.LauncherSettingsActivity" android:exported="false" android:process=":launcher" android:theme="@style/Theme.Headswap.Dex" />
+        <activity android:name=".dex.LauncherSettingsActivity" android:exported="false" android:process=":launcher" android:theme="@style/Theme.NewEra.Phone" />
         <provider
             android:name=".update.ComponentApkProvider"
             android:authorities="${applicationId}.components"

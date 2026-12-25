@@ -157,11 +157,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        getWindow().setDecorFitsSystemWindows(false);
         prefs = new Prefs(this);
         prefs.tidy();
         Ui.setPalette(prefs.palette());
+        setTheme(Ui.theme());
+        super.onCreate(state);
+        getWindow().setDecorFitsSystemWindows(false);
         Ui.applyWindow(getWindow());
         applyMotion(false);
         icons = new IconCache(this);
@@ -346,7 +347,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void buildViews() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(Ui.workspaceBackdrop(this));
+        root.setBackgroundColor(Ui.palette().bg());
 
         workspace = new LinearLayout(this);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -364,17 +365,18 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         divider.setContentDescription(getString(R.string.nl_catalog_divider));
         // Drag only; the catalog's size slider is the accessible equivalent shown with it.
         divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        divider.setBackground(Ui.glass(this,10));
+        divider.setBackground(Ui.rounded(Ui.palette().surface(),Ui.dp(this,Ui.RADIUS_DP)));
         divider.setOnTouchListener(this::dragCatalog);
         mainArea.addView(divider,new FrameLayout.LayoutParams(1,1));
         Ui.visible(divider,false);
 
-        status = Ui.text(this, "", 16, false, R.color.nl_text);
+        status = Ui.text(this, "", 20, false, R.color.nl_bg);
         status.setMaxLines(3);
         status.setGravity(Gravity.CENTER_VERTICAL);
         int pad = Ui.dp(this, 14);
-        status.setPadding(pad, pad, pad, pad);
-        status.setBackground(Ui.rounded(Ui.color(this, R.color.nl_surface_high), Ui.dp(this, 14)));
+        status.setPadding(Ui.dp(this, 20), pad, Ui.dp(this, 20), pad);
+        // Ink and ground change places, so a message stands out without a color of its own.
+        status.setBackground(Ui.rounded(Ui.palette().text(), Ui.dp(this, Ui.RADIUS_DP)));
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         statusParams.setMargins(pad, pad, pad, pad);
         mainArea.addView(status, statusParams);
@@ -660,14 +662,14 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             return;
         }
         dividerHorizontal = catalogApplied.left() > 0;
-        // A 48 dp touch band drawn as a 24 dp strip; the extra area lies over the drawer's padding.
+        // A 48 dp touch band drawn as a 24 dp strip; the drawer has no padding of its own.
         int size=Ui.dp(this,com.newera.launcher.core.CatalogDividerBand.TOUCH_DP);
-        int offset=Ui.dp(this,com.newera.launcher.core.CatalogDividerBand.catalogOffsetDp(AppDrawer.PADDING_DP));
+        int offset=Ui.dp(this,com.newera.launcher.core.CatalogDividerBand.catalogOffsetDp(0));
         int inset=size-Ui.dp(this,com.newera.launcher.core.CatalogDividerBand.VISUAL_DP);
         var p= new FrameLayout.LayoutParams(-1,-1);
         if(dividerHorizontal)p.leftMargin=offset;else p.topMargin=offset;
         drawer.setLayoutParams(p);
-        divider.setBackground(new android.graphics.drawable.InsetDrawable(Ui.glass(this,10),
+        divider.setBackground(new android.graphics.drawable.InsetDrawable(Ui.rounded(Ui.palette().surface(),Ui.dp(this,Ui.RADIUS_DP)),
                 0,0,dividerHorizontal?inset:0,dividerHorizontal?0:inset));
                 divider.setPadding(0,0,dividerHorizontal?inset:0,dividerHorizontal?0:inset);
         divider.setText(dividerHorizontal ? "⋮" : "⋯");
@@ -809,7 +811,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         dock.setSearching(drawer.searching());
         dock.setOpenApps(catalog.resolve(openApps.items()));
         dock.setFrontApp(target ? current : null);
-        dock.show(DockPresentation.controls(target, page == Page.APPS, host.canSplit(), dock.hasExtras()));
+        dock.show(DockPresentation.controls(target, host.canCloseApp(), page == Page.APPS, host.canSplit(), dock.hasExtras()));
     }
 
     private float density() { return getResources().getDisplayMetrics().density; }
@@ -878,6 +880,25 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override @SuppressWarnings("deprecation") public void onBackPressed() { back(); }
+
+    /** Ends the app that the driver sees. Home shows at once; the app leaves the bar when Android has ended it. */
+    @Override public void closeApp() {
+        if (!target || !host.canCloseApp()) return;
+        final int run = session;
+        final AppEntry shown = current == null ? null : catalog.find(current.flattenToString());
+        home();
+        host.closeApp(closed -> {
+            if (!started || run != session) return;
+            if (closed == null) {
+                toast(getString(R.string.nl_dock_not_closed, shown == null ? getString(R.string.nl_dock_this_app) : shown.label));
+                return;
+            }
+            // Back may have uncovered another open app. The one that ended is the one that leaves.
+            openApps.removeIf(app -> app.startsWith(closed + "/"));
+            if (current != null && current.getPackageName().equals(closed)) current = null;
+            refreshDock();
+        });
+    }
 
     @Override public void apps() {
         invalidateSingleLaunch();

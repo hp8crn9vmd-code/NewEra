@@ -563,6 +563,19 @@ class DexUserService private constructor(private val context: Context, private v
         }
     }
 
+    override fun closeChildApp(childToken: IBinder): String? {
+        enforceClient()
+        val close = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
+            checkNotNull(runtime).childClose(checkNotNull(requireChild(childToken).second.display).display.displayId)
+        } ?: return null
+        val closed = DesktopReadDeadline.call({ observations.execute(it); true }, CLOSE_TIMEOUT_MS, { null }, close)
+        handler.post {
+            // What was known about the windows here is out of date.
+            session?.children?.get(childToken)?.let { it.revision++; it.taskStateAt = 0L }
+        }
+        return closed
+    }
+
     override fun childProducerLifetime(childToken: IBinder): IBinder {
         enforceClient()
         return DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { error("Display service busy") }) {
@@ -1048,18 +1061,22 @@ class DexUserService private constructor(private val context: Context, private v
         override fun childTaskState(id: Int, packageName: String): Int {
             check(id > 0) { "Checking phone apps is not allowed" }
             val (manager, getTasks) = taskQuery ?: return -1
-            return runCatching {
-                val raw = getTasks.invoke(manager, 100, false, false, id) as? List<*> ?: return -1
-                if (raw.any { it !is ActivityManager.RunningTaskInfo }) return -1
-                // Check both identities rather than trusting an OEM's display filter.
-                // An unreadable task invalidates the entire observation.
-                val tasks = raw.map { it as ActivityManager.RunningTaskInfo }.map { task ->
-                    val identity = FrameworkTaskIdentityReader.read(task) ?: return -1
-                    DelegatedDesktopPolicy.Task(identity.displayId, identity.userId,
-                        task.baseActivity?.packageName, task.topActivity?.packageName)
-                }
-                DelegatedDesktopPolicy.taskState(id, userId, packageName, true, tasks)
-            }.getOrDefault(-1)
+            val tasks = readTasks(manager, getTasks, id) ?: return -1
+            return DelegatedDesktopPolicy.taskState(id, userId, packageName, true, tasks)
+        }
+
+        // Check both identities rather than trusting an OEM's display filter.
+        // An unreadable task invalidates the entire observation.
+        private fun readTasks(manager: Any, getTasks: Method, id: Int): List<DelegatedDesktopPolicy.Task>? = runCatching {
+            val raw = getTasks.invoke(manager, 100, false, false, id) as? List<*> ?: return null
+            if (raw.any { it !is ActivityManager.RunningTaskInfo }) return null
+            FrameworkTasks.identified(raw.map { it as ActivityManager.RunningTaskInfo })
+        }.getOrNull()
+
+        override fun childClose(id: Int): () -> String? = {
+            taskQuery?.let { (manager, getTasks) ->
+                FrameworkTasks.close(AppClosePolicy.tasks(id, userId, context.packageName, readTasks(manager, getTasks, id)))
+            }
         }
 
         override fun eligible(id: Int): Boolean = eligible?.invoke(windowManager, id) == true
@@ -1177,6 +1194,7 @@ class DexUserService private constructor(private val context: Context, private v
         private const val START_TIMEOUT_MS = 20_000L
         private const val STOP_TIMEOUT_MS = 5_000L
         private const val INPUT_TIMEOUT_MS = 2_000L
+        private const val CLOSE_TIMEOUT_MS = 4_000L
         private const val COMMAND_TIMEOUT_MS = 4_000L
         private fun unwrap(error: Throwable): Throwable = if (error is InvocationTargetException && error.cause != null) unwrap(error.cause!!) else error
     }

@@ -6,7 +6,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Settings are a short list of pages in named groups; each page builds its own cards. */
+/** Settings are a short list of pages in named groups; each page builds its own sections. */
 internal class DesktopSettingsNavigator(
     private val ui: DesktopSetupViews,
     private val scroll: ScrollView,
@@ -36,9 +36,9 @@ internal class DesktopSettingsNavigator(
     fun section(title: String) { rows = ui.card(index, title).rows }
     private var rows: LinearLayout = index
 
-    fun subpage(id: String, title: String, summary: String, icon: Int): LinearLayout {
+    fun subpage(id: String, title: String, summary: String = ""): LinearLayout {
         check(id.isNotEmpty() && id !in pages)
-        val row = ui.navigation(rows, title, summary, icon) { open(id) }
+        val row = ui.navigation(rows, title, summary) { open(id) }
         val body = ui.group(content).apply { visibility = View.GONE }
         pages[id] = Page(title, body, row)
         return body

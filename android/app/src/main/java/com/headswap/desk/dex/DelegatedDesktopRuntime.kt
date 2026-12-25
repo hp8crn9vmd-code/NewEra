@@ -138,6 +138,11 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
         val token = inputLeases[id] ?: return { null }
         return { when (inputGateway.childImeVisibility(id, token)) { 1 -> true; 0 -> false; else -> null } }
     }
+    override fun childClose(id: Int): () -> String? {
+        check(id > 0) { "Closing an app on the main display is not allowed" }
+        val token = inputLeases[id] ?: return { null }
+        return { inputGateway.closeChildApp(id, token) }
+    }
     override fun childTaskQuery(id: Int, packageName: String): () -> Int {
         check(id > 0) { "Checking the main display is not allowed" }
         val token = inputLeases[id] ?: return { -1 }

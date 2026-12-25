@@ -4,20 +4,17 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.text.InputType
 import android.view.WindowManager
-import android.widget.EditText
 import com.headswap.desk.dex.DesktopSetupViews
 
 /** Asks for the PIN a CarLink head unit shows. The field is hidden from screenshots and never saved. */
 internal object HeadUnitPin {
     fun ask(activity: Activity, ui: DesktopSetupViews, title: String, message: String,
         cancelled: () -> Unit, use: (String) -> Unit): AlertDialog {
-        val input = EditText(activity).apply {
-            hint = "PIN"
-            setSingleLine(true)
+        val input = ui.field("PIN").apply {
             isSaveEnabled = false
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
-        val box = ui.column().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0); addView(input) }
+        val box = ui.dialogColumn().apply { addView(input) }
         val dialog = AlertDialog.Builder(activity).setTitle(title).setMessage(message).setView(box)
             .setNegativeButton("Cancel") { _, _ -> cancelled() }.setOnCancelListener { cancelled() }
             .setPositiveButton("Connect", null).create()

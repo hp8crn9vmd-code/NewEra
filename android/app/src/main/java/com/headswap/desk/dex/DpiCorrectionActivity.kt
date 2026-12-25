@@ -85,8 +85,8 @@ class DpiCorrectionActivity : Activity() {
             }
         }
         when (inventory) {
-            Inventory.FAILED -> ui.action(apps.rows, "Couldn't read the installed apps", "Tap to try again", R.drawable.ic_refresh) { loadInventory() }
-            else -> ui.action(apps.rows, "Add app", icon = R.drawable.ic_plus) { chooseApp() }.enabled = inventory == Inventory.READY
+            Inventory.FAILED -> ui.action(apps.rows, "Couldn't read the installed apps", "Tap to try again") { loadInventory() }
+            else -> ui.action(apps.rows, "Add an app…") { chooseApp() }.enabled = inventory == Inventory.READY
         }
     }
 

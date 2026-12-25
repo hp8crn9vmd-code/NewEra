@@ -16,7 +16,7 @@ internal object DesktopProfilePicker {
     fun detail(mode: Int, entry: DesktopComponentEntry?): String = when {
         mode == DesktopModePolicy.SAMSUNG_DEX -> "Samsung's desktop with its own windows"
         entry == null -> "All your apps in a grid, with a dock on the left"
-        entry.builtIn -> "Map, music and shortcuts at a glance, with a dock below"
+        entry.builtIn -> "Six large places for your apps, with the open ones in a bar below"
         else -> "A separate app: ${entry.appLabel}"
     }
 

@@ -55,6 +55,7 @@ class ShizukuConnectorInputTest {
             override fun trackDesktopChildLaunch(childToken: IBinder?, packageName: String?) = error("Unexpected component tracking")
             override fun closeChildDisplay(childToken: IBinder?) = error("Unexpected child close")
             override fun childTaskState(childToken: IBinder?, packageName: String?): Int = error("Unexpected child inspection")
+            override fun closeChildApp(childToken: IBinder?): String? = error("Unexpected closing of an app")
             override fun childProducerLifetime(childToken: IBinder?): IBinder = error("Unexpected lifetime query")
             override fun injectPointer(action: Int, x: Int, y: Int, buttons: Int) {
                 received.put(Pointer(action, x, y, buttons))
