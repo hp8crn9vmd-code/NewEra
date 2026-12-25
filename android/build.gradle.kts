@@ -1,6 +1,8 @@
 buildscript {
     repositories {
         google()
+        // Google's mirror of Maven Central first: Maven Central answers busy CI runners with 429.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
         mavenCentral()
     }
     dependencies {
