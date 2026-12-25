@@ -19,7 +19,7 @@ public class InterfaceScaleTest {
     /** 1280x720 at 128 DPI, the default interface size of NewEra: 72 dp must not become 57 pixels. */
     @Test public void theDockKeepsItsSizeOnTheMostCommonHeadUnit() {
         float density = 128 / 160f, own = density * InterfaceScale.factor(1600, 900);
-        int dock = AdaptiveWorkspace.measure(1280, 720, own, density, false).dockPx();
+        int dock = AdaptiveWorkspace.dockPx(720, own, density);
         assertTrue("" + dock, dock >= 68 && dock <= Math.round(96 * density));
     }
 

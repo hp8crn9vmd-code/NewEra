@@ -29,16 +29,15 @@ import java.util.EnumSet;
 import java.util.List;
 
 /**
- * The bar that never leaves the screen. Home, the app list and the apps of the user keep their place at
- * the start; the controls of the current screen and the only clock of the launcher are at the end.
+ * The bar that never leaves the screen. One button at its start leads from Home to all apps, and from
+ * everywhere else to Home; its picture is the place it leads to. After it come the apps that are open in
+ * the car: a tap goes to one of them, wherever the driver is. The only clock of the launcher is at the end.
  */
 public final class DockBar extends LinearLayout {
     public interface Actions {
         void home();
         void back();
         void apps();
-        void map();
-        void toggleMusic();
         void toggleSplit();
         void configureSplit();
         void chooseDockEdge();
@@ -46,18 +45,19 @@ public final class DockBar extends LinearLayout {
         void saveWorkspace();
         void chooseWorkspace();
         void notifications();
-        void settings();
         void searchApps();
         void open(AppEntry app);
-        void holdDockApp(AppEntry app);
+        void holdOpenApp(AppEntry app);
     }
 
+    /** A second tap this soon was meant for the picture that the first one saw. */
+    private static final long CHANGE_MS = 300;
     private static final int CELL_DP = 72, GLYPH_DP = 30, APP_DP = 46;
 
-    public final ImageButton home, apps, settings;
-    private final ImageButton search, map, music, back, split, more;
+    public final ImageButton start;
+    private final ImageButton search, back, split, more;
     private final View separator;
-    private final LinearLayout favorites, clock;
+    private final LinearLayout openApps, clock;
     private final HorizontalScrollView horizontalScroll;
     private final ScrollView verticalScroll;
     private final TextView time, date, hint;
@@ -67,18 +67,21 @@ public final class DockBar extends LinearLayout {
     private boolean notificationsAvailable;
     private int notificationCount;
     private List<AppEntry> shown = List.of();
-    private ComponentName openApp;
+    private ComponentName frontApp;
+    private boolean onHome = true;
+    private long changed = -CHANGE_MS;
 
     public DockBar(Context context, IconCache icons, Actions actions) {
         super(context);
         this.icons = icons;
         this.actions = actions;
-        home = control(R.drawable.nl_home, R.string.nl_dock_home, v -> actions.home());
-        apps = control(R.drawable.nl_apps, R.string.nl_dock_apps, v -> actions.apps());
+        start = control(R.drawable.nl_apps, R.string.nl_dock_apps, v -> start());
+        start.setBackground(Ui.dockMain(context, 10));
+        start.setOnLongClickListener(v -> { actions.apps(); return true; });
         separator = new View(context);
         separator.setBackgroundColor(Ui.color(context, R.color.nl_outline));
-        favorites = new LinearLayout(context);
-        favorites.setGravity(Gravity.CENTER_VERTICAL);
+        openApps = new LinearLayout(context);
+        openApps.setGravity(Gravity.CENTER_VERTICAL);
         hint = Ui.text(context, context.getString(R.string.nl_dock_empty), 15, false, R.color.nl_text_muted);
         hint.setMaxLines(2);
         horizontalScroll = new HorizontalScrollView(context);
@@ -89,13 +92,10 @@ public final class DockBar extends LinearLayout {
         verticalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
         search = control(R.drawable.nl_search, R.string.nl_apps_search, v -> actions.searchApps());
-        map = control(R.drawable.nl_map, R.string.nl_dock_map, v -> actions.map());
-        music = control(R.drawable.nl_music, R.string.nl_dock_music, v -> actions.toggleMusic());
         back = control(R.drawable.nl_back, R.string.nl_dock_back, v -> actions.back());
         split = control(R.drawable.nl_split, R.string.nl_dock_split, v -> actions.toggleSplit());
         split.setOnLongClickListener(v -> { actions.configureSplit(); return true; });
         more = control(R.drawable.nl_more, R.string.nl_dock_more, this::openMenu);
-        settings = control(R.drawable.nl_settings, R.string.nl_dock_settings, v -> actions.settings());
 
         clock = new LinearLayout(context);
         clock.setOrientation(VERTICAL);
@@ -110,7 +110,7 @@ public final class DockBar extends LinearLayout {
         clock.addView(time, new LayoutParams(-2, -2));
         clock.addView(date, new LayoutParams(-2, -2));
         assemble();
-        show(EnumSet.of(Control.SETTINGS));
+        show(EnumSet.noneOf(Control.class));
     }
 
     private void assemble() {
@@ -122,25 +122,40 @@ public final class DockBar extends LinearLayout {
         setGravity(vertical ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
         int pad = Ui.dp(getContext(), 6);
         setPadding(vertical ? 0 : pad, vertical ? pad : 0, vertical ? 0 : pad, vertical ? pad : 0);
-        favorites.setOrientation(vertical ? VERTICAL : HORIZONTAL);
-        for (int i = 0; i < favorites.getChildCount(); i++) favorites.getChildAt(i).setLayoutParams(cell());
-        addView(home, cell());
-        addView(apps, cell());
+        openApps.setOrientation(vertical ? VERTICAL : HORIZONTAL);
+        for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).setLayoutParams(cell());
+        addView(start, cell());
         int line = Math.max(1, Ui.dp(getContext(), 1)), length = Ui.dp(getContext(), 32), gap = Ui.dp(getContext(), 6);
         LayoutParams mark = vertical ? new LayoutParams(length, line) : new LayoutParams(line, length);
         mark.setMargins(vertical ? 0 : gap, vertical ? gap : 0, vertical ? 0 : gap, vertical ? gap : 0);
         addView(separator, mark);
         if (vertical) {
-            verticalScroll.addView(favorites, new FrameLayout.LayoutParams(-1, -2));
+            verticalScroll.addView(openApps, new FrameLayout.LayoutParams(-1, -2));
             addView(verticalScroll, new LayoutParams(-1, 0, 1));
         } else {
-            horizontalScroll.addView(favorites, new FrameLayout.LayoutParams(-2, -1));
+            horizontalScroll.addView(openApps, new FrameLayout.LayoutParams(-2, -1));
             addView(horizontalScroll, new LayoutParams(0, -1, 1));
         }
-        for (View view : new View[]{search, map, music, back, split, more, settings}) addView(view, cell());
+        for (View view : new View[]{search, back, split, more}) addView(view, cell());
         // A column at the side is too narrow for the time beside its icons.
         if (!vertical) addView(clock, new LayoutParams(-2, -1));
         refreshHint();
+    }
+
+    private void start() {
+        if (android.os.SystemClock.uptimeMillis() - changed < CHANGE_MS) return;
+        if (onHome) actions.apps(); else actions.home();
+    }
+
+    /** @param home the driver looks at Home, so the button offers all apps; otherwise it offers Home */
+    public void setOnHome(boolean home) {
+        if (onHome == home) return;
+        onHome = home;
+        changed = android.os.SystemClock.uptimeMillis();
+        String label = getContext().getString(home ? R.string.nl_dock_apps : R.string.nl_dock_home);
+        start.setContentDescription(label);
+        start.setTooltipText(label);
+        Ui.changeIcon(start, home ? R.drawable.nl_apps : R.drawable.nl_home);
     }
 
     private void openMenu(View anchor) {
@@ -213,18 +228,16 @@ public final class DockBar extends LinearLayout {
 
     public void show(EnumSet<Control> controls) {
         Ui.visible(search, controls.contains(Control.SEARCH));
-        Ui.visible(map, controls.contains(Control.MAP));
-        Ui.visible(music, controls.contains(Control.MUSIC));
         Ui.visible(back, controls.contains(Control.BACK));
         Ui.visible(split, controls.contains(Control.SPLIT));
         Ui.visible(more, controls.contains(Control.MORE));
-        Ui.visible(settings, controls.contains(Control.SETTINGS));
     }
 
-    public void setFavorites(List<AppEntry> entries) {
+    /** The apps that are open, in the order in which they were opened. */
+    public void setOpenApps(List<AppEntry> entries) {
         if (sameEntries(entries)) return;
         shown = List.copyOf(entries);
-        favorites.removeAllViews();
+        openApps.removeAllViews();
         for (AppEntry entry : shown) {
             ImageView button = new ImageView(getContext());
             pad(button, APP_DP);
@@ -235,12 +248,12 @@ public final class DockBar extends LinearLayout {
             button.setTooltipText(entry.label);
             Ui.asButton(button, null);
             button.setOnClickListener(v -> actions.open(entry));
-            button.setOnLongClickListener(v -> { actions.holdDockApp(entry); return true; });
+            button.setOnLongClickListener(v -> { actions.holdOpenApp(entry); return true; });
             icons.into(button, entry.component);
-            favorites.addView(button, cell());
+            openApps.addView(button, cell());
         }
         refreshHint();
-        markOpenApp();
+        markFrontApp();
     }
 
     private boolean sameEntries(List<AppEntry> entries) {
@@ -253,25 +266,28 @@ public final class DockBar extends LinearLayout {
 
     private void refreshHint() {
         boolean wanted = shown.isEmpty() && !vertical;
-        if (wanted && hint.getParent() == null) favorites.addView(hint, new LayoutParams(-2, -2));
+        if (wanted && hint.getParent() == null) openApps.addView(hint, new LayoutParams(-2, -2));
         if (!wanted && hint.getParent() instanceof ViewGroup parent) parent.removeView(hint);
         int side = Ui.dp(getContext(), 10);
         hint.setPadding(side, 0, side, 0);
     }
 
     /** Marks the app that covers the launcher; null while the launcher itself is in front. */
-    public void setOpenApp(ComponentName component) {
-        if (java.util.Objects.equals(openApp, component)) return;
-        openApp = component;
-        markOpenApp();
+    public void setFrontApp(ComponentName component) {
+        if (java.util.Objects.equals(frontApp, component)) return;
+        frontApp = component;
+        markFrontApp();
     }
 
-    private void markOpenApp() {
+    private void markFrontApp() {
         for (int i = 0; i < shown.size(); i++) {
-            View button = favorites.getChildAt(i);
-            boolean open = shown.get(i).component.equals(openApp);
-            button.setForeground(open ? new OpenMark(getContext()) : null);
-            button.setStateDescription(open ? getContext().getString(R.string.nl_dock_open_now) : null);
+            View button = openApps.getChildAt(i);
+            boolean front = shown.get(i).component.equals(frontApp);
+            button.setSelected(front);
+            button.setForeground(front ? new FrontMark(getContext()) : null);
+            button.setStateDescription(front ? getContext().getString(R.string.nl_dock_in_front) : null);
+            // Seven or eight apps can be wider than a small screen.
+            if (front) button.post(() -> button.requestRectangleOnScreen(new android.graphics.Rect(0, 0, button.getWidth(), button.getHeight())));
         }
     }
 
@@ -281,7 +297,6 @@ public final class DockBar extends LinearLayout {
     }
 
     public void setSearching(boolean active) { Ui.setActive(search, active); }
-    public void setMusicActive(boolean active) { Ui.setActive(music, active); }
 
     public void setClock(CharSequence now, CharSequence day) {
         if (!TextUtils.equals(time.getText(), now)) time.setText(now);
@@ -300,11 +315,11 @@ public final class DockBar extends LinearLayout {
         return true;
     }
 
-    /** A short bar below the icon of the open app. */
-    private static final class OpenMark extends Drawable {
+    /** A short line below the icon of the app in front. */
+    private static final class FrontMark extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int width, height, bottom;
-        OpenMark(Context context) {
+        FrontMark(Context context) {
             paint.setColor(Ui.color(context, R.color.nl_accent));
             width = Ui.dp(context, 22);
             height = Ui.dp(context, 4);

@@ -35,8 +35,8 @@ public final class SavedWorkspaces {
         if (edge < -1 || edge > 3 || !savable(mode)) return false;
         switch (mode) {
             case MINIMAL: return first == null && second == null && ratio == 0;
-            case FULL_APP: case APP_WIDGETS: return Favorites.isComponent(first) && second == null && ratio == 0;
-            case APP_CATALOG: return Favorites.isComponent(first) && second == null && ratio >= 250 && ratio <= 750;
+            case FULL_APP: return AppKey.valid(first) && second == null && ratio == 0;
+            case APP_CATALOG: return AppKey.valid(first) && second == null && ratio >= 250 && ratio <= 750;
             case DUAL_APPS: return SavedPairs.valid(first, second, ratio);
             default: return false;
         }

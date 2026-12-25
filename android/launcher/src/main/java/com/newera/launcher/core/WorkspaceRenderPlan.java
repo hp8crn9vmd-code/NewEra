@@ -7,7 +7,7 @@ import java.util.Objects;
  * This plan never claims that an application task has been placed or rendered.
  */
 public record WorkspaceRenderPlan(Kind kind, CatalogConfirmation.Applied catalog) {
-    public enum Kind { MAIN_ONLY, MUSIC_LEFT, MUSIC_RIGHT, CATALOG }
+    public enum Kind { MAIN_ONLY, CATALOG }
 
     public WorkspaceRenderPlan {
         Objects.requireNonNull(kind);
@@ -18,13 +18,7 @@ public record WorkspaceRenderPlan(Kind kind, CatalogConfirmation.Applied catalog
             throw new IllegalArgumentException("Invalid confirmed catalog bounds");
     }
 
-    public static WorkspaceRenderPlan measure(boolean viewportMusic, boolean splitRequested,
-                                               boolean musicRight, CatalogConfirmation.Applied confirmedCatalog) {
-        if (confirmedCatalog != null) return new WorkspaceRenderPlan(Kind.CATALOG, confirmedCatalog);
-        if (viewportMusic && !splitRequested)
-            return new WorkspaceRenderPlan(musicRight ? Kind.MUSIC_RIGHT : Kind.MUSIC_LEFT, null);
-        return new WorkspaceRenderPlan(Kind.MAIN_ONLY, null);
+    public static WorkspaceRenderPlan measure(CatalogConfirmation.Applied confirmedCatalog) {
+        return new WorkspaceRenderPlan(confirmedCatalog == null ? Kind.MAIN_ONLY : Kind.CATALOG, confirmedCatalog);
     }
-
-    public boolean music() { return kind == Kind.MUSIC_LEFT || kind == Kind.MUSIC_RIGHT; }
 }

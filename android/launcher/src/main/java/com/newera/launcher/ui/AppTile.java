@@ -12,8 +12,7 @@ import com.newera.launcher.apps.IconCache;
 
 /**
  * A large icon with its name. The whole tile is the target; only a touch draws a surface around it.
- * In a list the list itself takes the tap, and it passes over a child that can have the focus. So a tile
- * takes the focus and the tap only where it stands alone: {@link #opens}.
+ * The list around it takes the tap. It would pass over a tile that can have the focus, so a tile never can.
  */
 public final class AppTile extends LinearLayout {
     public static final int ICON_DP = 64;
@@ -42,14 +41,6 @@ public final class AppTile extends LinearLayout {
         bind(entry);
     }
 
-    /** A tile outside a list is a button of its own. */
-    AppTile opens(Runnable open) {
-        setFocusable(true);
-        setOnClickListener(v -> open.run());
-        Ui.asButton(this, null);
-        return this;
-    }
-
     @Override protected void onDetachedFromWindow() {
         icon.jumpDrawablesToCurrentState();
         if (icon.getStateListAnimator()!=null) icon.getStateListAnimator().jumpToCurrentState();
@@ -61,11 +52,5 @@ public final class AppTile extends LinearLayout {
         label.setText(app.label);
         setContentDescription(app.label);
         icons.into(icon, app.component);
-    }
-
-    /** Apps of the dock are marked among the results of a search, where a long press adds or removes them. */
-    public void inDock(boolean yes) {
-        label.setTextColor(Ui.color(getContext(), yes ? R.color.nl_accent : R.color.nl_text));
-        setStateDescription(yes ? getContext().getString(R.string.nl_apps_in_dock) : null);
     }
 }

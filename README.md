@@ -23,7 +23,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 ## Highlights
 
-- **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, a home page with map, music and calls and a dock at the bottom.
+- **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, six large cards for your apps and a bar with the open apps at the bottom.
 - **One way to connect.** Plug in the cable and tap **Connect**: NewEra recognises CarLife and CarLink by itself. CarLink asks once for the PIN on the car screen. CarLink has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless head unit.
 - **Audio over CarLife.** Music and navigation prompts play through the car's speakers, with automatic audio/video sync and an optional manual offset.
@@ -47,7 +47,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 | Car screen | What appears on the head unit | What to install on the phone |
 | --- | --- | --- |
 | **Android Desktop** | All apps in a grid, and a dock with your apps, music, Back and Home on the left | NewEra |
-| **NewEra Launcher** | A home page with map, music, calls, weather and the apps used last, and a dock with your apps and the clock at the bottom that stays below the open app | NewEra |
+| **NewEra Launcher** | Six equal cards: the map, the phone and four apps of your choice. A bar at the bottom shows the open apps and the clock and stays below the open app | NewEra |
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 
@@ -111,7 +111,6 @@ NewEra stands on the work of these projects and authors:
 - **[DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates)** by [RotkivKiv](https://github.com/RotkivKiv): the car launcher, patched to run on a separate display.
 - **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)**: the CarLife protocol engine.
 - **[DriveBridge Launcher](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher)** (GPL-3.0): the source of NewEra Launcher. It contains no code or resources of DriveDeck.
-- **[Open-Meteo](https://open-meteo.com/)**: weather data for NewEra Launcher, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **[CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro)** (GPL-3.0-or-later): the CarLink (ICCOA) phone side.
 
 ## License

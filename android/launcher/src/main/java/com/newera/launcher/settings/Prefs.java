@@ -4,24 +4,27 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import com.newera.launcher.core.Favorites;
+import com.newera.launcher.core.HomeCards;
+import com.newera.launcher.ui.HomePage;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** All user settings. Shared by the head-unit launcher and the phone settings screen. */
 public final class Prefs {
     private static final String FILE = "launcher";
-    /** Its own file, because it goes neither into a backup nor to another phone (data_extraction_rules.xml). */
-    private static final String USAGE_FILE = "launcher_usage";
-    private static final String MUSIC_VISIBLE = "music_visible", MUSIC_RIGHT = "music_right",
-            CLOCK_24H = "clock_24h", AUTO_MAP = "auto_map", NAVIGATION = "navigation_app",
-            FAVORITES = "favorites", WEATHER = "weather";
+    private static final String CLOCK_24H = "clock_24h", AUTO_MAP = "auto_map", NAVIGATION = "navigation_app",
+            PHONE = "phone_app", CARDS = "home_cards";
+    /** Up to 0.0.42: the apps of the dock, which are the cards of Home now. */
+    private static final String FAVORITES = "favorites";
+    private static final int OLD_WIDGET_HOST = 0x0db10;
 
-    private final SharedPreferences prefs, usage;
+    private final SharedPreferences prefs;
     private final Context context;
 
     public Prefs(Context context) {
         this.context = context.getApplicationContext();
         this.prefs = this.context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
-        this.usage = this.context.getSharedPreferences(USAGE_FILE, Context.MODE_PRIVATE);
     }
 
     public SharedPreferences raw() { return prefs; }
@@ -35,12 +38,6 @@ public final class Prefs {
         if (edge >= -1 && edge <= 3) prefs.edit().putInt("dock_edge",edge).apply();
     }
 
-    public boolean musicVisible() { return prefs.getBoolean(MUSIC_VISIBLE, false); }
-    public void setMusicVisible(boolean value) { prefs.edit().putBoolean(MUSIC_VISIBLE, value).apply(); }
-
-    public boolean musicOnRight() { return prefs.getBoolean(MUSIC_RIGHT, false); }
-    public void setMusicOnRight(boolean value) { prefs.edit().putBoolean(MUSIC_RIGHT, value).apply(); }
-
     public com.newera.launcher.core.Palette palette() { return com.newera.launcher.core.Palette.of(prefs.getString("theme", null)); }
     public void setPalette(com.newera.launcher.core.Palette value) { prefs.edit().putString("theme", value.id()).apply(); }
 
@@ -53,46 +50,65 @@ public final class Prefs {
     public boolean autoMap() { return prefs.getBoolean(AUTO_MAP, true); }
     public void setAutoMap(boolean value) { prefs.edit().putBoolean(AUTO_MAP, value).apply(); }
 
-    public boolean weather() { return prefs.getBoolean(WEATHER, false); }
-    public void setWeather(boolean value) { prefs.edit().putBoolean(WEATHER, value).apply(); }
+    // ---------------------------------------------------------------- the six cards of Home
 
-    public com.newera.launcher.core.WeatherPlace weatherPlace() {
-        return com.newera.launcher.core.WeatherPlace.decode(prefs.getString("weather_place", null));
-    }
-    public void setWeatherPlace(com.newera.launcher.core.WeatherPlace place) {
-        prefs.edit().putString("weather_place", place.encode()).apply();
-    }
+    public ComponentName navigationApp() { return component(NAVIGATION); }
+    public ComponentName phoneApp() { return component(PHONE); }
 
-    public ComponentName navigationApp() {
-        String value = prefs.getString(NAVIGATION, null);
+    private ComponentName component(String key) {
+        String value = prefs.getString(key, null);
         return value == null ? null : ComponentName.unflattenFromString(value);
     }
 
-    public void setNavigationApp(ComponentName value) {
-        prefs.edit().putString(NAVIGATION, value == null ? "" : value.flattenToString()).apply();
-    }
-    /** "None" is a choice too. */
+    /** An empty card is a choice too, and is kept. */
     public boolean navigationChosen() { return prefs.contains(NAVIGATION); }
-    public boolean phoneChosen() { return prefs.contains("phone_app"); }
+    public boolean phoneChosen() { return prefs.contains(PHONE); }
 
-    public ComponentName voiceApp() {
-        String value = prefs.getString("voice_app", null);
-        return value == null ? null : ComponentName.unflattenFromString(value);
+    /** The app of a card, counted as on {@link HomePage}: the map, the phone, then the four of the user. */
+    public String card(int card) {
+        if (card >= HomePage.FIRST_FREE) return cards().get(card - HomePage.FIRST_FREE);
+        ComponentName app = card == HomePage.MAP ? navigationApp() : phoneApp();
+        return app == null ? null : app.flattenToString();
     }
 
-    public void setVoiceApp(ComponentName value) {
-        if (value == null) prefs.edit().remove("voice_app").apply();
-        else prefs.edit().putString("voice_app", value.flattenToString()).apply();
+    /** Null empties the card. An app that stands on another card moves here. */
+    public void setCard(int card, String app) {
+        HomeCards cards = cards();
+        SharedPreferences.Editor edit = prefs.edit();
+        for (int other = HomePage.MAP; other <= HomePage.PHONE; other++)
+            if (other != card && app != null && app.equals(card(other))) edit.putString(role(other), "");
+        if (card >= HomePage.FIRST_FREE) cards.set(card - HomePage.FIRST_FREE, app);
+        else {
+            for (int free = 0; free < HomeCards.SIZE; free++) if (app != null && app.equals(cards.get(free))) cards.set(free, null);
+            edit.putString(role(card), app == null ? "" : app);
+        }
+        edit.putString(CARDS, cards.encode()).apply();
     }
 
-    public ComponentName phoneApp() {
-        String value = prefs.getString("phone_app", null);
-        return value == null ? null : ComponentName.unflattenFromString(value);
+    private static String role(int card) { return card == HomePage.MAP ? NAVIGATION : PHONE; }
+
+    private HomeCards cards() {
+        String stored = prefs.getString(CARDS, null);
+        if (stored != null) return HomeCards.decode(stored);
+        // The first start after 0.0.42: the apps that stood in the dock are not lost.
+        List<String> taken = new ArrayList<>();
+        for (int card = HomePage.MAP; card <= HomePage.PHONE; card++) if (card(card) != null) taken.add(card(card));
+        return HomeCards.of(List.of(prefs.getString(FAVORITES, "").split("\n")), taken);
     }
 
-    public void setPhoneApp(ComponentName value) {
-        prefs.edit().putString("phone_app", value == null ? "" : value.flattenToString()).apply();
+    /** Removes what earlier versions stored for parts that are gone: music, weather, widgets, the list of opened apps. */
+    public void tidy() {
+        if (prefs.contains(CARDS)) return;
+        SharedPreferences.Editor edit = prefs.edit().putString(CARDS, cards().encode());
+        for (String old : new String[]{FAVORITES, "music_visible", "music_right", "voice_app", "weather", "weather_place",
+                "home_widget_layout", "home_widget_presets", "home_width_dp", "native_widgets"}) edit.remove(old);
+        edit.apply();
+        context.deleteSharedPreferences("launcher_usage");
+        // Android keeps the widgets of a host until the host gives them back.
+        try { new android.appwidget.AppWidgetHost(context, OLD_WIDGET_HOST).deleteHost(); } catch (RuntimeException unavailable) { }
     }
+
+    // ---------------------------------------------------------------- window layouts
 
     public int splitRatio() {
         return Math.max(250, Math.min(750, prefs.getInt("split_ratio", 500)));
@@ -117,28 +133,6 @@ public final class Prefs {
         prefs.edit().remove("resume_first").remove("resume_second").remove("resume_ratio").remove("resume_observed_at").apply();
     }
 
-    public com.newera.launcher.core.WidgetLayout widgetLayout() {
-        return com.newera.launcher.core.WidgetLayout.decode(prefs.getString("home_widget_layout",null));
-    }
-    public void setWidgetLayout(com.newera.launcher.core.WidgetLayout layout) {
-        // The active preset keeps the same layout, written together with it.
-        com.newera.launcher.core.WidgetPresets presets = widgetPresets();
-        presets.saveActive(layout);
-        prefs.edit().putString("home_widget_layout",layout.encode()).putString("home_widget_presets",presets.encode()).apply();
-    }
-
-    public com.newera.launcher.core.WidgetPresets widgetPresets() {
-        return com.newera.launcher.core.WidgetPresets.decode(prefs.getString("home_widget_presets",null));
-    }
-
-    /** Switches the named layout; the current layout is kept for the preset being left. */
-    public void switchWidgetPreset(com.newera.launcher.core.WidgetPresets.Preset target) {
-        com.newera.launcher.core.WidgetPresets presets = widgetPresets();
-        if (presets.active() == target && presets.has(target)) return;
-        com.newera.launcher.core.WidgetLayout next = presets.switchTo(target, widgetLayout());
-        prefs.edit().putString("home_widget_layout",next.encode()).putString("home_widget_presets",presets.encode()).apply();
-    }
-
     public com.newera.launcher.core.SavedPairs savedPairs() {
         return com.newera.launcher.core.SavedPairs.decode(prefs.getString("saved_split_pairs", null));
     }
@@ -152,28 +146,4 @@ public final class Prefs {
     public void setSavedWorkspaces(com.newera.launcher.core.SavedWorkspaces workspaces) {
         prefs.edit().putString("saved_workspaces", workspaces.encode()).apply();
     }
-
-    /** Last measured car-screen home width in dp, for the phone editor preview. */
-    public int homeWidthDp() { return Math.max(1, Math.min(4096, prefs.getInt("home_width_dp", 720))); }
-    public void setHomeWidthDp(int dp) { prefs.edit().putInt("home_width_dp", Math.max(1, Math.min(4096, dp))).apply(); }
-
-    public com.newera.launcher.core.NativeWidgets nativeWidgets() {
-        return com.newera.launcher.core.NativeWidgets.decode(prefs.getString("native_widgets", null));
-    }
-    public void setNativeWidgets(com.newera.launcher.core.NativeWidgets widgets) {
-        prefs.edit().putString("native_widgets", widgets.encode()).apply();
-    }
-
-    /** Apps opened from the launcher, the latest first. Kept on the phone for the apps card of Home. */
-    public java.util.List<String> recentApps() {
-        String stored = usage.getString("recent_apps", "");
-        return stored.isEmpty() ? java.util.List.of() : java.util.List.of(stored.split("\n"));
-    }
-    public void rememberOpened(ComponentName app) {
-        usage.edit().putString("recent_apps", String.join("\n",
-                com.newera.launcher.core.HomeApps.opened(recentApps(), app.flattenToString()))).apply();
-    }
-
-    public Favorites favorites() { return Favorites.decode(prefs.getString(FAVORITES, "")); }
-    public void setFavorites(Favorites favorites) { prefs.edit().putString(FAVORITES, favorites.encode()).apply(); }
 }

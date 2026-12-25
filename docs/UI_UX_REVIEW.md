@@ -37,19 +37,20 @@ The pictures are drawn from the code of the app with example apps. They are not 
 
 ![Home page](ui/launcher-home.png)
 
-**Strengths, kept:** the dock never leaves the screen, dark themes for day and night, cards that can be arranged, English names for all apps.
+**Strengths, kept:** the bar never leaves the screen, dark themes for day and night, one clock, English names for all apps.
 
 | Weakness | Change |
 |---|---|
-| A clock card repeated the clock of the dock. The side panel had a third one | One clock, in the dock |
-| The favorite apps stood on the Home page and in the dock | The Home page shows the apps used last, without those that already have a place |
-| Apps in the dock were repeated on the Apps page | Only the search finds them there. Hold an app in the dock to remove it |
-| Two rows of cards at the top, an empty half below | The cards fill the page on every screen. No row is lower than its content needs |
+| Cards of different kinds and sizes: map, music, phone, weather, recent apps. The driver had to read the page | Six equal cards, one app on each, always in the same place. The map is first, the phone below it |
+| Which cards appear, their order, their width, four layouts and Android widgets had to be arranged | Four cards to fill with a tap. Nothing else to arrange |
+| All cards had the same color | Each card takes the color of its icon |
+| The dock was a second place for favorite apps | The bar shows the apps that are open. One tap goes from one to another |
+| Two buttons, Home and Apps, one of them always without use | One button that changes: all apps on Home, Home everywhere else |
+| A page of settings and a music column on the car screen | Removed. The settings are on the phone |
+| Apps in the dock were missing from the Apps page | The page shows every app |
+| A tap on the page with all apps did nothing, and on its first opening icons could stand in the wrong place | The list receives the tap, and counts its columns before it draws. Tests touch every place through the window |
 | Buttons of 48 to 56 dp. At 128 DPI that is 38 to 45 pixels | 72 dp, and the whole launcher is drawn larger on screens with a low density |
-| Music had no cover, and appeared twice with the side panel open | A card with cover and large controls. It leaves the Home page while the column beside the app shows it |
-| Back was hidden in a menu with up to eleven small rows | Back is a button while an app is open. The menu appears only if the host offers something for it |
-| Entries for window layouts that NewEra does not offer | Not shown |
-| Nothing marked the open app | A bar below its icon |
+| Questions were gray boxes of Android | They look like the rest of the launcher |
 
 ## Android Desktop
 
@@ -63,8 +64,8 @@ The pictures are drawn from the code of the app with example apps. They are not 
 
 ## Where a rule was not followed to the letter
 
-- The dock of the launcher is 72 dp high, not 76, and 64 dp on screens lower than 440 dp. Every dp of the dock is taken from the map above it.
-- Secondary lines are 15 sp in the launcher, below the 24 dp that Google recommends. None of them is needed while driving.
+- The bar of the launcher is 72 dp high, not 76, and 64 dp on screens lower than 440 dp. Every dp of the bar is taken from the map above it.
+- The date and the names below small icons are 13 to 19 sp in the launcher, below the 24 dp that Google recommends. The color, the icon and the fixed place of a card do not depend on them.
 
 ## Not tested yet
 

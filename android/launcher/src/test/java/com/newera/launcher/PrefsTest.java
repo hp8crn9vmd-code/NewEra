@@ -1,0 +1,57 @@
+package com.newera.launcher;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+
+import com.newera.launcher.settings.Prefs;
+import com.newera.launcher.ui.HomePage;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.util.Set;
+
+/** The six cards as they are stored, and what an update from 0.0.42 keeps and removes. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, application = android.app.Application.class)
+public class PrefsTest {
+    private final Context context = RuntimeEnvironment.getApplication();
+    private final Prefs prefs = new Prefs(context);
+
+    @Test public void anAppHasOneOfTheSixCards() {
+        prefs.setCard(HomePage.MAP, "map/M");
+        prefs.setCard(4, "map/M");
+        assertNull("It moved", prefs.card(HomePage.MAP));
+        assertTrue("An empty card is a choice: no app is put there again", prefs.navigationChosen());
+        prefs.setCard(HomePage.PHONE, "map/M");
+        assertNull(prefs.card(4));
+        assertEquals("map/M", prefs.card(HomePage.PHONE));
+    }
+
+    @Test public void theAppsOfTheOldDockBecomeCards() {
+        prefs.raw().edit().putString("favorites", "map/M\nradio/R\nchat/C").putString("navigation_app", "map/M")
+                .putBoolean("music_visible", true).putString("home_widget_layout", "v7").putBoolean("clock_24h", true).commit();
+        context.getSharedPreferences("launcher_usage", Context.MODE_PRIVATE).edit().putString("recent_apps", "a/A").commit();
+        prefs.tidy();
+        assertEquals("map/M", prefs.card(HomePage.MAP));
+        assertEquals("radio/R", prefs.card(HomePage.FIRST_FREE));
+        assertEquals("chat/C", prefs.card(HomePage.FIRST_FREE + 1));
+        assertEquals("Nothing is left of the parts that are gone", Set.of("home_cards", "navigation_app", "clock_24h"), prefs.raw().getAll().keySet());
+        assertFalse(context.getSharedPreferences("launcher_usage", Context.MODE_PRIVATE).contains("recent_apps"));
+    }
+
+    @Test public void tidyingAgainChangesNothing() {
+        prefs.tidy();
+        prefs.setCard(3, "a/A");
+        prefs.tidy();
+        assertEquals("a/A", prefs.card(3));
+        assertNull(prefs.card(2));
+    }
+}

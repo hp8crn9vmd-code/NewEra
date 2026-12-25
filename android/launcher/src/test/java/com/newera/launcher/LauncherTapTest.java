@@ -3,6 +3,7 @@ package com.newera.launcher;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.ActivityOptions;
@@ -18,17 +19,16 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.GridView;
-import android.widget.ImageView;
+import android.widget.HorizontalScrollView;
 
 import com.headswap.desk.component.api.IDesktopPanelSession;
 import com.headswap.desk.component.api.ProfileContract;
-import com.newera.launcher.apps.AppCatalog;
 import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.settings.Prefs;
 import com.newera.launcher.ui.AppCard;
 import com.newera.launcher.ui.AppTile;
-import com.newera.launcher.ui.AppsCard;
 import com.newera.launcher.ui.DockBar;
+import com.newera.launcher.ui.HomePage;
 
 import org.junit.After;
 import org.junit.Before;
@@ -63,6 +63,7 @@ public class LauncherTapTest {
     private ActivityController<LauncherActivity> controller;
     private LauncherActivity launcher;
     private Prefs prefs;
+    private int display;
 
     @Before public void open() {
         RuntimeEnvironment.setQualifiers("en-rUS-" + SCREEN);
@@ -78,20 +79,32 @@ public class LauncherTapTest {
             info.activities[0].nonLocalizedLabel = name;
             info.activities[0].exported = true;
         }
+        display = ShadowDisplayManager.addDisplay(SCREEN);
+        show(controller(), null);
+    }
+
+    private ActivityController<LauncherActivity> controller() {
+        return Robolectric.buildActivity(LauncherActivity.class, intent(), ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle());
+    }
+
+    private void show(ActivityController<LauncherActivity> next, Bundle state) {
+        controller = next;
+        launcher = next.get();
+        next.create(state).start().postCreate(state).resume().visible().topActivityResumed(true);
+        next.windowFocusChanged(true);
+        prefs = new Prefs(launcher);
+        settle();
+    }
+
+    private Intent intent() {
         Bundle session = new Bundle();
         session.putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR);
         session.putInt(ProfileContract.CAPABILITIES_KEY, ProfileContract.CAP_LAUNCH_APP | ProfileContract.CAP_OPEN_CATALOG
                 | ProfileContract.CAP_PROFILE_CHROME | ProfileContract.CAP_APP_STATUS);
         session.putBinder(ProfileContract.BINDER_KEY, host);
-        Intent intent = new Intent("com.headswap.desk.action.DESKTOP_COMPONENT")
+        return new Intent("com.headswap.desk.action.DESKTOP_COMPONENT")
                 .setClass(RuntimeEnvironment.getApplication(), LauncherActivity.class)
                 .putExtra(ProfileContract.EXTRA_SESSION, session);
-        int display = ShadowDisplayManager.addDisplay(SCREEN);
-        controller = Robolectric.buildActivity(LauncherActivity.class, intent,
-                ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()).setup();
-        launcher = controller.get();
-        prefs = new Prefs(launcher);
-        settle();
     }
 
     @After public void close() { controller.pause().stop().destroy(); }
@@ -109,7 +122,7 @@ public class LauncherTapTest {
 
     /** An app whose icon is known from the home page is drawn at once, before the page has its final size. */
     @Test public void everyAppStandsInItsOwnPlace() {
-        for (String name : List.of("Chrome", "Files", "Radio")) prefs.rememberOpened(app(name).component);
+        put("Chrome", "Files", "Radio");
         launcher.home();
         settle();
         GridView grid = appsPage();
@@ -133,13 +146,24 @@ public class LauncherTapTest {
         assertOpens(tile.entry.label, tile);
     }
 
-    @Test public void holdingAnAppAddsItToTheDock() {
-        AppTile tile = (AppTile) appsPage().getChildAt(1);
-        AppEntry app = tile.entry;
-        assertFalse(prefs.favorites().contains(app.key));
+    @Test public void holdingAnAppPutsItOnTheFirstEmptyCard() {
+        put("Chrome");
+        AppTile tile = tile("Radio");
         touch(tile, 900, 0);
-        assertTrue(prefs.favorites().contains(app.key));
+        assertEquals(List.of("Chrome", "Radio"), names());
         assertEquals("Holding does not open the app", List.of(), host.opened);
+        touch(tile, 900, 0);
+        assertEquals("It has a card already", List.of("Chrome", "Radio"), names());
+    }
+
+    @Test public void onAFullHomeTheDriverSaysWhichAppGoes() {
+        put("Chrome", "Files", "Gallery", "Clock");
+        touch(tile("Radio"), 900, 0);
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertEquals(4, dialog.getListView().getCount());
+        dialog.getListView().performItemClick(null, 1, 1);
+        settle();
+        assertEquals(List.of("Chrome", "Radio", "Gallery", "Clock"), names());
     }
 
     @Test public void theKnobOpensTheAppThatItChose() {
@@ -153,47 +177,167 @@ public class LauncherTapTest {
         assertEquals(List.of(chosen.component.getPackageName()), host.opened);
     }
 
-    @Test public void everyPlaceOfTheHomePageOpensItsApp() {
-        prefs.setNavigationApp(app("Maps").component);
-        prefs.setPhoneApp(app("Phone").component);
-        prefs.rememberOpened(app("Camera").component);
-        launcher.home();
-        settle();
-        List<AppCard> cards = shown(AppCard.class);
-        assertOpens("Maps", cards.get(0));
-        launcher.home();
-        settle();
-        assertOpens("Phone", shown(AppCard.class).get(1));
-        launcher.home();
-        settle();
-        for (AppTile tile : find(shown(AppsCard.class).get(0), AppTile.class)) {
-            assertOpens(tile.entry.label, tile);
+    // ---------------------------------------------------------------- Home
+
+    @Test public void everyCardOpensItsApp() {
+        prefs.setCard(HomePage.MAP, key("Maps"));
+        prefs.setCard(HomePage.PHONE, key("Phone"));
+        put("Chrome", "Files", "Gallery", "Clock");
+        String[] expected = {"Maps", "Phone", "Chrome", "Files", "Gallery", "Clock"};
+        for (int i = 0; i < expected.length; i++) {
             launcher.home();
             settle();
+            assertOpens(expected[i], cards().get(i));
         }
     }
 
-    @Test public void anAppAddedToTheDockOpensFromThere() {
-        AppTile tile = (AppTile) appsPage().getChildAt(1);
-        String name = tile.entry.label;
-        touch(tile, 900, 0);
-        launcher.home();
-        settle();
-        var button = find(shown(DockBar.class).get(0), ImageView.class).stream()
-                .filter(view -> name.contentEquals(String.valueOf(view.getContentDescription()))).findFirst().orElseThrow();
-        assertOpens(name, button);
+    @Test public void homeIsSixEqualCardsAndNothingElse() {
+        List<AppCard> cards = cards();
+        assertEquals(6, cards.size());
+        View home = (View) cards.get(0).getParent();
+        assertEquals(6, ((ViewGroup) home).getChildCount());
+        for (AppCard card : cards) {
+            assertEquals(cards.get(0).getWidth(), card.getWidth());
+            assertEquals(cards.get(0).getHeight(), card.getHeight());
+        }
+        assertEquals("The phone is below the map", cards.get(0).getLeft(), cards.get(1).getLeft());
+        assertTrue(cards.get(1).getTop() >= cards.get(0).getBottom());
+        assertTrue("They fill the screen", cards.get(0).getWidth() * 3 > home.getWidth() * .93f
+                && cards.get(0).getHeight() * 2 > home.getHeight() * .93f);
     }
 
-    @Test public void theAppChosenForACardIsKept() {
-        launcher.openVoice(); // No app is chosen yet, so the launcher asks for one.
-        settle();
+    @Test public void anEmptyCardAsksForItsApp() {
+        touch(cards().get(4), 80, 0);
         AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
         assertNotNull("The apps to choose from", dialog);
-        GridView apps = find(dialog.getWindow().getDecorView(), GridView.class).get(0);
-        AppTile tile = (AppTile) apps.getChildAt(2);
+        AppTile tile = (AppTile) find(dialog.getWindow().getDecorView(), GridView.class).get(0).getChildAt(2);
+        String name = tile.entry.label;
         touch(tile, 80, 0);
         assertFalse("The choice closes the page", dialog.isShowing());
-        assertEquals(tile.entry.component, prefs.voiceApp());
+        assertEquals("On this card, not on the first empty one", key(name), prefs.card(4));
+        assertOpens(name, cards().get(4));
+    }
+
+    @Test public void holdingACardChangesIt() {
+        put("Chrome");
+        settle();
+        touch(cards().get(HomePage.FIRST_FREE), 900, 0);
+        assertEquals("Holding does not open the app", List.of(), host.opened);
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        touch(dialog.getButton(AlertDialog.BUTTON_NEUTRAL), 80, 0);
+        assertNull(prefs.card(HomePage.FIRST_FREE));
+        assertNull(cards().get(HomePage.FIRST_FREE).app());
+    }
+
+    // ---------------------------------------------------------------- the bar
+
+    /** Phone, then another app, then the list of apps: the phone is one tap away. */
+    @Test public void theBarLeadsBackToEveryOpenApp() {
+        prefs.setCard(HomePage.PHONE, key("Phone"));
+        settle();
+        assertEquals("Nothing is open yet", List.of(), bar());
+        assertOpens("Phone", cards().get(HomePage.PHONE));
+        assertOpens("Chrome", tile("Chrome"));
+        launcher.apps();
+        settle();
+        assertEquals(List.of("Phone", "Chrome"), bar());
+        assertOpens("Phone", inBar("Phone"));
+        assertEquals("The order stays", List.of("Phone", "Chrome"), bar());
+        assertTrue("The app in front is marked", inBar("Phone").isSelected());
+        assertFalse(inBar("Chrome").isSelected());
+        assertOpens("Chrome", inBar("Chrome"));
+        assertTrue(inBar("Chrome").isSelected());
+    }
+
+    @Test public void aClosedAppLeavesTheBar() {
+        assertOpens("Phone", tile("Phone"));
+        assertOpens("Chrome", tile("Chrome"));
+        host.status = ProfileContract.APP_NONE;
+        settle();
+        settle();
+        assertEquals(List.of("Phone"), bar());
+    }
+
+    @Test public void holdingTakesAnAppOffTheBarButNotTheOneInFront() {
+        assertOpens("Phone", tile("Phone"));
+        assertOpens("Chrome", tile("Chrome"));
+        touch(inBar("Phone"), 900, 0);
+        touch(inBar("Chrome"), 900, 0);
+        assertEquals(List.of("Chrome"), bar());
+    }
+
+    @Test public void theBarOutlivesARotationButNotTheConnection() {
+        assertOpens("Phone", tile("Phone"));
+        Bundle kept = new Bundle();
+        controller.pause().stop().saveInstanceState(kept).destroy();
+        show(controller(), kept);
+        assertEquals(List.of("Phone"), bar());
+        controller.newIntent(intent());
+        settle();
+        assertEquals(List.of(), bar());
+    }
+
+    @Test public void oneButtonLeadsToTheAppsAndHome() {
+        assertStart("All apps");
+        touch(start(), 80, 0);
+        assertTrue("All apps are shown", grid().isShown());
+        assertStart("Home");
+        touch(start(), 80, 0);
+        assertEquals(6, cards().size());
+        assertStart("All apps");
+        assertOpens("Chrome", tile("Chrome"));
+        assertStart("Home");
+        touch(start(), 900, 0);
+        assertTrue("Held in an app, it leads to all apps", grid().isShown());
+    }
+
+    /** The picture changes under the finger, so the second tap of a trembling hand must not lead away again. */
+    @Test public void aDoubleTapCountsOnce() {
+        start().performClick();
+        start().performClick();
+        settle();
+        assertStart("Home");
+    }
+
+    @Test public void theBarHasNoOtherButtonOnHome() {
+        List<View> buttons = find(shown(DockBar.class).get(0), View.class).stream().filter(view -> view.isShown() && view.isClickable()).toList();
+        assertEquals(List.of(start()), buttons);
+    }
+
+    private void assertStart(String description) { assertEquals(description, String.valueOf(start().getContentDescription())); }
+    private View start() { return shown(DockBar.class).get(0).start; }
+
+    private List<String> bar() { return openApps().stream().map(view -> String.valueOf(view.getContentDescription())).toList(); }
+    private View inBar(String name) {
+        return openApps().stream().filter(view -> name.contentEquals(view.getContentDescription())).findFirst().orElseThrow();
+    }
+    private List<View> openApps() {
+        HorizontalScrollView list = find(shown(DockBar.class).get(0), HorizontalScrollView.class).get(0);
+        return find(list, View.class).stream().filter(view -> view != list && view.isClickable()).toList();
+    }
+
+    private void put(String... names) {
+        for (int i = 0; i < names.length; i++) prefs.setCard(HomePage.FIRST_FREE + i, key(names[i]));
+    }
+
+    /** The apps on the four free cards, as the driver sees them. */
+    private List<String> names() {
+        launcher.home();
+        settle();
+        List<String> names = cards().stream().skip(HomePage.FIRST_FREE).filter(card -> card.app() != null).map(card -> card.app().label).toList();
+        launcher.apps();
+        settle();
+        return names;
+    }
+
+    private List<AppCard> cards() { return shown(AppCard.class); }
+    private static String key(String name) { return component(name).flattenToString(); }
+
+    private AppTile tile(String name) {
+        GridView grid = appsPage();
+        for (int i = 0; i < grid.getChildCount(); i++)
+            if (((AppTile) grid.getChildAt(i)).entry.label.equals(name)) return (AppTile) grid.getChildAt(i);
+        throw new AssertionError(name);
     }
 
     // ---------------------------------------------------------------- hands
@@ -249,10 +393,6 @@ public class LauncherTapTest {
         }
     }
 
-    private AppEntry app(String name) {
-        return AppCatalog.load(launcher).stream().filter(entry -> entry.label.equals(name)).findFirst().orElseThrow();
-    }
-
     private static ComponentName component(String name) {
         String pkg = "app." + name.toLowerCase(java.util.Locale.ROOT);
         return new ComponentName(pkg, pkg + ".Main");
@@ -273,8 +413,13 @@ public class LauncherTapTest {
     /** Accepts everything and writes down which apps it was asked for. */
     private static final class Host extends IDesktopPanelSession.Stub {
         final List<String> opened = Collections.synchronizedList(new ArrayList<>());
-        @Override public boolean requestLaunch(String packageName, String activityName) { opened.add(packageName); return true; }
-        @Override public int getAppStatus() { return ProfileContract.APP_NONE; }
+        volatile int status = ProfileContract.APP_NONE;
+        @Override public boolean requestLaunch(String packageName, String activityName) {
+            opened.add(packageName);
+            status = ProfileContract.APP_OPEN;
+            return true;
+        }
+        @Override public int getAppStatus() { return status; }
         @Override public boolean requestCatalog() { return true; }
         @Override public Bundle getNowPlaying() { return null; }
         @Override public boolean sendMediaCommand(int command) { return true; }

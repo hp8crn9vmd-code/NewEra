@@ -8,12 +8,13 @@ import android.content.pm.ResolveInfo;
 import android.telecom.TelecomManager;
 
 import com.newera.launcher.apps.AppEntry;
+import com.newera.launcher.ui.HomePage;
 
 import java.util.List;
 
 /**
  * Starts with the map and phone apps that Android already uses, so the first drive needs no setup.
- * A choice of the user, "None" included, is never changed.
+ * A choice of the user, an empty card included, is never changed.
  */
 public final class FirstChoices {
     private FirstChoices() {}
@@ -21,28 +22,13 @@ public final class FirstChoices {
     public static void apply(Context context, Prefs prefs, List<AppEntry> apps) {
         if (!prefs.navigationChosen()) {
             ComponentName map = inCatalog(apps, defaultMap(context.getPackageManager()));
-            if (map != null) prefs.setNavigationApp(map);
+            if (map != null) prefs.setCard(HomePage.MAP, map.flattenToString());
         }
         if (!prefs.phoneChosen()) {
             TelecomManager telecom = context.getSystemService(TelecomManager.class);
             ComponentName phone = inCatalog(apps, telecom == null ? null : telecom.getDefaultDialerPackage());
-            if (phone != null) prefs.setPhoneApp(phone);
+            if (phone != null) prefs.setCard(HomePage.PHONE, phone.flattenToString());
         }
-    }
-
-    /** Apps to begin with on Home, before the driver has opened any: music, messages, and so on. */
-    public static List<String> starters(Context context, List<AppEntry> apps) {
-        PackageManager pm = context.getPackageManager();
-        List<String> found = new java.util.ArrayList<>();
-        for (String category : new String[]{Intent.CATEGORY_APP_MUSIC, Intent.CATEGORY_APP_MESSAGING,
-                Intent.CATEGORY_APP_CONTACTS, Intent.CATEGORY_APP_CALENDAR, Intent.CATEGORY_APP_BROWSER}) {
-            Intent query = new Intent(Intent.ACTION_MAIN).addCategory(category);
-            for (ResolveInfo one : pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))) {
-                ComponentName app = inCatalog(apps, one.activityInfo.packageName);
-                if (app != null && !found.contains(app.flattenToString())) { found.add(app.flattenToString()); break; }
-            }
-        }
-        return List.copyOf(found);
     }
 
     /** Null when the phone has several map apps and the user has not told Android which one to prefer. */

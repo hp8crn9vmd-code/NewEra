@@ -91,7 +91,7 @@ public class WorkspaceRestoreTest {
     }
 
     @Test public void aRejectedLaunchFails() {
-        var restore = r(-1, WorkspaceMode.APP_WIDGETS, NAV, null, 0);
+        var restore = r(-1, WorkspaceMode.FULL_APP, NAV, null, 0);
         S s = new S();
         assertEquals(LAUNCH_FIRST, restore.next(s.o()));
         assertEquals(FAIL, restore.next(s.o()));

@@ -65,7 +65,7 @@ Unlock the phone, open **Baidu CarLife** or **CarLink** on the head unit and con
 
 On **Android Desktop**, the dock is on the left. To add an app, press and hold it in the grid, drag it onto the dock and release. You can also hold it, release it in place and choose **Pin to dock**. To remove it, hold it in the dock and choose **Unpin from dock**. The app itself stays on the phone and returns to the grid. While an app is open, free places in the dock show up to three suggested apps. Your choices are kept when USB disconnects and when NewEra restarts.
 
-**Back** returns to the previous screen of the open app, and **Home** shows all apps. [NewEra Launcher](docs/NEWERA_LAUNCHER.md) has its dock at the bottom.
+**Back** returns to the previous screen of the open app, and **Home** shows all apps. [NewEra Launcher](docs/NEWERA_LAUNCHER.md) has a bar at the bottom: one button for Home and all apps, and the open apps beside it.
 
 After a normal cable disconnect, the app keeps its access. On Android 17, restoring the separate display service needs ADB to be available: either regular wireless debugging or the restoration-without-Wi-Fi option described above. After a phone reboot, an update or a force stop of NewEra, activate access again. A code is only needed if the previous pairing was lost.
 
@@ -154,7 +154,7 @@ For the selected apps, NewEra increases the resolution and DPI of the internal b
 - **Music.** With Wi-Fi or computer activation, a switch automatically resumes the selected paused local media session once the connection is ready. Open the player and start a track first: a player is never cold-started without a session. Auto-resume isn't available with Shizuku activation yet. If the connection of an activated NewEra drops, playback is paused. Available bitmap cover art is sent together with the title; whether it's shown depends on the instrument cluster.
 - **Notification shade.** Temporarily disabled while its interface is redesigned. This does not affect pairing-code entry in the phone notification or navigation prompts on the instrument cluster.
 - **Head unit buttons.** A single Back closes the keyboard or goes back inside the app. Two quick presses return to the selected desktop. In Android Desktop's own catalog, the rotary knob moves through apps and buttons in order, shows a focus frame and scrolls the list; OK opens the selected item. In third-party apps, standard directions and OK are used, and the app must support DPAD.
-- **Voice button.** NewEra has no voice assistant, so the voice button of the car does nothing. In NewEra Launcher you can place the voice app of your choice on the Home page.
+- **Voice button.** NewEra has no voice assistant, so the voice button of the car does nothing. In NewEra Launcher you can put the voice app of your choice on a card of the Home page.
 - **Lock screen.** After connecting, NewEra shows whether the firmware keeps the head unit display independent from the phone's lock screen. On Android 17, a separate virtual device is created for Android Desktop and components; this has been tested with a PIN lock and on Samsung with the side button. Android 13–16 use an independent display group check. If isolation isn't available, the app does not present a regular panel power-off as an independent lock. The phone's password stays in place. Samsung DeX remains a separate mode.
 
 [Changes in 0.6.13](docs/CHANGES-0.6.13.md) · [0.6.13 test results and sync measurements](docs/TESTING-0.6.13.md)
