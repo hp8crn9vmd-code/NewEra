@@ -167,7 +167,7 @@ class PhonePairingService : Service() {
                         AppLog.i("PHONE notification reply expired: activation attempt no longer active", false)
                         notifications.cancel(CODE_ID)
                         notifyResult(this, if (DesktopActivationCoordinator.isReady(this))
-                            "NewEra is already activated. You can connect CarLife."
+                            "NewEra is already activated. You can connect the car."
                         else "The activation attempt was interrupted or expired. Open NewEra and tap “Activate” again.")
                     }
                     else -> {

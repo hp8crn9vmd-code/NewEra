@@ -3,7 +3,9 @@
   "markers": {
     "attached": "== USB_ACCESSORY_ATTACHED",
     "acc_no_perm": "USB state=FAILED \\(.*\\): USB access was not granted",
-    "acc_not_carlife": "USB state=\\S+ \\(.*\\): A USB accessory that doesn't support CarLife",
+    "acc_not_carlife": "USB state=\\S+ \\(.*\\): (A USB accessory that doesn't support CarLife|The head unit is in Android Auto|The connected device is not a CarLife or CarLink head unit)",
+    "carlink": "CARLINK session start|USB state=PIN_REQUIRED",
+    "carlink_version": "USB state=\\S+ \\(.*\\): This head unit uses a CarLink version",
     "open_acc_fail": "openAccessory returned null|ERROR openAccessory",
     "hu_proto": "== HU PROTOCOL VERSION",
     "hu_silent": "the HU has not sent a single byte",
@@ -37,16 +39,16 @@
   "rules": [
     {
       "id": "aoa_not_started",
-      "title": "The car didn't switch the cable to CarLife mode",
+      "title": "The car didn't switch the cable to CarLife or CarLink",
       "phase": "first_connect",
       "category": "user_setup",
       "score": 70,
-      "all": [["n_sessions", "==", 0], ["m.attached", "==", 0], ["m.hu_proto", "==", 0], ["m.wifi_wait", "==", 0]],
-      "advice": "The phone has never seen the car as a CarLife accessory. If the log was saved before you plugged into the car, connect the cable, wait for the error, and save the log again right away. If the cable was already connected: 1) Uninstall the original Baidu CarLife and any other CarLife clients from the phone, if installed: the head unit hands the cable to them. 2) On the head unit screen, pick CarLife (on VW/Skoda: the Baidu CarLife tile, not Android Auto) and accept the permissions if the head unit shows them. 3) Check the cable: it must be a data cable, plugged into a USB port with a phone icon, no hubs.",
-      "what": "The phone has never seen the car as a CarLife accessory.",
+      "all": [["n_sessions", "==", 0], ["m.attached", "==", 0], ["m.hu_proto", "==", 0], ["m.wifi_wait", "==", 0], ["m.carlink", "==", 0]],
+      "advice": "The phone has never seen the car as a CarLife or CarLink accessory. If the log was saved before you plugged into the car, connect the cable, wait for the error, and save the log again right away. If the cable was already connected: 1) Uninstall the original Baidu CarLife and any other CarLife clients from the phone, if installed: the head unit hands the cable to them. 2) On the head unit screen, pick CarLife or CarLink (on VW/Skoda: the Baidu CarLife tile, not Android Auto) and accept the permissions if the head unit shows them. 3) Check the cable: it must be a data cable, plugged into a USB port with a phone icon, no hubs.",
+      "what": "The phone has never seen the car as a CarLife or CarLink accessory.",
       "steps": [
         {"text": "Uninstall the original Baidu CarLife and other CarLife clients: they grab the cable"},
-        {"text": "On the head unit pick CarLife (VW/Skoda: Baidu CarLife tile) and accept permissions"},
+        {"text": "On the head unit pick CarLife or CarLink (VW/Skoda: Baidu CarLife tile) and accept permissions"},
         {"text": "Use a data cable and a USB port with a phone icon, no hubs"},
         {"text": "If the log was saved before connecting to the car, connect and save the log again"}
       ],
@@ -71,17 +73,32 @@
     },
     {
       "id": "accessory_not_carlife",
-      "title": "The car connected in a mode other than CarLife",
+      "title": "The car connected in a mode other than CarLife or CarLink",
       "phase": "first_connect",
       "category": "user_setup",
       "score": 80,
       "all": [["m.acc_not_carlife", ">=", 1], ["m.hu_proto", "==", 0]],
       "evidence": ["acc_not_carlife"],
-      "advice": "The head unit opened the cable in a different mode (usually Android Auto or CarPlay). On the head unit screen pick Baidu CarLife (on VW/Skoda App-Connect: the Baidu CarLife tile), then replug the cable.",
+      "advice": "The head unit opened the cable in a different mode (usually Android Auto or CarPlay). On the head unit screen pick Baidu CarLife or CarLink (on VW/Skoda App-Connect: the Baidu CarLife tile), then replug the cable.",
       "what": "The head unit opened the cable in a different mode, usually Android Auto or CarPlay.",
       "steps": [
-        {"text": "On the head unit screen pick Baidu CarLife (on VW/Skoda: the Baidu CarLife tile)"},
+        {"text": "On the head unit screen pick Baidu CarLife or CarLink (on VW/Skoda: the Baidu CarLife tile)"},
         {"text": "Replug the cable"}
+      ],
+      "suppresses": ["aoa_not_started"]
+    },
+    {
+      "id": "carlink_version_unsupported",
+      "title": "The head unit uses another CarLink version",
+      "phase": "first_connect",
+      "category": "hu_limit",
+      "score": 85,
+      "all": [["m.carlink_version", ">=", 1], ["m.carlink", "==", 0], ["m.hu_proto", "==", 0]],
+      "evidence": ["carlink_version"],
+      "advice": "The head unit speaks a CarLink version that NewEra doesn't support yet. If the head unit also offers Baidu CarLife, open that instead and replug the cable.",
+      "what": "The head unit speaks a CarLink version that NewEra doesn't support yet.",
+      "steps": [
+        {"text": "If the head unit also offers Baidu CarLife, open that and replug the cable"}
       ],
       "suppresses": ["aoa_not_started"]
     },

@@ -207,7 +207,7 @@ public final class PanelActivity extends Activity {
                 if (!queued) {
                     screen.status.setText("Request rejected. Choose another app or tap Home.");
                 } else if (opensTarget) {
-                    // Queued is not proof that Android started the app; HeadSwap handles placement/consent.
+                    // Queued is not proof that Android started the app; HeadSwap handles placement.
                     target = true;
                     changed();
                 }

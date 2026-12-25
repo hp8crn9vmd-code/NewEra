@@ -23,4 +23,6 @@ interface IDesktopPanelSession {
     Bundle getWorkspaceStatus() = 11;
     /** Optional CAP_CATALOG_WORKSPACE. Keeps the existing app task and reserves adjacent launcher space. */
     boolean requestCatalogWorkspace(int edge, int dockThicknessPx, int appRatioPermille, boolean catalogFirst, long revision) = 12;
+    /** Optional CAP_APP_STATUS: APP_NONE, APP_OPENING or APP_OPEN for this session's app area; -1 is unknown. */
+    int getAppStatus() = 100;
 }

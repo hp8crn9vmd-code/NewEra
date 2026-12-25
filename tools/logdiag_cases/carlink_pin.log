@@ -1,0 +1,4 @@
+09:00:00.000 USB state=WAITING_FOR_ACCESSORY (activity started): Phone ready. Waiting for the head unit
+09:00:04.000 USB state=PIN_REQUIRED (DeX: phone ready): Head unit PIN needed
+09:00:15.000 USB state=STARTING (PIN entered): Starting CarLink…
+09:00:15.200 CARLINK session start transport=carlink-usb (CarLink over USB)

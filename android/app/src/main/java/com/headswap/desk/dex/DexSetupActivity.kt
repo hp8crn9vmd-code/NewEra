@@ -45,7 +45,14 @@ import com.headswap.desk.ui.Actions
 import com.headswap.desk.link.car.CarLifeConnectionMode
 import com.headswap.desk.link.car.WirelessPrefs
 import com.headswap.desk.link.car.WirelessCarLife
+import com.headswap.desk.link.car.WirelessConnectionPolicy
 import com.headswap.desk.link.car.WirelessSetupActivity
+import com.headswap.desk.link.carlink.CarLinkLauncher
+import com.headswap.desk.link.carlink.CarLinkPairing
+import com.headswap.desk.link.carlink.CarLinkState
+import com.headswap.desk.link.carlink.HeadUnitPin
+import com.headswap.desk.link.carlink.NearbyHeadUnits
+import carlinkpro.sdk.WirelessTarget
 import com.headswap.desk.ui.LogShare
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -71,6 +78,17 @@ open class DexSetupActivity : Activity() {
     private var connectFill = 0
     private lateinit var connectionModeChoice: DesktopSetupViews.Row
     private lateinit var wirelessSetupButton: DesktopSetupViews.Row
+    private lateinit var forgetPairingButton: DesktopSetupViews.Row
+
+    /** The PIN question, asked by itself when the head unit needs it. */
+    private enum class PinFor { CABLE, WIRELESS }
+    private var pinDialog: android.app.AlertDialog? = null
+    private var pinFor: PinFor? = null
+    /** Answered with Cancel: not asked again until Connect or a new cable. */
+    private var pinDeclined = false
+    private val nearby by lazy { NearbyHeadUnits(this, ::offerNearby) }
+    private var nearbyUnits: List<WirelessTarget> = emptyList()
+    private val offerNearbyNow = Runnable { chooseNearby() }
     private var pairingPermissionAction: (() -> Unit)? = null
     private var setupRemaining = false
     private lateinit var activationStatus: DesktopSetupViews.Status
@@ -265,8 +283,16 @@ open class DexSetupActivity : Activity() {
                 main.postDelayed(this, nextRefreshDelay())
                 return
             }
+            if (pinFor == PinFor.CABLE && Actions.lastUsbResult.state != Actions.UsbScanState.PIN_REQUIRED) {
+                closePin() // the head unit is gone, and its question with it
+                showIdle()
+            }
+            if (pinFor == PinFor.WIRELESS && CarLifeState.running) closePin() // CarLife was faster
             if (!WirelessCarLife.preferUsb(this@DexSetupActivity)) {
                 continuePendingConnection()
+                // Nothing tells yet what the car speaks: wait for CarLife and look for CarLink at the same time.
+                nearby.run(BridgeService.alive && !CarLifeState.running && !stopped && !pinDeclined &&
+                    !WirelessCarLife.hasConfiguredCar(this@DexSetupActivity))
                 when {
                     stopped -> {
                         observedStop = true
@@ -279,12 +305,13 @@ open class DexSetupActivity : Activity() {
                         flow.phase in setOf(DexSetupFlow.Phase.FIND_PAIRING, DexSetupFlow.Phase.PAIRING,
                             DexSetupFlow.Phase.FIND_CONNECT, DexSetupFlow.Phase.PROBING, DexSetupFlow.Phase.ACTIVATING) -> Unit
                     !DesktopAccess.isReadyForProjection(this@DexSetupActivity) -> showAccessSetup()
-                    else -> { armed = false; monitorBridge = false; showIdle() }
+                    else -> { armed = false; monitorBridge = false; showLastNote() }
                 }
                 requestRender()
                 main.postDelayed(this, nextRefreshDelay())
                 return
             }
+            nearby.stop()
             Actions.observeUsbConnection(this@DexSetupActivity)
             renderAutoConnect()
             if (stopped) {
@@ -294,7 +321,7 @@ open class DexSetupActivity : Activity() {
                 main.postDelayed(this, nextRefreshDelay())
                 return
             }
-            if (WirelessPrefs(this@DexSetupActivity).mode == CarLifeConnectionMode.USB && Actions.isUsbDetachedIdle()) {
+            if (Actions.isUsbDetachedIdle()) {
                 showUsbDetached()
                 requestRender()
                 main.postDelayed(this, nextRefreshDelay())
@@ -315,15 +342,12 @@ open class DexSetupActivity : Activity() {
                         showState("Desktop didn't start", lastError)
                     }
                     desktopConnectionReady() -> showConnected()
-                    DexState.running && CarLifeState.running && CarLifeState.carLink ->
-                        showState("Waiting for CarLink…", "Open CarLink on the head unit.", busy = true)
-                    DexState.running && CarLifeState.running -> showState("Waiting for CarLife…",
-                        "Open CarLife on the head unit.", busy = true)
-                    Actions.lastUsbResult.state == Actions.UsbScanState.FAILED && !BridgeService.alive -> {
-                        armed = false
-                        lastError = Actions.lastUsbResult.detail.orEmpty()
-                        showState("USB didn't connect", "Replug the cable and tap Connect.")
-                    }
+                    DexState.running && CarLifeState.running -> showState("Waiting for the head unit…",
+                        "Open ${if (CarLifeState.carLink) "CarLink" else "CarLife"} on it.", busy = true)
+                    // Both answers are final, even while the desktop is kept a few seconds for a quick return.
+                    !CarLifeState.running && (Actions.lastUsbResult.state == Actions.UsbScanState.PIN_REQUIRED ||
+                        Actions.lastUsbResult.state == Actions.UsbScanState.FAILED &&
+                        (!BridgeService.alive || Actions.lastUsbResult.hint != null)) -> showUsbResult(Actions.lastUsbResult)
                     Actions.lastUsbResult.state == Actions.UsbScanState.WAITING_FOR_ACCESSORY -> {
                         showUsbResult(Actions.lastUsbResult)
                     }
@@ -331,7 +355,7 @@ open class DexSetupActivity : Activity() {
                         armed = false
                         showState("No video yet", "Tap Connect to retry.")
                     }
-                    BridgeService.alive -> showState("Starting $desktopName…", if (CarLifeState.carLink) "Waiting for CarLink." else "Waiting for CarLife.", busy = true)
+                    BridgeService.alive -> showState("Starting $desktopName…", "Waiting for the head unit.", busy = true)
                 }
             }
             // This only checks USB, never ADB. The USB gate deduplicates permission dialogs/starts.
@@ -342,7 +366,7 @@ open class DexSetupActivity : Activity() {
                 if (lastDiscovery.isNotBlank()) append(lastDiscovery).append('\n')
                 if (lastError.isNotBlank()) append(lastError).append('\n')
                 append("Desktop: ").append(DexState.status)
-                append("\nCarLife: ").append(CarLifeState.status)
+                append("\nHead unit: ").append(CarLifeState.status)
             })
             requestRender()
             main.postDelayed(this, nextRefreshDelay())
@@ -497,7 +521,7 @@ open class DexSetupActivity : Activity() {
         when {
             setupRequested && prefs.useDelegated && !DelegatedDesktopAccess.isReady(this) -> showDelegatedSetup()
             stopped -> showIdle()
-            WirelessPrefs(this).mode == CarLifeConnectionMode.USB && Actions.isUsbDetachedIdle() -> showUsbDetached()
+            WirelessCarLife.preferUsb(this) && Actions.isUsbDetachedIdle() -> showUsbDetached()
             BridgeService.alive && CarLifeState.running -> { armed = true; monitorBridge = true; bridgeStartedAt = SystemClock.elapsedRealtime() }
             prefs.useDesktopService -> beginConnect(explicit = false)
             workerBusy.get() -> {
@@ -514,6 +538,7 @@ open class DexSetupActivity : Activity() {
         visible = false
         activationStopPending = false
         main.removeCallbacks(refresh)
+        nearby.stop()
         cancelContinuation()
         code.text.clear()
         phonePairCode.text.clear()
@@ -563,6 +588,7 @@ open class DexSetupActivity : Activity() {
 
     override fun onDestroy() {
         closeDiscovery()
+        closePin()
         if (shizukuListenersRegistered) {
             Shizuku.removeBinderReceivedListener(shizukuReceived)
             Shizuku.removeBinderDeadListener(shizukuDead)
@@ -762,10 +788,10 @@ open class DexSetupActivity : Activity() {
         connectionModeChoice = ui.choice(options, "Connect with") {
             if (!accessChoiceLocked()) {
                 val wireless = WirelessPrefs(this)
-                val choices = CarLifeConnectionMode.entries
+                val choices = listOf(CarLifeConnectionMode.AUTO, CarLifeConnectionMode.USB, CarLifeConnectionMode.WIFI)
                 ui.choose("Connect with", choices.map { DesktopSetupViews.Option(connectionLabel(it), when (it) {
                     CarLifeConnectionMode.USB -> "The cable only"
-                    CarLifeConnectionMode.WIFI -> "A head unit with wireless CarLife"
+                    CarLifeConnectionMode.WIFI -> "A head unit with a wireless connection"
                     CarLifeConnectionMode.AUTO -> "The cable when it is plugged in, otherwise Wi-Fi"
                 }) }, choices.indexOf(wireless.mode)) { index ->
                     if (!accessChoiceLocked()) wireless.mode = choices[index]
@@ -779,9 +805,19 @@ open class DexSetupActivity : Activity() {
         autoConnectRow = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb) { checked ->
             if (!autoConnectReverting) applyAutoConnectSetting(checked)
         }
-        ui.navigation(options, "CarLink", "For head units with ICCOA CarLink. Experimental") {
-            startActivity(Intent(this, com.headswap.desk.link.carlink.CarLinkSetupActivity::class.java))
-        }
+        // Only a head unit that asked for a PIN has something to forget.
+        forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time") { confirmForgetPairing() }
+    }
+
+    private fun confirmForgetPairing() {
+        android.app.AlertDialog.Builder(this).setTitle("Forget the paired head unit?")
+            .setMessage("NewEra asks for the PIN on the car screen the next time.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Forget") { _, _ ->
+                val app = applicationContext
+                Thread({ CarLinkPairing.forgetUsb(app) }, "carlink-forget").start()
+                forgetPairingButton.visible(false)
+            }.show()
     }
 
     private fun connectionLabel(mode: CarLifeConnectionMode) = when (mode) {
@@ -866,7 +902,7 @@ open class DexSetupActivity : Activity() {
     private fun buildOutputSettings() {
         val audio = settingsNavigator.subpage("audio", "Sound", "", R.drawable.ic_equalizer)
         audioCard = ui.card(audio)
-        usbAudioChoice = ui.toggle(audioCard.rows, "Play through CarLife", prefs.usbPlaybackAudio) { checked ->
+        usbAudioChoice = ui.toggle(audioCard.rows, "Play in the car", prefs.usbPlaybackAudio) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked() && prefs.useDelegated) {
                 prefs.usbPlaybackAudio = checked
                 renderAccessControls()
@@ -1261,10 +1297,10 @@ open class DexSetupActivity : Activity() {
             if (WirelessCarLife.startReady(this, explicit = Actions.hasManualConnectionRequest())) {
                 monitorBridge = true
                 bridgeStartedAt = SystemClock.elapsedRealtime()
-                showState("Connecting over Wi-Fi…", "Open CarLife on the head unit.", busy = true)
+                showState("Connecting over Wi-Fi…", "Open CarLife or CarLink on the head unit.", busy = true)
             } else {
                 armed = false
-                showState("Set up Wi-Fi CarLife", WirelessCarLife.unavailableReason(this) ?: CarLifeState.status)
+                showState("Set up the wireless head unit", WirelessCarLife.unavailableReason(this) ?: CarLifeState.status)
             }
         } else scanUsb(retryUsbPermission)
     }
@@ -1534,7 +1570,7 @@ open class DexSetupActivity : Activity() {
             if (force || phoneStatusSeen != "live-ready") {
                 phoneStatusSeen = "live-ready"
                 cancelContinuation()
-                showState("NewEra access active", "Connect CarLife using the selected method. Reactivation will check access without unnecessary pairing.")
+                showState("NewEra access active", "Connect the car using the selected method. Reactivation will check access without unnecessary pairing.")
                 if (!setupRequested && !stopped && visible && !intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) readyWithDesktop()
                 return true
             }
@@ -1701,10 +1737,13 @@ open class DexSetupActivity : Activity() {
         wirelessSetupButton.visible(wirelessSelected)
         wirelessSetupButton.enabled = enabled
         if (wirelessSelected) wirelessSetupButton.summary(when {
+            wirelessPrefs.mode == CarLifeConnectionMode.AUTO && !WirelessCarLife.hasConfiguredCar(this) -> "Not set up. The cable is used"
             WirelessCarLife.missingPermissions(this).isNotEmpty() -> "Needs a permission"
             WirelessCarLife.hasConfiguredCar(this) -> "Set up"
             else -> "Not set up yet"
         })
+        forgetPairingButton.visible(CarLinkPairing.usbPaired(this))
+        forgetPairingButton.enabled = enabled
         connectionCard.footer(lockedNote(enabled))
         val panel = selectedPanel?.takeIf { prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP }
         desktopChoice.show(desktopProfileName, DesktopProfilePicker.detail(prefs.desktopMode, panel), DesktopProfilePicker.art(prefs.desktopMode, panel))
@@ -1852,7 +1891,7 @@ open class DexSetupActivity : Activity() {
         })
         autoMusicChoice.setEnabled(prefs.useDelegated)
         audioSyncRow.summary(ReceiverAudioCalibration.selected(this)?.ms?.takeIf { it > 0 }?.let { "Sound $it ms later" } ?: "Automatic")
-        audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing through CarLife changes with the next activation." else "" })
+        audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing in the car changes with the next activation." else "" })
 
         panelControlChoice.setEnabled(enabled && desktop)
         val controlled = desktop && prefs.desktopPanelControl
@@ -1869,7 +1908,7 @@ open class DexSetupActivity : Activity() {
         })
         settingsNavigator.summary("video", if (!desktop) "Set by Samsung DeX" else
             (if (prefs.desktopResolution == DesktopResolution.AUTO) "Automatic size" else prefs.desktopResolutionLabel) + " · up to ${prefs.desktopBitrateMbps} Mbps")
-        settingsNavigator.summary("audio", if (prefs.useDelegated && prefs.usbPlaybackAudio) "Through CarLife" else "On the phone")
+        settingsNavigator.summary("audio", if (prefs.useDelegated && prefs.usbPlaybackAudio) "In the car" else "On the phone")
         settingsNavigator.summary("phone-display", if (!controlled) "Stays on while connected"
             else if (prefs.phoneTimerEnabled) "Turns off while connected" else "Turned off by hand")
     }
@@ -1961,7 +2000,7 @@ open class DexSetupActivity : Activity() {
         val failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED
         val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage,
             if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) setupMissing() else emptyList(),
-            WirelessPrefs(this).mode, prefs.autoConnectUsb)
+            WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb)
         when (shown.kind) {
             PhoneHomeStatusPolicy.Kind.CONNECTED -> R.drawable.ic_check to DesktopSetupViews.Tone.SUCCESS
             PhoneHomeStatusPolicy.Kind.WORKING -> R.drawable.ic_car to DesktopSetupViews.Tone.PROGRESS
@@ -2103,6 +2142,7 @@ open class DexSetupActivity : Activity() {
     private fun prepareAttempt(explicit: Boolean) {
         cancelContinuation()
         if (explicit) {
+            pinDeclined = false
             observedStop = false
             Actions.resumeUsbAutoStart()
         }
@@ -2149,7 +2189,7 @@ open class DexSetupActivity : Activity() {
             }
             is DexSetupFlow.Command.Probe -> {
                 cancelDeadline()
-                showState("Checking the phone…", "After the check, the CarLife connection will continue automatically.", busy = true)
+                showState("Checking the phone…", "After the check, the connection to the car continues automatically.", busy = true)
                 launch(command.token, DexSetupFlow.Phase.PROBING, {
                     DexAccess.probe(applicationContext, command.endpoint.port, command.endpoint.host)
                     prefs.host = command.endpoint.host
@@ -2263,6 +2303,7 @@ open class DexSetupActivity : Activity() {
         if (phoneLaunchCommitted || PhonePairingService.active || WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) return
         Actions.observeUsbConnection(this)
         if (stopped) return
+        pinDeclined = false
         when {
             !CarLifeState.running && BridgeService.alive && prefs.useDesktopService && DesktopAccess.isReady(this) -> {
                 armed = true
@@ -2292,21 +2333,85 @@ open class DexSetupActivity : Activity() {
             Actions.UsbScanState.WAITING_FOR_ACCESSORY -> {
                 monitorBridge = false
                 bridgeStartedAt = 0
-                showState("Ready", "Open CarLife on the head unit and plug in USB.")
+                showState("Ready", result.hint ?: "Plug in the cable and open CarLife or CarLink on the head unit.")
             }
             Actions.UsbScanState.PERMISSION_REQUESTED -> showState("Allow USB access", "Confirm the prompt on the phone.")
+            Actions.UsbScanState.PIN_REQUIRED -> {
+                armed = false
+                monitorBridge = false
+                bridgeStartedAt = 0
+                showState("PIN needed", if (pinDeclined) "Tap Connect to enter the PIN shown on the car screen." else result.hint.orEmpty())
+                askPin(PinFor.CABLE, "Head unit PIN", result.hint.orEmpty()) { pin ->
+                    armed = true
+                    showUsbResult(Actions.connectWithPin(this, pin))
+                }
+            }
             Actions.UsbScanState.STARTING, Actions.UsbScanState.ALREADY_RUNNING -> {
                 monitorBridge = true
                 if (bridgeStartedAt == 0L) bridgeStartedAt = SystemClock.elapsedRealtime()
-                showState("Starting $desktopName…", if (CarLifeState.carLink) "Waiting for CarLink." else "Waiting for CarLife.", busy = true)
+                showState("Starting $desktopName…", "Waiting for the head unit.", busy = true)
             }
             Actions.UsbScanState.FAILED -> {
                 armed = false
                 lastError = result.detail.orEmpty()
-                showState("USB didn't connect", "Allow USB access or replug, then tap Connect.")
+                showState("Couldn't connect", result.hint ?: "Allow USB access or replug the cable, then tap Connect.")
             }
         }
     }
+
+    // ---------------- the PIN of a CarLink head unit ----------------
+
+    private fun askPin(source: PinFor, title: String, message: String, use: (String) -> Unit) {
+        if (!visible || isFinishing || pinFor != null || pinDeclined) return
+        pinFor = source
+        pinDialog = HeadUnitPin.ask(this, ui, title, message, cancelled = {
+            pinFor = null
+            pinDeclined = true
+            if (source == PinFor.CABLE) showUsbResult(Actions.lastUsbResult) // says how to come back to it
+        }) { pin ->
+            pinFor = null
+            use(pin)
+        }
+    }
+
+    private fun closePin() {
+        main.removeCallbacks(offerNearbyNow)
+        pinDialog?.dismiss()
+        pinDialog = null
+        pinFor = null
+    }
+
+    /** Other units may answer a moment later: wait for them before asking which one it is. */
+    private fun offerNearby(units: List<WirelessTarget>) {
+        val first = nearbyUnits.isEmpty() && units.isNotEmpty()
+        nearbyUnits = units
+        if (first) { main.removeCallbacks(offerNearbyNow); main.postDelayed(offerNearbyNow, 1_500) }
+    }
+
+    private fun chooseNearby() {
+        val units = nearbyUnits
+        nearbyUnits = emptyList()
+        if (!visible || CarLifeState.running || pinFor != null || pinDeclined) return
+        when (units.size) {
+            0 -> Unit
+            1 -> askWirelessPin(units.single())
+            else -> {
+                pinDeclined = true // asked once; closing the list is an answer too
+                ui.choose("Which one is your car?", units.map { DesktopSetupViews.Option(NearbyHeadUnits.name(it)) }, -1) {
+                    pinDeclined = false
+                    askWirelessPin(units[it])
+                }
+            }
+        }
+    }
+
+    private fun askWirelessPin(unit: WirelessTarget) = askPin(PinFor.WIRELESS, NearbyHeadUnits.name(unit),
+        "This head unit is nearby. Enter the PIN shown on the car screen. A wireless connection needs it every time.") { pin ->
+        if (!CarLinkLauncher.wifi(this, unit, pin)) showLastNote()
+    }
+
+    /** Why the last wireless connection ended, or the usual next step. */
+    private fun showLastNote() = CarLinkState.note?.let { showState("Couldn't connect", it) } ?: showIdle()
 
     private fun showUsbDetached() {
         cancelContinuation()
@@ -2332,11 +2437,11 @@ open class DexSetupActivity : Activity() {
     private fun showConnected() {
         val sound = when {
             DesktopAudioState.error != null -> DesktopAudioState.error.orEmpty()
-            prefs.useDelegated && prefs.usbPlaybackAudio && DesktopAudioAccess.hasPermission(this) -> "Sound through CarLife"
+            prefs.useDelegated && prefs.usbPlaybackAudio && DesktopAudioAccess.hasPermission(this) -> "Sound in the car"
             else -> "Sound on the phone"
         }
         show(PhoneHomeStatusPolicy.Message("Connected",
-            "$desktopName over ${if (WirelessCarLife.preferUsb(this)) "USB" else "Wi-Fi"}\n$sound"), busy = false)
+            "$desktopName over ${if (CarLifeState.wirelessSession) "Wi-Fi" else "USB"}\n$sound"), busy = false)
     }
 
     private fun showState(value: String, explanation: String, busy: Boolean = false) =

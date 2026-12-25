@@ -72,7 +72,7 @@ class DesktopAudioCapture(context: Context) {
         canCaptureOutput = null
         usb = false
         DesktopAudioState.running = false
-        DesktopAudioState.status = if (DexPrefs(context).usbPlaybackAudio) "Audio: waiting for CarLife" else "Audio on phone"
+        DesktopAudioState.status = if (DexPrefs(context).usbPlaybackAudio) "Audio: waiting for the head unit" else "Audio on phone"
     }
 
     fun close() { detach(); closed = true }
@@ -100,8 +100,8 @@ class DesktopAudioCapture(context: Context) {
                 !delegated -> "Audio on phone"
                 !ready -> "Audio needs activation"
                 !permission -> "Audio needs reactivation"
-                !usb -> "Audio: waiting for CarLife"
-                !current.isCarlifeStarted -> "Audio: waiting for CarLife"
+                !usb -> "Audio: waiting for the head unit"
+                !current.isCarlifeStarted -> "Audio: waiting for the head unit"
                 !current.audioViaUsb -> "The head unit requested audio over Bluetooth"
                 !outputFresh -> "Audio paused: the head unit isn't accepting the stream"
                 else -> "Audio: connection closed"
@@ -120,8 +120,8 @@ class DesktopAudioCapture(context: Context) {
     private fun updateSignalStatus(capture: Capture, hasSignal: Boolean) {
         main.post {
             if (worker === capture && !capture.cancelled.get()) {
-                DesktopAudioState.status = if (hasSignal) "Audio via CarLife"
-                    else "Audio via CarLife · idle"
+                DesktopAudioState.status = if (hasSignal) "Audio in the car"
+                    else "Audio in the car · idle"
             }
         }
     }
@@ -148,7 +148,7 @@ class DesktopAudioCapture(context: Context) {
             }
             main.post { if (worker === capture && !capture.cancelled.get()) {
                 DesktopAudioState.running = true
-                DesktopAudioState.status = "Audio via CarLife · idle"
+                DesktopAudioState.status = "Audio in the car · idle"
             } }
             AppLog.i("DESKTOP AUDIO: registered AudioMix LOOP_BACK media/navigation/assistant; PCM 48000 Hz stereo16 started")
             var nextReport = SystemClock.elapsedRealtime() + 10_000L
@@ -216,7 +216,7 @@ class DesktopAudioCapture(context: Context) {
                     if (error != null && core === capture.core && !capture.cancelled.get()) {
                         failed = true
                         DesktopAudioState.error = "${error.javaClass.simpleName}: ${error.message}"
-                        DesktopAudioState.status = "Android didn't open CarLife audio. Repeat activation with audio enabled and reconnect."
+                        DesktopAudioState.status = "Android didn't open the audio for the car. Repeat activation with audio enabled and reconnect."
                     }
                 }
             }

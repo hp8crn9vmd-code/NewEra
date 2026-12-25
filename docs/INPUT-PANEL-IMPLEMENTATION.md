@@ -33,13 +33,7 @@ An arbitrary app must support standard DPAD. Coordinate clicks on known buttons 
 
 ## Voice button
 
-The status of the requirement "Alice from Navigator as in the original" is **partially done**. The path below is a standard launch of an exported assistant, not confirmed control of the built-in Alice or the car microphone.
-
-The CarLife voice button already goes through the bridge's single debounce. In the Desktop connectors, it launches only a really declared, enabled, exported Activity with the `ASSIST` or `VOICE_COMMAND` action, and only on our own head unit display. Navigator and Maps take priority if the installed version publishes such an entry, then "Yandex with Alice" and "Yandex Start". The absence of a supported entry is shown to the user. If the app lacks full access to the task list (in particular, the main process under Shizuku or the fallback ADB), the absence of another app's task is not assumed: only a STANDARD Activity with `NEW_TASK | MULTIPLE_TASK` is allowed. A singleton entry is allowed only with a confirmed existing task on our own display and no task of that package on the phone. No extra permissions are granted for this check.
-
-The original also uses the separate "Yandex with Alice" app. Its additional task moves and closing of other apps' tasks, as well as monitoring of the internal UI, were not ported. The official Navigator help describes calling Alice inside the app and by voice, but no separate universal external API for launching Alice is declared. So having Navigator installed does not by itself mean a hardware call through an Android Intent is supported. [Navigator help](https://yandex.ru/support/navigator/ru/alice).
-
-The system microphone permission belongs to the assistant app itself. This path does not connect the car microphone to an arbitrary Android app and is not presented as tested voice input from the car microphone.
+NewEra has no voice assistant. Earlier versions looked for a voice entry of the Yandex apps ("Alice"). It did not work in the car and was removed. The voice button of the car is swallowed, so that no app receives it as a search key.
 
 ## Checks
 
@@ -53,7 +47,7 @@ Private protocol17 keeps the IME/Home/double-Back decision in the service and pa
 
 The final main build33 (`e6e5b32dff72354005486f74e995a472502c4d559e14da44e6a627fdb704e021`) passed `wireless-dashboard`, `hardware-input` and `desktop-knob` on all of API33–37. `desktop-knob` was re-run everywhere with QA34, which contains the predictive-back fixture; the other two scenarios use QA33 or QA34, with no production change. Checked: the real child Back marker, stale host/modal rejection, restoring child focus after a dialog and catalog focus after Home on API33, our own rotary/DPAD/OK, the shared double-Back sequence and sequential control of two child windows. The history of failed runs is kept separately in `artifacts/runtime-qa/0.6.0-audit` of the working directory; the earlier build29 PASSes do not substitute for these results. The checks ran on disposable AVDs; no physical phone was used.
 
-A full refactoring of the whole app is not claimed: this stage replaces the faulty input routing and modal window mechanisms in our own area, keeping the public component SDK and the other profiles. The main33 checks reflect the state before the VDM stage. The limitations of early input before another app's window is ready, native DeX and the built-in Alice are listed above and in the detailed audit. The results of the later VDM stage are given separately below and do not substitute for the original matrix.
+A full refactoring of the whole app is not claimed: this stage replaces the faulty input routing and modal window mechanisms in our own area, keeping the public component SDK and the other profiles. The main33 checks reflect the state before the VDM stage. The limitations of early input before another app's window is ready and native DeX are listed above and in the detailed audit. The results of the later VDM stage are given separately below and do not substitute for the original matrix.
 
 After checkpoint `a3438e6`, a separate VDM stage began: `OwnedDesktopDisplay` and the owner-preserving shell host, all child windows in a single group, private protocol 18 with the same Back17 route. The completed matrix above refers to main33. The later main40/42 was checked separately: independence from the keyguard, new parent/child under PIN, resize/release ACK and no leftover displays; IME and audio in the next section. The current contract is `VDM-IMPLEMENTATION-CONTRACT.md`; the architecture and open gates are in `VDM-INTEGRATION-PLAN.md`.
 

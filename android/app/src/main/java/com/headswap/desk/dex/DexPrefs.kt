@@ -192,9 +192,9 @@ class DexPrefs(context: Context) {
         get() = prefs.getBoolean("initial_setup_completed", false)
         set(value) { prefs.edit().putBoolean("initial_setup_completed", value).apply() }
 
+    /** Only what the user added: no app is listed in advance. */
     var dpiCorrectionPackages: Set<String>
-        get() = prefs.getStringSet("dpi_correction_packages", null)?.toSet()
-            ?: com.headswap.desk.shared.DesktopRenderPolicy.DEFAULT_PACKAGES
+        get() = prefs.getStringSet("dpi_correction_packages", null)?.toSet().orEmpty()
         set(value) { prefs.edit().putStringSet("dpi_correction_packages", value.toSet()).apply() }
 
     /** UI hint only; a successful live probe is still required before starting projection. */

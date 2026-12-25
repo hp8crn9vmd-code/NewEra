@@ -109,8 +109,11 @@ class LogDiagTest {
             "attached" to ("== USB_ACCESSORY_ATTACHED, in the intent: no accessory" to "== USB_ACCESSORY_ATTACHED, in the intent: "),
             "acc_no_perm" to ("USB state=FAILED (USB permission denied): USB access was not granted. Tap “Connect” to try again" to
                 "USB access was not granted. Tap “Connect” to try again"),
-            "acc_not_carlife" to ("USB state=WAITING_FOR_ACCESSORY (attached): A USB accessory that doesn't support CarLife is connected" to
-                "A USB accessory that doesn't support CarLife is connected"),
+            "acc_not_carlife" to ("USB state=WAITING_FOR_ACCESSORY (attached): The head unit is in Android Auto. Open CarLife or CarLink on it instead." to
+                "The head unit is in Android Auto. Open CarLife or CarLink on it instead."),
+            "carlink" to ("CARLINK session start transport=carlink-usb (CarLink over USB)" to "CARLINK session start transport="),
+            "carlink_version" to ("USB state=WAITING_FOR_ACCESSORY (attached): This head unit uses a CarLink version that NewEra doesn't support yet." to
+                "This head unit uses a CarLink version that NewEra doesn't support yet."),
             "open_acc_fail" to ("service: openAccessory returned null" to "service: openAccessory returned null"),
             "hu_proto" to ("== HU PROTOCOL VERSION: major=3 minor=0" to "== HU PROTOCOL VERSION: major="),
             "hu_silent" to ("the HU has not sent a single byte in 10 s (waiting for HU_PROTOCOL_VERSION)" to "the HU has not sent a single byte in "),

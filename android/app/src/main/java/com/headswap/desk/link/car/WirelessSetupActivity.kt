@@ -3,7 +3,6 @@ package com.headswap.desk.link.car
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,9 +10,14 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
+import carlinkpro.sdk.WirelessTarget
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.R
 import com.headswap.desk.dex.DesktopSetupViews
+import com.headswap.desk.link.carlink.CarLinkLauncher
+import com.headswap.desk.link.carlink.CarLinkState
+import com.headswap.desk.link.carlink.HeadUnitPin
+import com.headswap.desk.link.carlink.NearbyHeadUnits
 
 /** Configuration only. The foreground BridgeService owns all connection resources. */
 class WirelessSetupActivity : Activity() {
@@ -22,6 +26,7 @@ class WirelessSetupActivity : Activity() {
     private lateinit var ui: DesktopSetupViews
     private lateinit var status: DesktopSetupViews.Status
     private lateinit var nextButton: Button
+    private lateinit var nearbyCard: DesktopSetupViews.Card
     private lateinit var car: DesktopSetupViews.Row
     private lateinit var forgetCar: DesktopSetupViews.Row
     private lateinit var network: DesktopSetupViews.Row
@@ -29,8 +34,11 @@ class WirelessSetupActivity : Activity() {
     private lateinit var wifiState: DesktopSetupViews.Row
     private lateinit var bluetoothState: DesktopSetupViews.Row
     private var next = Next.CONNECT
+    private var asked = false
     private val main = Handler(Looper.getMainLooper())
     private var afterPermission: (() -> Unit)? = null
+    private var pinDialog: AlertDialog? = null
+    private val nearby by lazy { NearbyHeadUnits(this, ::showNearby) }
     private val refresh = object : Runnable {
         override fun run() { updateStatus(); main.postDelayed(this, 1000) }
     }
@@ -45,7 +53,10 @@ class WirelessSetupActivity : Activity() {
         status = ui.status(connection)
         nextButton = ui.button(connection, next.label, DesktopSetupViews.Emphasis.PRIMARY) { act() }
 
-        val unit = ui.card(content, "Head unit", "Choose its paired Bluetooth device. NewEra can then connect as soon as the car appears. The head unit itself has to support wireless CarLife.").rows
+        nearbyCard = ui.card(content, "Found nearby", "Tap yours and enter the PIN shown on the car screen.")
+        nearbyCard.visible(false)
+
+        val unit = ui.card(content, "Head unit", "If yours is not found nearby, choose its paired Bluetooth device. NewEra can then connect as soon as the car appears. The head unit itself has to support a wireless connection.").rows
         car = ui.navigation(unit, "Bluetooth device") { withPermissions { CarPairing.start(this) } }
         forgetCar = ui.action(unit, "Forget this head unit") {
             AlertDialog.Builder(this).setTitle("Forget this head unit?")
@@ -81,29 +92,55 @@ class WirelessSetupActivity : Activity() {
 
     override fun onResume() { super.onResume(); main.removeCallbacks(refresh); main.post(refresh) }
     override fun onPause() { main.removeCallbacks(refresh); super.onPause() }
+    override fun onStop() { nearby.stop(); showNearby(emptyList()); super.onStop() }
+    override fun onDestroy() { pinDialog?.dismiss(); super.onDestroy() }
+
+    private fun showNearby(units: List<WirelessTarget>) {
+        if (!::nearbyCard.isInitialized || units.isEmpty() && nearbyCard.rows.childCount == 0) return
+        nearbyCard.rows.removeAllViews()
+        for (unit in units) ui.navigation(nearbyCard.rows, NearbyHeadUnits.name(unit), icon = R.drawable.ic_car) { connect(unit) }
+        nearbyCard.visible(units.isNotEmpty())
+    }
+
+    private fun connect(unit: WirelessTarget) {
+        pinDialog?.dismiss()
+        pinDialog = HeadUnitPin.ask(this, ui, NearbyHeadUnits.name(unit),
+            "Enter the PIN shown on the car screen. A wireless connection needs it every time.", {}) { pin ->
+            CarLinkLauncher.wifi(this, unit, pin)
+            updateStatus()
+        }
+    }
 
     private fun updateStatus() {
         if (!::bluetoothState.isInitialized) return
         val prefs = WirelessPrefs(this)
         val chosen = CarProfile(this).let { it.btName ?: if (it.isSet) "Chosen" else null }
-        val connected = CarLifeState.wirelessSession && CarLifeState.running && !CarLifeState.carLink
+        val connected = CarLifeState.wirelessSession && CarLifeState.running
+        nearby.run(!isFinishing && prefs.enabled && !CarLifeState.running)
+        if (CarLifeState.running) showNearby(emptyList())
         val refusal = WirelessCarLife.unavailableReason(this)
         next = when {
             connected -> Next.DISCONNECT
             !prefs.enabled -> Next.USE_WIFI
-            WirelessCarLife.missingPermissions(this).isNotEmpty() -> Next.ALLOW
+            WirelessCarLife.missingPermissions(this).isNotEmpty() ||
+                !asked && chosen == null && CarLinkLauncher.missingPermissions(this).isNotEmpty() -> Next.ALLOW
             prefs.mode == CarLifeConnectionMode.AUTO && !WirelessCarLife.hasConfiguredCar(this) -> Next.CHOOSE
             else -> Next.CONNECT
         }
         val progress = CarLifeState.wireless
+        val bluetoothOn = runCatching { getSystemService(android.bluetooth.BluetoothManager::class.java).adapter?.isEnabled == true }.getOrDefault(true)
         when {
-            connected -> status.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "Connected", "CarLife runs over Wi-Fi.")
+            connected && CarLifeState.carLink && CarLifeState.videoMode == null ->
+                status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Connecting", CarLifeState.status)
+            connected -> status.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "Connected", "Over Wi-Fi.")
             next == Next.USE_WIFI -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.NEUTRAL, "Wi-Fi is not used", "NewEra connects over USB now.")
             next == Next.ALLOW -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "One permission is needed", "Android has to allow nearby devices and the local network.")
-            next == Next.CHOOSE -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Choose your head unit", "NewEra has to know which car to look for.")
+            CarLinkState.note != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Couldn't connect", CarLinkState.note.orEmpty())
+            next == Next.CHOOSE && !bluetoothOn -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Bluetooth is off", "Turn it on, so that NewEra can find your head unit.")
+            next == Next.CHOOSE -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Looking for your head unit", "Open CarLife or CarLink on it. If it doesn't appear here, choose its Bluetooth device.")
             refusal != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Not ready yet", refusal)
-            progress != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Wireless CarLife", progress)
-            else -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Ready to connect", "Turn on Wi-Fi and Bluetooth, and open wireless CarLife on the head unit.")
+            progress != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Connecting", progress)
+            else -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Ready to connect", "Turn on Wi-Fi and Bluetooth, and open CarLife or CarLink on the head unit.")
         }
         if (nextButton.text.toString() != next.label) nextButton.text = next.label
         nextButton.isEnabled = next != Next.CONNECT || refusal == null
@@ -135,8 +172,10 @@ class WirelessSetupActivity : Activity() {
             updateStatus()
             return
         }
-        val missing = WirelessCarLife.missingPermissions(this)
-        if (missing.isEmpty()) { action(); return }
+        // Asked together, so that the search doesn't need a second question. A refused search blocks nothing else.
+        val missing = CarLinkLauncher.missingPermissions(this)
+        if (missing.isEmpty() || asked && WirelessCarLife.missingPermissions(this).isEmpty()) { action(); return }
+        asked = true
         afterPermission = action
         requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
     }
@@ -146,8 +185,7 @@ class WirelessSetupActivity : Activity() {
         if (requestCode != REQUEST_PERMISSIONS) return
         val next = afterPermission
         afterPermission = null
-        if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } &&
-            WirelessCarLife.missingPermissions(this).isEmpty()) next?.invoke()
+        if (WirelessCarLife.missingPermissions(this).isEmpty()) next?.invoke()
         updateStatus()
     }
 

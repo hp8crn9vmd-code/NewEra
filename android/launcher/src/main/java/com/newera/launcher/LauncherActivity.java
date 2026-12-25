@@ -89,6 +89,10 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private final HostLink host = new HostLink();
     private final AutoLaunchGate autoLaunch = new AutoLaunchGate();
     private final LaunchRequestGate<ComponentName> launchRequests = new LaunchRequestGate<>();
+    private final com.newera.launcher.core.WaitingTap<ComponentName> waitingTap = new com.newera.launcher.core.WaitingTap<>();
+    private final com.newera.launcher.core.AppWatch appWatch = new com.newera.launcher.core.AppWatch();
+    private final Runnable appPoll = this::readAppStatus;
+    private static final long APP_POLL_MS = 1000L;
     private final com.newera.launcher.core.BackFallbackGate backFallback = new com.newera.launcher.core.BackFallbackGate();
     private final Runnable layoutRetry = this::publishLayout, mediaPoll = this::readMedia,
             notificationPoll = this::readNotifications, weatherRefresh = this::refreshWeather;
@@ -1550,6 +1554,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     private void invalidateSingleLaunch() {
         backFallback.invalidate();
+        waitingTap.clear();
         if (launchRequests.invalidate()) {
             // An issued request may already have reached the host. Do not assume the old task is still current.
             current = null;
@@ -1563,14 +1568,15 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         if (resetInterruptedSplit) { showStatus(R.string.nl_status_connecting); layoutChanged(); return; }
         if (!host.connected()) { showStatus(R.string.nl_status_standalone); return; }
         if (!host.canLaunch()) { showStatus(R.string.nl_status_no_launch); return; }
-        if (!ready) { showStatus(R.string.nl_status_connecting); layoutChanged(); return; }
-        if (!launchRequests.pending() && component.equals(current)) {
-            // The host keeps the task while the launcher is shown: reveal it instead of relaunching.
-            target = true;
-            showPage(page);
+        if (!ready) {
+            // The tap is not lost: the app opens as soon as the host has answered.
+            waitingTap.keep(component, android.os.SystemClock.elapsedRealtime());
+            showStatus(R.string.nl_status_connecting);
             layoutChanged();
             return;
         }
+        // Also asked for the app that was opened last: the host shows it at once if it is still there,
+        // and starts it again if it is not.
         final int run = session;
         boolean superseding = launchRequests.pending();
         final var ticket = launchRequests.begin(run, component);
@@ -1584,6 +1590,27 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             prefs.rememberOpened(component);
             target = true;
             hideStatus();
+            showPage(page);
+            layoutChanged();
+        });
+    }
+
+    private void watchApp() {
+        main.removeCallbacks(appPoll);
+        appWatch.restart();
+        if (target && !splitRequested && host.canAppStatus()) main.postDelayed(appPoll, APP_POLL_MS);
+    }
+
+    private void readAppStatus() {
+        if (!started || !target || splitRequested || splitPending || !host.canAppStatus()) return;
+        final int run = session;
+        final ComponentName shown = current;
+        host.appStatus(state -> {
+            if (!started || run != session || !target || launchRequests.pending() || !java.util.Objects.equals(shown, current)) return;
+            if (!appWatch.closed(state)) { main.postDelayed(appPoll, APP_POLL_MS); return; }
+            // The host already shows the launcher again; the dock and the cards follow.
+            target = false;
+            current = null;
             showPage(page);
             layoutChanged();
         });
@@ -1683,7 +1710,10 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 readMedia();
                 readNotifications();
                 if (splitRequested) scheduleSplitPoll(650);
-                maybeAutoLaunch();
+                watchApp();
+                ComponentName waiting = waitingTap.take(android.os.SystemClock.elapsedRealtime());
+                if (waiting != null) launch(waiting);
+                else maybeAutoLaunch();
             } else if (++attempts < LAYOUT_ATTEMPTS) {
                 main.postDelayed(layoutRetry, LAYOUT_RETRY_MS);
             } else if (catalogRequested) {

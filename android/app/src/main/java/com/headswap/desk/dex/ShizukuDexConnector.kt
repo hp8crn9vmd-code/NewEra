@@ -244,7 +244,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         this.generation = 0
         retiringGeneration = 0
         displayId = -1
-        if (!stopping.get()) status("Waiting for USB CarLife to reconnect…")
+        if (!stopping.get()) status("Waiting for the head unit to reconnect…")
     }
 
     override fun onFirstFrame(generation: Long) {
@@ -253,7 +253,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         established = true
         DexState.running = true
         DexState.displayId = displayId
-        status("${DesktopModePolicy.label(desktopMode)} → CarLife · ${core.videoMode.outLabel}", false)
+        status("${DesktopModePolicy.label(desktopMode)} · ${core.videoMode.outLabel}", false)
     }
 
     override fun sendTouch(action: Int, actionIndex: Int, points: List<TouchPoint>) {
@@ -306,14 +306,9 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
                 }
                 com.headswap.desk.desktop.DesktopHardwareUi.key(requestedDisplay, keycode) ->
                     enqueue { it.resetHardwareInput() }
-                keycode == android.view.KeyEvent.KEYCODE_SEARCH || keycode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST -> {
+                // No voice assistant is offered on the car screen: its button must not reach an app as a search key.
+                keycode == android.view.KeyEvent.KEYCODE_SEARCH || keycode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST ->
                     enqueue { it.resetHardwareInput() }
-                    val assistantDisplay = DesktopAssistant.launch(context, requestedDisplay,
-                        DelegatedInputGateway.ownedDisplayIds() + requestedDisplay) {
-                        !stopping.get() && firstFrame && displayId == requestedDisplay && requestedDisplay > 0
-                    }
-                    if (assistantDisplay != null) enqueue { it.focusHardwareDisplay(assistantDisplay) }
-                }
                 // NAVI/MUSIC are launcher commands, not injectable Android keys. A foreign
                 // component keeps ownership of its UI; never let MUSIC launch on the phone.
                 keycode == 65538 || keycode == android.view.KeyEvent.KEYCODE_MUSIC -> {

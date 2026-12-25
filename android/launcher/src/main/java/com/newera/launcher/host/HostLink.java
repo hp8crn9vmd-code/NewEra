@@ -82,6 +82,9 @@ public final class HostLink {
         call(s -> s.requestLaunch(component), false, done);
     }
 
+    public boolean canAppStatus() { ProfileSession s = lifecycle.snapshot().session(); return s != null && s.canReadAppStatus(); }
+    public void appStatus(Consumer<Integer> done) { call(ProfileSession::getAppStatus, -1, done); }
+
     public void setSplitLayout(boolean enabled, int dividerPermille, int dockPx, Consumer<Boolean> done) {
         call(s -> s.setSplitLayout(enabled, dividerPermille, dockPx), false, done);
     }

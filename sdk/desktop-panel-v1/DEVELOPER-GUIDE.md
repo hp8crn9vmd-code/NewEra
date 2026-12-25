@@ -69,9 +69,10 @@ Make session calls on a worker thread and update the UI on the main thread. `tru
 | `ProfileSession` call | What it checks and returns |
 | --- | --- |
 | `getApiMajor()`, `supports(bit)` | The version and one known capability per call. For a combination of several bits, use separate checks. |
-| `canLaunchApps()` / `requestLaunch(component)` | Opens the chosen exported `MAIN/LAUNCHER` Activity with no special permission. A regular profile supports `standard` and `singleTop`. A full-screen profile may use `singleTask`; if an already running app has to be moved from the phone, the user confirms on the head unit. |
+| `canLaunchApps()` / `requestLaunch(component)` | Opens the chosen exported `MAIN/LAUNCHER` Activity with no special permission. A regular profile supports `standard` and `singleTop`. A full-screen profile may use `singleTask`; an app that is already open on the phone then continues on the head unit. |
 | `canOpenCatalog()` / `openCatalog()` | Requests the host catalog. For your own grid, draw it in your Activity. |
 | `canUseProfileChrome()` / `setDashboardLayout(musicVisible, musicOnRight, targetVisible, dockHeightPx)` | Controls the map area relative to the profile UI. `targetVisible=false` expands your Activity while keeping the app task. |
+| `getAppStatus()` | With `CAP_APP_STATUS`: `APP_NONE`, `APP_OPENING` or `APP_OPEN` for this profile's app area, never which app it is; `-1` if unknown. Call it at most once per second while the profile believes an app is open. |
 | `sendDashboardAction(action)` | `DASH_BACK` requests Back for the target window; `DASH_NAVIGATION` returns the app area to the host's navigation; `DASH_PHONE_TOGGLE` requests the phone screen action according to its settings and with confirmation. |
 | `canUseMedia()` / `getNowPlaying()` | Metadata for the visible music card, or `null`. Access does not guarantee that music is playing right now. |
 | `sendMediaCommand(command)` | `MEDIA_PREVIOUS`, `MEDIA_PLAY_PAUSE`, `MEDIA_NEXT`. `false` means the command was not sent. |

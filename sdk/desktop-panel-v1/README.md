@@ -68,7 +68,7 @@ allAppsButton.setOnClickListener {
 }
 ```
 
-`true` means the request was accepted for further checking against the open window. The host verifies the UID, the current session, the signer and the availability of the target Activity. To be launched, it must have an exported MAIN/LAUNCHER entry with no special permission. A regular panel uses targets with `standard` or `singleTop` mode, the regular document mode, and no Activity reparenting between tasks. A full-screen profile with `PROFILE_CHROME=true` can request a public Activity with `singleTask`. If Android may move it from the phone, the user decides in a host dialog. Leaving the panel or closing the USB session revokes the handle. Inside your Activity you can freely draw the UI and implement your own features with regular Android tools.
+`true` means the request was accepted for further checking against the open window. The host verifies the UID, the current session, the signer and the availability of the target Activity. To be launched, it must have an exported MAIN/LAUNCHER entry with no special permission. A regular panel uses targets with `standard` or `singleTop` mode, the regular document mode, and no Activity reparenting between tasks. A full-screen profile with `PROFILE_CHROME=true` can request a public Activity with `singleTask`. If it is already open on the phone, it continues on the head unit. Leaving the panel or closing the USB session revokes the handle. Inside your Activity you can freely draw the UI and implement your own features with regular Android tools.
 
 ### Microphone and voice channel
 

@@ -41,8 +41,7 @@ interface IDexUserService {
     void trackDesktopChildLaunch(IBinder childToken, String packageName) = 22;
     /** Protocol 15: a locally handled hardware action interrupts a double-Back sequence. */
     void resetHardwareInput() = 23;
-    /** Protocol 15: select only a live owned display after an explicit local assistant launch. */
-    void focusHardwareDisplay(int displayId) = 24;
+    // 24 was the focus after a voice assistant launch. Do not reuse the number.
     /** Protocol 17: completes shared Back/IME/Home decision. true requests only the captured own-host Back callback. */
     boolean routeHostBack(int parentDisplayId, boolean modal) = 25;
     /** Protocol 19: opted-in next-street label from the same owned primary manoeuvre card. */

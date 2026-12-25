@@ -148,7 +148,7 @@ internal object DesktopActivationCoordinator {
                 checkActive()
                 if (!BridgeService.alive && !DexState.running) return
                 if (SystemClock.elapsedRealtime() >= deadline) throw DesktopPreparationException(
-                    "Stop the CarLife connection, then repeat activation.", canPair = false)
+                    "Disconnect the car, then repeat activation.", canPair = false)
                 Thread.sleep(50)
             }
         }

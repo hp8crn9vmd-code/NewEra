@@ -84,11 +84,17 @@ class AndroidDesktopActivity : Activity() {
     @Volatile private var musicVisible = true
     private var musicOnRight = false
     @Volatile private var profileExposed = false
+    /** What the launcher asked for; [targetVisible] is what the driver sees. */
+    private var targetWanted = false
     private var targetVisible = false
+    /** The launcher has its own app pages, so the app list of Android Desktop never shows beside them. */
+    private var ownPages = false
+    /** The launcher was in front when the driver chose the app, and stays there until the app has come. */
+    private var openingBehind = false
+    @Volatile private var appStatus = ProfileContract.APP_NONE
     private val targetGuidance = GuidancePaneVisibility()
     private var dockHeightPx: Int? = null
     private var phoneConfirmation: AlertDialog? = null
-    private var confirmMove: AlertDialog? = null
     private lateinit var pane: DesktopAppPane
     private lateinit var rail: ListView
     private lateinit var railDrag: DesktopRailDrag
@@ -455,7 +461,14 @@ class AndroidDesktopActivity : Activity() {
 
     private fun showOpening(label: String) {
         updateStatus()
-        showFeedback("Opening $label…", InterfaceDesign.TEXT, if (menu.isShown) 10_000 else 3_500)
+        showFeedback("Opening $label…", InterfaceDesign.TEXT, if (dashboard || menu.isShown) 10_000 else 3_500)
+    }
+
+    /** Above the launcher's own bar, if there is one. */
+    private fun placeFeedback(barHeight: Int) {
+        val params = launchFeedback.layoutParams as FrameLayout.LayoutParams
+        val margin = barHeight + dp(16)
+        if (params.bottomMargin != margin) { params.bottomMargin = margin; launchFeedback.layoutParams = params }
     }
 
     /** Shown over the page, so the apps do not move under a finger. */
@@ -591,6 +604,22 @@ class AndroidDesktopActivity : Activity() {
         }, onHome = { if (dashboard) leaveDashboard() }, onError = ::showError)
         musicPane.view.visibility = View.GONE
         workspace.addView(musicPane.view, FrameLayout.LayoutParams(-1, -1))
+        launchFeedback = TextView(this).apply {
+            visibility = View.GONE
+            gravity = Gravity.CENTER
+            textSize = 20f
+            background = fill(0xff253441.toInt(), 0xff17222c.toInt(), 16, InterfaceDesign.OUTLINE)
+            setPadding(dp(24), dp(14), dp(24), dp(14))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            isClickable = false
+            isFocusable = false
+            // Drawn over the launcher and over the app, whichever of the two is in front.
+            translationZ = dp(8).toFloat()
+        }
+        workspace.addView(launchFeedback, 0, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            leftMargin = dp(12); rightMargin = dp(12)
+        })
+        placeFeedback(0)
         appsWindow = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         workspace.addView(appsWindow, FrameLayout.LayoutParams(-1, -1))
         workspace.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
@@ -608,8 +637,9 @@ class AndroidDesktopActivity : Activity() {
                 usage.opened(it.key, localMinute())
             }
             launching = null
+            openingBehind = false
             refreshDock()
-            if (dashboard) updateTargetGuidance() else targetGuidance.show(true)
+            if (dashboard) layoutDashboard() else targetGuidance.show(true)
         }, onHome = {
             clearLaunchFeedback()
             autoOpenPanel = false
@@ -617,9 +647,10 @@ class AndroidDesktopActivity : Activity() {
             setChildInputFocus(dashboard && panelPlaced)
             menu.visibility = View.VISIBLE
             launching = null
+            openingBehind = false
             openKey = null
             refreshDock()
-            if (dashboard) targetGuidance.show(false)
+            if (dashboard) { targetGuidance.show(false); layoutDashboard() }
             updateStatus()
             updateCatalogEmpty()
             // Keep the previous scroll position when returning from an app.
@@ -695,19 +726,6 @@ class AndroidDesktopActivity : Activity() {
         }
         catalogArea.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB -> if (b - t != oldB - oldT) applyCatalogGeometry() }
         appsWindow.addView(menu, FrameLayout.LayoutParams(-1, -1))
-        launchFeedback = TextView(this).apply {
-            visibility = View.GONE
-            gravity = Gravity.CENTER
-            textSize = 20f
-            background = fill(0xff253441.toInt(), 0xff17222c.toInt(), 16, InterfaceDesign.OUTLINE)
-            setPadding(dp(24), dp(14), dp(24), dp(14))
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            isClickable = false
-            isFocusable = false
-        }
-        appsWindow.addView(launchFeedback, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(16); leftMargin = dp(12); rightMargin = dp(12)
-        })
         applyCatalogGeometry(force = true)
         paintLaunch()
         // Keep catalog and all input hidden until display ownership is proved.
@@ -1024,6 +1042,7 @@ class AndroidDesktopActivity : Activity() {
         launching = null
         openKey = null
         revokePanel()
+        ownPages = entry.builtIn
         if (entry.profileChrome && !dashboard) enterDashboard()
         val providerPane = if (dashboard) musicPane else pane
         lateinit var session: PanelLaunchSession
@@ -1038,14 +1057,15 @@ class AndroidDesktopActivity : Activity() {
             val mediaVisible = { entry.builtIn || !dashboard || musicVisible }
             session = PanelLaunchSession(this, entry, display?.displayId ?: -1, current, mediaForeground = {
                 mediaVisible() && foreground() && mediaVisible()
-            }, chromeForeground = { dashboard && foreground() }, chromeVisible = { profileExposed }, onDashboardAction = { action ->
+            }, chromeForeground = { dashboard && foreground() }, chromeVisible = { profileExposed }, appStatus = { appStatus },
+                onDashboardAction = { action ->
                 providerPane.ifComponentForeground(entry) { if (dashboard && profileExposed && current()) dashboardAction(action, entry, current) }
             }, onDashboardLayout = { showMusic, right, showTarget, dockPx ->
                 providerPane.ifComponentForeground(entry) {
                     if (dashboard && current()) {
                         musicVisible = showMusic
                         musicOnRight = right
-                        targetVisible = showTarget
+                        targetWanted = showTarget
                         dockHeightPx = providerPane.viewportPixels(dockPx)
                         layoutDashboard()
                     }
@@ -1078,33 +1098,26 @@ class AndroidDesktopActivity : Activity() {
         panelPlaced = false
     }
 
-    private fun launchApp(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false,
-        allowTaskMove: Boolean = false) {
+    private fun launchApp(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false) {
         if (!ownsDisplay()) {
             showError("The desktop connection is not ready yet or has already ended")
             return
         }
         autoOpenPanel = false
-        if (!dashboard) revokePanel() else showTarget()
-        showOpening(entry.label)
+        if (!dashboard) revokePanel()
+        // Going back to the app that is open already needs no announcement.
+        if (!dashboard || openKey != entry.key) showOpening(entry.label)
         launching = entry
         paintLaunch()
+        if (!dashboard) { pane.open(entry, requestedByPanel); return }
         val owner = panelChoice
         val session = panelSession
-        if (!dashboard) { pane.open(entry, requestedByPanel); return }
-        if (owner?.profileChrome != true || session == null) return
+        if (owner?.profileChrome != true || session == null) { pane.home(); return }
+        if (ownPages && !targetVisible) openingBehind = true
+        showTarget()
         val current = { visible && dashboard && !isDestroyed && !isFinishing && panelPlaced &&
             panelSession === session && CarLifeState.running && ownsDisplay() }
-        pane.open(entry, requestedByPanel, DesktopAppPane.DashboardLaunch(owner, allowTaskMove, current) {
-            if (!current() || confirmMove?.isShowing == true) return@DashboardLaunch
-            confirmMove = showHardwareDialog(AlertDialog.Builder(this).setTitle("Open on the head unit?")
-                .setMessage("“${entry.label}” may reuse a window already open on the phone. Move it to the head unit?")
-                .setPositiveButton("Open on head unit") { _, _ ->
-                    musicPane.ifComponentForeground(owner) {
-                        if (current()) launchApp(entry, requestedByPanel, allowTaskMove = true)
-                    }
-                }.setNegativeButton("Choose another") { _, _ -> if (current()) { showTarget(); pane.home() } }.create())
-        })
+        pane.open(entry, requestedByPanel, DesktopAppPane.DashboardLaunch(owner, current))
     }
 
     private fun enterDashboard() {
@@ -1114,7 +1127,8 @@ class AndroidDesktopActivity : Activity() {
         sidebar.visibility = View.GONE
         refreshPins()
         musicOnRight = false
-        targetVisible = false
+        targetWanted = false
+        openingBehind = false
         profileExposed = false
         dockHeightPx = null
         musicPane.view.visibility = View.VISIBLE
@@ -1127,13 +1141,13 @@ class AndroidDesktopActivity : Activity() {
         targetGuidance.show(false)
         dashboard = false
         profileExposed = false
-        confirmMove?.dismiss()
         phoneConfirmation?.dismiss()
         revokePanel()
         pane.closeApp()
         musicPane.view.visibility = View.GONE
         appsWindow.layoutParams = FrameLayout.LayoutParams(-1, -1)
         sidebar.visibility = View.VISIBLE
+        placeFeedback(0)
         refreshPins()
         panelButton.visibility = if (panelChoice != null) View.VISIBLE else View.GONE
     }
@@ -1142,12 +1156,20 @@ class AndroidDesktopActivity : Activity() {
     // second real task over just the map rectangle. Changing Z order keeps both leases alive.
     private fun layoutDashboard() {
         if (!dashboard) return
+        val appOpen = menu.visibility != View.VISIBLE
+        targetVisible = DashboardTarget.visible(targetWanted, appOpen, ownPages, openingBehind)
+        appStatus = when {
+            launching != null -> ProfileContract.APP_OPENING
+            appOpen || !ownPages -> ProfileContract.APP_OPEN
+            else -> ProfileContract.APP_NONE
+        }
         if (!targetVisible) targetGuidance.show(false)
         val width = workspace.width
         val height = workspace.height
         if (width <= 0 || height <= 0) return
         val viewport = DashboardViewport.measure(width, height, musicVisible, targetVisible, dockHeightPx ?: dp(39), dp(96))
         profileExposed = viewport.providerVisible
+        placeFeedback(height - viewport.appHeight)
         val gravity = (if (musicOnRight) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP
         val old = appsWindow.layoutParams as FrameLayout.LayoutParams
         if (old.width != viewport.appWidth || old.height != viewport.appHeight || old.gravity != gravity)
@@ -1164,8 +1186,8 @@ class AndroidDesktopActivity : Activity() {
             workspace.getChildAt(workspace.childCount - 1) === appsWindow)
     }
 
-    private fun showTarget() { targetVisible = true; layoutDashboard() }
-    private fun revealProfile() { targetVisible = false; layoutDashboard() }
+    private fun showTarget() { targetWanted = true; layoutDashboard() }
+    private fun revealProfile() { targetWanted = false; layoutDashboard() }
 
     private fun dashboardAction(action: Int, provider: DesktopComponentEntry, current: () -> Boolean) {
         when (action) {
@@ -1206,7 +1228,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun ownedHardwareDialog(): AlertDialog? {
         if (!visible || isDestroyed || !ownsDisplay()) return null
-        return listOf(phoneConfirmation, confirmMove, categoryChoice, pinMenu).firstOrNull { it?.isShowing == true }
+        return listOf(phoneConfirmation, categoryChoice, pinMenu).firstOrNull { it?.isShowing == true }
     }
 
     private fun dispatchDialogKey(dialog: AlertDialog, code: Int, meta: Int = 0) {
@@ -1238,7 +1260,7 @@ class AndroidDesktopActivity : Activity() {
         KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
     private fun hardwareAvailable() = visible && !isDestroyed && ownsDisplay() &&
-        pinMenu?.isShowing != true && categoryChoice?.isShowing != true && confirmMove?.isShowing != true && phoneConfirmation?.isShowing != true
+        pinMenu?.isShowing != true && categoryChoice?.isShowing != true && phoneConfirmation?.isShowing != true
 
     private fun catalogTakesHardware() = hardwareAvailable() && menu.isShown && (!dashboard || targetVisible)
 

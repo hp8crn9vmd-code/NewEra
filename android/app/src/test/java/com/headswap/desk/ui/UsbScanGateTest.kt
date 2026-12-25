@@ -73,12 +73,13 @@ class UsbScanGateTest {
     }
 
     @Test fun supportedAccessoryListIncludesTheUsersMacHeadUnitButNotArbitraryDevices() {
-        assertTrue(UsbAccessoryPolicy.accepts("Baidu", "CarLife"))
-        assertTrue(UsbAccessoryPolicy.accepts("Mac HU Lab", "CarLife HU"))
-        assertFalse(UsbAccessoryPolicy.accepts("Baidu", "CarLife HU"))
-        assertFalse(UsbAccessoryPolicy.accepts("Mac HU Lab", "CarLife"))
-        assertFalse(UsbAccessoryPolicy.accepts("Other", "CarLife"))
-        assertFalse(UsbAccessoryPolicy.accepts(null, null))
+        assertEquals(HeadUnitKind.CARLIFE, UsbAccessoryPolicy.kind("Baidu", "CarLife", "1.0"))
+        assertEquals(HeadUnitKind.CARLIFE, UsbAccessoryPolicy.kind("Baidu", "CarLife", null))
+        assertEquals(HeadUnitKind.CARLIFE, UsbAccessoryPolicy.kind("Mac HU Lab", "CarLife HU", "2"))
+        assertNull(UsbAccessoryPolicy.kind("Baidu", "CarLife HU", "1.0"))
+        assertNull(UsbAccessoryPolicy.kind("Mac HU Lab", "CarLife", "1.0"))
+        assertNull(UsbAccessoryPolicy.kind("Other", "CarLife", "1.0"))
+        assertNull(UsbAccessoryPolicy.kind(null, null, null))
     }
 
     @Test fun accessoryKeyUsesOnlyStablePublicFieldsAndUnambiguousBoundaries() {

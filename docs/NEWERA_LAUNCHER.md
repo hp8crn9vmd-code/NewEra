@@ -17,6 +17,12 @@ The map and phone apps that Android already uses are taken over the first time. 
 
 **Arrange this screen** on the phone has the same settings as the car screen. Two things can only be done on the phone: adding Android widgets, because Android asks for consent, and typing the town for the weather.
 
+## Opening apps
+
+A tap opens the app on the car screen, without a question. An app that is open on the phone continues in the car, like in Android Desktop. The launcher stays in front with “Opening …” until the app has really come. If the first way of starting it does not work, NewEra tries a second one, and only then says that the app could not be opened. A tap made while the car screen is still being prepared is kept for a few seconds.
+
+When the open app closes, for example with Back on its first page, the launcher is in front again and its dock follows (`CAP_APP_STATUS` of the desktop panel SDK).
+
 ## Size on the car screen
 
 Head units often have a low density: at 1280 × 720 and 128 DPI, the default of NewEra, 48 dp are only 38 pixels. The launcher draws itself larger there (`InterfaceScale`), up to the limit of 96 dp that the host sets for the dock. A dock button is 72 dp high, 64 dp on screens lower than 440 dp. The open app is not affected.

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- ICCOA CarLink head units. Mirrors CarLinkLauncher.isCarLink. -->
-    <usb-accessory manufacturer="ICCOA" model="CarLink" version="1.0.0" />
-</resources>

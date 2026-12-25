@@ -64,7 +64,6 @@ internal class CarLinkSession(
     private val densityFor: (VideoGeometry) -> Int,
     private val bitrateCeilingBps: Int,
     private val onPicture: () -> Unit = {},
-    private val onEnded: (Reason) -> Unit = {},
     private val thermal: ThermalSource = ThermalSource.NONE,
     private val brandArtwork: Bitmap? = null,
     /** Off in unit tests only: drawing the placeholder needs Android's graphics. */
@@ -87,6 +86,10 @@ internal class CarLinkSession(
     @Volatile private var audioFailed = false
 
     private var pictureReported = false // writer thread only
+
+    /** Set before [onClosed] when the connection ended by itself. */
+    @Volatile var end: CarLinkEnd? = null
+        private set
 
     private val profile = if (transportKind == CarLinkKind.WIFI) BitrateProfile.WIFI else BitrateProfile.USB
     @Volatile private var bitratePolicy: BitratePolicy = DesktopVideoQuality.bitratePolicy(profile, bitrateCeilingBps)
@@ -123,7 +126,7 @@ internal class CarLinkSession(
         bridge.attach(this)
         CarLifeState.resetSession()
         CarLifeState.videoMode = null
-        CarLifeState.protocol = "CarLink (experimental)"
+        CarLifeState.protocol = "CarLink (ICCOA)"
         AppLog.i("CARLINK session start transport=$transportKind ($label)")
         report("Connecting to the head unit…")
         writer.start()
@@ -135,17 +138,16 @@ internal class CarLinkSession(
         if (closed.get()) created.close() else created.start()
     }
 
-    private fun report(status: String) {
-        CarLifeState.status = "CarLink: $status"
-        CarLinkState.status = status
-    }
+    private fun report(status: String) { CarLifeState.status = "CarLink: $status" }
 
-    override fun close(reason: String) = close(reason, lost = false)
+    override fun close(reason: String) = close(reason, null)
 
-    private fun close(reason: String, lost: Boolean) {
+    private fun close(reason: String, cause: Reason?) {
         if (!closed.compareAndSet(false, true)) return
+        end = cause?.let { CarLinkEnd(it, reason,
+            steady = delivery.hasPicture() && SystemClock.elapsedRealtime() - t0 >= STEADY_MS) }
         // As for CarLife: tell the player before the audio route falls back to the phone speaker.
-        if (lost) onDesktopOutputLost(this, delivery.hasPicture())
+        if (cause == Reason.LOST || cause == Reason.TIMEOUT) onDesktopOutputLost(this, delivery.hasPicture())
         outputLease.close()
         delivery.close()
         DesktopConnectionState.detach(delivery)
@@ -168,7 +170,7 @@ internal class CarLinkSession(
                 try { if (!closed.get()) block() }
                 catch (e: Exception) {
                     AppLog.e("CARLINK session", e)
-                    close("The CarLink session failed (${e.javaClass.simpleName})")
+                    close("The CarLink session failed (${e.javaClass.simpleName})", Reason.ERROR)
                 }
             }
         } catch (_: RejectedExecutionException) { /* already closing */ }
@@ -181,8 +183,7 @@ internal class CarLinkSession(
             Phase.CONNECTED -> later { report("Connected. Preparing the picture…") }
             Phase.CLOSED -> {
                 val reason = event.reason ?: Reason.ERROR
-                if (!closed.get()) onEnded(reason)
-                close(CarLinkText.end(reason), lost = reason == Reason.LOST || reason == Reason.TIMEOUT)
+                close(CarLinkText.end(reason), reason)
             }
             else -> Unit
         }
@@ -211,7 +212,7 @@ internal class CarLinkSession(
         CarLifeState.video = "head unit asks for ${next.width}x${next.height} at ${next.fps} fps, audio ${next.audio}"
         AppLog.i("CARLINK stream ${next.width}x${next.height} fps=${next.fps} bitrate=${next.bitrate} audio=${next.audio}")
         if (!DesktopGeometryPolicy.accepts(next.width, next.height)) {
-            close("The head unit asked for ${next.width} × ${next.height}, which the desktop doesn't support")
+            close("The head unit asked for ${next.width} × ${next.height}, which the desktop doesn't support", Reason.INVALID)
             return
         }
         val mode = NativeDesktopGeometry(next.width, next.height)
@@ -264,7 +265,7 @@ internal class CarLinkSession(
                     if (!closed.get() && target?.active == true) {
                         AppLog.e("CARLINK ${if (packet.video) "video" else "audio"} write", e)
                         // Without audio the drive goes on, and the sound returns to the phone.
-                        if (packet.video) later { close("Couldn't send video to the head unit") } else audioFailed = true
+                        if (packet.video) later { close("Couldn't send video to the head unit", Reason.LOST) } else audioFailed = true
                     }
                 } finally { queue.written(packet, System.nanoTime() - started) }
                 if (sent) {
@@ -444,5 +445,7 @@ internal class CarLinkSession(
     private companion object {
         const val STATS_MS = 10_000L
         const val HEADROOM_MS = 10_000L
+        /** A picture for this long means the connection works, and a later loss starts a new count. */
+        const val STEADY_MS = 30_000L
     }
 }

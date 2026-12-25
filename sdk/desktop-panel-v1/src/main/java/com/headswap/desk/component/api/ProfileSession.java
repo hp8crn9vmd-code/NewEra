@@ -46,7 +46,8 @@ public final class ProfileSession {
     /** Only one implemented SDK capability may be requested. An advertised unknown, reserved or composite bit is insufficient. */
     public boolean supports(int capability) {
         boolean implemented = capability == ProfileContract.CAP_LAUNCH_APP || capability == ProfileContract.CAP_OPEN_CATALOG ||
-                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT || capability == ProfileContract.CAP_SPLIT_STATUS || capability == ProfileContract.CAP_EDGE_WORKSPACE || capability == ProfileContract.CAP_CATALOG_WORKSPACE;
+                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT || capability == ProfileContract.CAP_SPLIT_STATUS || capability == ProfileContract.CAP_EDGE_WORKSPACE || capability == ProfileContract.CAP_CATALOG_WORKSPACE ||
+                capability == ProfileContract.CAP_APP_STATUS;
         return implemented && (capabilities & capability) != 0;
     }
 
@@ -133,6 +134,18 @@ public final class ProfileSession {
             return remote.setDashboardLayout(musicVisible, musicOnRight, targetVisible, dockHeightPx);
         } catch (RemoteException | RuntimeException unavailable) {
             return false;
+        }
+    }
+
+    public boolean canReadAppStatus() { return canUseProfileChrome() && supports(ProfileContract.CAP_APP_STATUS); }
+
+    /** APP_NONE, APP_OPENING or APP_OPEN; -1 if unknown. Call on a worker, at most once per second. */
+    public int getAppStatus() {
+        if (!canReadAppStatus()) return -1;
+        try {
+            return remote.getAppStatus();
+        } catch (RemoteException | RuntimeException unavailable) {
+            return -1;
         }
     }
 
