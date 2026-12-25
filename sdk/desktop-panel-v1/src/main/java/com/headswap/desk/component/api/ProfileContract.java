@@ -39,6 +39,9 @@ public final class ProfileContract {
     public static final int CAP_SPLIT_STATUS = 1 << 9;
     public static final int CAP_EDGE_WORKSPACE = 1 << 10;
     public static final int CAP_CATALOG_WORKSPACE = 1 << 11;
+    /** The host tells when the app area is empty again: the app closed, or could not be opened. */
+    public static final int CAP_APP_STATUS = 1 << 24;
+    public static final int APP_NONE = 0, APP_OPENING = 1, APP_OPEN = 2;
     public static final String WORKSPACE_CATALOG = "workspaceCatalog";
     public static final String WORKSPACE_CATALOG_BOUNDS = "workspaceCatalogBounds";
     public static final String WORKSPACE_CATALOG_FIRST = "workspaceCatalogFirst";

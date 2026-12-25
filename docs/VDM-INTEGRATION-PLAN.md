@@ -121,7 +121,7 @@ There is a specific IME ownership mismatch: `ShellDisplayIme.enable/isVisible` c
 
 ## Launching Activities and Settings
 
-We reuse the current explicit/exported/launcher checks, the protection against moving a phone task and `isActivityStartAllowedOnDisplay`. Before moving to a shell-owned display, background launch is checked separately: the original's ADR mentions START_ACTIVITIES_FROM_BACKGROUND. We do not add a broad shell `start-any-component` API as a workaround. If a standard app launch really needs an extra temporary permission, it is set up as a separate activation capability with a clear explanation.
+We reuse the current explicit/exported/launcher checks and `isActivityStartAllowedOnDisplay`. Before moving to a shell-owned display, background launch is checked separately: the original's ADR mentions START_ACTIVITIES_FROM_BACKGROUND. We do not add a broad shell `start-any-component` API as a workaround. If a standard app launch really needs an extra temporary permission, it is set up as a separate activation capability with a clear explanation.
 
 `android:canDisplayOnRemoteDevices=false` is a separate app opt-out. In the reviewed AOSP GenericWindowPolicyController, its absence in ActivityInfo blocks the remote Activity **before** the default activity policy/exemptions; adding an activity exemption is not a way around this restriction. [AOSP check](https://android.googlesource.com/platform/frameworks/base/+/1ed460e656efeceb4f6203316a36c8667da6aef0/services/companion/java/com/android/server/companion/virtual/GenericWindowPolicyController.java), [manifest contract, default=true](https://developer.android.com/guide/topics/manifest/activity-element#canDisplayOnRemoteDevices).
 

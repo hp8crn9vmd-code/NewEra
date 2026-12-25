@@ -25,7 +25,7 @@ Install `app/build/outputs/apk/starter/debug/app-starter-debug.apk` into the sam
 
 ### Check on the head unit
 
-1. On the home screen, pick an installed app by name and package. The host opens its window next to the panel. For an app with a single Android window, the host may ask to confirm moving it from the phone.
+1. On the home screen, pick an installed app by name and package. The host opens its window next to the panel. An app that is already open on the phone may continue there instead of opening twice.
 2. Tap **Home**. The profile's own list appears. **Head unit catalog** opens the host's built-in catalog. **Back** passes the request to the active window.
 3. Tap **Music** to hide or show the card, and **Side** to swap sides. With music consent and an active player, the card shows the real track. The **Play / pause** button sends the request to the player.
 4. End the session and reconnect. The Activity receives a new `ProfileSession` object. When the session is unavailable, the screen shows an explanation. **Home** repeats the check once the connection is back.

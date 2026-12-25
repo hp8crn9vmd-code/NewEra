@@ -44,8 +44,7 @@ internal class DesktopAppPane(
     private var wanted: DesktopAppCatalog.Entry? = null
     private var fromPanel = false
     private var notification: com.headswap.desk.notify.HuNotificationLaunch.Ticket? = null
-    data class DashboardLaunch(val provider: DesktopComponentEntry, val allowTaskMove: Boolean,
-        val current: () -> Boolean, val needsConsent: () -> Unit)
+    data class DashboardLaunch(val provider: DesktopComponentEntry, val current: () -> Boolean)
     private var dashboardLaunch: DashboardLaunch? = null
     @Volatile private var component: DesktopComponentEntry? = null
     private var attachSession: ((Intent) -> Unit)? = null
@@ -108,7 +107,7 @@ internal class DesktopAppPane(
         if (component != entry) return
         work.execute {
             if (output.retired || request != serial || output.handle == 0) return@execute
-            if (runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull() == 2)
+            if (inFront(output.handle, entry))
                 main.post { if (!output.retired && request == serial && component == entry) action() }
         }
     }
@@ -119,9 +118,15 @@ internal class DesktopAppPane(
         val output = current ?: return false
         val handle = output.handle
         if (output.retired || handle <= 0 || component != entry) return false
-        return runCatching { EmbeddedSessionRegistry.taskState(uid, handle, entry.packageName) }.getOrNull() == 2 &&
+        return inFront(handle, entry) &&
             !output.retired && output === current && output.handle == handle && component == entry && request == serial
     }
+
+    /** A busy phone may not answer what is in front, and the tap of the driver would be lost without a word.
+     * Another publisher needs that proof. The launcher of this app needs only its own live window. */
+    private fun inFront(handle: Int, entry: DesktopComponentEntry): Boolean =
+        if (entry.builtIn) EmbeddedSessionRegistry.isComponentLeaseAlive(uid, handle)
+        else runCatching { EmbeddedSessionRegistry.taskState(uid, handle, entry.packageName) }.getOrNull() == 2
 
     /** Author reports pixels of its full child, which may use an app-specific render buffer. */
     fun viewportPixels(childPixels: Int): Int {
@@ -267,7 +272,7 @@ internal class DesktopAppPane(
                     return@execute
                 }
                 if (dashboard != null) {
-                    if (!dashboard.current()) return@execute
+                    check(dashboard.current()) { "The launcher is not on the car screen" }
                     configure(output, parent, entry.packageName, width, height)
                     if (request != serial || output.retired) return@execute
                     val target = ComponentName(entry.packageName, entry.className)
@@ -276,14 +281,11 @@ internal class DesktopAppPane(
                         main.post { if (!output.retired && request == serial) onOpened() }
                         return@execute
                     }
-                    if (!EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle, dashboard.provider, target,
-                            dashboard.allowTaskMove) { !output.retired && request == serial && dashboard.current() }) {
-                        main.post { if (!output.retired && request == serial && dashboard.current()) dashboard.needsConsent() }
-                        return@execute
+                    try { openOnDashboard(output, entry, serial, dashboard, newWindow = false) }
+                    catch (error: Exception) {
+                        Log.w(TAG, "Opening ${entry.key} the other way", error)
+                        openOnDashboard(output, entry, serial, dashboard, newWindow = true)
                     }
-                    output.appPackage = entry.packageName
-                    output.dashboardTarget = target
-                    main.post { if (!output.retired && request == serial) onOpened() }
                     return@execute
                 }
                 if (publicLaunch) {
@@ -320,9 +322,53 @@ internal class DesktopAppPane(
                 main.post {
                     if (!output.retired && request == serial) {
                         if (fullscreenDriveDeck) { wanted = null; request++ } else home()
-                        onError("“${entry.label}” could not be opened on the desktop.")
+                        onError("“${entry.label}” could not be opened on the car screen.")
                     }
                 }
+            }
+        }
+    }
+
+    private fun openOnDashboard(output: Output, entry: DesktopAppCatalog.Entry, serial: Long,
+        dashboard: DashboardLaunch, newWindow: Boolean) {
+        val target = ComponentName(entry.packageName, entry.className)
+        output.dashboardTarget = null
+        EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle, dashboard.provider, target, newWindow) {
+            !output.retired && request == serial && dashboard.current()
+        }
+        output.appPackage = entry.packageName
+        awaitApp(output, entry, serial, dashboard, newWindow, SystemClock.elapsedRealtime())
+    }
+
+    /** The driver sees the app when it is there, or is told that it is not. A tap never ends in silence. */
+    private fun awaitApp(output: Output, entry: DesktopAppCatalog.Entry, serial: Long,
+        dashboard: DashboardLaunch, newWindow: Boolean, since: Long) {
+        if (output.retired || request != serial || output.handle <= 0) return
+        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
+        when (AppPlacement.step(state, SystemClock.elapsedRealtime() - since, lastWay = newWindow)) {
+            AppPlacement.Step.OPENED -> {
+                output.dashboardTarget = ComponentName(entry.packageName, entry.className)
+                main.post { if (!output.retired && request == serial) onOpened() }
+            }
+            AppPlacement.Step.WAIT -> work.schedule({ awaitApp(output, entry, serial, dashboard, newWindow, since) },
+                AppPlacement.POLL_MS, TimeUnit.MILLISECONDS)
+            AppPlacement.Step.OTHER_WAY -> {
+                Log.w(TAG, "${entry.key} is not on the car screen yet; opening it the other way")
+                runCatching { openOnDashboard(output, entry, serial, dashboard, newWindow = true) }
+                    .onFailure { Log.w(TAG, "Cannot open ${entry.key}", it); failed(output, entry, serial) }
+            }
+            AppPlacement.Step.FAILED -> {
+                Log.w(TAG, "${entry.key} did not appear on the car screen")
+                failed(output, entry, serial)
+            }
+        }
+    }
+
+    private fun failed(output: Output, entry: DesktopAppCatalog.Entry, serial: Long) {
+        main.post {
+            if (!output.retired && request == serial) {
+                home()
+                onError("“${entry.label}” could not be opened on the car screen.")
             }
         }
     }

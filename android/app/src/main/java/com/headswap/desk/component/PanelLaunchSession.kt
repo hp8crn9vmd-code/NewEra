@@ -22,6 +22,7 @@ internal class PanelLaunchSession(
     private val mediaForeground: () -> Boolean = { false },
     private val chromeForeground: () -> Boolean = { false },
     private val chromeVisible: () -> Boolean = { false },
+    private val appStatus: () -> Int = { -1 },
     private val onDashboardAction: (Int) -> Unit = {},
     private val onDashboardLayout: (Boolean, Boolean, Boolean, Int) -> Unit = { _, _, _, _ -> },
     private val onCatalog: () -> Unit,
@@ -41,7 +42,7 @@ internal class PanelLaunchSession(
         check(gate.live && intent.component == entry.componentName && intent.action == DesktopComponents.ACTION)
         attachedMedia = DesktopComponents.mediaAllowed(app, entry)
         val mediaCap = if (attachedMedia) ProfileContract.CAP_MEDIA else 0
-        val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME else 0
+        val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME or ProfileContract.CAP_APP_STATUS else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
             putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
@@ -84,6 +85,10 @@ internal class PanelLaunchSession(
     override fun getWorkspaceStatus(): Bundle? = null
     override fun requestCatalogWorkspace(edge: Int, dockThicknessPx: Int, appRatioPermille: Int,
         catalogFirst: Boolean, revision: Long): Boolean = false
+
+    /** Only whether this launcher's own app area is empty; never which app is there. */
+    override fun getAppStatus(): Int =
+        if (gate.live && entry.profileChrome && Binder.getCallingUid() == uid) appStatus() else -1
 
     override fun getNowPlaying(): Bundle? = mediaCall(read = true) {
         val snapshot = media.snapshot()
@@ -186,8 +191,8 @@ internal class PanelLaunchSession(
                 try { app.packageManager.getActivityInfo(ComponentName(target.packageName, name), 0) }
                 catch (_: PackageManager.NameNotFoundException) { return@any false }
             } ?: info
-            // Always launch the public alias itself. A chrome provider may request a singleton;
-            // the host separately checks for a task move and mediates any required consent.
+            // Always launch the public alias itself. A chrome provider may request a singleton:
+            // its open window then continues on the car screen, like in Android Desktop.
             declared.enabled && declared.applicationInfo.uid == info.applicationInfo.uid &&
                 (entry.profileChrome || DesktopComponentPolicy.supportsIsolatedTask(declared.launchMode, declared.documentLaunchMode,
                     declared.flags and ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0))
