@@ -1,16 +1,14 @@
 package com.headswap.desk.aa
 
 /**
- * Свой ключевой кадр в passthrough без перекодирования: IDR из декодированной на телефоне картинки AA, без потерь.
- *
- * Декодеры H.264 восстанавливают кадр бит-в-бит одинаково, поэтому картинка из декодера телефона = опорный кадр,
- * на который ссылаются следующие P-кадры AA. IDR из макроблоков I_PCM (сырые пиксели) или I16x16 без остатка
- * (блок целиком совпадает со своим предсказанием) даёт ровно эту картинку, и поток AA идёт дальше без дрейфа.
- * IDR обнуляет frame_num и POC, поэтому в P-кадрах AA до его следующего IDR эти поля сдвигаются ([IdrSplicer.process]).
- * Деблокинг такой IDR не трогает: у I_PCM qP = 0, у I16x16 QP слайса 0, alpha(0) = 0.
- *
- * Проверено на потоках x264 (Baseline, POC 0 и 2, несколько слайсов): ffmpeg после склейки и при входе с нашего IDR
- * даёт те же кадры, что исходный поток. Ограничения: CAVLC, 4:2:0 8 бит, кадры (не поля), max_num_ref_frames = 1.
+ * An own key frame in passthrough without transcoding: an IDR from the AA picture decoded on the phone, lossless. H.264
+ * decoders reconstruct a frame bit for bit identically, so the picture from the phone's decoder = the reference frame
+ * that the next AA P-frames refer to. An IDR of I_PCM macroblocks (raw pixels) or I16x16 without a residual (the whole
+ * block equals its prediction) gives exactly this picture, and the AA stream continues without drift. An IDR resets
+ * frame_num and POC, so these fields are shifted in AA P-frames until AA's next IDR ([IdrSplicer.process]). Deblocking
+ * does not touch such an IDR: I_PCM has qP = 0, I16x16 has slice QP 0, alpha(0) = 0. Verified on x264 streams
+ * (Baseline, POC 0 and 2, several slices): after splicing and when joining at our IDR ffmpeg gives the same frames as
+ * the original stream. Limits: CAVLC, 4:2:0 8 bit, frames (not fields), max_num_ref_frames = 1.
  */
 object IdrSplice {
     class Sps(
@@ -26,17 +24,20 @@ object IdrSplice {
         val initQp: Int, val dbkCtrl: Boolean, val redundant: Boolean, val chromaQpOffset: Int = 0,
     )
 
-    /** Картинка I420 кодированного размера (с полями под кроп SPS), строки без выравнивания. */
+    /** An I420 picture of the coded size (with the margins for the SPS crop), rows without alignment. */
     class Picture(val width: Int, val height: Int, val y: ByteArray, val u: ByteArray, val v: ByteArray) {
         fun copy() = Picture(width, height, y.copyOf(), u.copyOf(), v.copyOf())
     }
 
-    /** Свой IDR: NAL-ы (Annex-B у [IdrSplicer.build], без старт-кода у buildIdr). qp = -1 - без потерь, иначе QP сжатия. */
+    /**
+     * An own IDR: NALs (Annex-B from [IdrSplicer.build], without a start code from buildIdr). qp = -1 - lossless,
+     * otherwise the compression QP.
+     */
     class Result(val nal: ByteArray, val i16: Int, val pcm: Int, val qp: Int = -1)
 
     private val HIGH_PROFILES = setOf(100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135)
 
-    /** nal - SPS без стартового кода. */
+    /** nal - SPS without the start code. */
     fun parseSps(nal: ByteArray): Sps {
         val r = Bits(SpsCrop.removeEmulationPrevention(nal))
         r.skip(8)
@@ -51,7 +52,7 @@ object IdrSplice {
             depth = 8 + r.ue()
             r.ue()
             r.skip(1)
-            if (r.u(1) == 1) {                          // seq_scaling_matrix: остатка у нас нет, матрица не важна
+            if (r.u(1) == 1) {                          // seq_scaling_matrix: we have no residual, so the matrix does not matter
                 for (k in 0 until if (chroma != 3) 8 else 12) if (r.u(1) == 1) skipScalingList(r, if (k < 6) 16 else 64)
             }
         }
@@ -75,7 +76,7 @@ object IdrSplice {
         return Sps(id, log2Fn, pocType, log2Poc, dpoZero, maxRef, w, if (frameMbsOnly) h else h * 2, chroma, depth, frameMbsOnly)
     }
 
-    /** nal - PPS без стартового кода. */
+    /** nal - a PPS without a start code. */
     fun parsePps(nal: ByteArray): Pps {
         val r = Bits(SpsCrop.removeEmulationPrevention(nal))
         r.skip(8)
@@ -91,24 +92,27 @@ object IdrSplice {
         r.se()                                          // pic_init_qs
         val cqp = r.se()
         val dbk = r.u(1) == 1
-        r.skip(1)                                       // constrained_intra_pred_flag: у нас все макроблоки intra
+        r.skip(1)                                       // constrained_intra_pred_flag: all our macroblocks are intra
         val redundant = r.u(1) == 1
         return Pps(id, spsId, cabac, bottomPoc, groups, initQp, dbk, redundant, cqp)
     }
 
-    /** Почему по этим SPS/PPS свой IDR не собрать; null - можно. */
+    /** Why an own IDR cannot be built with these SPS/PPS; null - it can. */
     fun unsupported(sps: Sps, pps: Pps): String? = when {
         pps.cabac -> "CABAC"
         sps.chroma != 1 -> "chroma_format_idc=${sps.chroma}"
-        sps.bitDepth != 8 -> "${sps.bitDepth} бит"
-        !sps.frameMbsOnly -> "поля (interlace)"
-        pps.sliceGroups > 1 -> "FMO (${pps.sliceGroups} групп слайсов)"
-        sps.maxRef > 1 -> "max_num_ref_frames=${sps.maxRef}: P-кадры AA могут ссылаться на кадры до нашего IDR"
+        sps.bitDepth != 8 -> "${sps.bitDepth} bit"
+        !sps.frameMbsOnly -> "fields (interlace)"
+        pps.sliceGroups > 1 -> "FMO (${pps.sliceGroups} slice groups)"
+        sps.maxRef > 1 -> "max_num_ref_frames=${sps.maxRef}: AA P-frames may refer to frames before our IDR"
         else -> null
     }
 
-    /** IDR (NAL без стартового кода, с эмуляцией) с картинкой pic; idrPicId меняется от IDR к IDR. */
-    /** Сколько макроблоков IDR без потерь уйдёт в I_PCM (остальные - I16x16 без остатка, по 2-3 байта). */
+    /**
+     * An IDR (NAL without a start code, with emulation prevention) with the picture pic; idrPicId changes from IDR to
+     * IDR.
+     */
+    /** How many macroblocks of a lossless IDR go to I_PCM (the rest are I16x16 without a residual, 2-3 bytes each). */
     fun pcmCount(pic: Picture, sps: Sps): Int {
         var n = 0
         for (my in 0 until sps.hMbs) for (mx in 0 until sps.wMbs) {
@@ -118,11 +122,11 @@ object IdrSplice {
     }
 
     fun buildIdr(pic: Picture, sps: Sps, pps: Pps, idrPicId: Int, useI16: Boolean = true): Result {
-        require(pic.width == sps.codedW && pic.height == sps.codedH) { "картинка ${pic.width}x${pic.height}, в SPS ${sps.codedW}x${sps.codedH}" }
+        require(pic.width == sps.codedW && pic.height == sps.codedH) { "picture ${pic.width}x${pic.height}, SPS has ${sps.codedW}x${sps.codedH}" }
         val w = BitOut(sps.wMbs * sps.hMbs * 200 + 64)
         w.u(8, 0x65)                                    // nal_ref_idc 3, IDR
         w.ue(0)                                         // first_mb_in_slice
-        w.ue(7)                                         // slice_type I, все слайсы картинки
+        w.ue(7)                                         // slice_type I, all slices of the picture
         w.ue(pps.id)
         w.u(sps.log2Fn, 0)                              // frame_num
         w.ue(idrPicId)
@@ -138,10 +142,10 @@ object IdrSplice {
         }
         if (pps.redundant) w.ue(0)
         w.u(2, 0)                                       // no_output_of_prior_pics_flag, long_term_reference_flag
-        w.se(-pps.initQp)                               // QP слайса 0: деблокинг I16x16 не срабатывает
+        w.se(-pps.initQp)                               // slice QP 0: deblocking does not trigger for I16x16
         if (pps.dbkCtrl) w.ue(1)                        // disable_deblocking_filter_idc
         val mw = sps.wMbs
-        val kind = ByteArray(mw * sps.hMbs)            // 1 = I_PCM, 2 = I16x16 без остатка
+        val kind = ByteArray(mw * sps.hMbs)            // 1 = I_PCM, 2 = I16x16 without a residual
         var i16 = 0
         for (my in 0 until sps.hMbs) for (mx in 0 until mw) {
             val lm = if (useI16) Intra.luma16(pic, mx, my) else -1
@@ -152,7 +156,8 @@ object IdrSplice {
                 w.ue(1 + lm)                            // I_16x16_<lm>_0_0
                 w.ue(cm)                                // intra_chroma_pred_mode
                 w.se(0)                                 // mb_qp_delta
-                // coeff_token Intra16x16DCLevel, TotalCoeff = 0; nN соседа I_PCM = 16, I16x16 без AC = 0
+                // coeff_token Intra16x16DCLevel, TotalCoeff = 0; nN of an I_PCM neighbor = 16, of an I16x16 without AC
+                // = 0
                 val na = if (mx > 0) (if (kind[my * mw + mx - 1].toInt() == 1) 16 else 0) else -1
                 val nb = if (my > 0) (if (kind[(my - 1) * mw + mx].toInt() == 1) 16 else 0) else -1
                 val nc = if (na >= 0 && nb >= 0) (na + nb + 1) shr 1 else if (na >= 0) na else if (nb >= 0) nb else 0
@@ -186,9 +191,9 @@ object IdrSplice {
         }
     }
 
-    /** Предсказания intra 16x16 и chroma 8x8 (H.264 8.3.3, 8.3.4) по соседям из той же картинки. */
+    /** Intra 16x16 and chroma 8x8 predictions (H.264 8.3.3, 8.3.4) from the neighbors of the same picture. */
     private object Intra {
-        /** Режим I16x16 (0 V, 1 H, 2 DC, 3 Plane), который даёт блок точно, или -1. */
+        /** The I16x16 mode (0 V, 1 H, 2 DC, 3 Plane) that gives the block exactly, or -1. */
         fun luma16(p: Picture, mx: Int, my: Int): Int {
             val s = p.width
             val x0 = mx * 16
@@ -202,7 +207,7 @@ object IdrSplice {
             return -1
         }
 
-        /** Режим chroma (0 DC, 1 H, 2 V, 3 Plane), который даёт оба блока Cb и Cr точно, или -1. */
+        /** The chroma mode (0 DC, 1 H, 2 V, 3 Plane) that gives both the Cb and Cr blocks exactly, or -1. */
         fun chroma(p: Picture, mx: Int, my: Int): Int {
             val s = p.width / 2
             val x0 = mx * 8
@@ -248,7 +253,10 @@ object IdrSplice {
             }
         }
 
-        /** Plane: n = 16 (luma) или 8 (chroma 4:2:0). При i = half - 1 разность берёт угловой сосед (x0 - 1, y0 - 1). */
+        /**
+         * Plane: n = 16 (luma) or 8 (chroma 4:2:0). At i = half - 1 the difference takes the corner neighbor (x0 - 1,
+         * y0 - 1).
+         */
         private fun plane(pl: ByteArray, s: Int, x0: Int, y0: Int, n: Int): Boolean {
             val half = n / 2
             var hh = 0
@@ -291,7 +299,7 @@ object IdrSplice {
 
         fun ue(): Int {
             var zeros = 0
-            while (u(1) == 0) if (++zeros > 31) throw IllegalArgumentException("Exp-Golomb длиннее 32 бит")
+            while (u(1) == 0) if (++zeros > 31) throw IllegalArgumentException("Exp-Golomb is longer than 32 bits")
             return ((1L shl zeros) - 1 + u(zeros)).toInt()
         }
 
@@ -301,7 +309,7 @@ object IdrSplice {
         }
     }
 
-    /** Запись битов в растущий буфер; PCM-байты на выровненной позиции копируются целиком. */
+    /** Writes bits into a growing buffer; PCM bytes at an aligned position are copied whole. */
     internal class BitOut(cap: Int) {
         private var buf = ByteArray(cap)
         private var len = 0
@@ -353,33 +361,35 @@ object IdrSplice {
 }
 
 /**
- * Склейка потока AA со своими IDR (см. [IdrSplice]). Каждый кадр AA проходит через [process]: SPS/PPS запоминаются,
- * у P-кадров после нашего IDR сдвигаются frame_num и POC, IDR от AA сдвиг снимает. Свой IDR заменяет в потоке
- * ГУ последнюю картинку AA ([build] -> отправка -> [commit]); после него может идти только следующий кадр AA.
+ * Splices the AA stream with own IDRs (see [IdrSplice]). Every AA frame passes through [process]: SPS/PPS are
+ * remembered, P-frames after our IDR get frame_num and POC shifted, an IDR from AA removes the shift. An own IDR
+ * replaces the last AA picture in the HU stream ([build] -> send -> [commit]); only the next AA frame may follow it.
  */
 class IdrSplicer {
     private val spsMap = HashMap<Int, IdrSplice.Sps>()
     private val ppsMap = HashMap<Int, IdrSplice.Pps>()
 
-    /** Номер последней картинки AA (по первому слайсу); 0 - картинок ещё не было. */
+    /** Number of the last AA picture (by its first slice); 0 - there have been no pictures yet. */
     var seq = 0L
         private set
     private var lastPps: IdrSplice.Pps? = null
     private var lastRef = false
     private var lastFn = 0
     private var lastPoc = 0
-    private var fnOff = -1                         // -1: сдвига нет (после IDR от AA)
+    private var fnOff = -1                         // -1: no shift (after an IDR from AA)
     private var pocOff = 0
     private var idrPicId = 0
     var spliced = 0L
         private set
 
-    /** SPS/PPS из CODEC_CONFIG или из кадра. */
+    /** SPS/PPS from CODEC_CONFIG or from a frame. */
     fun onConfig(au: ByteArray) {
         for (nal in nals(au)) remember(nal)
     }
 
-    /** Кадр AA (Annex-B, 4-байтные старт-коды): учесть его и вернуть с переписанными под наш IDR полями. */
+    /**
+     * An AA frame (Annex-B, 4-byte start codes): account for it and return it with the fields rewritten for our IDR.
+     */
     fun process(au: ByteArray): ByteArray {
         var changed = false
         val out = ArrayList<ByteArray>()
@@ -418,51 +428,52 @@ class IdrSplicer {
         return join(out)
     }
 
-    /** Почему последнюю картинку AA сейчас нельзя заменить своим IDR; null - можно. */
+    /** Why the last AA picture cannot be replaced with an own IDR now; null - it can. */
     fun blocker(): String? {
-        val pps = lastPps ?: return "кадров AA ещё не было"
-        val sps = spsMap[pps.spsId] ?: return "нет SPS"
-        if (!lastRef) return "последний кадр AA не опорный"
+        val pps = lastPps ?: return "there have been no AA frames yet"
+        val sps = spsMap[pps.spsId] ?: return "no SPS"
+        if (!lastRef) return "the last AA frame is not a reference"
         return IdrSplice.unsupported(sps, pps)
     }
 
-    /** Кодированный размер последней картинки (по её SPS) или null. */
+    /** The coded size of the last picture (by its SPS) or null. */
     fun codedSize(): Pair<Int, Int>? {
         val sps = lastPps?.let { spsMap[it.spsId] } ?: return null
         return sps.codedW to sps.codedH
     }
 
-    /** Снимок для сборки своего IDR на другой нити: параметры потока у картинки seq. */
+    /** A snapshot for building an own IDR on another thread: the stream parameters at picture seq. */
     class Job internal constructor(
         val seq: Long, internal val sps: IdrSplice.Sps, internal val pps: IdrSplice.Pps,
         internal val idrPicId: Int, internal val fn: Int, internal val poc: Int,
     )
 
-    /** Снимок для последней картинки AA; null - вставка сейчас невозможна ([blocker]). */
+    /** A snapshot for the last AA picture; null - splicing is impossible now ([blocker]). */
     fun prepare(): Job? {
         if (blocker() != null) return null
         val pps = lastPps!!
         return Job(seq, spsMap[pps.spsId]!!, pps, idrPicId and 0xFFFF, lastFn, lastPoc)
     }
 
-    /** IDR без потерь с картинкой pic (декодированная последняя картинка AA), Annex-B. Только при blocker() == null. */
+    /** A lossless IDR with the picture pic (the decoded last AA picture), Annex-B. Only when blocker() == null. */
     fun build(pic: IdrSplice.Picture): IdrSplice.Result {
         val job = prepare()!!
         val r = IdrSplice.buildIdr(pic, job.sps, job.pps, job.idrPicId)
         return IdrSplice.Result(START + r.nal, r.i16, r.pcm)
     }
 
-    /** Наш IDR ушёл на ГУ вместо последней картинки: следующие кадры AA считаются от него. */
+    /** Our IDR went to the HU instead of the last picture: the next AA frames are counted from it. */
     fun commit() {
         commit(prepare()!!)
     }
 
     /**
-     * Наш IDR по снимку job ушёл на ГУ. Картинка job должна быть последней от AA (между ней и IDR кадров не было).
-     * job.fn/poc - исходные поля AA, поэтому повторный IDR той же картинки (статичный экран) даёт тот же сдвиг.
+     * Our IDR built from the snapshot job went to the HU. The picture of job must be AA's last one (no frames between
+     * it and the IDR). job.fn/poc are AA's original fields, so a repeated IDR of the same picture (static screen) gives
+     * the same shift.
      */
     fun commit(job: Job) {
-        check(job.seq == seq) { "свой IDR #${job.seq} устарел: последняя картинка #$seq" }
+        check(job.seq == seq) { "own IDR #${job.seq} is stale: the last picture is #$seq" }
         idrPicId = job.idrPicId + 1
         spliced++
         fnOff = job.fn
@@ -502,7 +513,7 @@ class IdrSplicer {
                 8 -> IdrSplice.parsePps(nal).let { ppsMap[it.id] = it }
             }
         } catch (e: RuntimeException) {
-            // битый SPS/PPS: слайсы с ним не разберутся, кадры уйдут как есть
+            // a broken SPS/PPS: slices with it cannot be parsed, frames go out as is
         }
     }
 
@@ -518,7 +529,7 @@ class IdrSplicer {
     companion object {
         private val START = byteArrayOf(0, 0, 0, 1)
 
-        /** NAL-ы access unit без старт-кодов (старт-коды 3 или 4 байта). */
+        /** The NALs of an access unit without start codes (start codes of 3 or 4 bytes). */
         fun nals(au: ByteArray): List<ByteArray> {
             val starts = ArrayList<Int>()
             val bodies = ArrayList<Int>()
@@ -550,34 +561,40 @@ class IdrSplicer {
     }
 }
 
-/** Куда декодер опорных картинок отдаёт результат (ядро моста). Вызовы идут с нити декодера. */
+/** Where the reference picture decoder delivers its result (the bridge core). Called from the decoder thread. */
 interface RefPictureSink {
-    /** Нужна ли картинка seq: копия кадра (1,4 МБ на 720p) делается, только если она ещё последняя. */
+    /** Whether picture seq is needed: a frame is copied (1.4 MB at 720p) only if it is still the last one. */
     fun wantsRefPicture(seq: Long): Boolean
 
-    /** Картинка seq кодированного размера; объект переиспользуется, после возврата его содержимое меняется. */
+    /** Picture seq of the coded size; the object is reused, its contents change after the return. */
     fun onRefPicture(seq: Long, pic: IdrSplice.Picture)
 
-    /** Картинки не будет до конца AA-сессии (вывод декодера не покрывает кодированный кадр); зовётся один раз. */
+    /**
+     * There will be no picture until the end of the AA session (the decoder output does not cover the coded frame);
+     * called once.
+     */
     fun onRefUnavailable(why: String)
 }
 
-/** Декодер потока AA для своего IDR в passthrough ([IdrSplice]); MediaCodec-реализация - RefDecoder. */
+/**
+ * Decoder of the AA stream for the own IDR in passthrough ([IdrSplice]); the MediaCodec implementation is RefDecoder.
+ */
 interface RefPictureDecoder {
     /** CODEC_CONFIG AA (SPS+PPS). */
     fun feedConfig(annexB: ByteArray)
 
-    /** Кадр AA с номером картинки seq ([IdrSplicer.seq]); не блокирует. */
+    /** An AA frame with the picture number seq ([IdrSplicer.seq]); does not block. */
     fun feed(annexB: ByteArray, seq: Long)
 
     fun stop()
 }
 
 /**
- * Сборка своего IDR по снимку [IdrSplicer.Job] на нити сборки. Если IDR без потерь (I_PCM / I16x16 без остатка) не больше
- * [target] - он: картинка на ГУ бит-в-бит. Иначе сжатый ([IdrIntra]) на [slices] слайсах: QP от прошлого кадра,
- * не влез - QP выше (до 3 попыток), сильно меньше цели - в следующий раз QP ниже. В статичных местах ГУ показывает
- * картинку этого IDR до следующего IDR, поэтому QP держится низким, насколько позволяет размер.
+ * Builds an own IDR from the snapshot [IdrSplicer.Job] on the build thread. If the lossless IDR (I_PCM / I16x16 without
+ * a residual) is no larger than [target], it is used: the picture on the HU is bit-exact. Otherwise a compressed one
+ * ([IdrIntra]) in [slices] slices: the QP of the previous frame, a higher QP if it did not fit (up to 3 attempts), a
+ * lower QP next time if it was much smaller than the target. In static areas the HU shows the picture of this IDR until
+ * the next IDR, so the QP is kept as low as the size allows.
  */
 class IdrBuilder(
     private val pool: java.util.concurrent.ExecutorService?,
@@ -604,7 +621,7 @@ class IdrBuilder(
             val c = IdrIntra.encode(pic, sps, job.pps, job.idrPicId, q, slices, pool)
             nal = IdrSplicer.join(c.slices)
             if (nal.size <= target || ++attempt >= 3 || q >= MAX_QP) break
-            // размер падает примерно вдвое на +6 QP
+            // the size roughly halves for every +6 QP
             val step = Math.ceil(6 * Math.log(nal.size.toDouble() / target) / Math.log(2.0)).toInt().coerceIn(2, 12)
             q = (q + step).coerceAtMost(MAX_QP)
         }
@@ -613,7 +630,7 @@ class IdrBuilder(
     }
 
     companion object {
-        const val TARGET_BYTES = 300_000        // с запасом до буфера ГУ (SPLICE_MAX_BYTES в мосте)
+        const val TARGET_BYTES = 300_000        // with a margin to the HU buffer (SPLICE_MAX_BYTES in the bridge)
         const val START_QP = 22
         const val MIN_QP = 18
         const val MAX_QP = 40

@@ -9,25 +9,28 @@ import com.headswap.desk.ui.LogShare
 import java.io.File
 import java.io.RandomAccessFile
 
-/** Обвязка LogDiag для приложения: правила из assets, логи из LogShare, работа в фоне, результат на главном потоке. */
+/**
+ * LogDiag glue for the app: rules from assets, logs from LogShare, work in the background, result on the main thread.
+ */
 object DiagRunner {
     private const val RULES_ASSET = "logdiag_rules.json"
     private const val MAX_LOGS = 5
     private const val MAX_FILE_BYTES = 4L * 1024 * 1024
-    private const val CUT_MARK = "[... начало обрезано ...]"
+    private const val CUT_MARK = "[... the beginning is cut ...]"
 
     fun run(ctx: Context, onDone: (Result<LogDiag.Result>) -> Unit) {
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
         Thread({
             val r = runCatching { analyze(app) }
-            r.exceptionOrNull()?.let { AppLog.e("диагностика подключения не удалась", it) }
+            r.exceptionOrNull()?.let { AppLog.e("connection diagnostics failed", it) }
             main.post { onDone(r) }
         }, "logdiag").start()
     }
 
     private fun analyze(ctx: Context): LogDiag.Result {
         val rules = ctx.assets.open(RULES_ASSET).use { LogDiag.parseRules(it.readBytes().toString(Charsets.UTF_8)) }
+        AppLog.flush()
         val logs = LogShare.logFiles(ctx).take(MAX_LOGS).reversed().map { it.name to readTail(it) }
         val ver = try {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
@@ -35,11 +38,13 @@ object DiagRunner {
             null
         }
         val env = LogDiag.Env(ver, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
-        val en = ctx.resources.configuration.locales[0].language != "ru"
-        return LogDiag.run(logs, env, rules, en)
+        return LogDiag.run(logs, env, rules)
     }
 
-    /** Файл целиком или последние MAX_FILE_BYTES: без неполной первой строки, с пометкой в начале (как в zip отчёта). */
+    /**
+     * The whole file or the last MAX_FILE_BYTES: without an incomplete first line, with a note at the start (as in the
+     * report zip).
+     */
     private fun readTail(f: File): String = RandomAccessFile(f, "r").use { raf ->
         val len = raf.length()
         val cut = len > MAX_FILE_BYTES

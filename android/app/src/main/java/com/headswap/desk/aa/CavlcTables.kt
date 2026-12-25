@@ -1,9 +1,10 @@
 package com.headswap.desk.aa
 
 /**
- * Таблицы CAVLC H.264: coeff_token (9-5, индекс 4 * TotalCoeff + TrailingOnes; строки nC 0-1, 2-3, 4-7, 8+ и nC = -1
- * для chroma DC 4:2:0), total_zeros (9-7, 9-8; строка TotalCoeff - 1) и run_before (9-10; строка min(zerosLeft, 7) - 1).
- * Длины в битах и коды. Сгенерированы из таблиц libavcodec и проверены на префиксность; свой IDR со сжатием (IdrIntra).
+ * H.264 CAVLC tables: coeff_token (9-5, index 4 * TotalCoeff + TrailingOnes; rows nC 0-1, 2-3, 4-7, 8+ and nC = -1 for
+ * chroma DC 4:2:0), total_zeros (9-7, 9-8; row TotalCoeff - 1) and run_before (9-10; row min(zerosLeft, 7) - 1).
+ * Lengths in bits and codes. Generated from the libavcodec tables and checked to be prefix-free; for the own compressed
+ * IDR (IdrIntra).
  */
 internal object CavlcTables {
     val COEFF_LEN = arrayOf(

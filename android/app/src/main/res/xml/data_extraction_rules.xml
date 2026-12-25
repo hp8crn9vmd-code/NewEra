@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: пароль Wi-Fi машины (car_wifi.xml) не уходит ни в облачный бэкап, ни при переносе на другое устройство -->
+<!-- Android 12+: the car Wi-Fi password (car_wifi.xml) goes neither into the cloud backup nor to another device during a transfer -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="car_wifi.xml" />

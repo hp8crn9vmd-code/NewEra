@@ -40,13 +40,13 @@ class HotspotBeaconTest {
     fun hostsOfSubnet() {
         val ap = LanIface("wlan2", v4("192.168.43.1"), 24, v4("192.168.43.255"))
         val h = ap.hosts()
-        assertEquals("254 узла минус свой", 253, h.size)
+        assertEquals("254 hosts minus our own", 253, h.size)
         assertFalse(h.contains(v4("192.168.43.1")))
         assertFalse(h.contains(v4("192.168.43.0")))
         assertFalse(h.contains(v4("192.168.43.255")))
         assertTrue(h.contains(v4("192.168.43.254")))
-        assertEquals("/29: 6 узлов минус свой", 5, LanIface("x", v4("10.0.0.1"), 29, v4("10.0.0.7")).hosts().size)
-        assertTrue("/16 не свипаем", LanIface("ap0", v4("10.20.30.40"), 16, v4("10.20.255.255")).hosts().isEmpty())
+        assertEquals("/29: 6 hosts minus our own", 5, LanIface("x", v4("10.0.0.1"), 29, v4("10.0.0.7")).hosts().size)
+        assertTrue("/16 is not swept", LanIface("ap0", v4("10.20.30.40"), 16, v4("10.20.255.255")).hosts().isEmpty())
     }
 
     @Test
@@ -59,13 +59,13 @@ class HotspotBeaconTest {
 
     @Test
     fun hotspotNames() {
-        // h420: Xiaomi/Qualcomm держит хотспот на wlan1; wlan0 - всегда STA
+        // h420: Xiaomi/Qualcomm keeps the hotspot on wlan1; wlan0 is always STA
         for (n in listOf("swlan0", "ap0")) assertTrue(n, HotspotDetect.apIface(n, emptySet()))
-        for (n in listOf("swlan0", "ap0")) assertTrue("$n без данных о STA", HotspotDetect.apIface(n, null))
+        for (n in listOf("swlan0", "ap0")) assertTrue("$n without STA data", HotspotDetect.apIface(n, null))
         assertTrue(HotspotDetect.apIface("wlan1", emptySet()))
         assertTrue(HotspotDetect.apIface("wlan2", setOf("wlan0")))
-        assertFalse("wlan1 - второй STA (сеть машины)", HotspotDetect.apIface("wlan1", setOf("wlan0", "wlan1")))
-        assertFalse("STA неизвестны: wlan1 не трогаем", HotspotDetect.apIface("wlan1", null))
+        assertFalse("wlan1 - the second STA (the car's network)", HotspotDetect.apIface("wlan1", setOf("wlan0", "wlan1")))
+        assertFalse("STA unknown: wlan1 is left alone", HotspotDetect.apIface("wlan1", null))
         assertFalse(HotspotDetect.apIface("wlan0", emptySet()))
         for (n in listOf("rmnet_data0", "p2p-wlan0-0", "lo", "eth0", "wlan")) assertFalse(n, HotspotDetect.apIface(n, emptySet()))
     }
@@ -75,13 +75,13 @@ class HotspotBeaconTest {
         assertArrayEquals("CarlifeHost".toByteArray(), BeaconCodec.BEACON)
         val probe = """{"carlifehost":"carlife","deviceInfo":{}}""".toByteArray()
         assertTrue(BeaconCodec.isProbe(probe, probe.size))
-        assertFalse("регистр важен", BeaconCodec.isProbe("CarlifeHost".toByteArray(), 11))
+        assertFalse("letter case matters", BeaconCodec.isProbe("CarlifeHost".toByteArray(), 11))
         assertFalse(BeaconCodec.isProbe(probe, 5))
     }
 
     @Test
     fun beaconAndResponderOnLoopback() {
-        val lo = LanIface("wlan9", v4("127.0.0.1"), 30, v4("127.0.0.1"))   // broadcast = loopback: маяк приходит сюда
+        val lo = LanIface("wlan9", v4("127.0.0.1"), 30, v4("127.0.0.1"))   // broadcast = loopback: the beacon arrives here
         DatagramSocket(InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).use { hu ->
             hu.soTimeout = 3000
             val b = HotspotBeacon(ifaces = { listOf(lo) }, intervalMs = 100, sweepMs = 60_000, beaconPort = hu.localPort, probePort = 0)
@@ -91,7 +91,7 @@ class HotspotBeaconTest {
                 val p = DatagramPacket(buf, buf.size)
                 hu.receive(p)
                 assertEquals("CarlifeHost", String(buf, 0, p.length))
-                // опрос 8999 -> JSON готовности обратно отправителю
+                // poll 8999 -> readiness JSON back to the sender
                 var port = -1
                 for (i in 0 until 50) {
                     port = b.probePortBound
@@ -104,7 +104,7 @@ class HotspotBeaconTest {
                     val r = DatagramPacket(buf, buf.size)
                     hu.receive(r)
                     val s = String(buf, 0, r.length)
-                    if (s == "CarlifeHost") continue   // маяк продолжает идти
+                    if (s == "CarlifeHost") continue   // the beacon keeps going
                     assertEquals(String(BeaconCodec.READY), s)
                     break
                 }

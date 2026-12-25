@@ -92,7 +92,7 @@ public final class DisplayOnlyLaunch {
             Intent original = new Intent(intent);
             boolean scheduled = EmbeddedDisplayClient.checkFullscreenParent(host, parent, target.getPackageName(), back || home, admitted -> {
                 if (admitted == null) {
-                    failure(context, new IllegalStateException("Не удалось проверить настройки приложения на рабочем столе."));
+                    failure(context, new IllegalStateException("Could not check the app settings on the desktop."));
                     return;
                 }
                 if (admitted) {
@@ -116,9 +116,9 @@ public final class DisplayOnlyLaunch {
         if (request.getComponent() != null || request.getPackage() != null || request.getSelector() != null
                 || request.getData() != null || request.getType() != null || request.getClipData() != null
                 || request.getExtras() != null || request.getCategories() != null || request.getFlags() != 0) {
-            throw new SecurityException("Допускается только главный экран системных настроек");
+            throw new SecurityException("Only the main screen of system settings is allowed");
         }
-        if (!hasFullscreenHost(context)) throw new IllegalStateException("Для системных настроек нужен HeadSwap Desktop");
+        if (!hasFullscreenHost(context)) throw new IllegalStateException("System settings need HeadSwap Desktop");
         final String settings = "com.android.settings";
         PackageManager pm = context.getPackageManager();
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(settings);
@@ -133,7 +133,7 @@ public final class DisplayOnlyLaunch {
             if (first != null && candidate.name.equals(first.getClassName())) { entry = candidate; break; }
             if (entry == null) entry = candidate;
         }
-        if (entry == null) throw new IllegalStateException("Не найден доступный системный ярлык «Настройки»");
+        if (entry == null) throw new IllegalStateException("No available system Settings shortcut was found");
         // HeadSwap validates that this display is the active DriveDeck parent, even if its dock
         // navigation buttons are off. It will never fall back to the phone display.
         SharedPreferences prefs = context.getSharedPreferences("drive_deck", Context.MODE_PRIVATE);
@@ -169,8 +169,8 @@ public final class DisplayOnlyLaunch {
         } catch (PackageManager.NameNotFoundException missing) { return false; }
     }
     public static void addFullscreenControls(LinearLayout panel, TextView example) {
-        addOption(panel, example, BACK, "Назад в полноэкранных приложениях");
-        addOption(panel, example, HOME, "Домой в полноэкранных приложениях");
+        addOption(panel, example, BACK, "Back in full-screen apps");
+        addOption(panel, example, HOME, "Home in full-screen apps");
     }
     private static void addOption(LinearLayout panel, TextView example, String key, String label) {
         Context context = panel.getContext();
@@ -246,7 +246,7 @@ public final class DisplayOnlyLaunch {
         Log.w("DriveDeckHeadSwap", "Secondary-display operation rejected", error);
         Activity activity = activity(context);
         if (activity != null && displayId(activity) > 0) {
-            Toast.makeText(activity, "Действие недоступно в режиме HeadSwap", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, "This action is not available in HeadSwap mode", Toast.LENGTH_SHORT).show();
         }
     }
 }

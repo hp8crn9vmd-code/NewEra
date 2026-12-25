@@ -202,7 +202,7 @@ internal object VdmHostRecovery {
                                     AppLog.i("VDM recovery proof refresh: ${error.javaClass.simpleName}", false)
                                 }
                                 if (!current()) return false
-                                AppLog.i("VDM: независимый экран восстановлен через сохранённое сопряжение", false)
+                                AppLog.i("VDM: the independent display was restored through the saved pairing", false)
                                 return true
                             }
                             // A completed bootstrap rejection is not a network outage. Do not

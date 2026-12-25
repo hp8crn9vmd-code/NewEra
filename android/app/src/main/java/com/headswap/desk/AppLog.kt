@@ -11,8 +11,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Лог в три места: logcat (тег NewEra), файл NewEra-<timestamp>.log в getExternalFilesDir(null)
- * и кольцо последних строк для экрана. Подробности (hexdump) идут только в logcat и файл.
+ * Logging to three places: logcat (tag NewEra), the file NewEra-<timestamp>.log in getExternalFilesDir(null) and a ring
+ * of recent lines for the screen. Details (hexdump) go only to logcat and the file.
  */
 object AppLog {
     const val TAG = "NewEra"
@@ -20,7 +20,7 @@ object AppLog {
 
     private val ring = ArrayDeque<String>()
     private val tsFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
-    private var out: FileOutputStream? = null
+    private var out: AsyncLogWriter? = null
     var file: File? = null
         private set
 
@@ -32,7 +32,7 @@ object AppLog {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val f = File(dir, "$TAG-$stamp.log")
         try {
-            out = FileOutputStream(f, true)
+            out = AsyncLogWriter(FileOutputStream(f, true)) { Log.e(TAG, "cannot write the log file", it) }
             file = f
         } catch (e: Exception) {
             Log.e(TAG, "cannot open log file $f", e)
@@ -43,7 +43,7 @@ object AppLog {
         CrashLog.install(ctx)
     }
 
-    /** Строка для всех приёмников (экран тоже, если ui=true). */
+    /** A line for all sinks (the screen too, if ui=true). */
     @Synchronized
     fun i(line: String, ui: Boolean = true) {
         Log.i(TAG, line)
@@ -54,7 +54,7 @@ object AppLog {
         }
     }
 
-    /** Подробности: только logcat и файл. */
+    /** Details: logcat and the file only. */
     @Synchronized
     fun detail(text: String) {
         for (l in text.split('\n')) Log.d(TAG, l)
@@ -73,18 +73,16 @@ object AppLog {
     @Synchronized
     fun lastLines(): List<String> = ring.toList()
 
-    /** Очистить строки на экране (файл лога не трогаем). */
+    /** Clear the on-screen lines (the log file is left alone). */
     @Synchronized
     fun clearRing() = ring.clear()
 
     private fun write(text: String) {
-        val o = out ?: return
-        try {
-            o.write((tsFmt.format(Date()) + " " + text + "\n").toByteArray(Charsets.UTF_8))
-            o.flush()
-        } catch (_: Exception) {
-        }
+        out?.append(tsFmt.format(Date()) + " " + text)
     }
+
+    /** Waits until everything logged so far is in the file. Does not hold up the threads that keep logging. */
+    fun flush(timeoutMs: Long = 500): Boolean = synchronized(this) { out }?.flush(timeoutMs) ?: true
 
     /** Audio/unknown packets log headers only; known valid controls retain safe decoded metadata. */
     fun msg(dir: String, chan: Int, outerLen: Int, type: Int, len: Int, decoded: String?, inner: ByteArray, ui: Boolean = true, note: String = "") {

@@ -8,6 +8,7 @@ import carlife.phone.session.OutCmd
 
 import carlife.phone.video.AnnexB
 import carlife.phone.protocol.Hex
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -15,78 +16,99 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
-/** Что мост требует от CarLife-стороны (реализует CarLifeSession). */
+/** What the bridge requires from the CarLife side (implemented by CarLifeSession). */
 interface CarlifeLink {
-    /** Одно видео-сообщение CarLife (0x20001, Annex-B). false = не принято (очередь переполнена, сессия закрыта). */
+    /** One CarLife video message (0x20001, Annex-B). false = not accepted (queue full, session closed). */
     fun sendVideo(payload: ByteArray): Boolean
 
     /**
-     * Первый IDR из AA вместо заглушки: отправка и отключение кадров заглушки атомарно. Иначе P-кадр заглушки,
-     * проскочивший между sendVideo и hidePlaceholder, ложится на AA-IDR и ГУ рисует полосы до следующего IDR.
-     * Заглушку останавливать всё равно через hidePlaceholder.
+     * The first IDR from AA instead of the placeholder: send it and stop the placeholder frames atomically. Otherwise a
+     * placeholder P-frame slipping in between sendVideo and hidePlaceholder lands on the AA IDR and the HU draws
+     * stripes until the next IDR. The placeholder must still be stopped through hidePlaceholder.
      */
     fun sendVideoTakeover(payload: ByteArray): Boolean = sendVideo(payload)
     fun sendVideoAt(payload: ByteArray, presentationUs: Long?): Boolean = sendVideo(payload)
     fun sendVideoTakeoverAt(payload: ByteArray, presentationUs: Long?): Boolean = sendVideoTakeover(payload)
 
-    /** Связь по воздуху (6 TCP-сокетов), а не USB / tcp-debug. */
+    /** Link over the air (6 TCP sockets), not USB / tcp-debug. */
     val isAir: Boolean get() = false
 
-    /** Текущий кадр заглушки (null = её нет): с него перекодирование начинает переход в картинку AA. */
+    /** Whether later key frames must carry SPS/PPS too: a decoder that was reset cannot start without them. */
+    val repeatAvcParameterSets: Boolean get() = false
+
+    /** The current placeholder frame (null = none): transcoding starts its fade into the AA picture from it. */
     fun placeholderSnapshot(): android.graphics.Bitmap? = null
 
-    /** Показывать на ГУ заглушку с текстом (кодирует VideoSource); можно звать до CarLife START - запомнится. */
+    /**
+     * Show a placeholder with text on the HU (encoded by VideoSource); may be called before CarLife START - it is
+     * remembered.
+     */
     fun showPlaceholder(text: String)
 
-    /** Остановить заглушку: дальше видео идёт из AA (sendVideo). */
+    /** Stop the placeholder: from now on video comes from AA (sendVideo). */
     fun hidePlaceholder()
 
-    /** Аудио-сообщение CarLife: канал 3 MEDIA / 4 TTS, тип (INIT/DATA/STOP), тело. false = отброшено. */
+    /** CarLife audio message: channel 3 MEDIA / 4 TTS, type (INIT/DATA/STOP), body. false = dropped. */
     fun sendAudio(channel: Int, type: Int, payload: ByteArray): Boolean
 
     /** Monotonic capture PTS, used by native desktop PCM. Legacy sinks retain their protocol behavior. */
     fun sendAudioAt(channel: Int, type: Int, payload: ByteArray, capturedAtUs: Long): Boolean =
         sendAudio(channel, type, payload)
 
-    /** MODULE_STATUS об одном модуле CarLife (CarlifeAudio.MODULE_NAVI / MODULE_MUSIC / ...), как Baidu ModuleStatusManage. false = не ушло. */
+    /**
+     * MODULE_STATUS for one CarLife module (CarlifeAudio.MODULE_NAVI / MODULE_MUSIC / ...), like Baidu
+     * ModuleStatusManage. false = not sent.
+     */
     fun sendModuleStatus(module: Int, status: Int): Boolean
 
-    /** Создать и запустить транскодер (AA H.264 -> декодер -> энкодер). null = MediaCodec не поднялся, работаем passthrough. */
+    /**
+     * Create and start the transcoder (AA H.264 -> decoder -> encoder). null = MediaCodec did not come up, run
+     * passthrough.
+     */
     fun createTranscoder(out: TranscodeOutput): VideoTranscoder? = null
 
     /** Native desktop surface -> GL pacing -> the same CarLife encoder, without an input decoder. */
     fun createSurfaceEncoder(out: TranscodeOutput): VideoTranscoder? = null
 
     /**
-     * Попросить ГУ начать (true) / закончить (false) запись микрофона, как Baidu MD (VrManager): CMD
-     * MIC_RECORD_RECOG_START / MIC_RECORD_END (+ MODULE_STATUS VR). Данные придут в AaBridgeCore.onCarlifeMicData.
-     * false = сообщение не ушло (сессия закрыта).
+     * Ask the HU to start (true) / end (false) microphone recording, like Baidu MD (VrManager): CMD
+     * MIC_RECORD_RECOG_START / MIC_RECORD_END (+ MODULE_STATUS VR). The data arrives in AaBridgeCore.onCarlifeMicData.
+     * false = the message was not sent (session closed).
      */
     fun requestMicRecord(start: Boolean): Boolean = false
 
-    /** Ключевой кадр энкодера (размер в байтах) ушёл в CarLife; зовётся только на ГУ с лимитом размера IDR (VW ID, h196; Mobis CCNC, h242). */
+    /**
+     * An encoder keyframe (size in bytes) went to CarLife; called only on HUs with an IDR size limit (VW ID, h196;
+     * Mobis CCNC, h242).
+     */
     fun onEncodedKeyFrame(size: Int) {}
 
-    /** Состояние видео-очереди (слив, бэклог, длина) для статистики моста; null = нет данных. */
+    /** Video queue state (drain, backlog, length) for the bridge statistics; null = no data. */
     fun videoStats(): LinkVideoStats? = null
 
-    /** CMD MEDIA_INFO (0x10035); обложку (PNG из AA) перекодирует реализация, не задерживая вызывающего. false = не ушло. */
+    /**
+     * CMD MEDIA_INFO (0x10035); the implementation re-encodes the cover (PNG from AA) without holding up the caller.
+     * false = not sent.
+     */
     fun sendMediaInfo(info: CarlifeMediaInfo): Boolean = false
 
     /** CMD MEDIA_PROGRESS_BAR (0x10036). */
     fun sendMediaProgress(progressBar: Int): Boolean = false
 
-    /** CMD NAVI_NEXT_TURN_INFO (0x10030); поле 6 (иконка / time) по настройке реализации. */
+    /** CMD NAVI_NEXT_TURN_INFO (0x10030); field 6 (icon / time) per the implementation's setting. */
     fun sendNaviTurn(info: NaviTurnInfo): Boolean = false
 
-    /** CMD GO_TO_DESKTOP (0x10021): ГУ уходит на свой рабочий стол (плитка «Выйти» в AA). */
+    /** CMD GO_TO_DESKTOP (0x10021): the HU goes to its own desktop (the "Exit" tile in AA). */
     fun goToDesktop() {}
 
-    /** Выбросить из очереди транспорта ещё не записанные MEDIA_DATA (INIT/PAUSE/STOP, видео, TTS и команды остаются); сколько выброшено. */
+    /**
+     * Drop MEDIA_DATA not yet written from the transport queue (INIT/PAUSE/STOP, video, TTS and commands stay); returns
+     * how many were dropped.
+     */
     fun dropQueuedMedia(): Int = 0
 }
 
-/** Ссылка на мёртвую CarLife-сессию (USB оборван): всё отбрасывает. */
+/** A link to a dead CarLife session (USB broken): drops everything. */
 private object NoLink : CarlifeLink {
     override fun sendVideo(payload: ByteArray) = false
     override fun showPlaceholder(text: String) {}
@@ -96,12 +118,12 @@ private object NoLink : CarlifeLink {
     override fun goToDesktop() {}
 }
 
-/** Звонок на телефоне: IDLE — нет, RINGING — входящий звонит, ACTIVE — разговор (AudioManager MODE_IN_CALL). */
+/** Phone call: IDLE - none, RINGING - incoming is ringing, ACTIVE - in a call (AudioManager MODE_IN_CALL). */
 enum class PhoneCall { IDLE, RINGING, ACTIVE }
 
 /**
- * Логика моста AA -> CarLife без Android и сокетов: приём видео от AA как AaVideoSink, правила первого
- * сообщения для CarLife (SPS+PPS+IDR в одном), переключение заглушка/AA, маппинг тачей, запрос ключевого кадра.
+ * AA -> CarLife bridge logic without Android and sockets: receiving video from AA as AaVideoSink, the rules of the
+ * first CarLife message (SPS+PPS+IDR in one), placeholder/AA switching, touch mapping, keyframe requests.
  */
 class AaBridgeCore(
     private val log: (String, Boolean) -> Unit,
@@ -118,14 +140,16 @@ class AaBridgeCore(
     @Volatile var peer: AaPeer? = null
         set(v) {
             synchronized(touchLock) {
-                field = v
-                fingers.clear()
+                if (field !== v) {
+                    cancelTouch()                  // the old receiver must not be left with a finger down
+                    field = v
+                }
             }
             v?.sendNightMode(huTheme == THEME_DARK)
         }
     @Volatile private var link: CarlifeLink = NoLink
 
-    /** Последний CHANGE_MD_THEME от ГУ (0 светлая, 1 тёмная, 2 авто); до него - светлая. */
+    /** The last CHANGE_MD_THEME from the HU (0 light, 1 dark, 2 auto); light until then. */
     @Volatile var huTheme: Int = THEME_LIGHT
         private set
 
@@ -137,10 +161,10 @@ class AaBridgeCore(
     private var placeholderText = connectingText
     private var waitSince = 0L
     private var lastKeyframeRequest = NEVER
-    private var lastIdrSentMs = NEVER              // когда в CarLife ушёл последний IDR passthrough (h295)
-    private var h295TouchAt = NEVER                // когда тач запросил keyframe-цикл; NEVER = IDR после тача не ждём
+    private var lastIdrSentMs = NEVER              // when the last passthrough IDR went to CarLife (h295)
+    private var h295TouchAt = NEVER                // when a touch requested the keyframe cycle; NEVER = not waiting for an IDR after a touch
     private var h295LastTrigger = NEVER
-    private var h295LastTouchAt = NEVER            // последний тач от ГУ любого action
+    private var h295LastTouchAt = NEVER            // the last touch from the HU, any action
 
     var dropped = 0L
         private set
@@ -153,17 +177,27 @@ class AaBridgeCore(
     private var dropLogged = 0L
     private var touchDown = false
 
-    // --- видео: перекодирование (по умолчанию в приложении) или passthrough ---
-    /** Режим видео моста: true = AA -> декодер -> энкодер (кадры повторяются на статике), false = H.264 как есть. */
+    // --- video: transcoding (the app default) or passthrough ---
+    /** Bridge video mode: true = AA -> decoder -> encoder (frames repeat on static content), false = H.264 as is. */
     @Volatile var transcodeEnabled = false
 
     /**
-     * Разрешение видео, снятое один раз при создании хоста (уже с учётом passthrough): им построена AA (SDR),
-     * его же берут CarLife-сессия (INIT_DONE, энкодер) и маппинг тача. Prefs отсюда не читаются.
+     * Video resolution taken once when the host is created (passthrough already accounted for): AA (SDR) is built with
+     * it, and the CarLife session (INIT_DONE, encoder) and touch mapping use the same one. Prefs are not read from
+     * here.
      */
     @Volatile var videoMode: VideoGeometry = VideoMode.DEFAULT
+        set(value) = synchronized(touchLock) {
+            if (field != value) {
+                cancelTouch()                      // a gesture cannot continue in other coordinates
+                field = value
+            }
+        }
 
-    /** Ручной DPI интерфейса AA, снятый вместе с videoMode (AaDensity.AUTO = density режима). Только SDR, на кроп и тач не влияет. */
+    /**
+     * Manual AA UI DPI, taken together with videoMode (AaDensity.AUTO = the mode's density). SDR only, does not affect
+     * crop or touch.
+     */
     @Volatile var densityOverride: Int = AaDensity.AUTO
 
     /** Desktop sources handle CarLife HOME themselves; AA leaves that key to the head unit. */
@@ -184,6 +218,7 @@ class AaBridgeCore(
     private var desktopSurfaceGeneration = 0L
     private var desktopSurfaceReady = false
     private var desktopSurfaceFirstFrame = false
+    private var firstFrameWaitSince = 0L
     private var desktopSurfaceCsdVerified = false
     private var desktopSurfaceCreating = false
     private var desktopSurfaceStopped = false
@@ -212,6 +247,7 @@ class AaBridgeCore(
         if (!desktopSurfaceEnabled || desktopSurfaceStopped || generation != desktopSurfaceGeneration ||
             generation == 0L || transcoder == null || !carlifeStarted || desktopVideoError != null) return false
         desktopSurfaceReady = true
+        firstFrameWaitSince = clockMs()
         aaVideoSeen = true
         gotIdr = true // No compressed source IDR exists in this mode.
         outputEnabled = !carlifePaused
@@ -220,6 +256,14 @@ class AaBridgeCore(
         transcoder?.requestSyncFrame()
         return true
     }
+
+    /**
+     * The desktop's display is ready, the HU wants a picture and none has come. The time under VIDEO_ENCODER_PAUSE
+     * (camera, the HU's own screen) does not count: no frame can go out then.
+     */
+    @Synchronized
+    fun desktopFirstFrameOverdue(): Boolean = desktopSurfaceReady && !desktopSurfaceFirstFrame && carlifeStarted &&
+        !carlifePaused && clockMs() - firstFrameWaitSince > FIRST_FRAME_LIMIT_MS
 
     @Synchronized
     fun desktopSurfaceFailed(generation: Long, message: String) {
@@ -296,28 +340,34 @@ class AaBridgeCore(
         }.also { desktopSurfaceExecutor = it }
     }
 
-    /** SDR ушёл с полями целиком справа и снизу (h529, ui_config): SPS-кроп режет только справа и снизу. Снимается вместе с videoMode. */
+    /**
+     * SDR went out with all margins on the right and bottom (h529, ui_config): the SPS crop cuts only right and bottom.
+     * Taken together with videoMode.
+     */
     @Volatile var marginsAtBottom = false
 
     /**
-     * Свой IDR в passthrough ([IdrSplice]): раз в столько мс ГУ получает ключевой кадр из декодированной на телефоне
-     * картинки AA, без перекодирования и без цикла VideoFocus. 0 - выкл. Ставит BridgeService на старте CarLife-сессии.
+     * Own IDR in passthrough ([IdrSplice]): once every this many ms the HU gets a key frame built from the AA picture
+     * decoded on the phone, without transcoding and without the VideoFocus cycle. 0 - off. Set by BridgeService at the
+     * start of a CarLife session.
      */
     @Volatile var spliceMs = 0L
 
     /**
-     * Сколько кадров AA перед картинкой своего IDR не уходит в ГУ (в движении): IDR встаёт вместо drop + 1 кадров AA,
-     * очередь ГУ с постоянной частотой показа укорачивается на drop кадров. P-кадр после IDR ссылается только на его картинку.
-     * Только для тестов: 0 - IDR встаёт вместо одного кадра AA, без выброса.
+     * How many AA frames before the picture of the own IDR are not sent to the HU (in motion): the IDR takes the place
+     * of drop + 1 AA frames, so the queue of an HU with a constant display rate gets shorter by drop frames. The
+     * P-frame after the IDR references only its picture. Tests only: 0 - the IDR replaces a single AA frame, nothing is
+     * dropped.
      */
     internal var spliceDrop = 1
 
-    /** Декодер опорных картинок для своего IDR (MediaCodec, ставит BridgeService); null - вставки нет. */
+    /** Reference picture decoder for the own IDR (MediaCodec, set by BridgeService); null - no splicing. */
     @Volatile var refDecoderFactory: ((RefPictureSink) -> RefPictureDecoder?)? = null
     private var transcoder: VideoTranscoder? = null
     private var encCsd: ByteArray? = null
     private var outGotIdr = false
-    private val idrThrottle = IdrThrottle()            // запросы IDR при переполнении очереди CarLife
+    private var headersOnNextIdr = false
+    private val idrThrottle = IdrThrottle()            // IDR requests when the CarLife queue overflows
     private var overflowIdrRequests = 0L
     private var lastStatsIdrRequests = 0L
     private var outputEnabled = false
@@ -329,40 +379,48 @@ class AaBridgeCore(
     private var encDropped = 0L
     val isTranscoding: Boolean @Synchronized get() = transcoder != null
 
-    // --- звук AA -> CarLife ---
-    /** Переключатель UI «Звук по USB». */
+    // --- AA audio -> CarLife ---
+    /** The "Audio over USB" UI switch. */
     @Volatile var usbAudioEnabled = true
+        @Synchronized set(value) {
+            if (field == value) return
+            val before = audioViaUsb
+            field = value
+            if (before != audioViaUsb) onAudioRouteChanged()
+        }
 
-    /** Ждать ли FEATURE_CONFIG ГУ перед подключением к AA (чтобы решить, объявлять ли аудио-синки). */
+    /**
+     * Whether to wait for the HU's FEATURE_CONFIG before connecting to AA (to decide whether to announce audio sinks).
+     */
     @Volatile var expectFeatureConfig = false
     @Volatile var featureConfigSeen = false
     @Volatile private var btAudio = false
-    @Volatile var huDesayG6S = false           // ГУ Desay G6S (Mazda CX-5): NAVI=1 глушит штатное радио, маршрутный NAVI не шлём
+    @Volatile var huDesayG6S = false           // Desay G6S HU (Mazda CX-5): NAVI=1 mutes the factory radio, so no route-long NAVI is sent
         private set
-    @Volatile var huHonda = false              // Honda (STATISTIC_INFO channel 2077xxxx/2083xxxx, HU_INFO пустой): roadName на приборке режется по байтам и клеткам
+    @Volatile var huHonda = false              // Honda (STATISTIC_INFO channel 2077xxxx/2083xxxx, empty HU_INFO): roadName on the cluster is cut by bytes and cells
         private set
-    private var naviRaisedAt = NEVER          // Honda: когда последний раз ушёл MODULE_STATUS NAVI=1
-    private var naviShownSinceRaise = false   // Honda: после последнего NAVI=1 уже был SHOW (переход 0->1 приборкой «израсходован»)
-    @Volatile var huVwBt1420 = false           // VW BT 1420 (Павел, канал 20082138): по воздуху без heartbeat на PAUSE рвёт CarLife через ~1 мин
-    @Volatile var huVwCns2Delphi = false       // VW CNS2 Delphi 20082114 (h425): речь AA в голосовой сессии молчит в TTS, шлём в VR
-    @Volatile var huIdleVideoHeartbeat = false // 20082114 (h425), Skoda CNS3 21290002 (h625): без видео 5-6 с рвёт USB и вне PAUSE
-    private var vrReply = false                // поток ответа ассистента открыт в канале VR (VR_INIT ушёл)
-    @Volatile var huVw20082120 = false        // VW (STATISTIC_INFO channel 20082120 h93, 20082122 h222): без heartbeat рвёт USB через 3,7-5,6 с PAUSE
+    private var naviRaisedAt = NEVER          // Honda: when MODULE_STATUS NAVI=1 last went out
+    private var naviShownSinceRaise = false   // Honda: a SHOW already happened after the last NAVI=1 (the 0->1 transition was "used up" by the cluster)
+    @Volatile var huVwBt1420 = false           // VW BT 1420 (channel 20082138): over the air, without a heartbeat during PAUSE, it drops CarLife after ~1 min
+    @Volatile var huVwCns2Delphi = false       // VW CNS2 Delphi 20082114 (h425): AA speech in a voice session is silent in TTS, so it goes to VR
+    @Volatile var huIdleVideoHeartbeat = false // 20082114 (h425), Skoda CNS3 21290002 (h625): without video for 5-6 s it drops USB outside PAUSE too
+    private var vrReply = false                // the assistant reply stream is open on the VR channel (VR_INIT sent)
+    @Volatile var huVw20082120 = false        // VW (STATISTIC_INFO channel 20082120 h93, 20082122 h222): without a heartbeat it drops USB after 3.7-5.6 s of PAUSE
         private set
-    @Volatile var huVw20082138 = false         // VW ID (channel 20082138 кроме "VW BT 1420"; ID.6 Crozz: 20082128 + "VW BT 9491"; пресет ID. UNYX): IDR > ~600 КиБ рвёт USB EIO
+    @Volatile var huVw20082138 = false         // VW ID (channel 20082138 except "VW BT 1420"; ID.6 Crozz: 20082128 + "VW BT 9491"; ID. UNYX preset): an IDR > ~600 KiB drops USB with EIO
         private set
-    @Volatile var huHyundaiCn7 = false         // ГУ Hyundai CN7 (product wp_cn7cpe_cn, h218): в режиме «Авто» музыка 32 кГц с ресэмплом 48→32
+    @Volatile var huHyundaiCn7 = false         // Hyundai CN7 HU (product wp_cn7cpe_cn, h218): in the "Auto" mode music is 32 kHz with a 48→32 resample
         private set
-    @Volatile var huPioneerRm56 = false        // ГУ Pioneer RM56E8B (Dongfeng DF6, h277): 4-5 Мбит/с рвут USB EIO за 25-30 с, живёт на ~1 Мбит/с и fps ≤ 15
+    @Volatile var huPioneerRm56 = false        // Pioneer RM56E8B HU (Dongfeng DF6, h277): 4-5 Mbit/s drop USB with EIO within 25-30 s, it survives at ~1 Mbit/s and fps ≤ 15
         private set
-    @Volatile var huHonda20772121 = false      // Honda Civic 11 (channel 20772121, h295): после камеры/меню ГУ молча сбрасывает декодер, passthrough ждёт IDR
+    @Volatile var huHonda20772121 = false      // Honda Civic 11 (channel 20772121, h295): after the camera/menu the HU silently resets its decoder, passthrough waits for an IDR
         private set
-    @Volatile var huMazda20622111 = false      // Mazda Connect 2 из Китая (channel 20622111, h238/h359): VIDEO_DATA > ~16 КиБ вешает чтение USB
+    @Volatile var huMazda20622111 = false      // Mazda Connect 2 from China (channel 20622111, h238/h359): VIDEO_DATA > ~16 KiB hangs the USB reads
         private set
-    @Volatile var huMobisNx4c = false          // Hyundai Tucson NX4 (Mobis CCNC, channel 20022188, h242): всё как у Baidu (запись AOA, keepalive, MIC, энкодер 20 fps)
+    @Volatile var huMobisNx4c = false          // Hyundai Tucson NX4 (Mobis CCNC, channel 20022188, h242): everything as in Baidu (AOA writes, keepalive, MIC, 20 fps encoder)
         private set
     @Volatile var musicRateProvider: () -> MusicRate = { MusicRate.DEFAULT }
-    private var resampler: MusicResampler? = null    // null при 48000: PCM идёт как есть
+    private var resampler: MusicResampler? = null    // null at 48000: PCM goes as is
     private var mediaRateLogged = MEDIA_RATE
     @Volatile var mediaChunkProvider: () -> MediaChunk = { MediaChunk.DEFAULT }
     private var mediaChunkLogged = CarlifeAudio.MAX_CHUNK
@@ -372,7 +430,7 @@ class AaBridgeCore(
     private val audioInited = HashMap<Int, Boolean>()
     private val audioLogged = HashMap<Int, Long>()
 
-    /** Эквалайзер музыки (только CarLife MEDIA); настройки читаются на каждом буфере, меняются из UI на лету. */
+    /** Music equalizer (CarLife MEDIA only); settings are read on every buffer and change from the UI on the fly. */
     private val equalizer = Equalizer(48000, 2)
     var eqProvider: () -> EqSettings = { EqLive.settings }
     private var eqLogged: EqSettings? = null
@@ -381,7 +439,7 @@ class AaBridgeCore(
     var audioDropped = 0L
         private set
 
-    // Серийность аудио, по MD Baidu: NAVI перед TTS, MEDIA отпускается PAUSE, TTS_STOP с задержкой.
+    // Audio sequencing, after Baidu MD: NAVI before TTS, MEDIA released by PAUSE, TTS_STOP delayed.
     private val audioTimer: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "aa-audio-timer").also { it.isDaemon = true } }
     }
@@ -390,7 +448,10 @@ class AaBridgeCore(
         MicTimerHandle { f.cancel(false) }
     }
 
-    /** Одноразовый отменяемый таймер; задача идёт под блокировкой ядра, отменённая (даже уже вставшая в очередь) не выполняется. */
+    /**
+     * One-shot cancellable timer; the task runs under the core lock, a cancelled one (even if already queued) does not
+     * run.
+     */
     private inner class AudioTimer {
         private var gen = 0
         private var handle: MicTimerHandle? = null
@@ -420,51 +481,57 @@ class AaBridgeCore(
 
     private val ttsStopTimer = AudioTimer()
 
-    /** h425: Delphi глотает TTS_INIT в одну миллисекунду с NAVI=1; речь копится, INIT уходит через [TTS_INIT_AFTER_NAVI_MS]. */
+    /**
+     * h425: Delphi swallows a TTS_INIT in the same millisecond as NAVI=1; speech is buffered, INIT goes out after
+     * [TTS_INIT_AFTER_NAVI_MS].
+     */
     private val ttsInitTimer = AudioTimer()
     private val ttsPending = ArrayList<ByteArray>()
     private var ttsPendingChan = 0
-    private var ttsPendingStop = false          // AA STOP пришёл, пока речь ждала INIT: повторить после выдачи
+    private var ttsPendingStop = false          // AA STOP arrived while speech was waiting for INIT: repeat it after the flush
 
-    /** h425: VW CNS2 Delphi копит MOVE ~190 мс и шлёт пачкой; раздаём пачку равномерно. Только при [huVwCns2Delphi]. */
+    /**
+     * h425: VW CNS2 Delphi buffers MOVE for ~190 ms and sends them in a burst; we spread the burst evenly. Only with
+     * [huVwCns2Delphi].
+     */
     private val touchPacer = TouchBurstPacer(clockMs, audioSched) { a, x, y, px, py -> dispatchTouch(a, x, y, px, py) }
     @Volatile private var touchPacerLogged = false
 
-    /** Прореживание MOVE ([TouchDecimation]) стоит перед пейсером и прямой отправкой. */
+    /** MOVE decimation ([TouchDecimation]) sits before the pacer and the direct send. */
     @Volatile var touchDecimationProvider: () -> TouchDecimation = { TouchDecimation.DEFAULT }
     private val touchDecimator = TouchDecimator { a, x, y, px, py -> routeTouch(a, x, y, px, py) }
     @Volatile private var touchDecimationLogged = 1
     private val mediaReleaseTimer = AudioTimer()
     private val voiceExitTimer = AudioTimer()
-    private var carlifePaused = false          // VIDEO_ENCODER_PAUSE после последнего START
-    private var exitPending = false            // «Выйти» в AA: GO_TO_DESKTOP ушёл, ждём PAUSE от ГУ, чтобы отдать AA NATIVE
-    private var huPausedAa = false             // плеер AA поставили на паузу, когда ГУ ушло на свой источник; MEDIA не пересылаем до play
-    private var callPausedAa = false           // huPausedAa поставил звонок (muteMediaOnCall), а не уход ГУ на радио: по концу звонка снимаем сами
-    private var resumeOnHuMusic = false        // паузу поставили мы (127 при игравшем AA): на MUSIC=1 от ГУ можно вернуть play
-    private var lastHuResumeMs = NEVER         // когда по MUSIC=1 от ГУ слали AA KEYCODE 126
-    @Volatile private var lastUserInputMs = NEVER   // последний тач DOWN / клавиша / шайба / голос с ГУ
-    @Volatile private var lastVoiceKeyMs = NEVER    // последний KEYCODE_SEARCH в AA (антидребезг h425)
-    private var lastHfpConnectMs = NEVER       // ГУ прислало BT_HFP_CONNECTION=connected (дальше AA сам запускает автоплей по BT)
-    private var lastPauseKeyMs = NEVER         // когда последний раз слали AA KEYCODE 127
-    private var naviSent = false               // MODULE_STATUS NAVI=1 ушёл (держит TTS и/или маршрут)
-    private var naviSubscriptionControlSeen = false // отличаем ожидание первого START от явного STOP
-    private var naviEndPending = false           // маршрут кончился, пока NAVI=1 держал TTS: NAVI=0 уйдёт после TTS STOP
-    private var ttsNaviHeld = false            // NAVI=1 нужен ради TTS (до stopAllAudio)
-    private var routeNaviHeld = false          // NAVI=1 нужен ради маршрута (MetaRelay)
-    private var mediaPaused = false            // MEDIA на ГУ стоит на PAUSE (STOP ещё не слали)
-    private var mediaGuard = false             // TTS_STOP уже ушёл, ждём +300 мс до управляющих пакетов MEDIA
-    private var pendingMediaPause = false      // желаемое состояние MEDIA = пауза, применим после TTS
+    private var carlifePaused = false          // VIDEO_ENCODER_PAUSE after the last START
+    private var exitPending = false            // "Exit" in AA: GO_TO_DESKTOP went out, waiting for PAUSE from the HU to give AA NATIVE
+    private var huPausedAa = false             // the AA player was paused when the HU switched to its own source; MEDIA is not forwarded until play
+    private var callPausedAa = false           // huPausedAa was set by a call (muteMediaOnCall), not by the HU going to the radio: clear it ourselves when the call ends
+    private var resumeOnHuMusic = false        // we set the pause (127 while AA was playing): on MUSIC=1 from the HU we may resume play
+    private var lastHuResumeMs = NEVER         // when KEYCODE 126 was sent to AA on MUSIC=1 from the HU
+    @Volatile private var lastUserInputMs = NEVER   // the last touch DOWN / key / knob / voice from the HU
+    @Volatile private var lastVoiceKeyMs = NEVER    // the last KEYCODE_SEARCH to AA (debounce, h425)
+    private var lastHfpConnectMs = NEVER       // the HU sent BT_HFP_CONNECTION=connected (AA then starts autoplay over BT by itself)
+    private var lastPauseKeyMs = NEVER         // when KEYCODE 127 was last sent to AA
+    private var naviSent = false               // MODULE_STATUS NAVI=1 went out (held by TTS and/or the route)
+    private var naviSubscriptionControlSeen = false // tells waiting for the first START from an explicit STOP
+    private var naviEndPending = false           // the route ended while TTS held NAVI=1: NAVI=0 goes out after TTS STOP
+    private var ttsNaviHeld = false            // NAVI=1 is needed for TTS (until stopAllAudio)
+    private var routeNaviHeld = false          // NAVI=1 is needed for the route (MetaRelay)
+    private var mediaPaused = false            // MEDIA on the HU is on PAUSE (STOP not sent yet)
+    private var mediaGuard = false             // TTS_STOP already went out, waiting +300 ms before MEDIA control packets
+    private var pendingMediaPause = false      // desired MEDIA state = paused, applied after TTS
     private var voice = false
     private var mediaGateDrops = 0L
     private var ttsPackets = 0
 
-    /** MEDIA инициализирован на ГУ и играет (для ответа на MODULE_CONTROL MUSIC). */
+    /**
+     * MEDIA is initialized on the HU and playing: the reply to MODULE_CONTROL MUSIC. When the audio does not go through
+     * CarLife it is always false: MUSIC=1 would make the HU leave the source the phone is really heard on.
+     */
     val isMediaInited: Boolean @Synchronized get() = audioInited[CarlifeAudio.CH_MEDIA] == true
 
-    /** Ответ на MODULE_CONTROL MUSIC: звук по USB - по MEDIA INIT, иначе по состоянию плеера AA (ch9). */
-    val musicActive: Boolean @Synchronized get() = isMediaInited || (!audioViaUsb && meta.playing)
-
-    // --- метаданные AA (ch9/ch10) -> CarLife MEDIA_INFO / PROGRESS / NAVI_NEXT_TURN_INFO ---
+    // --- AA metadata (ch9/ch10) -> CarLife MEDIA_INFO / PROGRESS / NAVI_NEXT_TURN_INFO ---
     private val meta = MetaRelay(
         log = log,
         clockMs = clockMs,
@@ -477,41 +544,54 @@ class AaBridgeCore(
 
     val metaRelay: MetaRelay get() = meta
 
-    /** Звук идёт по USB: включён в UI и ГУ не просит Bluetooth. Читает AapOptions.sdProvider (какие синки объявлять). */
+    /**
+     * Audio goes over USB: enabled in the UI and the HU does not ask for Bluetooth. Read by AapOptions.sdProvider
+     * (which sinks to announce).
+     */
     val audioViaUsb: Boolean get() = usbAudioEnabled && !btAudio
 
     val activeSource: Source @Synchronized get() = active
     val currentPlaceholderText: String @Synchronized get() = placeholderText
     val isCarlifeStarted: Boolean @Synchronized get() = carlifeStarted
 
-    /** Есть живая (не закрытая) CarLife-сессия: USB подключён. Читается без блокировки. */
+    /** There is a live (not closed) CarLife session: USB connected. Read without locking. */
     val hasCarlifeLink: Boolean get() = link !== NoLink
 
     /**
-     * Сменить текст заглушки на ГУ («Запускаю сервер...», «Разблокируйте телефон»); когда уже идёт видео AA, не трогаем.
-     * Запоминается и для будущей CarLife-сессии.
+     * Change the placeholder text on the HU ("Starting server...", "Unlock the phone"); left alone once AA video is
+     * running. Also remembered for a future CarLife session.
      */
     @Synchronized
     fun showStatus(text: String) {
         if (active == Source.AA || text == placeholderText) return
         placeholderText = text
         link.showPlaceholder(text)
-        log("BRIDGE заглушка: '$text'", true)
+        log("BRIDGE placeholder: '$text'", true)
     }
 
-    // --- микрофон AA: запрос открыл телефон, звук берём у ГУ (CarLife VR) или с микрофона телефона ---
-    /** Режим микрофона читается в момент каждого open: переключатель в UI действует сразу. */
+    // --- AA microphone: the phone opened the request, audio is taken from the HU (CarLife VR) or the phone's
+    // microphone ---
+    /** The microphone mode is read on every open: the UI switch takes effect immediately. */
     @Volatile var micModeProvider: () -> MicMode = { MicMode.AUTO }
-    /** Состояние звонка на телефоне (AudioManager.mode): на [huVwCns2Delphi] перемотка руля на время звонка = принять/положить. */
+    /**
+     * Call state on the phone (AudioManager.mode): on [huVwCns2Delphi] the wheel seek buttons answer/hang up during a
+     * call.
+     */
     @Volatile var phoneCallProvider: () -> PhoneCall = { PhoneCall.IDLE }
 
-    /** Состояние звонка из TelephonyManager (CarLifeSession.onCallState); null = телефония не сообщала (нет READ_PHONE_STATE) - тогда [phoneCallProvider]. */
+    /**
+     * Call state from TelephonyManager (CarLifeSession.onCallState); null = telephony has not reported (no
+     * READ_PHONE_STATE) - then [phoneCallProvider].
+     */
     @Volatile private var telephonyCall: PhoneCall? = null
 
-    /** Звонок: телефония приоритетнее AudioManager.mode (RINGING приходит раньше, чем mode станет RINGTONE). */
+    /** Call: telephony takes precedence over AudioManager.mode (RINGING arrives before mode becomes RINGTONE). */
     private fun currentCall(): PhoneCall = telephonyCall ?: phoneCallProvider()
 
-    /** Микрофон телефона (AudioRecord); null = нет. Один экземпляр на всё время: router вызывает start/stop по очереди. */
+    /**
+     * Phone microphone (AudioRecord); null = none. One instance for the whole time: the router calls start/stop in
+     * turn.
+     */
     @Volatile var phoneMic: PhoneMic? = null
 
     private val micTimer: ScheduledExecutorService by lazy {
@@ -537,12 +617,13 @@ class AaBridgeCore(
 
     override fun onMicClose(why: String) = mic.close(why)
 
-    /** PCM микрофона ГУ (VR 0x00058001, тело сообщения) -> AA. */
+    /** HU microphone PCM (VR 0x00058001, message body) -> AA. */
     fun onCarlifeMicData(pcm: ByteArray) = mic.onHuData(pcm)
 
     /**
-     * Вызвать при старте CarLife-сессии: заглушка. Если AA уже жива и играет (USB вернулся в grace-окно),
-     * текст «ждём кадр» вместо «запустите сервер», а ключевой кадр уйдёт на CarLife START.
+     * Call when a CarLife session starts: placeholder. If AA is already alive and playing (USB came back within the
+     * grace window), the text is "waiting for a frame" instead of "start the server", and the keyframe goes out on
+     * CarLife START.
      */
     @Synchronized
     fun attach(link: CarlifeLink) {
@@ -554,25 +635,27 @@ class AaBridgeCore(
         exitPending = false
         huPausedAa = false
         callPausedAa = false
-        telephonyCall = null                   // CarLifeSession.calls пришлёт текущее состояние заново
+        telephonyCall = null                   // CarLifeSession.calls will send the current state again
         resumeOnHuMusic = false
         lastHuResumeMs = NEVER
         gotIdr = false
-        huDesayG6S = false                    // HU_INFO / STATISTIC_INFO придут заново в этой сессии
-        huVw20082120 = false                   // HU_INFO / STATISTIC_INFO придут заново в этой сессии
-        huHonda = false                        // STATISTIC_INFO придёт заново в этой сессии
+        huDesayG6S = false                    // HU_INFO / STATISTIC_INFO will arrive again in this session
+        huVw20082120 = false                   // HU_INFO / STATISTIC_INFO will arrive again in this session
+        huHonda = false                        // STATISTIC_INFO will arrive again in this session
         naviSubscriptionControlSeen = false
-        huVwBt1420 = false                     // HU_INFO придёт заново в этой сессии
-        huVw20082138 = false                   // HU_INFO / STATISTIC_INFO придут заново в этой сессии
+        huVwBt1420 = false                     // HU_INFO will arrive again in this session
+        huVw20082138 = false                   // HU_INFO / STATISTIC_INFO will arrive again in this session
         vwIdName = null
         vwIdChannel = null
-        huHyundaiCn7 = false                   // HU_INFO придёт заново в этой сессии
-        huPioneerRm56 = false                  // HU_INFO придёт заново в этой сессии
-        huHonda20772121 = false                // HU_INFO / STATISTIC_INFO придут заново в этой сессии
-        huMazda20622111 = false                // STATISTIC_INFO придёт заново в этой сессии
-        huMobisNx4c = false                    // HU_INFO / STATISTIC_INFO придут заново в этой сессии
-        huVwCns2Delphi = false                 // STATISTIC_INFO придёт заново в этой сессии
-        huIdleVideoHeartbeat = false           // STATISTIC_INFO придёт заново в этой сессии
+        huHyundaiCn7 = false                   // HU_INFO will arrive again in this session
+        huPioneerRm56 = false                  // HU_INFO will arrive again in this session
+        huHonda20772121 = false                // HU_INFO / STATISTIC_INFO will arrive again in this session
+        huMazda20622111 = false                // STATISTIC_INFO will arrive again in this session
+        huMobisNx4c = false                    // HU_INFO / STATISTIC_INFO will arrive again in this session
+        huVwCns2Delphi = false                 // STATISTIC_INFO will arrive again in this session
+        huIdleVideoHeartbeat = false           // STATISTIC_INFO will arrive again in this session
+        btAudio = false                        // FEATURE_CONFIG will arrive again in this session
+        featureConfigSeen = false
         vrReply = false
         touchDecimator.reset()
         touchDecimationLogged = 1
@@ -582,7 +665,7 @@ class AaBridgeCore(
         h295LastTrigger = NEVER
         h295LastTouchAt = NEVER
         sessionKickDone = false
-        spliceCancel("новая CarLife-сессия")
+        spliceCancel("new CarLife session")
         latStats.resetSession()
         mediaRateLogged = MEDIA_RATE
         mediaChunkLogged = CarlifeAudio.MAX_CHUNK
@@ -591,31 +674,29 @@ class AaBridgeCore(
         if (aaVideoSeen) placeholderText = waitingText
         meta.onAttach()
         link.showPlaceholder(placeholderText)
-        log("BRIDGE CarLife-сессия подключена: источник = заглушка '$placeholderText' (AA ${if (aaVideoSeen) "жива" else "нет видео"})", true)
+        log("BRIDGE CarLife session connected: source = placeholder '$placeholderText' (AA ${if (aaVideoSeen) "alive" else "no video"})", true)
     }
 
-    // --- события CarLife ---
+    // --- CarLife events ---
     @Synchronized
     fun onCarlifeStart() {
-        // Desay G6S (Mazda) шлёт START без PAUSE на каждое нажатие NAVI/MEDIA: звук уже идёт, повторный INIT
-        // посреди трека рвёт его на ГУ (лог 2026-10-11). Звук сбрасываем только на первом START и после PAUSE.
+        // Video START/PAUSE control the picture only: music and prompts keep their own INIT/DATA/STOP, also while the
+        // camera or the HU's own screen is shown. A repeated INIT mid-track breaks the audio on the HU (Desay G6S sends
+        // START on every NAVI/MEDIA press, log 2026-10-11), so the audio is reset only on the first START.
+        val newSession = !carlifeStarted
         val warm = carlifeStarted && !carlifePaused
-        // Воздух, возврат после PAUSE: декодер всю паузу ел кадры AA (гейт выкидывал только выход энкодера), его
-        // состояние живо. Не ждём IDR от AA (цикл VideoFocus, 0.2-2 с тишины), а сразу берём IDR у энкодера.
-        // VW BT 1420 (лог Павла 2026-10-16) закрывал сокет через 0.16-0.42 с после такого START. Только для него:
-        // остальные ГУ (Mazda G6S по воздуху, задний ход) - как было, через IDR от AA.
+        // Wireless, resuming after PAUSE: the decoder ate AA frames during the whole pause (the gate dropped only
+        // encoder output), its state is alive. Do not wait for an IDR from AA (the VideoFocus cycle, 0.2-2 s of
+        // silence), take an IDR from the encoder right away. VW BT 1420 (a tester's log 2026-10-16) closed the socket
+        // 0.16-0.42 s after such a START. Only for it: other HUs (Mazda G6S wireless, reverse gear) - as before, via an
+        // IDR from AA.
         val resume = AIR_WARM_RESUME_ENABLED && huVwBt1420 && link.isAir && carlifeStarted && carlifePaused &&
             transcodeEnabled && transcoder != null && gotIdr && active == Source.AA
-        // START после PAUSE - та же живая сессия: отложенный TTS STOP шлём сразу, иначе resetAudio его съест,
-        // ГУ так и держит канал подсказок открытым и глушит музыку до следующей подсказки (h482, ix35 HSAE).
-        if (carlifeStarted && carlifePaused && ttsStopTimer.pending) {
-            log("BRIDGE CarLife START после PAUSE: отложенный TTS STOP шлю сразу", true)
-            stopAudio(CarlifeAudio.CH_TTS)
-        }
+        if (carlifePaused) firstFrameWaitSince = clockMs()
         carlifeStarted = true
         carlifePaused = false
-        if (warm) log("BRIDGE CarLife START без PAUSE: звук не трогаю, INIT не повторяю", true)
-        else resetAudio()                      // новый START: MEDIA/TTS init заново на первом пакете
+        if (newSession) resetAudio()           // the first START: MEDIA/TTS init again on the first packet
+        else log("BRIDGE CarLife START ${if (warm) "without" else "after"} PAUSE: keeping the audio streams and a delayed TTS STOP (h482)", true)
         if (desktopSurfaceEnabled) {
             startTranscoder()
             if (!warm) meta.onCarlifeStart()
@@ -623,11 +704,11 @@ class AaBridgeCore(
         }
         if (resume) {
             lastKeyframeRequest = NEVER
-            log("BRIDGE CarLife START после PAUSE (воздух): декодер жив, сразу IDR энкодера, AA не жду", true)
+            log("BRIDGE CarLife START after PAUSE (over the air): the decoder is alive, an encoder IDR right away, not waiting for AA", true)
             startTranscoder()
             outputEnabled = true
             if (!warm) meta.onCarlifeStart()
-            if (huPausedAa) log("BRIDGE CarLife START: AA на паузе после ухода ГУ на свой источник, музыку не запускаю", true)
+            if (huPausedAa) log("BRIDGE CarLife START: AA is paused after the HU switched to its own source, not starting music", true)
             return
         }
         gotIdr = false
@@ -635,46 +716,52 @@ class AaBridgeCore(
         spsCropKickAt = NEVER
         waitSince = if (aaVideoSeen) clockMs() - KEYFRAME_WAIT_MS else 0L
         lastKeyframeRequest = NEVER
-        log("BRIDGE CarLife START: источник=$active, AA видео ${if (aaVideoSeen) "идёт, запрашиваю ключевой кадр" else "ещё нет"}", true)
+        log("BRIDGE CarLife START: source=$active, AA video ${if (aaVideoSeen) "is running, requesting a key frame" else "is not there yet"}", true)
         if (transcodeEnabled) startTranscoder()
-        else log("BRIDGE видео: режим passthrough (H.264 AA как есть)", true)
+        else log("BRIDGE video: passthrough mode (the AA H.264 as is)", true)
         if (aaVideoSeen) {
-            // AA уже играет (тёплая сессия): не ждать тик, сразу цикл NATIVE -> PROJECTED (декодеру нужен IDR от AA)
+            // AA is already playing (warm session): do not wait for the tick, run the NATIVE -> PROJECTED cycle right
+            // away (the decoder needs an IDR from AA)
             lastKeyframeRequest = clockMs()
             keyframeRequests++
             peer?.requestKeyFrame()
         }
         if (!warm) meta.onCarlifeStart()
-        // play на START не шлём: звук CarLife сразу отбирает у ГУ радио, а слушать радио под навигацию - сценарий (h33).
-        // Вернуть музыку - только по явному MUSIC=1 от ГУ (onCarlifeMusicControl).
-        if (huPausedAa) log("BRIDGE CarLife START: AA на паузе после ухода ГУ на свой источник, музыку не запускаю", true)
+        // no play on START: CarLife audio immediately takes the radio away from the HU, and listening to the radio
+        // during navigation is a real scenario (h33). Music comes back only on an explicit MUSIC=1 from the HU
+        // (onCarlifeMusicControl).
+        if (huPausedAa) log("BRIDGE CarLife START: AA is paused after the HU switched to its own source, not starting music", true)
     }
 
     /**
-     * MODULE_CONTROL MUSIC от ГУ; ответ - MODULE_STATUS MUSIC. status=0 - ГУ ушло на свой источник (радио): Desay G6S
-     * (Mazda) шлёт его после PAUSE, другие ГУ - без PAUSE. Плеер AA на паузу, хвост его буфера не пересылаем до
-     * следующего play, отвечаем MUSIC=0 - иначе ГУ видит CarLife-музыку активной и спорит с радио.
-     * Хвост держим и когда AA уже на паузе (Honda: MUSIC=0 после паузы ассистентом, хвост буфера давал MEDIA INIT
-     * через 40 мс), и MUSIC=0 отвечаем, даже если MEDIA PAUSE отложен до конца TTS (лог Егора 2026-10-13).
+     * MODULE_CONTROL MUSIC from the HU; the reply is MODULE_STATUS MUSIC. status=0 - the HU switched to its own source
+     * (radio): Desay G6S (Mazda) sends it after PAUSE, other HUs without PAUSE. Pause the AA player, do not forward its
+     * buffer tail until the next play, reply MUSIC=0 - otherwise the HU sees CarLife music as active and fights with
+     * the radio. The tail is held even when AA is already paused (Honda: MUSIC=0 after a pause by the assistant, the
+     * buffer tail produced MEDIA INIT 40 ms later), and MUSIC=0 is replied even if MEDIA PAUSE is deferred until the
+     * end of TTS (the owner's log 2026-10-13).
      *
-     * status=1 - Desay G6S вернулся на CarLife-музыку (пачка 10-20 MUSIC=1 рядом с START). После нашей паузы это выбор
-     * пользователя на ГУ: AA KEYCODE 126 и MUSIC=1 на всю пачку (лог h214 2026-10-17). Простой возврат на карту
-     * (NAVI) приходит без MUSIC=1 - там радио не трогаем. Свежая сессия тоже шлёт MUSIC=1, но паузы нашей там нет.
+     * status=1 - Desay G6S went back to CarLife music (a burst of 10-20 MUSIC=1 around START). After our pause this is
+     * the user's choice on the HU: AA KEYCODE 126 and MUSIC=1 for the whole burst (log h214 2026-10-17). A plain return
+     * to the map (NAVI) comes without MUSIC=1 - the radio is left alone there. A fresh session also sends MUSIC=1, but
+     * there is no pause of ours there.
      */
     @Synchronized
     fun onCarlifeMusicControl(status: Int?): Boolean {
+        // MUSIC is about the CarLife input; the same player may be heard over Bluetooth, and must not be paused then
+        if (!audioViaUsb) return false
         if (HU_MUSIC_FOLLOW_ENABLED && status == 0 && carlifeStarted) {
             val p = peer
             if (meta.playing && !huPausedAa && p != null) {
-                log("BRIDGE ГУ ушло на свой источник (MUSIC=0${if (carlifePaused) " после PAUSE" else ""}): AA KEYCODE $KEYCODE_MEDIA_PAUSE, MEDIA на паузу", true)
+                log("BRIDGE the HU switched to its own source (MUSIC=0${if (carlifePaused) " after PAUSE" else ""}): AA KEYCODE $KEYCODE_MEDIA_PAUSE, MEDIA paused", true)
                 sendPauseKey(p)
                 resumeOnHuMusic = true
             } else if (!huPausedAa) {
-                log("BRIDGE ГУ ушло на свой источник (MUSIC=0), AA не играет: хвост MEDIA не пересылаю до play", true)
+                log("BRIDGE the HU switched to its own source (MUSIC=0), AA is not playing: not forwarding the MEDIA tail until play", true)
                 resumeOnHuMusic = false
             }
             huPausedAa = true
-            requestMediaPause("ГУ MODULE_CONTROL MUSIC=0")
+            requestMediaPause("HU MODULE_CONTROL MUSIC=0")
             return false
         }
         if (HU_MUSIC_RESUME_ENABLED && status == 1 && huDesayG6S) {
@@ -685,14 +772,14 @@ class AaBridgeCore(
                 callPausedAa = false
                 resumeOnHuMusic = false
                 lastHuResumeMs = now
-                lastUserInputMs = now              // выбор источника на ГУ - ввод пользователя, BT-гард его не перебивает
-                log("BRIDGE ГУ вернулось на CarLife-музыку (MUSIC=1) после нашей паузы: AA KEYCODE $KEYCODE_MEDIA_PLAY", true)
+                lastUserInputMs = now              // choosing the source on the HU is user input, the BT guard does not override it
+                log("BRIDGE the HU returned to CarLife music (MUSIC=1) after our pause: AA KEYCODE $KEYCODE_MEDIA_PLAY", true)
                 p.sendKey(KEYCODE_MEDIA_PLAY)
                 return true
             }
-            if (now - lastHuResumeMs < HU_RESUME_ANSWER_MS) return true   // пачка MUSIC=1, пока AA раскачивается
+            if (now - lastHuResumeMs < HU_RESUME_ANSWER_MS) return true   // a burst of MUSIC=1 while AA spins up
         }
-        return musicActive
+        return isMediaInited
     }
 
     private fun sendPauseKey(p: AaPeer) {
@@ -700,18 +787,21 @@ class AaBridgeCore(
         p.sendKey(KEYCODE_MEDIA_PAUSE)
     }
 
-    /** BT_HFP_CONNECTION от ГУ: state=2 - телефон подключился к ГУ по Bluetooth (0 - отключился). */
+    /** BT_HFP_CONNECTION from the HU: state=2 - the phone connected to the HU over Bluetooth (0 - disconnected). */
     @Synchronized
     fun onHuBtHfpConnection(state: Int?) {
         if (state == 2) {
             lastHfpConnectMs = clockMs()
-            log("BRIDGE ГУ: BT HFP подключён (автоплей AA в ближайшие $BT_AUTOPLAY_WINDOW_MS мс не снимет паузу)", true)
+            log("BRIDGE HU: BT HFP connected (AA autoplay within the next $BT_AUTOPLAY_WINDOW_MS ms will not lift the pause)", true)
         } else {
-            log("BRIDGE ГУ: BT HFP состояние=$state", true)
+            log("BRIDGE HU: BT HFP state=$state", true)
         }
     }
 
-    /** AA снова заиграл сам (play пользователя): звук опять пересылаем. После BT HFP без ввода с ГУ это автоплей - паузу держим. */
+    /**
+     * AA started playing again by itself (user play): audio is forwarded again. After BT HFP with no input from the HU
+     * this is autoplay - keep the pause.
+     */
     private fun releaseHuPause(why: String) {
         if (!huPausedAa) return
         val now = clockMs()
@@ -719,7 +809,7 @@ class AaBridgeCore(
         if (BT_AUTOPLAY_GUARD_ENABLED && p != null && now - lastHfpConnectMs < BT_AUTOPLAY_WINDOW_MS &&
             now - lastUserInputMs > USER_INPUT_WINDOW_MS) {
             if (now - lastPauseKeyMs >= REPAUSE_MIN_MS) {
-                log("BRIDGE $why через ${now - lastHfpConnectMs} мс после BT HFP без ввода пользователя: автоплей, снова KEYCODE $KEYCODE_MEDIA_PAUSE", true)
+                log("BRIDGE $why ${now - lastHfpConnectMs} ms after BT HFP without user input: autoplay, KEYCODE $KEYCODE_MEDIA_PAUSE again", true)
                 sendPauseKey(p)
             }
             return
@@ -727,10 +817,10 @@ class AaBridgeCore(
         huPausedAa = false
         callPausedAa = false
         resumeOnHuMusic = false
-        log("BRIDGE $why: MEDIA снова пересылаю", true)
+        log("BRIDGE $why: forwarding MEDIA again", true)
     }
 
-    private fun ago(t: Long): String = if (t == NEVER) "не было" else "${clockMs() - t} мс назад"
+    private fun ago(t: Long): String = if (t == NEVER) "never" else "${clockMs() - t} ms ago"
 
     /** Queue DONE under the same lock as route changes. Honda starts TBT only on a subsequent NAVI=1. */
     @Synchronized
@@ -740,11 +830,11 @@ class AaBridgeCore(
         if (carlifeStarted && meta.routeActive && routeNaviHeld && naviSent &&
             from.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 1)) {
             naviRaised()
-            log("BRIDGE Honda: повторяю NAVI=1 после подтверждения поддержки навигации, жду START", false)
+            log("BRIDGE Honda: repeating NAVI=1 after navigation support was confirmed, waiting for START", false)
         }
     }
 
-    /** CARLIFE_DATA_SUBSCRIBE_START (on=true) / STOP от ГУ; moduleID подписки: 0 навигация, 2 музыка. */
+    /** CARLIFE_DATA_SUBSCRIBE_START (on=true) / STOP from the HU; subscription moduleID: 0 navigation, 2 music. */
     @Synchronized
     fun onCarlifeSubscribe(moduleIds: List<Int>, on: Boolean, from: CarlifeLink = link) {
         if (from !== link) return
@@ -752,60 +842,82 @@ class AaBridgeCore(
         for (id in moduleIds) meta.onSubscribe(id, on)
     }
 
-    /** CHANGE_MD_THEME от ГУ (h294): тёмная -> ночной режим AA, светлая -> день; авто (2) и прочее - день. */
+    /** CHANGE_MD_THEME from the HU (h294): dark -> AA night mode, light -> day; auto (2) and anything else - day. */
     fun onCarlifeTheme(mode: Int?) {
-        val m = mode ?: return log("BRIDGE CHANGE_MD_THEME без themeModes, тему не меняю", true)
+        val m = mode ?: return log("BRIDGE CHANGE_MD_THEME without themeModes, not changing the theme", true)
         val prev = huTheme
         huTheme = m
         val night = m == THEME_DARK
-        log("BRIDGE тема ГУ $prev -> $m (${themeName(m)}): AA night=$night${if (peer == null) ", AA не подключён, отдам при подключении" else ""}", true)
+        log("BRIDGE HU theme $prev -> $m (${themeName(m)}): AA night=$night${if (peer == null) ", AA is not connected, will send it on connection" else ""}", true)
         peer?.sendNightMode(night)
     }
 
-    /** VIDEO_ENCODER_PAUSE от ГУ: следующий START - полный, со сбросом звука. */
+    /** VIDEO_ENCODER_PAUSE from the HU: the next START is a full one, with an audio reset. */
     @Synchronized
     fun onCarlifePause() {
         carlifePaused = true
         if (desktopSurfaceEnabled) outputEnabled = false
         if (exitPending) {
-            // ГУ ушёл с CarLife после нашего GO_TO_DESKTOP: говорим AA, что проекции нет (NATIVE), возврат - через START
+            // The HU left CarLife after our GO_TO_DESKTOP: tell AA there is no projection (NATIVE), return is via START
             exitPending = false
-            log("BRIDGE ГУ вышел из CarLife (PAUSE) после «Выйти»: AA VideoFocus NATIVE", true)
+            log("BRIDGE the HU left CarLife (PAUSE) after \"Exit\": AA VideoFocus NATIVE", true)
             peer?.sendVideoFocusNative()
         }
     }
 
-    /** Плитка «Выйти» в AA: VIDEO_FOCUS_REQUEST NATIVE. Просим ГУ на рабочий стол; NATIVE для AA - когда ГУ пришлёт PAUSE. */
+    /**
+     * The "Exit" tile in AA: VIDEO_FOCUS_REQUEST NATIVE. Ask the HU to go to its desktop; NATIVE for AA - when the HU
+     * sends PAUSE.
+     */
     @Synchronized
     override fun onAaNativeFocusRequest() {
         if (link === NoLink || !carlifeStarted) {
-            log("BRIDGE AA: «Выйти» (VIDEO_FOCUS NATIVE) проигнорирован: CarLife ${if (link === NoLink) "не подключён" else "ещё не START"}", true)
+            log("BRIDGE AA: \"Exit\" (VIDEO_FOCUS NATIVE) ignored: CarLife ${if (link === NoLink) "is not connected" else "has had no START yet"}", true)
             return
         }
-        log("BRIDGE AA: «Выйти» (VIDEO_FOCUS NATIVE) -> CarLife GO_TO_DESKTOP", true)
+        log("BRIDGE AA: \"Exit\" (VIDEO_FOCUS NATIVE) -> CarLife GO_TO_DESKTOP", true)
         exitPending = true
         link.goToDesktop()
-        // AA ждёт ответа на NATIVE с чёрной областью лаунчера. Desay G6S (Mazda) не шлёт ни PAUSE на выходе, ни START
-        // на возврате (лог 2026-10-12), так что ответ сразу: цикл NATIVE -> PROJECTED возвращает AA на главный экран.
+        // AA waits for a reply to NATIVE with a black launcher area. Desay G6S (Mazda) sends neither PAUSE on exit nor
+        // START on return (log 2026-10-12), so reply right away: the NATIVE -> PROJECTED cycle returns AA to the home
+        // screen.
         lastKeyframeRequest = clockMs()
         keyframeRequests++
         peer?.requestKeyFrame()
     }
 
-    /** FEATURE_CONFIG ГУ разобран; mode = значение AUDIO_TRANSMISSION_MODE (null - ключа нет). */
-    fun onHuFeatureConfig(audioTransmissionMode: Int?) {
-        featureConfigSeen = true
-        if (audioTransmissionMode == CarlifeAudio.AUDIO_MODE_BT) {
-            btAudio = true
-            log("BRIDGE !!!!!! ГУ: AUDIO_TRANSMISSION_MODE=1 (звук по Bluetooth). Звук по USB НЕ шлю, AA-звук остаётся на телефоне (синки MEDIA/SPEECH не объявляю)", true)
+    /** The audio moved to CarLife or away from it: whatever the old route left behind no longer applies. */
+    private fun onAudioRouteChanged() {
+        huPausedAa = false
+        callPausedAa = false
+        resumeOnHuMusic = false
+        lastHuResumeMs = NEVER
+        if (!carlifeStarted) return
+        if (audioViaUsb) {
+            meta.replayActiveMusic("audio is back on CarLife")
         } else {
-            log("BRIDGE AUDIO_TRANSMISSION_MODE=${audioTransmissionMode ?: "нет в списке"}: звук по USB ${if (usbAudioEnabled) "включён" else "выключен в UI"}", true)
+            link.dropQueuedMedia()
+            stopAllAudio("the audio no longer goes through CarLife")
+        }
+    }
+
+    /** The HU's FEATURE_CONFIG parsed; mode = the AUDIO_TRANSMISSION_MODE value (null - no key). */
+    @Synchronized
+    fun onHuFeatureConfig(audioTransmissionMode: Int?) {
+        val before = audioViaUsb
+        if (audioTransmissionMode != null) btAudio = audioTransmissionMode == CarlifeAudio.AUDIO_MODE_BT
+        if (before != audioViaUsb) onAudioRouteChanged()
+        featureConfigSeen = true
+        if (btAudio) {
+            log("BRIDGE !!!!!! HU: AUDIO_TRANSMISSION_MODE=1 (audio over Bluetooth). NOT sending audio over USB, AA audio stays on the phone (the MEDIA/SPEECH sinks are not announced)", true)
+        } else {
+            log("BRIDGE AUDIO_TRANSMISSION_MODE=${audioTransmissionMode ?: "not in the list"}: audio over USB ${if (usbAudioEnabled) "on" else "off in the UI"}", true)
         }
     }
 
     /**
-     * HU_INFO ГУ разобран: Desay G6S опознаём по производителю и модели (другие ГУ Desay SV под запрет не попадают),
-     * Hyundai CN7 - по product.
+     * The HU's HU_INFO parsed: Desay G6S is recognized by manufacturer and model (other Desay SV HUs are not
+     * restricted), Hyundai CN7 by product.
      */
     fun onHuInfo(manufacturer: String?, model: String?, product: String? = null, board: String? = null) {
         if (board == MOBIS_BOARD || model == MOBIS_BOARD) enableMobisNx4c()
@@ -815,42 +927,44 @@ class AaBridgeCore(
         updateVwId()
         if (product == HYUNDAI_CN7_PRODUCT) huHyundaiCn7 = true
         if (manufacturer == PIONEER_MANUFACTURER && model == PIONEER_RM56_MODEL) {
-            if (!huPioneerRm56) log("BRIDGE ГУ Pioneer RM56E8B: потолок ${PIONEER_RM56_CEILING_BPS / 1000} кбит/с, fps ≤ $PIONEER_RM56_MAX_FPS", true)
+            if (!huPioneerRm56) log("BRIDGE Pioneer RM56E8B HU: ceiling ${PIONEER_RM56_CEILING_BPS / 1000} kbit/s, fps ≤ $PIONEER_RM56_MAX_FPS", true)
             huPioneerRm56 = true
-            // в passthrough потолок и fps не работают (h277 test1); BridgeService вернёт поле к настройке на следующей сессии
+            // in passthrough the ceiling and fps do not work (h277 test1); BridgeService returns the field to the
+            // setting in the next session
             if (!transcodeEnabled) {
                 transcodeEnabled = true
-                log("BRIDGE ГУ Pioneer RM56E8B: passthrough отключаю, перекодирование принудительно", true)
+                log("BRIDGE Pioneer RM56E8B HU: turning passthrough off, transcoding is forced", true)
             }
         }
     }
 
     /**
-     * Hyundai Tucson NX4 (Mobis CCNC, h242). Флаг включается как можно раньше (HU_INFO, запасной признак - канал
-     * STATISTIC_INFO), потому что часть реакций (запись AOA, auth, BT) нужна до STATISTIC_INFO. Прямой проброс под
-     * флагом не используем: энкодер Baidu (20 fps, VBR, 3,84 Мбит/с) есть только в перекодировании.
+     * Hyundai Tucson NX4 (Mobis CCNC, h242). The flag is set as early as possible (HU_INFO, with the STATISTIC_INFO
+     * channel as the fallback sign), because some reactions (AOA writes, auth, BT) are needed before STATISTIC_INFO.
+     * Direct passthrough is not used under the flag: the Baidu encoder (20 fps, VBR, 3.84 Mbit/s) exists only in
+     * transcoding.
      */
     private fun enableMobisNx4c() {
         if (huMobisNx4c) return
         huMobisNx4c = true
-        log("MOBIS CCNC: режим Baidu включён", true)
+        log("MOBIS CCNC: Baidu mode is on", true)
         if (!transcodeEnabled) {
             transcodeEnabled = true
-            log("BRIDGE ГУ Mobis CCNC: passthrough отключаю, перекодирование принудительно", true)
+            log("BRIDGE Mobis CCNC HU: turning passthrough off, transcoding is forced", true)
         }
     }
 
-    private var vwIdName: String? = null       // HU_INFO manufacturer = BT-имя ГУ ("VW BT NNNN", цифры свои у каждой машины)
-    private var vwIdChannel: String? = null    // STATISTIC_INFO channel = прошивка ГУ
+    private var vwIdName: String? = null       // HU_INFO manufacturer = the HU's BT name ("VW BT NNNN", the digits differ per car)
+    private var vwIdChannel: String? = null    // STATISTIC_INFO channel = HU firmware
 
-    /** «Мой автомобиль» = VW ID. UNYX: потолок по размеру IDR и без опознания ГУ. BridgeService ставит на каждую сессию. */
+    /** "My car" = VW ID. UNYX: a cap by IDR size and no HU recognition. BridgeService sets it for every session. */
     @Volatile var carVwId = false
 
     /**
-     * VW ID - прошивка 20082138 с любым BT-именем, кроме VW BT 1420 (Павел: 8 Мбит/с по воздуху и USB без обрывов,
-     * лог 2026-10-16); имя ждём, чтобы отличить Павла. Встречались "VW BT 1538" (h196) и "VW BT 4370" (ID. UNYX, 26.10.2026).
-     * Прочие прошивки - строго парой из [VW_ID_IDR_LIMIT_HUS]: 20082128 + "VW BT 9491" (ID.6 Crozz, 24.10.2026).
-     * Пресет [carVwId] включает потолок сам.
+     * VW ID - firmware 20082138 with any BT name except VW BT 1420 (a tester: 8 Mbit/s wireless and USB without drops,
+     * log 2026-10-16); we wait for the name to tell that tester apart. Seen so far: "VW BT 1538" (h196) and "VW BT
+     * 4370" (ID. UNYX, 26.10.2026). Other firmware - strictly as a pair from [VW_ID_IDR_LIMIT_HUS]: 20082128 + "VW BT
+     * 9491" (ID.6 Crozz, 24.10.2026). The [carVwId] preset turns the cap on by itself.
      */
     private fun updateVwId() {
         val was = huVw20082138
@@ -859,36 +973,42 @@ class AaBridgeCore(
         huVw20082138 = carVwId || (name != null && channel != null && name != VW_BT_1420_MANUFACTURER &&
             (channel == VW_20082138_CHANNEL || channel == VW_ID_IDR_LIMIT_HUS[name]))
         if (huVw20082138 && !was) {
-            val why = if (carVwId) "пресет VW ID. UNYX" else "$channel, $name"
-            log("BRIDGE ГУ VW ID ($why): потолок битрейта по размеру IDR", true)
+            val why = if (carVwId) "VW ID. UNYX preset" else "$channel, $name"
+            log("BRIDGE VW ID HU ($why): bitrate ceiling by IDR size", true)
         }
     }
 
-    /** STATISTIC_INFO ГУ разобран: запасной признак Desay G6S и признак VW 20082120 - канал сборки прошивки. */
+    /**
+     * The HU's STATISTIC_INFO parsed: the fallback sign of Desay G6S and the sign of VW 20082120 is the firmware build
+     * channel.
+     */
     fun onHuStatistic(channel: String?) {
         if (channel == MOBIS_NX4C_CHANNEL) enableMobisNx4c()
         if (channel == DESAY_G6S_CHANNEL) huDesayG6S = true
         if (channel == HONDA_20772121_CHANNEL || channel == HONDA_20832125_CHANNEL) huHonda20772121 = true
         if (channel == MAZDA_20622111_CHANNEL && !huMazda20622111) {
             huMazda20622111 = true
-            log("BRIDGE ГУ Mazda 20622111: VIDEO_DATA режу на куски ≤ $MAZDA_20622111_MAX_VIDEO_PACKET Б, потолок ${MAZDA_20622111_CEILING_BPS / 1000} кбит/с", true)
+            log("BRIDGE Mazda 20622111 HU: cutting VIDEO_DATA into chunks ≤ $MAZDA_20622111_MAX_VIDEO_PACKET B, ceiling ${MAZDA_20622111_CEILING_BPS / 1000} kbit/s", true)
         }
         if (channel == VW_20082120_CHANNEL || channel == VW_CNS3_20082122_CHANNEL || channel == VW_CNS3_20082134_CHANNEL ||
             channel == VW_CNS2_20082114_CHANNEL || channel == SKODA_CNS3_21290002_CHANNEL) huVw20082120 = true
         if (channel == VW_CNS2_20082114_CHANNEL || channel == SKODA_CNS3_21290002_CHANNEL) huIdleVideoHeartbeat = true
         if (channel == VW_CNS2_20082114_CHANNEL && !huVwCns2Delphi) {
             huVwCns2Delphi = true
-            log("BRIDGE ГУ VW CNS2 Delphi 20082114: ответ ассистента в канал VR, антидребезг кнопки голоса", true)
+            log("BRIDGE VW CNS2 Delphi 20082114 HU: the assistant's reply goes to the VR channel, voice button debounce", true)
         }
         if (isHondaChannel(channel) && !huHonda) {
             huHonda = true
-            log("BRIDGE ГУ Honda (channel $channel): roadName под приборку, стрелки после SUBSCRIBE_START, перевзвод NAVI 0->1", true)
+            log("BRIDGE Honda HU (channel $channel): roadName for the cluster, arrows after SUBSCRIBE_START, NAVI re-armed 0->1", true)
         }
         vwIdChannel = channel
         updateVwId()
     }
 
-    /** Ушёл MODULE_STATUS NAVI=1 (маршрут / TTS / перевзвод). Honda: ГУ ответит SUBSCRIBE_START - стрелки ждут его. */
+    /**
+     * MODULE_STATUS NAVI=1 went out (route / TTS / re-arm). Honda: the HU replies SUBSCRIBE_START - the arrows wait for
+     * it.
+     */
     private fun naviRaised() {
         naviRaisedAt = clockMs()
         naviShownSinceRaise = false
@@ -896,9 +1016,10 @@ class AaBridgeCore(
     }
 
     /**
-     * Honda: перед первым SHOW (новый маршрут, перестроение) и повторным после тишины приборке нужен переход MODULE_STATUS
-     * NAVI 0->1 (h137, 2026-10-16 20:43:45: NAVI=1 держал TTS, SHOW нового маршрута ушёл без перехода - стрелок не было до
-     * конца поездки). Свежий NAVI=1 (моложе NAVI_REARM_FRESH_MS, стрелок после него не было) не трогаем: переход уже был.
+     * Honda: before the first SHOW (new route, rerouting) and a repeated one after silence the cluster needs a
+     * MODULE_STATUS NAVI 0->1 transition (h137, 2026-10-16 20:43:45: NAVI=1 was held by TTS, the SHOW of a new route
+     * went out without a transition - no arrows until the end of the trip). A fresh NAVI=1 (younger than
+     * NAVI_REARM_FRESH_MS, no arrows after it) is left alone: the transition already happened.
      */
     @Synchronized
     private fun rearmNavi() {
@@ -911,27 +1032,30 @@ class AaBridgeCore(
         if (link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 1)) {
             naviSent = true
             naviRaised()
-            log("BRIDGE CarLife MODULE_STATUS NAVI 0->1 (Honda: перевзвод приборки перед SHOW)", true)
+            log("BRIDGE CarLife MODULE_STATUS NAVI 0->1 (Honda: re-arming the cluster before SHOW)", true)
         }
     }
 
-    /** CarLife-сессия закрыта (USB EIO / detach / Стоп). AA не трогаем; from - закрываемая ссылка, чужую не отцепляем. */
+    /**
+     * CarLife session closed (USB EIO / detach / Stop). AA is left alone; from - the link being closed, someone else's
+     * is not detached.
+     */
     fun onCarlifeClosed(from: CarlifeLink? = null) {
-        if (closeCarlife(from)) mic.onCarlifeLost()      // вне блокировки ядра: роутер микрофона берёт свою
+        if (closeCarlife(from)) mic.onCarlifeLost()      // outside the core lock: the microphone router takes its own
     }
 
     @Synchronized
     private fun closeCarlife(from: CarlifeLink?): Boolean {
         if (from != null && from !== link) {
-            log("BRIDGE закрытие старой CarLife-сессии, текущая уже другая: игнор", false)
+            log("BRIDGE closing an old CarLife session, the current one is already different: ignored", false)
             return false
         }
         carlifeStarted = false
         exitPending = false
         gotIdr = false
-        telephonyCall = null                   // подписка на телефонию закрыта вместе с сессией
+        telephonyCall = null                   // the telephony subscription is closed together with the session
         callPausedAa = false
-        spliceCancel("CarLife закрыт")
+        spliceCancel("CarLife closed")
         resetAudio()
         stopTranscoderAsync()
         active = Source.PLACEHOLDER
@@ -943,15 +1067,12 @@ class AaBridgeCore(
             touchDecimator.reset()
             touchPacer.reset()
         }
-        synchronized(touchLock) {
-            if (desktopInputEnabled && fingers.isNotEmpty()) peer?.let { sendFingers(it, 3, 0, "CANCEL") }
-            fingers.clear()
-        }
-        log("BRIDGE CarLife закрыт (AA ${if (aaVideoSeen) "жива" else "без видео"}, держим)", true)
+        cancelTouch()
+        log("BRIDGE CarLife closed (AA ${if (aaVideoSeen) "alive" else "without video"}, keeping it)", true)
         return true
     }
 
-    /** Палец CarLife-тача: id для AA и последние координаты кадра ГУ. */
+    /** A CarLife touch finger: the id for AA and the last HU frame coordinates. */
     private class Finger(val id: Int, var x: Int, var y: Int) {
         fun set(nx: Int, ny: Int) {
             x = nx
@@ -961,14 +1082,34 @@ class AaBridgeCore(
 
     private val touchLock = Any()
 
-    /** Активные пальцы в порядке индекса MotionEvent ГУ: x,y TOUCH_ACTION - индекс 0, pointerx/pointery - индекс 1. */
+    /**
+     * Active fingers in the order of the HU's MotionEvent index: x,y TOUCH_ACTION - index 0, pointerx/pointery - index
+     * 1.
+     */
     private val fingers = ArrayList<Finger>(2)
 
+    /** What the receiver of the touches has actually been told: one gesture per finger lifetime. */
+    private val touchStream = ProjectionTouchStream()
+
+    private fun emitTouch(action: Int, index: Int, points: List<TouchPoint>) {
+        val p = peer ?: return
+        touchStream.send(action, index, points, p::sendTouch)
+    }
+
+    /** The current gesture is over: forget the fingers and, on the desktop, release them with a CANCEL. */
+    private fun cancelTouch() = synchronized(touchLock) {
+        fingers.clear()
+        touchStream.cancel { action, index, points ->
+            if (desktopInputEnabled) peer?.sendTouch(action, index, points)
+        }
+    }
+
     /**
-     * TOUCH_ACTION ГУ -> AA. action как у MotionEvent: action&255 = 0 DOWN, 1 UP, 2 MOVE, 5 POINTER_DOWN, 6 POINTER_UP,
-     * action>>8 = индекс пальца. Второй палец - в (px, py); 0,0 = координат нет (тогда последние известные).
-     * До двух пальцев; id оставшегося пальца после POINTER_UP не меняется. Координаты кадра ГУ -> кадр AA через
-     * [VideoMode.mapTouch] (без margin-ов 1:1). Один палец уходит в AA так же, как до мультитача (id 0, action_index 0).
+     * HU TOUCH_ACTION -> AA. action as in MotionEvent: action&255 = 0 DOWN, 1 UP, 2 MOVE, 5 POINTER_DOWN, 6 POINTER_UP,
+     * action>>8 = finger index. The second finger is at (px, py); 0,0 = no coordinates (then the last known ones). Up
+     * to two fingers; the id of the remaining finger does not change after POINTER_UP. HU frame coordinates -> AA frame
+     * via [VideoMode.mapTouch] (1:1 without margins). A single finger goes to AA the same way as before multitouch (id
+     * 0, action_index 0).
      */
     fun onCarlifeTouch(action: Int, x: Int, y: Int, px: Int = 0, py: Int = 0) {
         if (desktopInputEnabled && action and 0xFF == 3) {
@@ -981,19 +1122,19 @@ class AaBridgeCore(
         val every = touchDecimationProvider().every
         if (every != touchDecimationLogged) {
             touchDecimationLogged = every
-            log("BRIDGE тач: прореживание MOVE ${if (every > 1) "×$every" else "выкл"} (настройка)", true)
+            log("BRIDGE touch: MOVE decimation ${if (every > 1) "×$every" else "off"} (setting)", true)
         }
         touchDecimator.onTouch(action, x, y, px, py, every)
-        onHuTouch(action and 0xFF)                                            // вне touchLock: вложенных блокировок нет
+        onHuTouch(action and 0xFF)                                            // outside touchLock: no nested locks
     }
 
-    /** Выход прореживателя: на Delphi через пейсер пачек, на остальных ГУ сразу в AA. */
+    /** Decimator output: on Delphi through the burst pacer, on other HUs straight to AA. */
     private fun routeTouch(action: Int, x: Int, y: Int, px: Int, py: Int) {
         if (huVwCns2Delphi) {
             touchPacer.onTouch(action, x, y, px, py)
             if (touchPacer.bursts == 1 && !touchPacerLogged) {
                 touchPacerLogged = true
-                log("BRIDGE тач: ГУ шлёт MOVE пачками, раздаю равномерно между пачками (h425)", true)
+                log("BRIDGE touch: the HU sends MOVE in bursts, spreading them evenly (h425)", true)
             }
         } else {
             dispatchTouch(action, x, y, px, py)
@@ -1001,12 +1142,14 @@ class AaBridgeCore(
     }
 
     /**
-     * h295, Honda Civic 11 (20772121): ГУ после камеры заднего хода / меню машины молча сбрасывает декодер и ничего не шлёт
-     * (ни PAUSE, ни START), а AA в passthrough даёт IDR раз в минуты. Камера/меню - пауза в тачах CarLife, при обычной
-     * работе тапы идут чаще. DOWN после паузы >= [H295_TOUCH_IDLE_MS] при старом IDR - вероятно, чёрный экран: сразу просим
-     * у AA ключевой кадр полным циклом NATIVE -> PROJECTED (мягкий PROJECTED на Samsung IDR не давал), gate не закрываем,
-     * P-кадры идут. Пришедший IDR в [onFrame] получает SPS/PPS из CODEC_CONFIG: после сброса декодера ГУ голый IDR может не принять.
-     * Время прошлого тача читаем до обновления, поэтому второй DOWN-дубль ГУ (~2 мс) триггер не повторяет.
+     * h295, Honda Civic 11 (20772121): after the reversing camera / car menu the HU silently resets its decoder and
+     * sends nothing (neither PAUSE nor START), while AA in passthrough gives an IDR once every few minutes. The
+     * camera/menu is a pause in CarLife touches; in normal use taps come more often. A DOWN after a pause >=
+     * [H295_TOUCH_IDLE_MS] with an old IDR probably means a black screen: ask AA for a key frame at once with the full
+     * NATIVE -> PROJECTED cycle (the soft PROJECTED gave no IDR on Samsung), do not close the gate, P-frames keep
+     * flowing. The IDR that arrives in [onFrame] gets the SPS/PPS from CODEC_CONFIG: after a decoder reset the HU may
+     * not accept a bare IDR. The time of the previous touch is read before it is updated, so the HU's second duplicate
+     * DOWN (~2 ms) does not repeat the trigger.
      */
     @Synchronized
     private fun onHuTouch(act: Int) {
@@ -1016,42 +1159,49 @@ class AaBridgeCore(
         h295LastTouchAt = now
         if (act != AapMessages.TOUCH_DOWN) return
         if (!huHonda20772121 || transcoder != null || !carlifeStarted || !gotIdr) return
-        if (spliceWorks) return     // свой IDR и так раз в 2 с, цикл NATIVE -> PROJECTED только дёргает картинку под пальцем
+        if (spliceWorks) return     // the own IDR already goes every 2 s, the NATIVE -> PROJECTED cycle would only jerk the picture under the finger
         val sinceIdr = now - lastIdrSentMs
         if (sinceIdr <= H295_IDR_STALE_MS || sinceTouch < H295_TOUCH_IDLE_MS || now - h295LastTrigger < H295_TRIGGER_MIN_MS) return
         h295LastTrigger = now
         h295TouchAt = now
         lastKeyframeRequest = now
         keyframeRequests++
-        log("BRIDGE h295: тач после $sinceIdr мс без IDR, ${if (firstTouch) "первый тач в сессии" else "пауза в тачах $sinceTouch мс"} -> keyframe-цикл", true)
+        log("BRIDGE h295: a touch $sinceIdr ms without an IDR, ${if (firstTouch) "the first touch of the session" else "touch pause $sinceTouch ms"} -> keyframe cycle", true)
         peer?.requestKeyFrame()
     }
 
-    /** h295: IDR после цикла так и не пришёл за [H295_WAIT_GIVEUP_MS] - не вешаем на него чужой IDR в логе и склейке. */
+    /**
+     * h295: no IDR arrived within [H295_WAIT_GIVEUP_MS] after the cycle - do not credit an unrelated IDR to it in the
+     * log and the splice.
+     */
     private fun h295GiveUp(now: Long) {
         if (h295TouchAt == NEVER || now - h295TouchAt <= H295_WAIT_GIVEUP_MS) return
-        log("BRIDGE h295: IDR после тача не пришёл за ${H295_WAIT_GIVEUP_MS / 1000} с", true)
+        log("BRIDGE h295: no IDR arrived within ${H295_WAIT_GIVEUP_MS / 1000} s after the touch", true)
         h295TouchAt = NEVER
     }
 
-    /** h295: IDR, которого ждали после тача, уходит с SPS/PPS из CODEC_CONFIG, если в кадре их нет. Иначе кадр как есть. */
+    /**
+     * h295: the IDR awaited after a touch goes out with SPS/PPS from CODEC_CONFIG if the frame has none. Otherwise the
+     * frame goes as is.
+     */
     private fun h295Prepare(b: ByteArray, types: List<Int>): ByteArray {
         if (h295TouchAt == NEVER || 5 !in types || (AnnexB.startsWithSps(b) && 8 in types)) return b
         val cfg = aaConfig ?: return b
         return AnnexB.glue(cfg, b)
     }
 
-    private var spsCropKickAt = NEVER              // h529: когда запросить повторный IDR после первого в CarLife-сессии
-    private var spsCropKickBase = NEVER            // когда ушёл тот первый IDR: свой IDR после него заменяет повтор
-    private var spsCropKickDeferred = false        // повтор уже отложен один раз в ожидании своего IDR
-    private var sessionKickDone = false            // повторный IDR уже назначен в этой CarLife-сессии; после PAUSE/START мост и так шлёт цикл
-    private var spsCropSrc: ByteArray? = null      // последний исходный SPS AA и его переписанная версия (null = не вышло)
+    private var spsCropKickAt = NEVER              // h529: when to request a repeat IDR after the first one in a CarLife session
+    private var spsCropKickBase = NEVER            // when that first IDR went out: an own IDR after it replaces the repeat
+    private var spsCropKickDeferred = false        // the repeat has already been postponed once to wait for the own IDR
+    private var sessionKickDone = false            // a repeat IDR is already scheduled in this CarLife session; after PAUSE/START the bridge sends a cycle anyway
+    private var spsCropSrc: ByteArray? = null      // the last source SPS from AA and its rewritten version (null = failed)
     private var spsCropDst: ByteArray? = null
 
     /**
-     * Passthrough с полями (WIDE*, R1024 при включённом SPS-кропе, h529): к кропу каждого SPS прибавляются поля AA,
-     * их отрезает декодер ГУ. Не разобрался SPS - уходит исходный (ГУ покажет кадр с полями), причина в логе один раз.
-     * Зовётся только из ветки без транскодера, поэтому срабатывает и при откате с несозданного транскодера.
+     * Passthrough with margins (WIDE*, R1024 with the SPS crop on, h529): AA's margins are added to the crop of every
+     * SPS, the HU decoder cuts them off. If the SPS cannot be parsed, the original goes out (the HU shows the frame
+     * with margins), the reason is logged once. Called only from the branch without a transcoder, so it also works on a
+     * fallback from a transcoder that was not created.
      */
     private fun spsCrop(au: ByteArray): ByteArray {
         if (videoMode.crop.isNone) return au
@@ -1064,14 +1214,17 @@ class AaBridgeCore(
         }
     }
 
-    /** SPS из AU в лог: POC, опорные кадры, VUI (bitstream_restriction решает, держит ли декодер ГУ кадры в DPB). */
+    /**
+     * SPS from the AU to the log: POC, reference frames, VUI (bitstream_restriction decides whether the HU decoder
+     * holds frames in the DPB).
+     */
     private fun logSps(who: String, au: ByteArray) {
         for (nal in IdrSplicer.nals(au)) {
             if (nal[0].toInt() and 0x1F != 7) continue
             val d = try {
                 SpsVui.parse(nal).toString()
             } catch (e: RuntimeException) {
-                "не разобрался: ${e.message}"
+                "could not be parsed: ${e.message}"
             }
             log("BRIDGE SPS $who: $d (${Hex.compact(nal, 48)})", true)
         }
@@ -1083,41 +1236,44 @@ class AaBridgeCore(
             val r = if (marginsAtBottom) SpsCrop.rewrite(sps, 0, g.marginW, 0, g.marginH)
             else SpsCrop.rewrite(sps, g.marginW / 2, g.marginW / 2, g.marginH / 2, g.marginH / 2)
             if (r.after.visibleW != g.outW || r.after.visibleH != g.outH) {
-                throw SpsCrop.SpsException("видимая часть ${r.after.visibleW}x${r.after.visibleH}, ГУ ждёт ${g.outW}x${g.outH}")
+                throw SpsCrop.SpsException("visible part ${r.after.visibleW}x${r.after.visibleH}, the HU expects ${g.outW}x${g.outH}")
             }
-            log("BRIDGE SPS-кроп$who: ${r.before} -> ${r.after}, ${sps.size} -> ${r.sps.size} Б", true)
+            log("BRIDGE SPS crop$who: ${r.before} -> ${r.after}, ${sps.size} -> ${r.sps.size} B", true)
             r.sps
         } catch (e: SpsCrop.SpsException) {
-            log("BRIDGE SPS-кроп$who не применён (${e.message}), SPS ${sps.joinToString("") { "%02x".format(it) }} уходит как есть", true)
+            log("BRIDGE SPS crop$who not applied (${e.message}), SPS ${sps.joinToString("") { "%02x".format(it) }} goes as is", true)
             null
         }
     }
 
     /**
-     * Заглушка в passthrough с SPS-кропом кодируется в кадре AA (aaW×aaH) и режется тем же кропом (h529, Мазда 20622116):
-     * ГУ настраивает декодер по первому SPS после START и смену размера кадра посреди потока не переносит,
-     * после заглушки 1728x648 поток AA 1920x1088 шёл кашей из точек до следующего PAUSE/START.
+     * The placeholder in passthrough with SPS crop is encoded in the AA frame (aaW×aaH) and cut by the same crop (h529,
+     * Mazda 20622116): the HU configures its decoder by the first SPS after START and cannot handle a frame size change
+     * mid-stream, after a 1728x648 placeholder the 1920x1088 AA stream came out as a mess of dots until the next
+     * PAUSE/START.
      */
     val stubInAaGeometry: Boolean get() = !transcodeEnabled && !videoMode.crop.isNone
 
-    /** Левый верхний угол видимой части кадра AA при SPS-кропе: там заглушка рисует надпись. */
+    /**
+     * Top-left corner of the visible part of the AA frame with the SPS crop: the placeholder draws its caption there.
+     */
     val spsCropOrigin: Pair<Int, Int> get() = if (marginsAtBottom) 0 to 0 else videoMode.marginW / 2 to videoMode.marginH / 2
 
-    private var stubCropSrc: ByteArray? = null     // то же, что spsCropSrc/Dst, для SPS энкодера заглушки (нить drain энкодера)
+    private var stubCropSrc: ByteArray? = null     // same as spsCropSrc/Dst, for the placeholder encoder's SPS (the encoder drain thread)
     private var stubCropDst: ByteArray? = null
 
-    /** SPS энкодера заглушки с теми же полями, что у AA ([stubInAaGeometry]). */
+    /** The placeholder encoder's SPS with the same margins as AA ([stubInAaGeometry]). */
     fun stubSpsCrop(au: ByteArray): ByteArray = SpsCrop.mapSps(au) { sps ->
         if (!sps.contentEquals(stubCropSrc)) {
             stubCropSrc = sps
-            stubCropDst = cropSps(sps, " заглушки")
+            stubCropDst = cropSps(sps, " of the placeholder")
         }
         stubCropDst ?: sps
     }
 
     private fun h295IdrSeen(before: ByteArray, after: ByteArray) {
         if (h295TouchAt == NEVER) return
-        log("BRIDGE h295: IDR через ${lastIdrSentMs - h295TouchAt} мс после тача, nal=${AnnexB.nalTypes(before)} -> ${AnnexB.nalTypes(after)}", true)
+        log("BRIDGE h295: IDR ${lastIdrSentMs - h295TouchAt} ms after the touch, nal=${AnnexB.nalTypes(before)} -> ${AnnexB.nalTypes(after)}", true)
         h295TouchAt = NEVER
     }
 
@@ -1127,70 +1283,74 @@ class AaBridgeCore(
         if (act == AapMessages.TOUCH_DOWN || act == AapMessages.TOUCH_POINTER_DOWN) lastUserInputMs = clockMs()
         val name = if (desktopInputEnabled && act == 3) "CANCEL" else TOUCH_NAMES[act]
         if (name == null) {
-            log("BRIDGE тач action=$action x=$x y=$y не передаю (нет аналога в AA)", false)
+            log("BRIDGE touch action=$action x=$x y=$y not forwarded (no AA counterpart)", false)
             return@synchronized
         }
-        val p = peer
-        if (p == null) {
-            log("BRIDGE тач $name $x,$y проигнорирован: AA не подключён", false)
+        if (peer == null) {
+            log("BRIDGE touch $name $x,$y ignored: AA is not connected", false)
             fingers.clear()
             return@synchronized
         }
         val second = px != 0 || py != 0
         when (act) {
             3 -> {
-                if (fingers.isNotEmpty()) sendFingers(p, act, 0, name)
+                if (fingers.isNotEmpty()) sendFingers(act, 0, name)
                 fingers.clear()
             }
             AapMessages.TOUCH_DOWN -> {
-                fingers.clear()
+                if (fingers.isNotEmpty()) {
+                    // Some HUs repeat DOWN while the finger is still on the screen: a second DOWN would cut the drag
+                    val (ax, ay) = videoMode.mapTouch(x, y)
+                    emitTouch(act, 0, listOf(TouchPoint(fingers[0].id, ax, ay)))
+                    return@synchronized
+                }
                 fingers.add(Finger(0, x, y))
-                sendFingers(p, act, 0, name)
+                sendFingers(act, 0, name)
             }
             AapMessages.TOUCH_MOVE -> {
-                if (fingers.isEmpty()) fingers.add(Finger(0, x, y))   // DOWN потерян: как раньше, один палец id 0
+                if (fingers.isEmpty()) return@synchronized            // no finger is down: nothing to move
                 fingers[0].set(x, y)
                 if (fingers.size > 1 && second) fingers[1].set(px, py)
-                sendFingers(p, act, 0, name)
+                sendFingers(act, 0, name)
             }
             AapMessages.TOUCH_POINTER_DOWN -> {
                 if (fingers.size >= 2 || idx > 1) {
-                    log("BRIDGE тач $name action=$action: больше двух пальцев не передаю", false)
+                    log("BRIDGE touch $name action=$action: more than two fingers are not forwarded", false)
                     return@synchronized
                 }
-                if (fingers.isEmpty()) fingers.add(Finger(0, x, y))
+                if (fingers.isEmpty()) return@synchronized
                 val pos = idx.coerceAtMost(fingers.size)
                 val fresh = Finger(if (fingers[0].id == 0) 1 else 0, x, y)
                 fingers.add(pos, fresh)
                 fingers[0].set(x, y)
                 if (second) fingers[1].set(px, py) else if (fingers[1] === fresh) fresh.set(x, y)
-                sendFingers(p, act, pos, name)
+                sendFingers(act, pos, name)
             }
             AapMessages.TOUCH_POINTER_UP -> {
                 if (fingers.size < 2 || idx > 1) {
-                    log("BRIDGE тач $name action=$action: пальцев ${fingers.size}, не передаю", false)
+                    log("BRIDGE touch $name action=$action: fingers ${fingers.size}, not forwarded", false)
                     return@synchronized
                 }
                 fingers[0].set(x, y)
                 if (second) fingers[1].set(px, py)
-                sendFingers(p, act, idx, name)
+                sendFingers(act, idx, name)
                 fingers.removeAt(idx)
             }
-            else -> {                                              // UP последнего пальца
-                if (fingers.size > 1) {                            // POINTER_UP потерян: сначала снимаем второй палец
-                    sendFingers(p, AapMessages.TOUCH_POINTER_UP, 1, "POINTER_UP")
+            else -> {                                              // UP of the last finger
+                if (fingers.size > 1) {                            // POINTER_UP lost: lift the second finger first
+                    sendFingers(AapMessages.TOUCH_POINTER_UP, 1, "POINTER_UP")
                     fingers.removeAt(1)
                 }
-                if (fingers.isEmpty()) fingers.add(Finger(0, x, y))
+                if (fingers.isEmpty()) return@synchronized
                 fingers[0].set(x, y)
-                sendFingers(p, act, 0, name)
+                sendFingers(act, 0, name)
                 fingers.clear()
             }
         }
     }
 
-    /** Все активные пальцы -> AA одним событием; лог как до мультитача для одного пальца. */
-    private fun sendFingers(p: AaPeer, act: Int, index: Int, name: String) {
+    /** All active fingers -> AA in one event; for a single finger the log is the same as before multi-touch. */
+    private fun sendFingers(act: Int, index: Int, name: String) {
         val mode = videoMode
         val points = fingers.map { f ->
             val (ax, ay) = mode.mapTouch(f.x, f.y)
@@ -1200,57 +1360,57 @@ class AaBridgeCore(
         if (points.size == 1) {
             val f = fingers[0]
             val a = points[0]
-            if (a.x == f.x && a.y == f.y) log("BRIDGE тач $name ${f.x},${f.y} -> AA", ui)
-            else log("BRIDGE тач $name ГУ ${f.x},${f.y} -> AA ${a.x},${a.y} (${mode.label})", ui)
+            if (a.x == f.x && a.y == f.y) log("BRIDGE touch $name ${f.x},${f.y} -> AA", ui)
+            else log("BRIDGE touch $name HU ${f.x},${f.y} -> AA ${a.x},${a.y} (${mode.label})", ui)
         } else {
             val gu = fingers.joinToString(" ") { "#${it.id} ${it.x},${it.y}" }
             val aa = points.joinToString(" ") { "#${it.id} ${it.x},${it.y}" }
-            log("BRIDGE тач $name[$index] пальцев ${points.size}: ГУ $gu -> AA $aa (${mode.label})", ui)
+            log("BRIDGE touch $name[$index] fingers ${points.size}: HU $gu -> AA $aa (${mode.label})", ui)
         }
-        p.sendTouch(act, index, points)
+        emitTouch(act, index, points)
     }
 
-    /** TOUCH_CAR_HARD_KEY_CODE ГУ (кнопки руля) -> AA: нажатие Android KeyEvent по [HARD_KEY_TO_ANDROID]. */
+    /** HU TOUCH_CAR_HARD_KEY_CODE (wheel buttons) -> AA: an Android KeyEvent press per [HARD_KEY_TO_ANDROID]. */
     fun onCarlifeHardKey(code: Int) {
         lastUserInputMs = clockMs()
         HARD_KEY_TO_ROTARY[code]?.let { delta ->
             val p = peer
             if (p == null) {
-                log("BRIDGE шайба keycode=$code проигнорирована: AA не подключён", true)
+                log("BRIDGE knob keycode=$code ignored: AA is not connected", true)
                 return
             }
-            log("BRIDGE шайба keycode=$code -> AA rotary $delta", true)
+            log("BRIDGE knob keycode=$code -> AA rotary $delta", true)
             p.sendRotary(delta)
             return
         }
         val call = if (huVwCns2Delphi) currentCall() else PhoneCall.IDLE
-        if (code == HARD_KEY_MEDIA_STOP) muteMediaOnCall("ГУ прислало keycode=$code")
+        if (code == HARD_KEY_MEDIA_STOP) muteMediaOnCall("the HU sent keycode=$code")
         val android = if (mapHomeKey && code == 0x01) 3 else delphiKey(code, call) ?: HARD_KEY_TO_ANDROID[code]
         if (call == PhoneCall.ACTIVE && code == HARD_KEY_SEEK_SUB) {
-            log("BRIDGE руль keycode=$code: идёт звонок, назад не шлю", true)
+            log("BRIDGE wheel keycode=$code: a call is active, not sending it back", true)
             return
         }
         if (android == null) {
-            log("BRIDGE руль keycode=$code: нет аналога в AA, игнор", true)
+            log("BRIDGE wheel keycode=$code: no AA counterpart, ignored", true)
             return
         }
         val p = peer
         if (p == null) {
-            log("BRIDGE руль keycode=$code проигнорирован: AA не подключён", true)
+            log("BRIDGE wheel keycode=$code ignored: AA is not connected", true)
             return
         }
-        if (android == KEYCODE_SEARCH && voiceKeyBounce("руль keycode=$code")) return
-        val note = if (call != PhoneCall.IDLE) " (звонок ${call.name})" else ""
-        log("BRIDGE руль keycode=$code -> AA KEYCODE $android$note", true)
+        if (android == KEYCODE_SEARCH && voiceKeyBounce("wheel keycode=$code")) return
+        val note = if (call != PhoneCall.IDLE) " (call ${call.name})" else ""
+        log("BRIDGE wheel keycode=$code -> AA KEYCODE $android$note", true)
         p.sendKey(android)
     }
 
     /**
-     * На новых рулях VW нет кнопки трубки: пока звонит или идёт звонок, перемотка отвечает за звонок.
-     * Как на телефоне: зелёная слева, красная справа. Звонит: назад = принять (CALL), вперёд = отклонить (ENDCALL).
-     * Разговор: вперёд = положить трубку.
-     * Кнопки паузы тоже нет: удержание перемотки ГУ шлёт как keycode 0, вне звонка это пауза/плей.
-     * Только VW CNS2 Delphi 20082114 ([huVwCns2Delphi], Дмитрий); на прочих ГУ всё как было.
+     * Newer VW wheels have no handset button: while ringing or during a call, the seek buttons handle the call.
+     * As on a phone: green on the left, red on the right. Ringing: back = answer (CALL), forward = reject (ENDCALL).
+     * In a call: forward = hang up.
+     * There is no pause button either: the HU sends a held seek as keycode 0, outside a call that is pause/play.
+     * Only VW CNS2 Delphi 20082114 ([huVwCns2Delphi], a tester); on other HUs everything is as before.
      */
     private fun delphiKey(code: Int, call: PhoneCall): Int? = when {
         !huVwCns2Delphi -> null
@@ -1261,31 +1421,34 @@ class AaBridgeCore(
     }
 
     /**
-     * VW CNS2 Delphi (h425) шлёт VR_START дважды за 1-2 мс: второй KEYCODE_SEARCH закрывает только что открытого
-     * ассистента. Повтор кнопки голоса чаще [VOICE_KEY_DEBOUNCE_MS] глотаем.
+     * VW CNS2 Delphi (h425) sends VR_START twice within 1-2 ms: the second KEYCODE_SEARCH closes the assistant
+     * that was just opened. Voice button repeats more frequent than [VOICE_KEY_DEBOUNCE_MS] are swallowed.
      */
     private fun voiceKeyBounce(what: String): Boolean {
         val now = clockMs()
         val dup = now - lastVoiceKeyMs < VOICE_KEY_DEBOUNCE_MS
-        if (dup) log("BRIDGE $what: повтор кнопки голоса через ${now - lastVoiceKeyMs} мс, глотаю", true)
+        if (dup) log("BRIDGE $what: voice button repeated after ${now - lastVoiceKeyMs} ms, swallowed", true)
         else lastVoiceKeyMs = now
         return dup
     }
 
-    /** MODULE_CONTROL VR=1 от ГУ (кнопка голоса) -> AA KEYCODE_SEARCH: AA открывает ассистента и сам просит микрофон. */
+    /**
+     * MODULE_CONTROL VR=1 from the HU (voice button) -> AA KEYCODE_SEARCH: AA opens the assistant and asks for the
+     * microphone itself.
+     */
     fun onCarlifeVoiceKey() {
         lastUserInputMs = clockMs()
         val p = peer
         if (p == null) {
-            log("BRIDGE кнопка голоса проигнорирована: AA не подключён", true)
+            log("BRIDGE voice button ignored: AA is not connected", true)
             return
         }
-        if (voiceKeyBounce("кнопка голоса (MODULE_CONTROL VR=1)")) return
-        log("BRIDGE кнопка голоса (MODULE_CONTROL VR=1) -> AA KEYCODE $KEYCODE_SEARCH", true)
+        if (voiceKeyBounce("voice button (MODULE_CONTROL VR=1)")) return
+        log("BRIDGE voice button (MODULE_CONTROL VR=1) -> AA KEYCODE $KEYCODE_SEARCH", true)
         p.sendKey(KEYCODE_SEARCH)
     }
 
-    // --- события AA ---
+    // --- AA events ---
     @Synchronized
     fun onAaConnecting() {
         resetTranscodeForAa()
@@ -1298,7 +1461,7 @@ class AaBridgeCore(
     @Synchronized
     fun onAaEnded(established: Boolean) {
         meta.onAaEnded()
-        stopAllAudio("AA завершился")
+        stopAllAudio("AA ended")
         resetTranscodeForAa()
         spliceReset()
         val wasAa = active == Source.AA
@@ -1308,27 +1471,28 @@ class AaBridgeCore(
         if (established || wasAa) placeholderText = disconnectedText
         if (wasAa || established) {
             active = Source.PLACEHOLDER
-            log("BRIDGE AA завершился: источник -> заглушка '$placeholderText'", true)
+            log("BRIDGE AA ended: source -> placeholder '$placeholderText'", true)
             link.showPlaceholder(placeholderText)
         }
     }
 
-    // --- звук AA ---
+    // --- AA audio ---
     private fun carlifeChannel(aaChan: Int): Int? = when (aaChan) {
         AapMessages.CH_AUDIO_MEDIA -> CarlifeAudio.CH_MEDIA
-        AapMessages.CH_AUDIO_SPEECH -> CarlifeAudio.CH_TTS      // навигационные подсказки / голос
-        else -> null                                              // SYSTEM (5): сигналы AA на ГУ не шлём
+        AapMessages.CH_AUDIO_SPEECH -> CarlifeAudio.CH_TTS      // navigation prompts / voice
+        else -> null                                              // SYSTEM (5): AA system sounds are not sent to the HU
     }
 
     private fun chName(ch: Int) = if (ch == CarlifeAudio.CH_MEDIA) "MEDIA" else "TTS"
 
     @Synchronized
     override fun onAudioStart(chan: Int) {
-        log("BRIDGE AA audio START ch$chan (${AapMessages.channelName(chan)}) -> CarLife ${carlifeChannel(chan)?.let { chName(it) } ?: "не пересылается"}", true)
+        if (!audioViaUsb) return
+        log("BRIDGE AA audio START ch$chan (${AapMessages.channelName(chan)}) -> CarLife ${carlifeChannel(chan)?.let { chName(it) } ?: "not forwarded"}", true)
         if (carlifeChannel(chan) == CarlifeAudio.CH_MEDIA) releaseHuPause("AA MEDIA START")
         if (carlifeChannel(chan) == CarlifeAudio.CH_TTS) ttsPendingStop = false
         if (carlifeChannel(chan) == CarlifeAudio.CH_TTS && ttsStopTimer.cancel()) {
-            log("BRIDGE TTS STOP отменён: SPEECH START до истечения ${TTS_STOP_DELAY_MS} мс, INIT не повторяю", true)
+            log("BRIDGE TTS STOP cancelled: SPEECH START before ${TTS_STOP_DELAY_MS} ms passed, not repeating INIT", true)
         }
     }
 
@@ -1339,11 +1503,11 @@ class AaBridgeCore(
             audioDropped++
             if (audioDropped <= 2 || audioDropped % 500 == 0L) {
                 val why = when {
-                    ch == null -> "SYSTEM-канал"
-                    !audioViaUsb -> "звук по USB выключен/BT"
-                    else -> "CarLife ещё не START"
+                    ch == null -> "SYSTEM channel"
+                    !audioViaUsb -> "audio over USB is off/BT"
+                    else -> "no CarLife START yet"
                 }
-                log("BRIDGE AA audio ch$chan ${pcm.size} Б не пересылаю ($why), всего отброшено $audioDropped", false)
+                log("BRIDGE AA audio ch$chan ${pcm.size} B not forwarded ($why), dropped in total $audioDropped", false)
             }
             return
         }
@@ -1352,7 +1516,7 @@ class AaBridgeCore(
             return
         }
         if (ch == CarlifeAudio.CH_TTS) {
-            if (ttsStopTimer.cancel()) log("BRIDGE TTS STOP отменён: данные ch$chan до истечения ${TTS_STOP_DELAY_MS} мс, INIT не повторяю", true)
+            if (ttsStopTimer.cancel()) log("BRIDGE TTS STOP cancelled: ch$chan data before ${TTS_STOP_DELAY_MS} ms passed, not repeating INIT", true)
         } else if (!admitMedia()) {
             return
         }
@@ -1360,24 +1524,24 @@ class AaBridgeCore(
             val setting = if (ch == CarlifeAudio.CH_MEDIA) musicRateProvider() else MusicRate.AUTO
             val rate = when {
                 ch != CarlifeAudio.CH_MEDIA -> 16000
-                huPioneerRm56 -> MEDIA_RATE_PIONEER_RM56    // независимо от настройки: USB ГУ не тянет видео + музыку
+                huPioneerRm56 -> MEDIA_RATE_PIONEER_RM56    // regardless of the setting: the HU's USB cannot handle video + music
                 else -> setting.hz ?: if (huHyundaiCn7) MEDIA_RATE_CN7 else MEDIA_RATE
             }
             val channels = if (ch == CarlifeAudio.CH_MEDIA) 2 else 1
             if (ch == CarlifeAudio.CH_TTS && NAVI_STATUS_ENABLED) {
                 ttsNaviHeld = true
-                // как MD: перед TTS шлёт MODULE_STATUS NAVI=1 и держит его
+                // like MD: sends MODULE_STATUS NAVI=1 before TTS and holds it
                 if (!naviSent && link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 1)) {
                     naviSent = true
                     naviRaised()
-                    log("BRIDGE CarLife MODULE_STATUS NAVI=1 (перед TTS INIT)", true)
+                    log("BRIDGE CarLife MODULE_STATUS NAVI=1 (before TTS INIT)", true)
                 }
             }
             if (ch == CarlifeAudio.CH_TTS && huVwCns2Delphi && naviSent) {
                 val wait = TTS_INIT_AFTER_NAVI_MS - (clockMs() - naviRaisedAt)
                 if (ttsInitTimer.pending || wait > 0) {
                     if (!ttsInitTimer.pending) {
-                        log("BRIDGE TTS INIT через $wait мс после NAVI=1 (h425), речь коплю", true)
+                        log("BRIDGE TTS INIT $wait ms after NAVI=1 (h425), buffering speech", true)
                         ttsInitTimer.start(wait) { flushTtsPending() }
                     }
                     ttsPendingChan = chan
@@ -1390,7 +1554,7 @@ class AaBridgeCore(
                 return
             }
             audioInited[ch] = true
-            log("BRIDGE CarLife ${chName(ch)} INIT ${rate}Гц ${channels}к 16бит (0x%08x)".format(CarlifeAudio.initType(ch)), true)
+            log("BRIDGE CarLife ${chName(ch)} INIT ${rate}Hz ${channels}ch 16bit (0x%08x)".format(CarlifeAudio.initType(ch)), true)
             if (ch == CarlifeAudio.CH_TTS) {
                 val prerollMs = ttsPrerollProvider().ms ?: if (huVw20082120) TTS_PREROLL_MS else 0
                 if (prerollMs > 0) sendTtsPreroll(prerollMs)
@@ -1400,15 +1564,15 @@ class AaBridgeCore(
             } else {
                 mediaPaused = false
                 mediaGateDrops = 0
-                // частота фиксируется на MEDIA INIT; каждый новый INIT - поток с чистого листа
+                // the rate is fixed at MEDIA INIT; every new INIT starts the stream from scratch
                 resampler = if (rate == MEDIA_RATE) null else resampler?.takeIf { it.outRate == rate }?.also { it.reset() } ?: MusicResampler(rate)
                 if (rate != MEDIA_RATE && rate != mediaRateLogged) {
                     val why = when {
-                        huPioneerRm56 -> "авто: Pioneer RM56E8B"
-                        setting.hz != null -> "настройка"
-                        else -> "авто: Hyundai CN7"
+                        huPioneerRm56 -> "auto: Pioneer RM56E8B"
+                        setting.hz != null -> "setting"
+                        else -> "auto: Hyundai CN7"
                     }
-                    log("BRIDGE музыка $rate Гц, ресэмпл $MEDIA_RATE→$rate ($why)", true)
+                    log("BRIDGE music $rate Hz, resample $MEDIA_RATE→$rate ($why)", true)
                 }
                 mediaRateLogged = rate
                 musicStatus(1)
@@ -1419,7 +1583,7 @@ class AaBridgeCore(
             val eq = eqProvider()
             if (eq != eqLogged) {
                 eqLogged = eq
-                log("BRIDGE EQ: ${if (eq.isFlat) "без обработки" else "полосы ${eq.bandsCsv()} дБ, preamp ${eq.preamp} дБ"}", false)
+                log("BRIDGE EQ: ${if (eq.isFlat) "no processing" else "bands ${eq.bandsCsv()} dB, preamp ${eq.preamp} dB"}", false)
             }
             equalizer.update(eq)
             equalizer.process(pcm)
@@ -1436,7 +1600,7 @@ class AaBridgeCore(
         }
         if (ch == CarlifeAudio.CH_MEDIA && chunkMax != mediaChunkLogged) {
             mediaChunkLogged = chunkMax
-            log("BRIDGE музыка: пакеты по $chunkMax Б (настройка)", true)
+            log("BRIDGE music: packets of $chunkMax B (setting)", true)
         }
         var off = 0
         while (off < out.size) {
@@ -1455,10 +1619,10 @@ class AaBridgeCore(
         }
         val c = (audioLogged[ch] ?: 0L) + 1
         audioLogged[ch] = c
-        if (c <= 2 || c % 200 == 0L) log("BRIDGE AA audio ch$chan ${pcm.size} Б -> CarLife ${chName(ch)} (#$c, всего ${audioBytes / 1024} КиБ)", false)
+        if (c <= 2 || c % 200 == 0L) log("BRIDGE AA audio ch$chan ${pcm.size} B -> CarLife ${chName(ch)} (#$c, total ${audioBytes / 1024} KiB)", false)
         if (ch == CarlifeAudio.CH_TTS && ++ttsPackets <= TTS_DIAG_PACKETS) {
             val (peak, rms) = CarlifeAudio.pcm16Stats(pcm)
-            log("BRIDGE TTS пакет #$ttsPackets: ${pcm.size} Б, peak=$peak rms=%.1f${if (peak == 0) " (ВСЕ НУЛИ)" else ""}".format(rms), false)
+            log("BRIDGE TTS packet #$ttsPackets: ${pcm.size} B, peak=$peak rms=%.1f${if (peak == 0) " (ALL ZEROS)" else ""}".format(Locale.ROOT, rms), false)
         }
     }
 
@@ -1468,21 +1632,21 @@ class AaBridgeCore(
         log("BRIDGE AA audio STOP ch$chan", true)
         if (ch == CarlifeAudio.CH_TTS && ttsInitTimer.pending) {
             ttsPendingStop = true
-            log("BRIDGE TTS STOP после выдачи накопленной речи (${ttsPending.sumOf { it.size }} Б)", true)
+            log("BRIDGE TTS STOP after the buffered speech was sent (${ttsPending.sumOf { it.size }} B)", true)
             return
         }
         if (vrReply && ch == CarlifeAudio.CH_TTS) {
             vrReply = false
             link.sendAudio(CarlifeAudio.CH_VR, CarlifeAudio.VR_STOP, ByteArray(0))
             log("BRIDGE CarLife VR STOP (0x%08x)".format(CarlifeAudio.VR_STOP), true)
-            vrModuleOff("последний VR STOP после голосовой сессии")
+            vrModuleOff("the last VR STOP after a voice session")
             return
         }
         if (ch == CarlifeAudio.CH_MEDIA) {
             requestMediaPause("AA STOP ch$chan")
         } else if (TTS_DEBOUNCE_ENABLED) {
             if (audioInited[ch] == true && !ttsStopTimer.pending) {
-                log("BRIDGE CarLife TTS STOP отложен на ${TTS_STOP_DELAY_MS} мс", true)
+                log("BRIDGE CarLife TTS STOP delayed by ${TTS_STOP_DELAY_MS} ms", true)
                 ttsStopTimer.start(TTS_STOP_DELAY_MS) { ttsStopNow() }
             }
         } else {
@@ -1491,8 +1655,8 @@ class AaBridgeCore(
     }
 
     /**
-     * Речь AA во время голосовой сессии -> канал VR (VR_INIT 16 кГц моно, VR_DATA), как ответ помощника Baidu.
-     * VW CNS2 Delphi (h425) речь ассистента, пришедшую в TTS сразу после записи микрофона, не играет.
+     * AA speech during a voice session -> the VR channel (VR_INIT 16 kHz mono, VR_DATA), like a Baidu assistant reply.
+     * VW CNS2 Delphi (h425) does not play assistant speech that arrives on TTS right after microphone recording.
      */
     private fun sendVrReply(chan: Int, pcm: ByteArray) {
         if (!vrReply) {
@@ -1503,7 +1667,7 @@ class AaBridgeCore(
             }
             vrReply = true
             ttsPackets = 0
-            log("BRIDGE CarLife VR INIT 16000Гц 1к 16бит (0x%08x): речь AA ch$chan в голосовой сессии".format(CarlifeAudio.VR_INIT), true)
+            log("BRIDGE CarLife VR INIT 16000Hz 1ch 16bit (0x%08x): AA speech ch$chan in a voice session".format(CarlifeAudio.VR_INIT), true)
         }
         val chunkMax = voiceChunkMax()
         var off = 0
@@ -1514,20 +1678,20 @@ class AaBridgeCore(
             off += n
         }
         AaState.audioBytes = audioBytes
-        if (++ttsPackets <= TTS_DIAG_PACKETS) log("BRIDGE VR пакет #$ttsPackets: ${pcm.size} Б", false)
+        if (++ttsPackets <= TTS_DIAG_PACKETS) log("BRIDGE VR packet #$ttsPackets: ${pcm.size} B", false)
     }
 
     /**
-     * h425: VW CNS2 Delphi после ответа в канале VR оставляет кнопки громкости на голосовом канале, пока не переткнуть
-     * кабель. MODULE_STATUS VR=0 уходит при закрытии микрофона, но ответ в VR идёт уже после него: повторяем VR=0,
-     * когда и голосовая сессия AA кончилась, и поток VR закрыт.
+     * h425: after a reply on the VR channel VW CNS2 Delphi leaves the volume buttons on the voice channel until the
+     * cable is replugged. MODULE_STATUS VR=0 goes out when the microphone closes, but the VR reply comes after it:
+     * repeat VR=0 once both the AA voice session has ended and the VR stream is closed.
      */
     private fun vrModuleOff(why: String) {
         if (!huVwCns2Delphi || voice || vrReply) return
         if (link.sendModuleStatus(CarlifeAudio.MODULE_VR, 0)) log("BRIDGE CarLife MODULE_STATUS VR=0 ($why)", true)
     }
 
-    // --- голосовая сессия Ассистента: MEDIA на паузу, данные не пересылаем; выход со сглаживанием пачки 2/2/1/2/2 ---
+    // --- Assistant voice session: MEDIA paused, data not forwarded; exit with burst smoothing 2/2/1/2/2 ---
     @Synchronized
     override fun onVoiceSession(status: Int) {
         if (!VOICE_SESSION_ENABLED) return
@@ -1536,27 +1700,27 @@ class AaBridgeCore(
                 val cancelled = voiceExitTimer.cancel()
                 if (!voice) {
                     voice = true
-                    log("BRIDGE голосовая сессия: старт, MEDIA на паузу, данные MEDIA не пересылаю", true)
-                    requestMediaPause("голосовая сессия")
+                    log("BRIDGE voice session: start, MEDIA paused, MEDIA data not forwarded", true)
+                    requestMediaPause("voice session")
                 } else if (cancelled) {
-                    log("BRIDGE голосовая сессия: выход отменён (снова status=1)", true)
+                    log("BRIDGE voice session: exit cancelled (status=1 again)", true)
                 }
             }
             2 -> if (voice && !voiceExitTimer.pending) {
                 voiceExitTimer.start(VOICE_EXIT_DELAY_MS) {
                     voice = false
-                    log("BRIDGE голосовая сессия: выход, MEDIA поднимется через INIT на первых данных", true)
-                    vrModuleOff("выход из голосовой сессии")
+                    log("BRIDGE voice session: exit, MEDIA will come back through INIT on the first data", true)
+                    vrModuleOff("leaving the voice session")
                 }
             }
-            else -> log("BRIDGE голосовая сессия: status=$status не знаю, игнор", false)
+            else -> log("BRIDGE voice session: unknown status=$status, ignored", false)
         }
     }
 
-    // --- управляющие пакеты MEDIA (PAUSE) идут по очереди: не пока TTS инициализирован или до TTS_STOP+300 мс ---
+    // --- MEDIA control packets (PAUSE) go in turn: not while TTS is initialized or until TTS_STOP+300 ms ---
     private fun mediaBlocked() = TTS_DEBOUNCE_ENABLED && (audioInited[CarlifeAudio.CH_TTS] == true || mediaGuard)
 
-    /** Желаемое состояние MEDIA = пауза: сразу или, пока занят TTS, после TTS_STOP+300 мс. */
+    /** Desired MEDIA state = paused: immediately or, while TTS is busy, after TTS_STOP+300 ms. */
     private fun requestMediaPause(why: String) {
         if (audioInited[CarlifeAudio.CH_MEDIA] != true) {
             pendingMediaPause = false
@@ -1564,7 +1728,7 @@ class AaBridgeCore(
         }
         if (mediaBlocked()) {
             pendingMediaPause = true
-            log("BRIDGE MEDIA пауза отложена ($why): TTS занят, применю после TTS_STOP+${MEDIA_AFTER_TTS_MS} мс", true)
+            log("BRIDGE MEDIA pause postponed ($why): TTS is busy, applying it after TTS_STOP+${MEDIA_AFTER_TTS_MS} ms", true)
             return
         }
         pendingMediaPause = false
@@ -1583,25 +1747,25 @@ class AaBridgeCore(
         musicStatus(0)
     }
 
-    /** Размер пакета речи, который задан явно или выбирается по ГУ; null = как отдаёт AA (Авто на остальных ГУ). */
+    /** The speech packet size, set explicitly or chosen by HU; null = as AA delivers it (Auto on other HUs). */
     private fun voiceChunkOverride(): Int? = voiceChunkProvider().bytes ?: if (huVwCns2Delphi) VOICE_CHUNK_DELPHI else null
 
-    /** Размер пакета речи (VR-ответ и TTS) для текущей отправки; смену значения пишет в лог один раз. */
+    /** The speech packet size (VR reply and TTS) for the current send; a change of value is logged once. */
     private fun voiceChunkMax(): Int {
         val size = voiceChunkOverride() ?: CarlifeAudio.MAX_CHUNK
         if (size != voiceChunkLogged) {
             voiceChunkLogged = size
-            log("BRIDGE голос: пакеты по $size Б (${if (voiceChunkProvider().bytes != null) "настройка" else "авто ГУ"})", true)
+            log("BRIDGE voice: packets of $size B (${if (voiceChunkProvider().bytes != null) "setting" else "auto for the HU"})", true)
         }
         return size
     }
 
     /**
-     * Тишина сразу после TTS_INIT (VW CNS3 20082122, h222: шипение в начале подсказки). Baidu копит фразу
-     * и шлёт её пачкой по 4096 Б быстрее реального времени (NaviTTSController.splitAndSendTTSData), у ГУ
-     * есть запас; AA отдаёт речь в реальном времени с первого пакета, запаса нет. Нули дают ГУ открыть
-     * тракт на тишине и держат буфер на [ms] впереди до конца фразы. Куски нулей режутся размером пакета
-     * голоса, если он задан (настройка или авто-1024 на Delphi), иначе TTS_PREROLL_CHUNK.
+     * Silence right after TTS_INIT (VW CNS3 20082122, h222: hiss at the start of a prompt). Baidu buffers the phrase
+     * and sends it in 4096 B packets faster than real time (NaviTTSController.splitAndSendTTSData), so the HU has a
+     * reserve; AA delivers speech in real time from the first packet, no reserve. Zeros let the HU open the path on
+     * silence and keep the buffer [ms] ahead until the end of the phrase. The zero chunks are cut to the voice packet
+     * size if it is set (setting or auto-1024 on Delphi), otherwise TTS_PREROLL_CHUNK.
      */
     private fun sendTtsPreroll(ms: Int) {
         val zeros = ByteArray((ms * TTS_BYTES_PER_SEC / 1000) and 1.inv())
@@ -1610,21 +1774,23 @@ class AaBridgeCore(
         while (off < zeros.size) {
             val n = minOf(chunkMax, zeros.size - off)
             if (!link.sendAudio(CarlifeAudio.CH_TTS, CarlifeAudio.TTS_DATA, zeros.copyOfRange(off, off + n))) {
-                log("BRIDGE TTS пре-ролл: очередь полна, отправлено ${off * 1000 / TTS_BYTES_PER_SEC} из $ms мс", true)
+                log("BRIDGE TTS pre-roll: the queue is full, sent ${off * 1000 / TTS_BYTES_PER_SEC} of $ms ms", true)
                 return
             }
             off += n
         }
-        log("BRIDGE TTS пре-ролл $ms мс тишины (${zeros.size} Б) после INIT", true)
+        log("BRIDGE TTS pre-roll $ms ms of silence (${zeros.size} B) after INIT", true)
     }
 
-    /** Таймер [ttsInitTimer] истёк: накопленная речь идёт обычным путём (INIT, пре-ролл, данные), затем отложенный STOP. */
+    /**
+     * The [ttsInitTimer] expired: the buffered speech goes the usual way (INIT, pre-roll, data), then the delayed STOP.
+     */
     private fun flushTtsPending() {
         val chunks = ttsPending.toList()
         ttsPending.clear()
         val stop = ttsPendingStop
         ttsPendingStop = false
-        log("BRIDGE TTS: выдаю накопленную речь ${chunks.sumOf { it.size }} Б (${chunks.size} пакетов)", true)
+        log("BRIDGE TTS: sending the buffered speech ${chunks.sumOf { it.size }} B (${chunks.size} packets)", true)
         for (c in chunks) onAudioData(ttsPendingChan, c, 0)
         if (stop) onAudioStop(ttsPendingChan)
     }
@@ -1635,7 +1801,7 @@ class AaBridgeCore(
         ttsPendingStop = false
     }
 
-    /** Фактический TTS_STOP (таймер debounce); после него MEDIA-пакеты ждут ещё MEDIA_AFTER_TTS_MS. */
+    /** The actual TTS_STOP (debounce timer); after it MEDIA packets wait another MEDIA_AFTER_TTS_MS. */
     private fun ttsStopNow() {
         stopAudio(CarlifeAudio.CH_TTS)
         mediaGuard = true
@@ -1643,15 +1809,16 @@ class AaBridgeCore(
             mediaGuard = false
             if (pendingMediaPause) {
                 pendingMediaPause = false
-                if (audioInited[CarlifeAudio.CH_MEDIA] == true) pauseMedia("отложенная пауза после TTS")
+                if (audioInited[CarlifeAudio.CH_MEDIA] == true) pauseMedia("postponed pause after TTS")
             }
         }
     }
 
     /**
-     * VW CNS2 Delphi (h425): на входящем ГУ уходит в свой звонок и перестаёт брать MEDIA. Хвост музыки AA (~3 с до
-     * MEDIA_STOP) забивал общий USB-поток: видео и звук стояли ~20 с, иногда EIO. Если музыка на паузе заранее,
-     * проблемы нет (Дмитрий, лог 24.10 22:13). Поэтому при звонке сразу MEDIA PAUSE и хвост не пересылаем до play AA.
+     * VW CNS2 Delphi (h425): on an incoming call the HU goes to its own call and stops taking MEDIA. The AA music tail
+     * (~3 s before MEDIA_STOP) clogged the shared USB stream: video and audio stalled for ~20 s, sometimes EIO. If
+     * music is paused beforehand, there is no problem (a tester, log 24.10 22:13). So on a call MEDIA PAUSE right away
+     * and the tail is not forwarded until AA play.
      */
     @Synchronized
     private fun muteMediaOnCall(why: String) {
@@ -1661,21 +1828,25 @@ class AaBridgeCore(
         muteMedia(call, why)
     }
 
-    /** Ядро [muteMediaOnCall]: звонок уже признан; хвост MEDIA_DATA из очереди USB выбрасываем, пока он не забил ГУ. */
+    /**
+     * The core of [muteMediaOnCall]: the call is already recognized; the MEDIA_DATA tail is thrown out of the USB queue
+     * before it clogs the HU.
+     */
     private fun muteMedia(call: PhoneCall, why: String) {
+        if (!audioViaUsb) return
         huPausedAa = true
         callPausedAa = true
         resumeOnHuMusic = false
         val dropped = link.dropQueuedMedia()
-        log("BRIDGE звонок ${call.name} ($why): MEDIA на паузу, хвост музыки AA не пересылаю, из очереди USB выброшено MEDIA_DATA: $dropped (h425)", true)
-        requestMediaPause("звонок на телефоне")
+        log("BRIDGE call ${call.name} ($why): MEDIA paused, not forwarding the AA music tail, MEDIA_DATA removed from the USB queue: $dropped (h425)", true)
+        requestMediaPause("a call on the phone")
     }
 
     /**
-     * Состояние звонка из TelephonyManager (CALL_STATE_*: 0 IDLE, 1 RINGING, 2 OFFHOOK), зовёт CarLifeSession раньше, чем
-     * сообщит звонок ГУ. На Delphi RINGING/OFFHOOK сразу глушит MEDIA, не дожидаясь смены плеера AA и AudioManager.mode.
-     * IDLE после нашей паузы по звонку: если плеер AA играет, паузу снимаем сами - события play может и не быть,
-     * когда звонок сбросили раньше, чем плеер встал.
+     * Call state from TelephonyManager (CALL_STATE_*: 0 IDLE, 1 RINGING, 2 OFFHOOK), called by CarLifeSession before it
+     * reports the call to the HU. On Delphi RINGING/OFFHOOK mutes MEDIA right away, without waiting for the AA player
+     * and AudioManager.mode to change. IDLE after our call pause: if the AA player is playing, we clear the pause
+     * ourselves - there may be no play event when the call was dropped before the player stopped.
      */
     @Synchronized
     fun onPhoneCallState(state: Int) {
@@ -1689,35 +1860,35 @@ class AaBridgeCore(
         if (prev == call) return
         if (call != PhoneCall.IDLE) {
             when {
-                !huVwCns2Delphi -> log("BRIDGE звонок ${call.name} (телефония): не VW CNS2 Delphi, MEDIA не трогаю", true)
-                !carlifeStarted -> log("BRIDGE звонок ${call.name} (телефония): CarLife ещё не START, гасить нечего", true)
-                huPausedAa -> log("BRIDGE звонок ${call.name} (телефония): MEDIA уже на паузе", true)
-                else -> muteMedia(call, "телефония")
+                !huVwCns2Delphi -> log("BRIDGE call ${call.name} (telephony): not VW CNS2 Delphi, leaving MEDIA alone", true)
+                !carlifeStarted -> log("BRIDGE call ${call.name} (telephony): no CarLife START yet, nothing to silence", true)
+                huPausedAa -> log("BRIDGE call ${call.name} (telephony): MEDIA is already paused", true)
+                else -> muteMedia(call, "telephony")
             }
         } else if (callPausedAa) {
-            if (meta.playing) releaseHuPause("звонок закончен, плеер AA играет")
-            else log("BRIDGE звонок закончен: плеер AA стоит, MEDIA держу на паузе до play", true)
+            if (meta.playing) releaseHuPause("the call ended, the AA player is playing")
+            else log("BRIDGE the call ended: the AA player is stopped, keeping MEDIA paused until play", true)
         } else if (prev != null) {
-            log("BRIDGE звонок закончен (телефония): пауза MEDIA была не от звонка, не трогаю", false)
+            log("BRIDGE the call ended (telephony): the MEDIA pause was not caused by the call, leaving it alone", false)
         }
     }
 
-    /** Пускать ли MEDIA_DATA дальше; нет = данные отброшены (голос / ждём INIT после TTS). */
+    /** Whether to let MEDIA_DATA through; no = data dropped (voice / waiting for INIT after TTS). */
     private fun admitMedia(): Boolean {
         val why = when {
-            VOICE_SESSION_ENABLED && voice -> "идёт голосовая сессия"
-            huPausedAa -> "ГУ на своём источнике, AA на паузе (хвост буфера)"
-            audioInited[CarlifeAudio.CH_MEDIA] != true && mediaBlocked() -> "TTS занят, MEDIA ждёт INIT"
+            VOICE_SESSION_ENABLED && voice -> "a voice session is running"
+            huPausedAa -> "the HU is on its own source, AA is paused (buffer tail)"
+            audioInited[CarlifeAudio.CH_MEDIA] != true && mediaBlocked() -> "TTS is busy, MEDIA waits for INIT"
             else -> null
         }
         if (why != null) {
             mediaGateDrops++
-            if (mediaGateDrops == 1L || mediaGateDrops % 500 == 0L) log("BRIDGE AA audio MEDIA данные отброшены: $why (#$mediaGateDrops)", false)
+            if (mediaGateDrops == 1L || mediaGateDrops % 500 == 0L) log("BRIDGE AA audio MEDIA data dropped: $why (#$mediaGateDrops)", false)
             return false
         }
         if (pendingMediaPause) {
             pendingMediaPause = false
-            log("BRIDGE отложенная пауза MEDIA отменена: данные снова идут", true)
+            log("BRIDGE postponed MEDIA pause cancelled: data is flowing again", true)
         }
         return true
     }
@@ -1726,29 +1897,26 @@ class AaBridgeCore(
         if (MODULE_MUSIC_ENABLED) link.sendModuleStatus(CarlifeAudio.MODULE_MUSIC, status)
     }
 
-    /** Плеер AA сменил состояние (ch9). MUSIC по нему - только когда звук не по USB: иначе им владеет MEDIA INIT/PAUSE. */
+    /** The AA player changed state (ch9). MODULE_STATUS MUSIC follows MEDIA INIT/PAUSE, not the player. */
     private fun musicByState(playing: Boolean) {
-        if (playing) releaseHuPause("AA заиграл")
+        if (!audioViaUsb) return
+        if (playing) releaseHuPause("AA started playing")
         else {
-            log("BRIDGE AA плеер остановился: наш KEYCODE $KEYCODE_MEDIA_PAUSE ${ago(lastPauseKeyMs)}, ввод пользователя ${ago(lastUserInputMs)}, BT HFP ${ago(lastHfpConnectMs)}", true)
-            muteMediaOnCall("плеер AA остановился")
-        }
-        if (audioViaUsb || !MODULE_MUSIC_ENABLED || !carlifeStarted) return
-        if (link.sendModuleStatus(CarlifeAudio.MODULE_MUSIC, if (playing) 1 else 0)) {
-            log("BRIDGE CarLife MODULE_STATUS MUSIC=${if (playing) 1 else 0} (плеер AA, звук не по USB)", true)
+            log("BRIDGE the AA player stopped: our KEYCODE $KEYCODE_MEDIA_PAUSE ${ago(lastPauseKeyMs)}, user input ${ago(lastUserInputMs)}, BT HFP ${ago(lastHfpConnectMs)}", true)
+            muteMediaOnCall("the AA player stopped")
         }
     }
 
-    /** Маршрут держит / отпускает NAVI. NAVI=0 уходит, только когда его не держит и TTS. */
+    /** The route holds / releases NAVI. NAVI=0 goes out only when TTS does not hold it either. */
     private fun routeNavi(on: Boolean) {
         if (!ROUTE_NAVI_STATUS_ENABLED) {
             routeNaviHeld = false
-            if (on) log("BRIDGE маршрут: MODULE_STATUS NAVI=1 не шлю (только вокруг TTS)", false)
+            if (on) log("BRIDGE route: not sending MODULE_STATUS NAVI=1 (only around TTS)", false)
             return
         }
         if (huDesayG6S) {
             routeNaviHeld = false
-            if (on) log("BRIDGE маршрут: MODULE_STATUS NAVI=1 не шлю (Desay G6S: глушит радио)", false)
+            if (on) log("BRIDGE route: not sending MODULE_STATUS NAVI=1 (Desay G6S: it mutes the radio)", false)
             return
         }
         routeNaviHeld = on
@@ -1757,15 +1925,15 @@ class AaBridgeCore(
             if (link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 1)) {
                 naviSent = true
                 naviRaised()
-                log("BRIDGE CarLife MODULE_STATUS NAVI=1 (маршрут)", true)
+                log("BRIDGE CarLife MODULE_STATUS NAVI=1 (route)", true)
             }
         } else if (!on && naviSent && !ttsNaviHeld) {
             naviSent = false
             link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 0)
-            log("BRIDGE CarLife MODULE_STATUS NAVI=0 (маршрут закончен)", true)
+            log("BRIDGE CarLife MODULE_STATUS NAVI=0 (route ended)", true)
         } else if (!on && naviSent) {
             naviEndPending = true
-            log("BRIDGE маршрут закончен, NAVI=1 держит TTS", false)
+            log("BRIDGE route ended, TTS holds NAVI=1", false)
         }
     }
 
@@ -1788,8 +1956,8 @@ class AaBridgeCore(
     }
 
     /**
-     * TTS закончился: NAVI больше не нужен ради него. Если маршрут уже кончился (последнее «Вы прибыли» играло
-     * после INACTIVE), NAVI=0 уходит здесь, иначе приборка остаётся в навигации до конца сессии.
+     * TTS ended: NAVI is no longer needed for it. If the route has already ended (the last "You have arrived" played
+     * after INACTIVE), NAVI=0 goes out here, otherwise the cluster stays in navigation until the end of the session.
      */
     private fun releaseTtsNavi() {
         ttsNaviHeld = false
@@ -1797,11 +1965,11 @@ class AaBridgeCore(
             naviEndPending = false
             naviSent = false
             link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 0)
-            log("BRIDGE CarLife MODULE_STATUS NAVI=0 (TTS закончился, маршрута нет)", true)
+            log("BRIDGE CarLife MODULE_STATUS NAVI=0 (TTS ended, no route)", true)
         }
     }
 
-    /** Сброс звукового состояния CarLife-сессии (START / закрытие): ссылка уже новая или мёртвая, ничего не шлём. */
+    /** Reset of the CarLife session's audio state (START / close): the link is already new or dead, nothing is sent. */
     private fun resetAudio() {
         audioInited.clear()
         ttsStopTimer.cancel()
@@ -1817,15 +1985,21 @@ class AaBridgeCore(
     }
 
     private fun stopAllAudio(why: String) {
+        dropTtsPending()
         ttsStopTimer.cancel()
         mediaReleaseTimer.cancel()
         voiceExitTimer.cancel()
         voice = false
         mediaGuard = false
         pendingMediaPause = false
-        if (audioInited.values.any { it } || mediaPaused) log("BRIDGE останавливаю звук CarLife: $why", true)
+        if (audioInited.values.any { it } || mediaPaused) log("BRIDGE stopping CarLife audio: $why", true)
         stopAudio(CarlifeAudio.CH_MEDIA)
         stopAudio(CarlifeAudio.CH_TTS)
+        if (vrReply) {
+            vrReply = false
+            link.sendAudio(CarlifeAudio.CH_VR, CarlifeAudio.VR_STOP, ByteArray(0))
+            vrModuleOff(why)
+        }
         ttsNaviHeld = false
         if (naviSent && !routeNaviHeld) {
             naviSent = false
@@ -1834,7 +2008,7 @@ class AaBridgeCore(
         }
     }
 
-    // --- метаданные AA ---
+    // --- AA metadata ---
     @Synchronized
     override fun onMediaStatus(s: AaMediaStatus) = meta.onMediaStatus(s)
 
@@ -1854,7 +2028,7 @@ class AaBridgeCore(
     override fun onNavDistance(d: AaNavDistance) = meta.onNavDistance(d)
 
     @Synchronized fun onMusicSourceSelected(from: CarlifeLink) {
-        if (link === from && huHonda && carlifeStarted) meta.replayActiveMusic()
+        if (link === from && huHonda && carlifeStarted) meta.replayActiveMusic("music choice on Honda")
     }
 
     @Synchronized fun onDesktopMedia(from: CarlifeLink, status: AaMediaStatus?, metadata: AaMediaMetadata?) {
@@ -1873,13 +2047,13 @@ class AaBridgeCore(
         if (link === from && carlifeStarted) meta.refreshDesktopNavigation()
     }
 
-    // --- видео AA ---
+    // --- AA video ---
     @Synchronized
     override fun onCodecConfig(annexB: ByteArray) {
         if (desktopSurfaceEnabled) return
         aaVideoSeen = true
         aaConfig = AnnexB.normalize(annexB)
-        log("BRIDGE AA CODEC_CONFIG ${annexB.size} Б nal=${AnnexB.nalTypes(aaConfig!!)}", true)
+        log("BRIDGE AA CODEC_CONFIG ${annexB.size} B nal=${AnnexB.nalTypes(aaConfig!!)}", true)
         logSps("AA", aaConfig!!)
         if (carlifeStarted) transcoder?.feedConfig(aaConfig!!)
         splicer?.onConfig(aaConfig!!)
@@ -1893,7 +2067,7 @@ class AaBridgeCore(
         AaState.frames.incrementAndGet()
         AaState.bytes += annexB.size
         if (splicePendingSeq != 0L && spliceHold) {
-            spliceHeld.add(annexB)              // свой IDR собирается из последней картинки: новые кадры ждут его
+            spliceHeld.add(annexB)              // the own IDR is being built from the last picture: new frames wait for it
             return
         }
         aaFrame(annexB, ptsUs)
@@ -1904,10 +2078,10 @@ class AaBridgeCore(
             drop("desktop video stopped after encoder failure")
             return
         }
-        // свой IDR: декодер опорных картинок и разбор заголовков видят каждый кадр AA, и до START тоже
+        // own IDR: the reference picture decoder and the header parser see every AA frame, before START too
         val spliced = if (spliceOn) spliceTrack(AnnexB.normalize(annexB)) else null
         if (!carlifeStarted) {
-            drop("CarLife ещё не прислал START")
+            drop("CarLife has not sent START yet")
             return
         }
         val b = spliced ?: AnnexB.normalize(annexB)
@@ -1927,10 +2101,11 @@ class AaBridgeCore(
     }
 
     /**
-     * Пора свой IDR и AA шлёт кадры - этот кадр не уходит, свой IDR из его картинки уйдёт вместо него.
-     * Без этого IDR идёт лишним кадром после своей картинки: ГУ, которая показывает кадры с постоянной частотой, копит его.
-     * В движении ещё [spliceDrop] кадров перед картинкой IDR не уходят ([spliceDropped]), IDR встаёт вместо
-     * всех; не вышло (статика, отказ, таймаут) - они уходят как были, раньше остальных.
+     * It is time for the own IDR and AA is sending frames: this frame is not sent, the own IDR built from its picture
+     * goes instead of it. Otherwise the IDR would be an extra frame after its own picture, and an HU that shows frames
+     * at a constant rate accumulates it. In motion, [spliceDrop] more frames before the IDR picture are not sent
+     * ([spliceDropped]) and the IDR replaces them all; if it does not work out (static picture, refusal, timeout), they
+     * go out as they were, ahead of the rest.
      */
     private fun spliceReplaceNow(b: ByteArray, types: List<Int>): Boolean {
         if (!gotIdr || 5 in types || splicePendingSeq != 0L) {
@@ -1957,7 +2132,10 @@ class AaBridgeCore(
         return true
     }
 
-    /** Выброшенные под свой IDR кадры AA всё-таки уходят в ГУ (IDR не будет): по порядку, они уже прошли splicer. */
+    /**
+     * The AA frames dropped for the own IDR go to the HU after all (there will be no IDR): in order, they have already
+     * passed the splicer.
+     */
     private fun spliceFlushDropped() {
         if (spliceDropped.isEmpty()) return
         val frames = ArrayList(spliceDropped)
@@ -1969,20 +2147,20 @@ class AaBridgeCore(
     private fun passthroughFrame(b: ByteArray, types: List<Int>) {
         if (!gotIdr) {
             if (5 !in types) {
-                drop("P-кадр до IDR nal=$types")
+                drop("P-frame before an IDR nal=$types")
                 return
             }
             val payload = spsCrop(if (AnnexB.startsWithSps(b) && 8 in types) b else {
                 val cfg = aaConfig
                 if (cfg == null) {
-                    drop("IDR без SPS/PPS и без CODEC_CONFIG")
+                    drop("IDR without SPS/PPS and without CODEC_CONFIG")
                     return
                 }
                 AnnexB.glue(cfg, b)
             })
             val takeover = active != Source.AA
             if (!(if (takeover) link.sendVideoTakeover(payload) else link.sendVideo(payload))) {
-                drop("первый IDR не принят CarLife (очередь/закрыто)")
+                drop("the first IDR was not accepted by CarLife (queue/closed)")
                 return
             }
             gotIdr = true
@@ -1991,10 +2169,11 @@ class AaBridgeCore(
             idrSent++
             lastIdrSentMs = clockMs()
             latStats.sent(lastIdrSentMs, own = false)
-            // h529 (Vezel): первый IDR AA сразу за IDR заглушки ГУ иногда теряет, и экран чёрный до следующего IDR AA (~60 с).
-            // Лог 211335: так и без кропа (R1080), поэтому повторный IDR во всех режимах passthrough и на всех ГУ,
-            // но один раз за CarLife-сессию: после PAUSE/START он дал бы лишнюю встряску (0,9 с стоп-кадра)
-            // Со своим IDR повтор не нужен, но это решается в tick: здесь декодер ещё не выдал ни одной картинки
+            // h529 (Vezel): the HU sometimes loses the first AA IDR right after the placeholder IDR, and the screen is
+            // black until the next AA IDR (~60 s). Log 211335: same without crop (R1080), so the repeat IDR is in all
+            // passthrough modes and on all HUs, but once per CarLife session: after PAUSE/START it would cause an extra
+            // jolt (0.9 s of freeze frame). With the own IDR no repeat is needed, but that is decided in tick: here the
+            // decoder has not produced a single picture yet
             if (!sessionKickDone) {
                 sessionKickDone = true
                 spsCropKickAt = lastIdrSentMs + SPS_CROP_KICK_MS
@@ -2004,20 +2183,20 @@ class AaBridgeCore(
             h295IdrSeen(b, payload)
             if (active != Source.AA) {
                 active = Source.AA
-                log("BRIDGE источник -> AA (первый IDR ${payload.size} Б, nal=${AnnexB.nalTypes(payload)})", true)
+                log("BRIDGE source -> AA (first IDR ${payload.size} B, nal=${AnnexB.nalTypes(payload)})", true)
                 link.hidePlaceholder()
             } else {
-                log("BRIDGE IDR -> CarLife ${payload.size} Б nal=${AnnexB.nalTypes(payload)} (SPS/PPS ${if (payload.size != b.size) "склеены" else "в кадре"})", true)
+                log("BRIDGE IDR -> CarLife ${payload.size} B nal=${AnnexB.nalTypes(payload)} (SPS/PPS ${if (payload.size != b.size) "prepended" else "in the frame"})", true)
             }
             AaState.status = "bridge: AA -> CarLife"
             return
         }
         val out = h295Prepare(b, types).let { if (5 in types) spsCrop(it) else it }
         if (!link.sendVideo(out)) {
-            // кадр потерян: декодер ГУ поплывёт, ждём новый IDR
+            // frame lost: the HU decoder will drift, waiting for a new IDR
             gotIdr = false
             waitSince = clockMs()
-            drop("кадр не принят CarLife, жду новый IDR")
+            drop("the frame was not accepted by CarLife, waiting for a new IDR")
             return
         }
         sent++
@@ -2034,13 +2213,13 @@ class AaBridgeCore(
         dropped++
         AaState.bridgeDropped = dropped
         dropLogged++
-        if (dropLogged <= 3 || dropLogged % 100 == 0L) log("BRIDGE отброшен AA-кадр (#$dropped): $why", false)
+        if (dropLogged <= 3 || dropLogged % 100 == 0L) log("BRIDGE AA frame dropped (#$dropped): $why", false)
     }
 
-    /** Раз в 0.5 с: ключевой кадр, если после START долго нет IDR; свой IDR на статичном экране. */
+    /** Every 0.5 s: a key frame if there has been no IDR for long after START; the own IDR on a static screen. */
     fun tick() {
         tickLocked()
-        spliceRun()                                    // сборка IDR вне блокировки ядра
+        spliceRun()                                    // the IDR is built outside the core lock
     }
 
     @Synchronized
@@ -2056,7 +2235,7 @@ class AaBridgeCore(
             spsCropKickAt = NEVER
             lastKeyframeRequest = now
             keyframeRequests++
-            log("BRIDGE повторный ключевой кадр через ${SPS_CROP_KICK_MS} мс после первого (ГУ могла потерять его на смене заглушка -> AA)", true)
+            log("BRIDGE repeated key frame ${SPS_CROP_KICK_MS} ms after the first one (the HU may have lost it at the placeholder -> AA switch)", true)
             peer?.requestKeyFrame()
         }
         if (gotIdr || !aaVideoSeen) return
@@ -2064,18 +2243,19 @@ class AaBridgeCore(
         if (now - waitSince >= KEYFRAME_WAIT_MS && now - lastKeyframeRequest >= KEYFRAME_RETRY_MS) {
             lastKeyframeRequest = now
             keyframeRequests++
-            log("BRIDGE жду IDR от AA ${(now - waitSince) / 1000.0} с: запрашиваю ключевой кадр (VideoFocus NATIVE -> PROJECTED) #$keyframeRequests", true)
+            log("BRIDGE waiting for an IDR from AA for ${(now - waitSince) / 1000.0} s: requesting a key frame (VideoFocus NATIVE -> PROJECTED) #$keyframeRequests", true)
             peer?.requestKeyFrame()
         }
     }
 
     /**
-     * h529-повтор IDR от AA или свой IDR. Свой уже ушёл после первого IDR сессии - повтор не нужен. Вставка работает
-     * (декодер отдаёт картинки), но свой ещё не ушёл - ждём его ещё [SPLICE_KICK_GRACE_MS] один раз. Иначе - повтор как в h529.
+     * The h529 repeat IDR from AA, or the own IDR. If the own one already went out after the first IDR of the session,
+     * no repeat is needed. If splicing works (the decoder produces pictures) but the own IDR has not gone out yet, wait
+     * for it for another [SPLICE_KICK_GRACE_MS], once. Otherwise repeat as in h529.
      */
     private fun spliceKickNeeded(now: Long): Boolean {
         if (spliceLastSentAt != NEVER && spliceLastSentAt > spsCropKickBase) {
-            log("BRIDGE повторный ключевой кадр от AA не нужен: свой IDR уже ушёл", true)
+            log("BRIDGE no repeated key frame from AA is needed: the own IDR has already gone out", true)
             spsCropKickAt = NEVER
             return false
         }
@@ -2087,54 +2267,58 @@ class AaBridgeCore(
         return true
     }
 
-    // --- свой IDR в passthrough (IdrSplice) ---
+    // --- own IDR in passthrough (IdrSplice) ---
     private var splicer: IdrSplicer? = null
     private var refDecoder: RefPictureDecoder? = null
     private var refDecoderFailed = false
-    @Volatile private var spliceLastSeq = 0L           // номер последней картинки AA, прошедшей через splicer
-    @Volatile private var refOutSeq = 0L               // последняя картинка на выходе декодера (скопирована или нет)
+    @Volatile private var spliceLastSeq = 0L           // number of the last AA picture that passed through the splicer
+    @Volatile private var refOutSeq = 0L               // the last picture at the decoder output (copied or not)
     @Volatile private var refPic: IdrSplice.Picture? = null
     @Volatile private var refPicSeq = 0L
-    @Volatile private var splicePendingSeq = 0L        // картинка для своего IDR: ждём её из декодера или собираем; 0 - нет
+    @Volatile private var splicePendingSeq = 0L        // picture for the own IDR: waiting for it from the decoder or building it; 0 - none
     private var splicePendingAt = 0L
-    private var spliceHold = false                     // кадры AA ждут IDR (AA шлёт кадры); иначе сборка в фоне
+    private var spliceHold = false                     // AA frames wait for the IDR (AA is sending frames); otherwise it is built in the background
     private var spliceBuilding = false
-    private var spliceNotBefore = NEVER                // следующая попытка не раньше (после отказа, пропуска, таймаута)
+    private var spliceNotBefore = NEVER                // the next attempt no earlier than this (after a refusal, a miss, a timeout)
     private var spliceBlockLogged: String? = null
-    private val spliceHeld = ArrayList<ByteArray>()     // кадры AA, пришедшие, пока собирается свой IDR (spliceHold)
-    private var spliceReplaced: ByteArray? = null       // кадр AA, вместо которого уйдёт свой IDR, уже через splicer
-    private val spliceDropped = ArrayList<ByteArray>()  // кадры AA перед картинкой своего IDR, которые он заменит (spliceDrop), уже через splicer
+    private val spliceHeld = ArrayList<ByteArray>()     // AA frames that arrived while the own IDR is being built (spliceHold)
+    private var spliceReplaced: ByteArray? = null       // the AA frame that the own IDR will replace, already through the splicer
+    private val spliceDropped = ArrayList<ByteArray>()  // AA frames before the picture of the own IDR that it will replace (spliceDrop), already through the splicer
     private var spliceDroppedAt = 0L
     private val guModel = GuQueueModel()
     private val latStats = LatencyStats()
-    private var spliceLastSentAt = NEVER               // когда свой IDR последний раз ушёл на ГУ
-    private var spliceMisses = 0                       // картинка не пришла из декодера, подряд
-    private var spliceBackoffUntil = NEVER             // пауза после [SPLICE_MAX_MISSES] пропусков: до этого момента свой IDR не пробуем
-    private var spliceBackoffs = 0                     // сколько таких пауз за AA-сессию
-    private var refLagSince = NEVER                    // с какого момента декодер отстаёт от кадров AA больше чем на 2 и не двигается
-    private var refLagOutSeq = 0L                      // refOutSeq в начале этого отставания: сдвинулся - декодер жив
-    private var spliceDisabled: String? = null          // вставка невозможна до конца AA-сессии (причина)
-    private var aaFrameGapMs = Long.MAX_VALUE          // пауза перед последним кадром AA
+    private var spliceLastSentAt = NEVER               // when the own IDR last went to the HU
+    private var spliceMisses = 0                       // pictures that did not arrive from the decoder, in a row
+    private var spliceBackoffUntil = NEVER             // pause after [SPLICE_MAX_MISSES] misses: the own IDR is not tried until this moment
+    private var spliceBackoffs = 0                     // how many such pauses in this AA session
+    private var refLagSince = NEVER                    // since when the decoder has been more than 2 AA frames behind and not moving
+    private var refLagOutSeq = 0L                      // refOutSeq at the start of this lag: if it moved, the decoder is alive
+    private var spliceDisabled: String? = null          // splicing is impossible until the end of the AA session (the reason)
+    private var aaFrameGapMs = Long.MAX_VALUE          // the pause before the last AA frame
     private var builder: IdrBuilder? = null
     private val spliceStats = SpliceStats()
 
-    /** Нить сборки своего IDR; null - своя, создаётся при первой сборке. Тесты ставят исполнитель в той же нити. */
+    /**
+     * The thread that builds the own IDR; null - own thread, created on the first build. Tests set an executor on the
+     * same thread.
+     */
     var spliceExecutor: Executor? = null
 
-    /** Пул для слайсов IDR; null - свой на [SPLICE_SLICES] нитей. */
+    /** Pool for IDR slices; null - own pool of [SPLICE_SLICES] threads. */
     var spliceSlicePool: ExecutorService? = null
 
     private val spliceOn: Boolean get() = spliceMs > 0 && !transcodeEnabled
 
     /**
-     * Свой IDR реально возможен: декодер уже отдал картинку, поток подходит, пауза после пропусков кончилась. Тогда
-     * повторный IDR от AA (встряска) не нужен. Пока паузы или вставший декодер - false: h529 и h295 работают как страховка.
+     * The own IDR is really possible: the decoder has already produced a picture, the stream is suitable, the pause
+     * after misses is over. Then the repeat IDR from AA (a jolt) is not needed. During a pause or with a stalled
+     * decoder it is false: h529 and h295 work as the safety net.
      */
     internal val spliceWorks: Boolean
         get() = spliceOn && spliceDisabled == null && refDecoder != null && refPicSeq > 0 &&
             clockMs() >= spliceBackoffUntil && splicer?.blocker() == null
 
-    /** Кадр AA через splicer (frame_num/POC после своего IDR) и в декодер опорных картинок. */
+    /** An AA frame through the splicer (frame_num/POC after the own IDR) and into the reference picture decoder. */
     private fun spliceTrack(b: ByteArray): ByteArray {
         val sp = splicer ?: IdrSplicer().also { s ->
             splicer = s
@@ -2147,11 +2331,11 @@ class AaBridgeCore(
             d = refDecoderFactory?.invoke(this)
             if (d == null) {
                 refDecoderFailed = true
-                log("BRIDGE свой IDR: декодера опорных картинок нет, вставка выключена", true)
+                log("BRIDGE own IDR: there is no reference picture decoder, splicing is off", true)
             } else {
                 refDecoder = d
                 aaConfig?.let { d.feedConfig(it) }
-                log("BRIDGE свой IDR: включён, раз в ${spliceMs} мс (passthrough)", true)
+                log("BRIDGE own IDR: on, every ${spliceMs} ms (passthrough)", true)
             }
         }
         d?.feed(b, sp.seq)
@@ -2159,13 +2343,14 @@ class AaBridgeCore(
     }
 
     /**
-     * Пора ли заменить последнюю картинку AA своим IDR: по периоду, а без IDR на ГУ - сразу (с паузой между попытками).
-     * IDR должен идти сразу за своей картинкой: иначе ГУ продолжит P-кадры AA от другого кадра и в движении поедет картинка.
-     * Поэтому, если AA шлёт кадры (пауза перед кадром меньше [SPLICE_QUIET_MS]), кадры ждут сборку (не дольше
-     * [SPLICE_HOLD_MAX_MS]); на статике IDR собирается в фоне, а пришедший за это время кадр делает его устаревшим.
+     * Whether it is time to replace the last AA picture with the own IDR: by period, and without an IDR on the HU right
+     * away (with a pause between attempts). The IDR must directly follow its own picture: otherwise the HU continues AA
+     * P-frames from a different frame and the picture smears in motion. So if AA is sending frames (the pause before
+     * the frame is shorter than [SPLICE_QUIET_MS]), frames wait for the build (no longer than [SPLICE_HOLD_MAX_MS]); on
+     * a static picture the IDR is built in the background, and a frame that arrives meanwhile makes it stale.
      */
     private fun spliceRequest(fromFrame: Boolean) {
-        if (spliceDropped.isNotEmpty() && !fromFrame) return     // выброс начат: IDR соберётся из следующего кадра AA
+        if (spliceDropped.isNotEmpty() && !fromFrame) return     // dropping has started: the IDR will be built from the next AA frame
         val now = clockMs()
         if (!spliceDue(now)) return
         val sp = splicer ?: return
@@ -2174,16 +2359,16 @@ class AaBridgeCore(
         spliceHold = if (fromFrame) aaFrameGapMs < SPLICE_QUIET_MS else now - lastAaFrameAt < SPLICE_QUIET_MS
     }
 
-    /** Пора собирать свой IDR: период прошёл, декодер не отстал, поток подходит. */
+    /** Time to build the own IDR: the period has passed, the decoder is not behind, the stream is suitable. */
     private fun spliceDue(now: Long): Boolean {
         if (splicePendingSeq != 0L || spliceDisabled != null || !carlifeStarted || active != Source.AA) return false
         val sp = splicer ?: return false
-        if (refDecoder == null || sp.seq == 0L || sp.seq - refOutSeq > 2) return false     // декодер отстал или ждёт IDR
+        if (refDecoder == null || sp.seq == 0L || sp.seq - refOutSeq > 2) return false     // the decoder is behind or waits for an IDR
         if (now < spliceNotBefore || now < spliceBackoffUntil) return false
         if (gotIdr && now - lastIdrSentMs < spliceMs) return false
         val why = sp.blocker()
         if (why != null) {
-            if (why != spliceBlockLogged) log("BRIDGE свой IDR невозможен: $why", true)
+            if (why != spliceBlockLogged) log("BRIDGE own IDR is impossible: $why", true)
             spliceBlockLogged = why
             spliceNotBefore = now + SPLICE_RETRY_MS
             return false
@@ -2192,29 +2377,31 @@ class AaBridgeCore(
     }
 
     /**
-     * Раз в 0.5 с. Пропуски картинки из декодера ([SPLICE_MAX_MISSES] подряд) вставку не выключают: пауза [SPLICE_BACKOFF_MS]
-     * и новая попытка (телефон мог просто притормозить), пока пауза - [spliceWorks] false. Вставший декодер перезапускается.
+     * Every 0.5 s. Missing pictures from the decoder ([SPLICE_MAX_MISSES] in a row) do not turn splicing off: a pause
+     * of [SPLICE_BACKOFF_MS] and a new attempt (the phone may simply have slowed down); during the pause [spliceWorks]
+     * is false. A stalled decoder is restarted.
      */
     private fun spliceTick(now: Long) {
         spliceCheckStall(now)
-        // выброс начат, а следующего кадра AA нет (экран встал): выброшенные уходят, на статике очередь ГУ уходит и так
+        // dropping has started but there is no next AA frame (the screen stopped): the dropped frames go out, on a
+        // static picture the HU queue drains anyway
         if (spliceDropped.isNotEmpty() && now - spliceDroppedAt > SPLICE_QUIET_MS) spliceFlushDropped()
         val seq = splicePendingSeq
         if (seq != 0L && !spliceBuilding && refPicSeq != seq && now - splicePendingAt > SPLICE_WAIT_MS) {
-            log("BRIDGE свой IDR: картинка #$seq не пришла из декодера за $SPLICE_WAIT_MS мс, пропускаю", true)
+            log("BRIDGE own IDR: picture #$seq did not arrive from the decoder within $SPLICE_WAIT_MS ms, skipping", true)
             spliceStats.noPicture++
             spliceNotBefore = now + SPLICE_RETRY_MS
             spliceCancel(null)
             if (++spliceMisses >= SPLICE_MAX_MISSES) {
                 spliceBackoffs++
-                log("BRIDGE свой IDR: картинка из декодера не пришла $spliceMisses раз подряд, пауза $SPLICE_BACKOFF_MS мс, потом снова " +
-                    "(пауз за сессию $spliceBackoffs)", true)
+                log("BRIDGE own IDR: no picture from the decoder $spliceMisses times in a row, a pause of $SPLICE_BACKOFF_MS ms, then again " +
+                    "(pauses in this session $spliceBackoffs)", true)
                 spliceMisses = 0
                 spliceBackoffUntil = now + SPLICE_BACKOFF_MS
                 spliceNotBefore = spliceBackoffUntil
             }
         } else if (seq != 0L && spliceHold && now - splicePendingAt > SPLICE_HOLD_MAX_MS) {
-            // сборка не успела: кадры AA уходят, IDR по готовности выбрасывается (splicePendingSeq сброшен)
+            // the build was too slow: AA frames go out, the IDR is discarded when ready (splicePendingSeq is reset)
             spliceStats.holdTimeout++
             spliceNotBefore = now + SPLICE_RETRY_MS
             spliceCancel(null)
@@ -2225,11 +2412,13 @@ class AaBridgeCore(
     }
 
     /**
-     * Декодер встал: кадры AA идут, а его вывод не двигается и отстаёт больше чем на 2 дольше [SPLICE_STALL_MS]. Без этого
-     * своего IDR нет, а [spliceWorks] (картинка когда-то была) глушил бы h295. Декодер останавливается, новый создаст
-     * [spliceTrack] на следующем кадре AA; ему нужен IDR от AA, до него картинок нет ([refPicSeq] 0, [spliceWorks] false).
-     * Пока вывода у нового декодера не было ([refOutSeq] 0), он просто ждёт IDR - не вставший, повторно не перезапускаем.
-     * AA молчит дольше [SPLICE_STALL_IDLE_MS] (статика, декодер держит последние кадры) - отсчёт идёт заново.
+     * The decoder has stalled: AA frames keep coming, but its output does not move and stays more than 2 behind for
+     * longer than [SPLICE_STALL_MS]. Without this there is no own IDR, while [spliceWorks] (there was a picture once)
+     * would silence h295. The decoder is stopped, [spliceTrack] creates a new one on the next AA frame; it needs an IDR
+     * from AA and gives no pictures until then ([refPicSeq] 0, [spliceWorks] false). While the new decoder has had no
+     * output ([refOutSeq] 0) it is simply waiting for an IDR, not stalled, and is not restarted again. If AA is silent
+     * for longer than [SPLICE_STALL_IDLE_MS] (static picture, the decoder holds the last frames), the countdown starts
+     * over.
      */
     private fun spliceCheckStall(now: Long) {
         val sp = splicer
@@ -2243,9 +2432,9 @@ class AaBridgeCore(
             return
         }
         if (now - refLagSince < SPLICE_STALL_MS) return
-        log("BRIDGE свой IDR: декодер встал ${now - refLagSince} мс, перезапускаю", true)
+        log("BRIDGE own IDR: the decoder has stalled for ${now - refLagSince} ms, restarting it", true)
         refDecoder?.stop()
-        refDecoder = null                       // refDecoderFailed не трогаем: фабрика вернёт null - тогда он станет true, как при старте
+        refDecoder = null                       // refDecoderFailed is left alone: if the factory returns null, it becomes true, as at the start
         refPicSeq = 0
         refOutSeq = 0
         refPic = null
@@ -2261,13 +2450,14 @@ class AaBridgeCore(
     override fun onRefUnavailable(why: String) = synchronized(this) { spliceDisable(why) }
 
     /**
-     * Вставка невозможна до конца AA-сессии: декодер стоп, кадры AA больше не придерживаются, повтор IDR от AA (h529)
-     * и цикл h295 работают как без галки. Сдвиг frame_num после уже ушедшего своего IDR держится до IDR от AA.
+     * Splicing is impossible until the end of the AA session: the decoder stops, AA frames are no longer held, the
+     * repeat IDR from AA (h529) and the h295 cycle work as without the option. The frame_num shift after an own IDR
+     * that already went out is kept until an IDR from AA.
      */
     private fun spliceDisable(why: String) {
         if (spliceDisabled != null) return
         spliceDisabled = why
-        log("BRIDGE свой IDR: !!!!!! выключен до конца AA-сессии: $why", true)
+        log("BRIDGE own IDR: !!!!!! off until the end of the AA session: $why", true)
         refDecoder?.stop()
         refDecoder = null
         refDecoderFailed = true
@@ -2280,17 +2470,17 @@ class AaBridgeCore(
         if (seq == splicePendingSeq) spliceRun()
     }
 
-    /** Отдать сборку своего IDR на её нить, если картинка уже есть. Зовётся вне блокировки ядра. */
+    /** Hand the build of the own IDR to its thread if the picture is already there. Called outside the core lock. */
     private fun spliceRun() {
         val task = synchronized(this) {
             val seq = splicePendingSeq
-            val ready = refPicSeq == seq                // сначала номер, потом картинка: она не старше номера
+            val ready = refPicSeq == seq                // first the number, then the picture: it is no older than the number
             val pic = refPic
             val sp = splicer
             if (seq == 0L || spliceBuilding || !ready || pic == null || sp == null) return
             val job = sp.prepare()
             if (job == null || job.seq != seq) {
-                // в фоне: AA прислал кадр раньше, чем декодер отдал картинку
+                // in the background: AA sent a frame before the decoder gave the picture
                 spliceStats.stale++
                 spliceNotBefore = clockMs() + SPLICE_RETRY_MS
                 spliceCancel(null)
@@ -2303,7 +2493,8 @@ class AaBridgeCore(
         }
         val job = task.job
         val b = task.builder
-        // копия: в фоне декодер может писать в тот же буфер следующую картинку (тогда этот IDR и так устареет)
+        // a copy: in the background the decoder may write the next picture into the same buffer (then this IDR goes
+        // stale anyway)
         val pic = task.pic.copy()
         val exec = task.exec
         exec.execute {
@@ -2311,7 +2502,7 @@ class AaBridgeCore(
             val r = try {
                 b.build(job, pic)
             } catch (e: RuntimeException) {
-                log("BRIDGE свой IDR: !!!!!! сборка упала: ${e.javaClass.simpleName}: ${e.message}", true)
+                log("BRIDGE own IDR: !!!!!! the build failed: ${e.javaClass.simpleName}: ${e.message}", true)
                 null
             }
             spliceComplete(job, r, clockMs() - t0)
@@ -2329,7 +2520,7 @@ class AaBridgeCore(
     @Synchronized
     private fun spliceComplete(job: IdrSplicer.Job, r: IdrSplice.Result?, buildMs: Long) {
         spliceBuilding = false
-        if (splicePendingSeq != job.seq) return        // отменён (держали дольше потолка, новая сессия): кадры уже отпущены
+        if (splicePendingSeq != job.seq) return        // cancelled (held longer than the ceiling, a new session): the frames are already released
         val now = clockMs()
         spliceNotBefore = now + SPLICE_RETRY_MS
         spliceMisses = 0
@@ -2337,10 +2528,10 @@ class AaBridgeCore(
         val sp = splicer
         when {
             r == null || sp == null || !carlifeStarted || active != Source.AA -> {}
-            sp.seq != job.seq -> spliceStats.stale++    // в фоне: пока собирали, AA прислал кадр
+            sp.seq != job.seq -> spliceStats.stale++    // in the background: AA sent a frame while it was being built
             r.nal.size > SPLICE_MAX_BYTES -> {
                 spliceStats.big++
-                if (gotIdr) spliceNotBefore = now + spliceMs      // картинка та же или похожая: не собирать каждую секунду
+                if (gotIdr) spliceNotBefore = now + spliceMs      // the same or a similar picture: do not build every second
             }
             else -> spliceSend(sp, job, r, buildMs, now)
         }
@@ -2348,22 +2539,23 @@ class AaBridgeCore(
     }
 
     private fun spliceSend(sp: IdrSplicer, job: IdrSplicer.Job, r: IdrSplice.Result, buildMs: Long, now: Long) {
-        // SPS/PPS через раз: Honda после сброса ждёт их в кадре (h295), Java-ГУ CarLife в сбросе берёт только голый IDR
+        // SPS/PPS every other time: after a reset Honda expects them in the frame (h295), a Java CarLife HU takes only
+        // a bare IDR after a reset
         val cfg = aaConfig
         val recovered = !gotIdr
         val glued = cfg != null && sp.spliced % 2 == 0L
         val payload = if (glued) spsCrop(AnnexB.glue(cfg!!, r.nal)) else r.nal
         if (!link.sendVideo(payload)) {
-            log("BRIDGE свой IDR ${payload.size} Б не принят CarLife (очередь/закрыто)", true)
+            log("BRIDGE own IDR ${payload.size} B not accepted by CarLife (queue/closed)", true)
             return
         }
         sp.commit(job)
         spliceStats.sent++
         spliceLastSentAt = now
         val replaced = spliceReplaced != null
-        spliceReplaced = null                           // кадр AA этой картинки ГУ не получит: его место занял IDR
+        spliceReplaced = null                           // the HU will not get the AA frame of this picture: the IDR took its place
         val dropped = spliceDropped.size
-        spliceDropped.clear()                           // и кадры перед ней (spliceDrop)
+        spliceDropped.clear()                           // nor the frames before it (spliceDrop)
         latStats.sent(now, own = true, replaced = replaced, holdMs = if (spliceHold) now - splicePendingAt else -1, held = spliceHeld.size, dropped = dropped)
         gotIdr = true
         waitSince = 0
@@ -2371,24 +2563,25 @@ class AaBridgeCore(
         idrSent++
         lastIdrSentMs = now
         if (recovered || sp.spliced <= 5 || sp.spliced % 30 == 0L) {
-            log("BRIDGE свой IDR #${sp.spliced}${if (recovered) " (ГУ была без IDR)" else ""}: ${payload.size} Б, " +
-                (if (r.qp < 0) "без потерь (PCM ${r.pcm})" else "QP ${r.qp}") + ", сборка $buildMs мс, " +
-                (if (spliceHold) "кадры AA ждали ${now - splicePendingAt} мс" else "в фоне") + ", ${if (glued) "с SPS/PPS" else "голый"}" +
-                (if (!replaced) "" else if (dropped == 0) ", вместо кадра AA" else ", вместо ${dropped + 1} кадров AA"), true)
+            log("BRIDGE own IDR #${sp.spliced}${if (recovered) " (the HU had no IDR)" else ""}: ${payload.size} B, " +
+                (if (r.qp < 0) "lossless (PCM ${r.pcm})" else "QP ${r.qp}") + ", built in $buildMs ms, " +
+                (if (spliceHold) "AA frames waited ${now - splicePendingAt} ms" else "in the background") + ", ${if (glued) "with SPS/PPS" else "bare"}" +
+                (if (!replaced) "" else if (dropped == 0) ", instead of an AA frame" else ", instead of ${dropped + 1} AA frames"), true)
         }
     }
 
-    /** Больше не ждём картинку: придержанные кадры AA уходят своим путём (могут снова встать в очередь за новым IDR). */
+    /** Stop waiting for the picture: the held AA frames go their own way (they may queue again for a new IDR). */
     private fun spliceCancel(why: String?) {
         if (splicePendingSeq == 0L) {
             spliceFlushDropped()
             return
         }
-        if (why != null) log("BRIDGE свой IDR отменён: $why", false)
+        if (why != null) log("BRIDGE own IDR cancelled: $why", false)
         splicePendingSeq = 0
         spliceHold = false
         spliceFlushDropped()
-        // кадр, вместо которого ждали IDR, уже прошёл через splicer: в ГУ как есть, раньше придержанных
+        // the frame the IDR was meant to replace has already passed the splicer: it goes to the HU as is, before the
+        // held ones
         spliceReplaced?.let { b ->
             spliceReplaced = null
             if (carlifeStarted) passthroughFrame(b, AnnexB.nalTypes(b))
@@ -2396,7 +2589,10 @@ class AaBridgeCore(
         while (spliceHeld.isNotEmpty() && splicePendingSeq == 0L) aaFrame(spliceHeld.removeAt(0), 0)
     }
 
-    /** Новая AA-сессия: поток с нуля, декодер пересоздаётся. Придержанные кадры старого потока выбрасываются. */
+    /**
+     * New AA session: the stream starts from zero, the decoder is recreated. The held frames of the old stream are
+     * discarded.
+     */
     private fun spliceReset() {
         splicePendingSeq = 0
         spliceHold = false
@@ -2421,8 +2617,9 @@ class AaBridgeCore(
     }
 
     /**
-     * Поток в ГУ раз в [SPLICE_STATS_MS] (passthrough): кадры AA и свои IDR, сколько из них лишние (сверх кадров AA),
-     * придержка кадров AA и задержка модели ГУ с постоянной частотой показа ([GuQueueModel]). Для поиска накопления задержки.
+     * Stream to the HU every [SPLICE_STATS_MS] (passthrough): AA frames and own IDRs, how many of them are extra (on
+     * top of the AA frames), how long AA frames were held, and the latency of a model of an HU with a constant display
+     * rate ([GuQueueModel]). For finding latency buildup.
      */
     private inner class LatencyStats {
         private var aa = 0
@@ -2435,7 +2632,7 @@ class AaBridgeCore(
         private var extraTotal = 0L
         private var dropped = 0
         private var droppedTotal = 0L
-        var dropUndone = 0                          // выброс начат, но IDR не ушёл: кадры отправлены как были
+        var dropUndone = 0                          // dropping started, but no IDR went out: the frames were sent as they were
         private var since = NEVER
 
         fun sent(now: Long, own: Boolean, replaced: Boolean = false, holdMs: Long = -1, held: Int = 0, dropped: Int = 0) {
@@ -2451,7 +2648,7 @@ class AaBridgeCore(
                     heldMax = maxOf(heldMax, held)
                 }
             } else aa++
-            guModel.onFrame(now)                    // IDR вместо кадра AA занимает его место, лишний - добавляет кадр
+            guModel.onFrame(now)                    // an IDR instead of an AA frame takes its place, an extra one adds a frame
         }
 
         fun logIfDue(now: Long) {
@@ -2459,11 +2656,11 @@ class AaBridgeCore(
             if (now - since < SPLICE_STATS_MS) return
             val sec = (now - since) / 1000.0
             if (aa + own > 0 && transcoder == null) {
-                log("BRIDGE поток в ГУ за ${sec.toInt()} с: кадров AA $aa (${"%.1f".format(aa / sec)} fps), своих IDR $own " +
-                    "(вместо кадра AA $replaced, лишних ${own - replaced}, лишних за сессию $extraTotal)" +
-                    (if (spliceDrop > 0) "; выброшено кадров AA $dropped (за сессию $droppedTotal), выброс отменён $dropUndone раз" else "") +
-                    (if (holds > 0) "; кадры AA ждали IDR ср ${holdSum / holds} мс, макс $holdMax мс, в пачке до $heldMax" else "") +
-                    "; модель ГУ ${guModel.fps} fps без пропусков: задержка сейчас ${guModel.delayMs(now)} мс, макс ${guModel.maxMs} мс", true)
+                log("BRIDGE stream to the HU in ${sec.toInt()} s: AA frames $aa (${"%.1f".format(Locale.ROOT, aa / sec)} fps), own IDRs $own " +
+                    "(instead of an AA frame $replaced, extra ${own - replaced}, extra in the session $extraTotal)" +
+                    (if (spliceDrop > 0) "; AA frames dropped $dropped (in the session $droppedTotal), dropping undone $dropUndone times" else "") +
+                    (if (holds > 0) "; AA frames waited for an IDR avg ${holdSum / holds} ms, max $holdMax ms, up to $heldMax in a batch" else "") +
+                    "; HU model ${guModel.fps} fps without skips: latency now ${guModel.delayMs(now)} ms, max ${guModel.maxMs} ms", true)
             }
             aa = 0; own = 0; replaced = 0; holds = 0; holdSum = 0; holdMax = 0; heldMax = 0; dropped = 0; dropUndone = 0
             guModel.resetMax()
@@ -2477,7 +2674,7 @@ class AaBridgeCore(
         }
     }
 
-    /** Сводка своего IDR раз в [SPLICE_STATS_MS]: в лог попадает всё, а не каждая N-я строка. */
+    /** Summary of the own IDR every [SPLICE_STATS_MS]: everything reaches the log, not every Nth line. */
     private inner class SpliceStats {
         var sent = 0
         var stale = 0
@@ -2499,9 +2696,9 @@ class AaBridgeCore(
             if (since == NEVER) since = now
             if (now - since < SPLICE_STATS_MS) return
             if (sent + stale + big + holdTimeout + noPicture > 0) {
-                log("BRIDGE свой IDR за ${(now - since) / 1000} с: ушло $sent, устарел (AA прислал кадр) $stale, больше $SPLICE_MAX_BYTES Б $big, " +
-                    "держали кадры дольше $SPLICE_HOLD_MAX_MS мс $holdTimeout, без картинки $noPicture; сборка " +
-                    (if (builds > 0) "ср ${buildSum / builds} мс, макс $buildMax мс" else "-") + (if (qp != null) ", QP $qp" else ""), true)
+                log("BRIDGE own IDR in ${(now - since) / 1000} s: sent $sent, stale (AA sent a frame) $stale, over $SPLICE_MAX_BYTES B $big, " +
+                    "frames held longer than $SPLICE_HOLD_MAX_MS ms $holdTimeout, no picture $noPicture; build " +
+                    (if (builds > 0) "avg ${buildSum / builds} ms, max $buildMax ms" else "-") + (if (qp != null) ", QP $qp" else ""), true)
             }
             sent = 0; stale = 0; big = 0; holdTimeout = 0; noPicture = 0
             builds = 0; buildSum = 0; buildMax = 0
@@ -2509,7 +2706,7 @@ class AaBridgeCore(
         }
     }
 
-    // --- перекодирование ---
+    // --- transcoding ---
     private fun startTranscoder() {
         if (desktopSurfaceEnabled) {
             startDesktopSurfaceEncoder()
@@ -2527,19 +2724,20 @@ class AaBridgeCore(
                     stopDesktopVideo("Couldn't create the CarLife encoder")
                     return
                 }
-                log("BRIDGE !!!!!! транскодер не поднялся (MediaCodec), откат на passthrough", true)
+                log("BRIDGE !!!!!! the transcoder did not start (MediaCodec), falling back to passthrough", true)
                 val g = videoMode
                 if (g is CustomVideoMode) {
-                    // TODO: откат на R720 пересозданием хоста; пока ГУ ждёт кадр out, а получит кадр подложки AA с полями
-                    log("BRIDGE !!!!!! своё разрешение ${g.outW}x${g.outH} без транскодера не получится: ГУ ждёт ${g.outW}x${g.outH}, " +
-                        "а уйдёт кадр AA ${g.aaResolution} с полями ${g.marginW}x${g.marginH}. Выключите «Своё разрешение» или задайте другой размер", true)
+                    // TODO: fall back to R720 by recreating the host; for now the HU expects an out frame but gets an
+                    // AA backing frame with margins
+                    log("BRIDGE !!!!!! the custom resolution ${g.outW}x${g.outH} does not work without the transcoder: the HU expects ${g.outW}x${g.outH}, " +
+                        "but gets an AA frame ${g.aaResolution} with margins ${g.marginW}x${g.marginH}. Turn \"Custom resolution\" off or set another size", true)
                 }
                 return
             }
         }
-        log("BRIDGE видео: режим перекодирование (AA -> декодер -> энкодер, повтор кадра 100 мс)", true)
+        log("BRIDGE video: transcoding mode (AA -> decoder -> encoder, frame repeat 100 ms)", true)
         aaConfig?.let { t.feedConfig(it) }
-        t.requestSyncFrame()        // энкодер: ключевой кадр на START, как только пойдут кадры
+        t.requestSyncFrame()        // encoder: keyframe on START, as soon as frames come
     }
 
     private fun stopTranscoderAsync() {
@@ -2675,17 +2873,19 @@ class AaBridgeCore(
         transcoder?.resetDecoder()
     }
 
-    /** AA-кадр -> декодер. До первого IDR после START/пересоздания кадры отбрасываются (декодеру нужен IDR). */
+    /**
+     * AA frame -> decoder. Until the first IDR after START/recreation frames are dropped (the decoder needs an IDR).
+     */
     private fun feedTranscoder(t: VideoTranscoder, b: ByteArray, types: List<Int>, ptsUs: Long) {
         if (!gotIdr) {
             if (5 !in types) {
-                drop("P-кадр до IDR (декодер ждёт) nal=$types")
+                drop("P-frame before an IDR (the decoder is waiting) nal=$types")
                 return
             }
             val payload = if (AnnexB.startsWithSps(b) && 8 in types) b else {
                 val cfg = aaConfig
                 if (cfg == null) {
-                    drop("IDR без SPS/PPS и без CODEC_CONFIG")
+                    drop("IDR without SPS/PPS and without CODEC_CONFIG")
                     return
                 }
                 AnnexB.glue(cfg, b)
@@ -2693,11 +2893,12 @@ class AaBridgeCore(
             gotIdr = true
             waitSince = 0
             outputEnabled = true
-            log("BRIDGE AA IDR -> декодер (${payload.size} Б, nal=${AnnexB.nalTypes(payload)})", true)
-            // переход с заглушки: энкодер начнёт с её кадра и растворит его в AA (до feedFrame, чтобы GL-нить взвела его раньше первого кадра)
+            log("BRIDGE AA IDR -> decoder (${payload.size} B, nal=${AnnexB.nalTypes(payload)})", true)
+            // leaving the placeholder: the encoder starts from its frame and fades it into AA (before feedFrame, so the
+            // GL thread arms it before the first frame)
             if (active != Source.AA) link.placeholderSnapshot()?.let { t.startIntro(it) }
             t.feedFrame(payload, ptsUs)
-            t.requestSyncFrame()    // первый кадр энкодера после включения выхода сразу IDR, без ожидания до ~1 с
+            t.requestSyncFrame()    // the encoder's first frame after the output is enabled is an IDR right away, without waiting up to ~1 s
             return
         }
         t.feedFrame(b, ptsUs)
@@ -2707,7 +2908,7 @@ class AaBridgeCore(
     override fun onEncoderConfig(csd: ByteArray) {
         if (desktopSurfaceEnabled && (desktopSurfaceStopped || desktopVideoError != null)) return
         encCsd = csd
-        log("BRIDGE энкодер: SPS+PPS ${csd.size} Б nal=${AnnexB.nalTypes(csd)}", false)
+        log("BRIDGE encoder: SPS+PPS ${csd.size} B nal=${AnnexB.nalTypes(csd)}", false)
         if (desktopSurfaceEnabled && !AnnexB.nalTypes(csd).containsAll(listOf(7, 8))) {
             stopDesktopVideo("The CarLife encoder produced no SPS/PPS")
             return
@@ -2732,7 +2933,10 @@ class AaBridgeCore(
         }
     }
 
-    /** Кадр энкодера -> CarLife. Первое сообщение источника = SPS+PPS+IDR (SPS/PPS склеиваем), P до IDR выбрасываем. */
+    /**
+     * Encoder frame -> CarLife. The source's first message = SPS+PPS+IDR (SPS/PPS are glued), P before the IDR are
+     * dropped.
+     */
     override fun onEncoderFrame(data: ByteArray, key: Boolean) = forwardEncoderFrame(data, key, null)
 
     override fun onEncoderFrameAt(data: ByteArray, key: Boolean, presentationUs: Long) =
@@ -2754,18 +2958,22 @@ class AaBridgeCore(
         }
         val types = AnnexB.nalTypes(data)
         val idr = 5 in types
-        if (!outGotIdr) {
-            if (!idr) {
+        val repeatHeaders = link.repeatAvcParameterSets
+        val includeHeaders = idr && (!outGotIdr || (repeatHeaders && headersOnNextIdr))
+        val payload = if (!includeHeaders || (AnnexB.startsWithSps(data) && 8 in types)) data else {
+            val cfg = encCsd
+            if (cfg != null) AnnexB.glue(cfg, data)
+            else if (outGotIdr) data           // the stream is running and its headers came inline
+            else {
                 encDropped++
                 return
             }
-            val payload = if (AnnexB.startsWithSps(data) && 8 in types) data else {
-                val cfg = encCsd
-                if (cfg == null) {
-                    encDropped++
-                    return
-                }
-                AnnexB.glue(cfg, data)
+        }
+        if (!outGotIdr) {
+            if (!idr) {
+                encDropped++
+                requestFirstIdr()
+                return
             }
             val takeover = active != Source.AA
             if (!(if (takeover) link.sendVideoTakeoverAt(payload, presentationUs) else link.sendVideoAt(payload, presentationUs))) {
@@ -2774,14 +2982,15 @@ class AaBridgeCore(
                 return
             }
             outGotIdr = true
+            headersOnNextIdr = false
             sent++
             idrSent++
             if (active != Source.AA) {
                 active = Source.AA
-                log("BRIDGE источник -> ${if (desktopSurfaceEnabled) "DeX Surface" else "AA"} (первый IDR ${payload.size} Б, nal=${AnnexB.nalTypes(payload)})", true)
+                log("BRIDGE source -> ${if (desktopSurfaceEnabled) "DeX Surface" else "AA"} (first IDR ${payload.size} B, nal=${AnnexB.nalTypes(payload)})", true)
                 link.hidePlaceholder()
             } else {
-                log("BRIDGE IDR энкодера -> CarLife ${payload.size} Б nal=${AnnexB.nalTypes(payload)}", true)
+                log("BRIDGE encoder IDR -> CarLife ${payload.size} B nal=${AnnexB.nalTypes(payload)}", true)
             }
             AaState.status = if (desktopSurfaceEnabled) "bridge: DeX -> CarLife (${videoMode.outLabel}, single encode)" else "bridge: AA -> CarLife (transcoding)"
             if (desktopSurfaceEnabled && !desktopSurfaceFirstFrame) {
@@ -2798,22 +3007,29 @@ class AaBridgeCore(
             if (huVw20082138 || huMobisNx4c) link.onEncodedKeyFrame(payload.size)
             return
         }
-        if (!link.sendVideoAt(data, presentationUs)) {
-            // кадр не принят (очередь CarLife переполнена): дальше P нельзя, до следующего IDR всё выбрасывается выше
+        if (!link.sendVideoAt(payload, presentationUs)) {
+            // frame not accepted (CarLife queue full): no P frames from now on, everything is dropped above until the
+            // next IDR
             outGotIdr = false
             encDropped++
             requestIdrOnOverflow()
             return
         }
         sent++
-        if (idr) idrSent++
+        if (idr) {
+            idrSent++
+            // Every second key frame carries SPS/PPS: a decoder that started over needs them in the stream, while some
+            // HUs resume only on a bare IDR.
+            if (repeatHeaders) headersOnNextIdr = !includeHeaders
+        }
         AaState.bridgeSent = sent
-        if (idr && (huVw20082138 || huMobisNx4c)) link.onEncodedKeyFrame(data.size)
+        if (idr && (huVw20082138 || huMobisNx4c)) link.onEncodedKeyFrame(payload.size)
     }
 
     /**
-     * IDR у энкодера после отказа очереди CarLife - не чаще раза в 1.5 с (IdrThrottle). Иначе большие IDR (30-160 КБ)
-     * сами забивают медленный канал. Отказали - ждём уже запрошенный или ближайший естественный IDR (интервал 1 с).
+     * An encoder IDR after a CarLife queue refusal - no more than once every 1.5 s (IdrThrottle). Otherwise large IDRs
+     * (30-160 KB) clog the slow channel themselves. After a refusal we wait for the already requested or the nearest
+     * natural IDR (1 s interval).
      */
     private fun requestIdrOnOverflow() {
         val t = transcoder ?: return
@@ -2822,7 +3038,14 @@ class AaBridgeCore(
         t.requestSyncFrame()
     }
 
-    /** Битрейт энкодера на лету (адаптация под слив ГУ). false = транскодера нет (passthrough или ещё не создан). */
+    /** The desktop's first key frame may have come out before its display or SPS/PPS were ready: ask for another one. */
+    private fun requestFirstIdr() {
+        if (desktopSurfaceEnabled) requestIdrOnOverflow()
+    }
+
+    /**
+     * Encoder bitrate on the fly (adapting to the HU drain). false = no transcoder (passthrough or not created yet).
+     */
     @Synchronized
     fun setEncoderBitrate(bps: Int): Boolean {
         val t = transcoder ?: return false
@@ -2830,7 +3053,10 @@ class AaBridgeCore(
         return true
     }
 
-    /** Целевой fps транскодера на лету (FRAME_RATE_CHANGE от ГУ). false = транскодера нет (passthrough или ещё не создан). */
+    /**
+     * Target transcoder fps on the fly (FRAME_RATE_CHANGE from the HU). false = no transcoder (passthrough or not
+     * created yet).
+     */
     @Synchronized
     fun setTargetFps(fps: Int): Boolean {
         val t = transcoder ?: return false
@@ -2852,7 +3078,7 @@ class AaBridgeCore(
     override fun onNeedAaKeyFrame() {
         gotIdr = false
         waitSince = clockMs()
-        log("BRIDGE декодер потерял кадр: жду новый IDR от AA", true)
+        log("BRIDGE the decoder lost a frame: waiting for a new IDR from AA", true)
     }
 
     @Synchronized
@@ -2861,7 +3087,7 @@ class AaBridgeCore(
             stopDesktopVideo("CarLife encoder error: $msg")
             return
         }
-        log("BRIDGE !!!!!! ошибка транскодера: $msg. Откат на passthrough", true)
+        log("BRIDGE !!!!!! transcoder error: $msg. Falling back to passthrough", true)
         stopTranscoderAsync()
         gotIdr = false
         waitSince = clockMs()
@@ -2880,20 +3106,21 @@ class AaBridgeCore(
         log("DEX video stopped: $message; passthrough disabled", true)
     }
 
-    /** ГУ просит ключевой кадр (VIDEO_ENCODER_RESET и т.п.). */
+    /** The HU asks for a keyframe (VIDEO_ENCODER_RESET etc.). */
     @Synchronized
     fun onCarlifeKeyFrameRequest() {
         val t = transcoder
         if (t != null) {
+            if (link.repeatAvcParameterSets) headersOnNextIdr = true
             t.requestSyncFrame()
         } else if (carlifeStarted) {
             gotIdr = false
             waitSince = clockMs() - KEYFRAME_WAIT_MS
         }
-        log("BRIDGE ГУ просит ключевой кадр (${if (t != null) "sync frame энкодера" else "ждём IDR от AA"})", true)
+        log("BRIDGE the HU asks for a key frame (${if (t != null) "encoder sync frame" else "waiting for an IDR from AA"})", true)
     }
 
-    /** Раз в 5 с: режим, fps на выходе, статистика транскодера; в passthrough - длительность простоя AA (keepalive не шлём). */
+    /** Every 5 s: mode, output fps, transcoder stats; in passthrough - AA idle time (keepalive is not sent). */
     private fun logStats() {
         if (!carlifeStarted) return
         val now = clockMs()
@@ -2908,17 +3135,17 @@ class AaBridgeCore(
         val fps = (sent - lastStatsSent) / sec
         val aaFps = (aaFrames - lastStatsAaFrames) / sec
         val t = transcoder
-        val idle = if (lastAaFrameAt > 0 && now - lastAaFrameAt > 1000) " простой AA ${(now - lastAaFrameAt) / 1000.0} с" else ""
-        val target = if (t != null) "цель ${t.targetFps} fps" else "fps не регулируется"
+        val idle = if (lastAaFrameAt > 0 && now - lastAaFrameAt > 1000) " AA idle ${(now - lastAaFrameAt) / 1000.0} s" else ""
+        val target = if (t != null) "target ${t.targetFps} fps" else "fps is not adjustable"
         val idrReq = overflowIdrRequests - lastStatsIdrRequests
         val ls = link.videoStats()
         val channel = if (ls == null) "" else
-            "; канал: ${if (t != null) "энкодер ${t.currentBitrate / 1000} кбит/с, " else ""}слив %.0f КиБ/с, бэклог ${ls.backlogMs} мс, очередь ${ls.queueFrames} кадр/${ls.queueBytes / 1024} КБ, запросов IDR из-за переполнения $idrReq за окно"
-                .format(ls.drainBytesPerSec / 1024)
+            "; link: ${if (t != null) "encoder ${t.currentBitrate / 1000} kbit/s, " else ""}drain %.0f KiB/s, backlog ${ls.backlogMs} ms, queue ${ls.queueFrames} frames/${ls.queueBytes / 1024} KB, IDR requests due to overflow $idrReq in the window"
+                .format(Locale.ROOT, ls.drainBytesPerSec / 1024)
         val summary = if (desktopSurfaceEnabled)
-            "BRIDGE видео[Surface, одно кодирование]: выход в CarLife %.1f fps ($target), отброшено энкодер/гейт $encDropped/$dropped".format(fps)
+            "BRIDGE video[Surface, single encode]: output to CarLife %.1f fps ($target), dropped encoder/gate $encDropped/$dropped".format(Locale.ROOT, fps)
         else
-            "BRIDGE видео[${if (t != null) "перекодирование" else "passthrough"}]: AA вход %.1f fps, выход в CarLife %.1f fps ($target), отброшено энкодер/гейт $encDropped/$dropped$idle".format(aaFps, fps)
+            "BRIDGE video[${if (t != null) "transcoding" else "passthrough"}]: AA input %.1f fps, output to CarLife %.1f fps ($target), dropped encoder/gate $encDropped/$dropped$idle".format(Locale.ROOT, aaFps, fps)
         log(summary + channel + (if (t != null) "; ${t.statsLine()}" else ""), true)
         lastStatsAt = now
         lastStatsSent = sent
@@ -2927,7 +3154,7 @@ class AaBridgeCore(
     }
 
     companion object {
-        /** CarlifeThemeState.themeModes (SkinDisplayModeManager в CarLife 8.6.7). */
+        /** CarlifeThemeState.themeModes (SkinDisplayModeManager in CarLife 8.6.7). */
         const val THEME_LIGHT = 0
         const val THEME_DARK = 1
         const val THEME_AUTO = 2
@@ -2936,51 +3163,58 @@ class AaBridgeCore(
             THEME_LIGHT -> "light"; THEME_DARK -> "dark"; THEME_AUTO -> "auto"; else -> "?"
         }
 
-        /** action&255 TOUCH_ACTION, которые уходят в AA (у AA те же коды PointerAction). */
+        /** action&255 TOUCH_ACTION values that go to AA (AA uses the same PointerAction codes). */
         private val TOUCH_NAMES = mapOf(
             AapMessages.TOUCH_DOWN to "DOWN", AapMessages.TOUCH_UP to "UP", AapMessages.TOUCH_MOVE to "MOVE",
             AapMessages.TOUCH_POINTER_DOWN to "POINTER_DOWN", AapMessages.TOUCH_POINTER_UP to "POINTER_UP",
         )
 
-        // Флаги нового звукового поведения (по умолчанию включены): в машине отключаются по одному.
-        /** MODULE_STATUS NAVI=1 перед первым TTS_INIT, NAVI=0 при остановке звука. */
+        // Flags of the new audio behavior (on by default): in the car they can be turned off one by one.
+        /** MODULE_STATUS NAVI=1 before the first TTS_INIT, NAVI=0 when the audio stops. */
         @Volatile @JvmStatic var NAVI_STATUS_ENABLED = true
 
-        /** Debounce TTS_STOP (1500 мс) и очередь управляющих пакетов MEDIA до TTS_STOP+300 мс. */
+        /** TTS_STOP debounce (1500 ms) and a queue of MEDIA control packets until TTS_STOP+300 ms. */
         @Volatile @JvmStatic var TTS_DEBOUNCE_ENABLED = true
 
-        /** Голосовая сессия Ассистента: MEDIA на паузу, MEDIA_DATA не пересылать, выход через 500 мс. */
+        /** Assistant voice session: MEDIA is paused, MEDIA_DATA is not forwarded, exit after 500 ms. */
         @Volatile @JvmStatic var VOICE_SESSION_ENABLED = true
 
-        /** MODULE_STATUS MUSIC(3) вместе с MEDIA INIT/PAUSE/STOP и ответ на MODULE_CONTROL (CarLifeSession). */
+        /**
+         * MODULE_STATUS MUSIC(3) together with MEDIA INIT/PAUSE/STOP, and the reply to MODULE_CONTROL (CarLifeSession).
+         */
         @Volatile @JvmStatic var MODULE_MUSIC_ENABLED = true
 
-        /** onAudioStop(MEDIA) шлёт MEDIA_PAUSE (как MD) вместо MEDIA_STOP; выключено = старое поведение. */
+        /** onAudioStop(MEDIA) sends MEDIA_PAUSE (like the MD) instead of MEDIA_STOP; off = the old behavior. */
         @Volatile @JvmStatic var MEDIA_PAUSE_ENABLED = true
 
         /**
-         * MODULE_STATUS NAVI=1 на весь маршрут (MetaRelay): без него приборка Honda Vezel пишет «Turn by turn waiting
-         * for your smartphone». Desay G6S (Mazda CX-5) с NAVI=1 глушит штатное радио при входе в CarLife (лог Ивана
-         * 2026-10-12), там NAVI=1 только вокруг TTS (huDesayG6S). Выключено = NAVI=1 только вокруг TTS на всех ГУ.
+         * MODULE_STATUS NAVI=1 for the whole route (MetaRelay): without it the Honda Vezel cluster shows "Turn by turn
+         * waiting for your smartphone". Desay G6S (Mazda CX-5) with NAVI=1 mutes the factory radio on entering CarLife
+         * (a user log of 2026-10-12), so there NAVI=1 is only around TTS (huDesayG6S). Off = NAVI=1 only around TTS on
+         * all HUs.
          */
         @Volatile @JvmStatic var ROUTE_NAVI_STATUS_ENABLED = true
 
-        /** ГУ ушло на свой источник (MODULE_CONTROL MUSIC=0): AA на паузу; на START play не шлём. */
+        /** The HU switched to its own source (MODULE_CONTROL MUSIC=0): pause AA; do not send play on START. */
         @Volatile @JvmStatic var HU_MUSIC_FOLLOW_ENABLED = true
 
-        /** Desay G6S: MUSIC=1 после нашей паузы по MUSIC=0 - AA play (KEYCODE 126) и ответ MUSIC=1. */
+        /** Desay G6S: MUSIC=1 after our pause on MUSIC=0 - AA play (KEYCODE 126) and the reply MUSIC=1. */
         @Volatile @JvmStatic var HU_MUSIC_RESUME_ENABLED = true
 
-        /** Сколько отвечать MUSIC=1 на пачку MUSIC=1 после нашего play, пока MEDIA INIT ещё не пришёл. */
+        /** How long to reply MUSIC=1 to a burst of MUSIC=1 after our play while MEDIA INIT has not arrived yet. */
         const val HU_RESUME_ANSWER_MS = 3_000L
 
         /**
-         * Mazda CX-5: AA сам запускает музыку через 5-9 с после BT_HFP_CONNECTION. Пока ГУ на своём источнике, такой play
-         * (в окне после HFP, без ввода с ГУ) паузу не снимает, а снова получает KEYCODE 127.
+         * Mazda CX-5: AA starts music by itself 5-9 s after BT_HFP_CONNECTION. While the HU is on its own source, such
+         * a play (in the window after HFP, without input from the HU) does not clear the pause but gets KEYCODE 127
+         * again.
          */
         @Volatile @JvmStatic var BT_AUTOPLAY_GUARD_ENABLED = true
 
-        /** Воздух, VW BT 1420: START после PAUSE сразу с IDR энкодера (декодер жив), без ожидания IDR от AA. */
+        /**
+         * Over the air, VW BT 1420: START after PAUSE immediately with an encoder IDR (the decoder is alive), without
+         * waiting for an IDR from AA.
+         */
         @Volatile @JvmStatic var AIR_WARM_RESUME_ENABLED = true
 
         const val BT_AUTOPLAY_WINDOW_MS = 20_000L
@@ -2992,18 +3226,25 @@ class AaBridgeCore(
         const val VOICE_EXIT_DELAY_MS = 500L
         private const val TTS_DIAG_PACKETS = 3
         /**
-         * Пре-ролл тишины TTS по умолчанию (Авто) на VW 20082120/20082122/20082134 (h222); 16 кГц моно 16 бит, куски как у Baidu.
-         * 400 мс взяты без измерений (шипение начала подсказки на CNS3), длительность подбирается настройкой [TtsPreroll].
+         * Default TTS silence pre-roll (Auto) on VW 20082120/20082122/20082134 (h222); 16 kHz mono 16 bit, chunks as in
+         * Baidu. 400 ms was chosen without measurements (hiss at the start of a prompt on CNS3), the duration is tuned
+         * by the [TtsPreroll] setting.
          */
         const val TTS_PREROLL_MS = 400
-        /** h425 (лог 24.10 18:34:09): NAVI=1 и TTS_INIT в одну миллисекунду - первая подсказка сессии молчит. 300 мс без измерений. */
+        /**
+         * h425 (log 24.10 18:34:09): NAVI=1 and TTS_INIT in the same millisecond - the first prompt of the session is
+         * silent. 300 ms without measurements.
+         */
         const val TTS_INIT_AFTER_NAVI_MS = 300L
         private const val TTS_BYTES_PER_SEC = 16000 * 2
         private const val TTS_PREROLL_CHUNK = 4096
-        /** Авто-размер пакета речи на VW CNS2 Delphi (h425): заикание ответа ассистента ушло при MAX_CHUNK/10; AA отдаёт речь по 2048 Б. */
+        /**
+         * Auto speech packet size on VW CNS2 Delphi (h425): assistant reply stutter went away at MAX_CHUNK/10; AA
+         * delivers speech in 2048 B.
+         */
         private const val VOICE_CHUNK_DELPHI = 1024
 
-        /** Android KEYCODE_SEARCH: в AA запускает голосового ассистента. */
+        /** Android KEYCODE_SEARCH: launches the voice assistant in AA. */
         const val KEYCODE_SEARCH = 84
         const val VOICE_KEY_DEBOUNCE_MS = 500L
         const val KEYCODE_MEDIA_PLAY = 126
@@ -3013,14 +3254,14 @@ class AaBridgeCore(
         const val KEYCODE_ENDCALL = 6
         const val HARD_KEY_SEEK_SUB = 0x0F
         const val HARD_KEY_SEEK_ADD = 0x10
-        /** VW CNS2 Delphi 20082114: удержание вперёд/назад приходит как keycode 0 (Дмитрий, 24.10). */
+        /** VW CNS2 Delphi 20082114: holding forward/back arrives as keycode 0 (a tester, 24.10). */
         const val HARD_KEY_SEEK_HOLD = 0
-        /** MEDIA_STOP с ГУ; Delphi шлёт его сам, когда уходит на свой звонок. */
+        /** MEDIA_STOP from the HU; Delphi sends it by itself when it goes to its own call. */
         const val HARD_KEY_MEDIA_STOP = 0x20
 
         /**
-         * CarLife hard key (HUJ/CommonParams) -> Android KeyEvent; все значения есть в AapMessages.KEYCODES_SUPPORTED.
-         * Громкость, HOME, MEDIA/RADIO/NAVI и цифры не мапим: их обрабатывает само ГУ либо аналога нет.
+         * CarLife hard key (HUJ/CommonParams) -> Android KeyEvent. Volume, HOME, MEDIA/RADIO/NAVI and digits are not
+         * mapped: the HU handles them itself or there is no counterpart.
          */
         val HARD_KEY_TO_ANDROID: Map<Int, Int> = mapOf(
             0x10 to 87,     // SEEK_ADD -> MEDIA_NEXT
@@ -3035,16 +3276,16 @@ class AaBridgeCore(
             0x16 to 22,     // MOVE_RIGHT -> DPAD_RIGHT
             0x17 to 19,     // MOVE_UP -> DPAD_UP
             0x18 to 20,     // MOVE_DOWN -> DPAD_DOWN
-            0x21 to KEYCODE_SEARCH, // VR_START -> голосовой ассистент
-            0x1E to 3,      // MAIN -> HOME (панель приложений)
-            0x09 to 209,    // MEDIA -> MUSIC (медиаплеер)
-            0x0B to 65538,  // NAVI -> AA NAVIGATION (код из KEY_BINDING_REQUEST AA)
+            0x21 to KEYCODE_SEARCH, // VR_START -> voice assistant
+            0x1E to 3,      // MAIN -> HOME (app panel)
+            0x09 to 209,    // MEDIA -> MUSIC (media player)
+            0x0B to 65538,  // NAVI -> AA NAVIGATION (code from AA's KEY_BINDING_REQUEST)
         )
 
-        /** Поворот шайбы (Mazda Commander и т.п.) -> rotary AA: фокус по спискам, выбор — OK (DPAD_CENTER). */
+        /** Knob rotation (Mazda Commander etc.) -> AA rotary: focus through lists, select - OK (DPAD_CENTER). */
         val HARD_KEY_TO_ROTARY: Map<Int, Int> = mapOf(
-            0x06 to 1,      // SELECTOR_NEXT -> по часовой
-            0x07 to -1,     // SELECTOR_PREVIOUS -> против часовой
+            0x06 to 1,      // SELECTOR_NEXT -> clockwise
+            0x07 to -1,     // SELECTOR_PREVIOUS -> counterclockwise
         )
 
         const val TEXT_CONNECTING = "Connecting Android Auto..."
@@ -3053,75 +3294,94 @@ class AaBridgeCore(
         const val TEXT_AA_LOST = "Android Auto disconnected, reconnecting..."
         const val DESAY_MANUFACTURER = "Desay SV Automotive"
         const val DESAY_G6S_MODEL = "G6S"
-        const val DESAY_G6S_CHANNEL = "20622116"          // STATISTIC_INFO.channel у Mazda CX-5; Vezel - 20832125, другая Mazda - 21520001
-        /** Префиксы STATISTIC_INFO.channel у Honda (CarLife 1.1.0, HU_INFO пустой, BT «Honda HFT»): 2077xxxx (Civic 11, UR-V), 2083xxxx (Vezel и др.). */
+        const val DESAY_G6S_CHANNEL = "20622116"          // STATISTIC_INFO.channel on Mazda CX-5; Vezel - 20832125, another Mazda - 21520001
+        /**
+         * STATISTIC_INFO.channel prefixes on Honda (CarLife 1.1.0, empty HU_INFO, BT "Honda HFT"): 2077xxxx (Civic 11,
+         * UR-V), 2083xxxx (Vezel and others).
+         */
         val HONDA_CHANNEL_PREFIXES = listOf("2077", "2083")
-        /** Honda: NAVI=1 моложе этого и без стрелок после него - переход 0->1 ещё свежий, перед первым SHOW не перевзводим. */
-        const val NAVI_REARM_FRESH_MS = 5000L    // первый TURN_EVENT от AA после старта маршрута приходит через ~2 с
+        /**
+         * Honda: NAVI=1 younger than this and no arrows after it - the 0->1 transition is still fresh, do not re-arm
+         * before the first SHOW.
+         */
+        const val NAVI_REARM_FRESH_MS = 5000L    // the first TURN_EVENT from AA after a route starts arrives after ~2 s
 
         fun isHondaChannel(channel: String?) =
             channel != null && channel.length == 8 && HONDA_CHANNEL_PREFIXES.any { channel.startsWith(it) }
-        const val HONDA_20772121_CHANNEL = "20772121"     // Honda Civic 11 2023 (Китай, h295): после камеры/меню ГУ не просит IDR
-        const val HONDA_20832125_CHANNEL = "20832125"     // Honda Vezel (ГУ Егора): то же после заднего хода в passthrough, лог 26.10
-        /** Mazda Connect 2 (Китай, CarLife 1.0, HU_INFO из заглушек, h238/h359): VIDEO_DATA 16163 Б прошёл, 16518 и 19104 Б - ГУ перестала читать USB. */
+        private const val FIRST_FRAME_LIMIT_MS = 30_000L
+        const val HONDA_20772121_CHANNEL = "20772121"     // Honda Civic 11 2023 (China, h295): no workarounds, in tests - "another Honda without the flag"
+        const val HONDA_20832125_CHANNEL = "20832125"     // Honda Vezel: the same after reversing in passthrough, log of 26.10
+        /**
+         * Mazda Connect 2 (China, CarLife 1.0, HU_INFO from stubs, h238/h359): VIDEO_DATA of 16163 B went through, at
+         * 16518 and 19104 B the HU stopped reading USB.
+         */
         const val MAZDA_20622111_CHANNEL = "20622111"
         const val MAZDA_20622111_MAX_VIDEO_PACKET = 15_000
-        const val MAZDA_20622111_ART_BYTES = 12_000          // обложка в MEDIA_INFO: весь пакет должен остаться < 15000 Б
-        const val MAZDA_20622111_CEILING_BPS = 1_500_000  // IDR поменьше на случай, если ГУ не склеивает куски
+        const val MAZDA_20622111_ART_BYTES = 12_000          // cover in MEDIA_INFO: the whole packet must stay < 15000 B
+        const val MAZDA_20622111_CEILING_BPS = 1_500_000  // smaller IDR in case the HU does not glue chunks
         const val VW_20082120_CHANNEL = "20082120"        // VW, protocol 1.0, versionName="RADIO" (h93)
-        const val VW_CNS3_20082122_CHANNEL = "20082122"   // VW CNS3 (Tharu и др.): рвёт USB через ~5,6 с PAUSE без heartbeat (h222)
-        const val VW_CNS3_20082134_CHANNEL = "20082134"   // VW CNS3 Tiguan L Pro: рвёт CarLife по Wi-Fi через ~5,1-5,7 с PAUSE (h224)
-        const val VW_CNS2_20082114_CHANNEL = "20082114"   // VW CNS2 Delphi (Tharu 2020): рвёт USB через 6-8 с PAUSE (h425)
-        const val SKODA_CNS3_21290002_CHANNEL = "21290002" // Skoda Octavia Pro CNS3: рвёт USB через 5-6 с PAUSE и статичного AA (h625)
+        const val VW_CNS3_20082122_CHANNEL = "20082122"   // VW CNS3 (Tharu and others): drops USB after ~5.6 s of PAUSE without heartbeat (h222)
+        const val VW_CNS3_20082134_CHANNEL = "20082134"   // VW CNS3 Tiguan L Pro: drops CarLife over Wi-Fi after ~5.1-5.7 s of PAUSE (h224)
+        const val VW_CNS2_20082114_CHANNEL = "20082114"   // VW CNS2 Delphi (Tharu 2020): drops USB after 6-8 s of PAUSE (h425)
+        const val SKODA_CNS3_21290002_CHANNEL = "21290002" // Skoda Octavia Pro CNS3: drops USB after 5-6 s of PAUSE and static AA (h625)
         const val VW_20082138_CHANNEL = "20082138"        // VW ID: HU_INFO manufacturer=model="VW BT 1538" (h196), "VW BT 4370" (ID. UNYX)
-        const val VW_BT_1420_MANUFACTURER = "VW BT 1420"  // VW (Павел): HU_INFO manufacturer=model, канал 20082138
-        const val VW_20082128_CHANNEL = "20082128"        // VW ID.6 Crozz (24.10.2026): HU_INFO manufacturer=model="VW BT 9491", тот же лимит IDR
+        const val VW_BT_1420_MANUFACTURER = "VW BT 1420"  // VW (a tester): HU_INFO manufacturer=model, channel 20082138
+        const val VW_20082128_CHANNEL = "20082128"        // VW ID.6 Crozz (24.10.2026): HU_INFO manufacturer=model="VW BT 9491", same IDR limit
         const val VW_20082128_MANUFACTURER = "VW BT 9491"
-        /** ГУ VW ID с лимитом размера IDR: BT-имя (HU_INFO manufacturer) -> канал прошивки (STATISTIC_INFO); пара обязательна. */
+        /**
+         * VW ID HUs with an IDR size limit: BT name (HU_INFO manufacturer) -> firmware channel (STATISTIC_INFO); the
+         * pair is required.
+         */
         val VW_ID_IDR_LIMIT_HUS = mapOf(VW_20082128_MANUFACTURER to VW_20082128_CHANNEL)
         const val HYUNDAI_CN7_PRODUCT = "wp_cn7cpe_cn"    // HU_INFO.product Hyundai Elantra CN7 (h218): manufacturer QTI, model "sm6150_au for arm64"
-        /** Hyundai Tucson NX4 (Mobis CCNC, h242): HU_INFO board или model = "CCNC", запасной признак - STATISTIC_INFO channel 20022188; по одному производителю Mobis не включаем (другие ГУ Mobis). */
+        /**
+         * Hyundai Tucson NX4 (Mobis CCNC, h242): HU_INFO board or model = "CCNC", fallback sign - STATISTIC_INFO
+         * channel 20022188; not enabled by the Mobis manufacturer alone (other Mobis HUs).
+         */
         const val MOBIS_BOARD = "CCNC"
         const val MOBIS_NX4C_CHANNEL = "20022188"
-        const val MOBIS_FPS = 20                          // Baidu MediaFormatUtils: frame-rate энкодера 20 при любом INIT_DONE
-        const val MOBIS_BITRATE = 3_840_000               // Baidu Recorder.getBitRate: ширина > 1280
+        const val MOBIS_FPS = 20                          // Baidu MediaFormatUtils: encoder frame-rate 20 for any INIT_DONE
+        const val MOBIS_BITRATE = 3_840_000               // Baidu Recorder.getBitRate: width > 1280
         const val PIONEER_MANUFACTURER = "Pioneer"        // HU_INFO Pioneer RM56E8B (Dongfeng DF6, h277): manufacturer="Pioneer" model="RM56E8B"
         const val PIONEER_RM56_MODEL = "RM56E8B"
-        const val PIONEER_RM56_CEILING_BPS = 800_000      // 4-5 Мбит/с рвут USB за 25-30 с, 2 Мбит/с - 195 с, 800 кбит/с - 1301 с; test1: 1 Мбит/с + музыка 32 кГц (~1 Мбит/с PCM) рвёт за 23-140 с
+        const val PIONEER_RM56_CEILING_BPS = 800_000      // 4-5 Mbit/s drop USB within 25-30 s, 2 Mbit/s - 195 s, 800 kbit/s - 1301 s; test1: 1 Mbit/s + 32 kHz music (~1 Mbit/s PCM) drops within 23-140 s
         const val PIONEER_RM56_MAX_FPS = 10
         const val MEDIA_RATE = 48000
         const val MEDIA_RATE_CN7 = 32000
-        const val MEDIA_RATE_PIONEER_RM56 = 22050         // h277: музыка 32 кГц добавляла на USB ~1 Мбит/с, 22,05 кГц - вдвое меньше
+        const val MEDIA_RATE_PIONEER_RM56 = 22050         // h277: 32 kHz music added ~1 Mbit/s on USB, 22.05 kHz half that
         const val KEYFRAME_WAIT_MS = 1500L
         const val SPS_CROP_KICK_MS = 2000L
         const val KEYFRAME_RETRY_MS = 4000L
 
-        /** Свой IDR: не больше этого (буфер приёма C++-ГУ CarLife 600 КиБ, docs/carlife-protocol.md §6). */
+        /** Own IDR: no larger than this (the receive buffer of a C++ CarLife HU is 600 KiB). */
         const val SPLICE_MAX_BYTES = 560_000
-        const val SPLICE_WAIT_MS = 300L          // картинку из декодера ждём не дольше
-        const val SPLICE_QUIET_MS = 200L         // пауза в кадрах AA, после которой IDR собирается в фоне, без держания кадров
-        const val SPLICE_HOLD_MAX_MS = 250L      // дольше кадры AA не держим: отпускаем, IDR по готовности выбрасывается
-        const val SPLICE_SLICES = 4              // слайсов в сжатом IDR: собираются параллельно
+        const val SPLICE_WAIT_MS = 300L          // wait for the picture from the decoder no longer than this
+        const val SPLICE_QUIET_MS = 200L         // a pause in AA frames after which the IDR is built in the background, without holding frames
+        const val SPLICE_HOLD_MAX_MS = 250L      // AA frames are not held longer than this: they are released, the IDR is discarded when ready
+        const val SPLICE_SLICES = 4              // slices in the compressed IDR: built in parallel
         const val SPLICE_STATS_MS = 30_000L
-        const val SPLICE_MAX_MISSES = 3          // таймаутов картинки подряд - пауза [SPLICE_BACKOFF_MS] и новая попытка
-        const val SPLICE_BACKOFF_MS = 5000L      // пауза своего IDR после [SPLICE_MAX_MISSES] пропусков (spliceWorks в ней false)
-        const val SPLICE_STALL_MS = 3000L        // декодер опорных картинок не двигается при идущих кадрах AA дольше - перезапуск
-        const val SPLICE_STALL_IDLE_MS = 1000L   // AA молчит дольше - кадров нет, декодер вставшим не считаем
-        const val SPLICE_KICK_GRACE_MS = 1500L   // h529-повтор IDR от AA откладывается на столько, если свой IDR вот-вот уйдёт
-        const val SPLICE_RETRY_MS = 1000L        // пауза между попытками (без IDR на ГУ, после отказа, пропуска, таймаута)
+        const val SPLICE_MAX_MISSES = 3          // this many picture timeouts in a row - a pause of [SPLICE_BACKOFF_MS] and a new attempt
+        const val SPLICE_BACKOFF_MS = 5000L      // pause of the own IDR after [SPLICE_MAX_MISSES] misses (spliceWorks is false during it)
+        const val SPLICE_STALL_MS = 3000L        // the reference picture decoder has not moved for longer than this while AA frames keep coming - restart
+        const val SPLICE_STALL_IDLE_MS = 1000L   // AA silent for longer than this - there are no frames, so the decoder is not considered stalled
+        const val SPLICE_KICK_GRACE_MS = 1500L   // the h529 repeat IDR from AA is postponed by this much if the own IDR is about to go out
+        const val SPLICE_RETRY_MS = 1000L        // pause between attempts (no IDR on the HU, after a refusal, a miss, a timeout)
 
-        /** h295: тач на ГУ 20772121 при IDR старше этого порога в passthrough - вероятно, ГУ сбросил декодер (камера/меню). */
+        /**
+         * h295: a touch on HU 20772121 with an IDR older than this threshold in passthrough - the HU has probably reset
+         * its decoder (camera/menu).
+         */
         const val H295_IDR_STALE_MS = 2500L
         const val H295_TRIGGER_MIN_MS = 3000L
-        const val H295_TOUCH_IDLE_MS = 4000L      // пауза в тачах от ГУ перед триггером (камера/меню)
-        const val H295_WAIT_GIVEUP_MS = 10_000L   // после цикла ждём IDR для лога и склейки SPS/PPS не дольше этого
+        const val H295_TOUCH_IDLE_MS = 4000L      // pause in touches from the HU before the trigger (camera/menu)
+        const val H295_WAIT_GIVEUP_MS = 10_000L   // after the cycle, wait for the IDR for the log and the SPS/PPS splice no longer than this
         private const val NEVER = Long.MIN_VALUE / 4
     }
 }
 
 /**
- * Держит AA-сессию моста: подключается к серверу ГУ, при отказе (connection refused) повторяет раз в
- * 3 с, при завершении сессии сообщает ядру и переподключается. Сервер ГУ включает и перезапускает пользователь.
+ * Keeps the bridge's AA session: connects to the head unit server, on a refusal (connection refused) retries every 3 s,
+ * and when the session ends tells the core and reconnects. The user turns the head unit server on and restarts it.
  */
 class AaConnector(
     private val core: AaBridgeCore,
@@ -3146,12 +3406,12 @@ class AaConnector(
         t.start()
     }
 
-    /** Корректно закрыть AA (ByeBye, EOF, close) и завершить нить; onDone вызывается из отдельной нити. */
+    /** Close AA properly (ByeBye, EOF, close) and end the thread; onDone is called from a separate thread. */
     fun stop() = stop {}
 
     override fun stop(onDone: () -> Unit) {
         stopping = true
-        current?.requestStop("мост остановлен")
+        current?.requestStop("the bridge is stopped")
         val t = thread
         Thread({
             try {
@@ -3162,7 +3422,7 @@ class AaConnector(
         }, "aa-connector-stop").start()
     }
 
-    /** Подряд идущие подключения, закрытые AA до установления сессии (connect+EOF). */
+    /** Consecutive connections that AA closed before a session was established (connect+EOF). */
     @Volatile var bareEofs = 0
         private set
 
@@ -3170,7 +3430,7 @@ class AaConnector(
         if (n <= 0) retryMs else minOf(retryMs shl minOf(n - 1, 4), BARE_EOF_BACKOFF_MAX_MS).coerceAtLeast(retryMs)
 
     private fun loop() {
-        failures.reset()      // отказы прошлой поездки в эту не переносим
+        failures.reset()      // refusals of the previous trip are not carried over into this one
         try {
             connectLoop()
         } finally {
@@ -3180,19 +3440,21 @@ class AaConnector(
 
     private fun connectLoop() {
         var unavailableLogged = false
-        // решение о звуке зависит от FEATURE_CONFIG ГУ (BT-режим): ждём его до 2.5 с перед первым подключением
+        // the audio decision depends on the HU's FEATURE_CONFIG (BT mode): wait for it up to 2.5 s before the first
+        // connection
         if (core.usbAudioEnabled && core.expectFeatureConfig) {
             var waited = 0
             while (!core.featureConfigSeen && waited < 2500 && !stopping) {
                 Thread.sleep(50)
                 waited += 50
             }
-            log("BRIDGE FEATURE_CONFIG ${if (core.featureConfigSeen) "получен" else "не пришёл за $waited мс"}, звук по USB: ${core.audioViaUsb}", true)
+            log("BRIDGE FEATURE_CONFIG ${if (core.featureConfigSeen) "received" else "did not arrive within $waited ms"}, audio over USB: ${core.audioViaUsb}", true)
         }
         while (!stopping) {
-            // ручная проба сервера (AaServerCheck, кнопка в «Для разработчиков») не должна держать сервер 5277, когда подключаемся мы
+            // a manual server check (AaServerCheck, the button in "For developers") must not hold server 5277 when we
+            // connect
             AaServerCheck.beforeBridgeConnect()
-            if (stopping) break      // Стоп мог прийти за время ожидания: подключаться уже нельзя, сессию на handshake не оборвать штатно
+            if (stopping) break      // Stop may have come while waiting: connecting is no longer allowed, a session in handshake cannot be ended cleanly
             val ended = CountDownLatch(1)
             var endReason = ""
             core.onAaConnecting()
@@ -3206,9 +3468,10 @@ class AaConnector(
             s.start()
             var establishedNoted = false
             while (!ended.await(500, TimeUnit.MILLISECONDS)) {
-                if (stopping) s.requestStop("мост остановлен")
+                if (stopping) s.requestStop("the bridge is stopped")
                 core.tick()
-                // пассивная диагностика для главного экрана: сессия установилась - сервер жив, прежние отказы не в счёт
+                // passive diagnostics for the home screen: the session was established - the server is alive, earlier
+                // refusals do not count
                 if (s.established) {
                     if (!establishedNoted) failures.onEstablished()
                     establishedNoted = true
@@ -3221,30 +3484,33 @@ class AaConnector(
             when {
                 s.established -> {
                     if (!establishedNoted) failures.onEstablished()
-                    // сессия закончилась: ближайшие секунды отказ порта - норма, AA его снова поднимает
+                    // the session is over: for the next few seconds a refused port is normal, AA is bringing it up
+                    // again
                     failures.onSessionEnded()
                 }
                 !s.connected && endReason.startsWith(REFUSED_REASON) -> failures.onRefused()
                 s.connected && endReason.startsWith(AapSession.NO_VERSION_RESPONSE_REASON) -> failures.onNoVersionResponse()
                 else -> failures.reset()
             }
-            // на ГУ «Запустите сервер ГУ» только когда он правда не отвечает; короткий отказ после ByeBye - «Подключаю»
+            // the HU shows "Start the head unit server" only when it really does not respond; a short refusal after
+            // ByeBye is "Connecting"
             if (failures.needsStart()) core.showStatus(AaBridgeCore.TEXT_START_SERVER)
             if (!s.connected) {
                 if (!unavailableLogged) {
-                    log("BRIDGE сервер ГУ Android Auto недоступен (connection refused), повторяю каждые ${retryMs / 1000.0} с", true)
+                    log("BRIDGE the Android Auto head unit server is unavailable (connection refused), retrying every ${retryMs / 1000.0} s", true)
                     unavailableLogged = true
                 }
                 AaState.status = "bridge: waiting for head unit server in AA"
             } else {
                 unavailableLogged = false
-                log("BRIDGE AA-сессия завершена (established=${s.established}, video=${s.videoStarted})", true)
+                log("BRIDGE AA session ended (established=${s.established}, video=${s.videoStarted})", true)
                 AaState.status = "bridge: AA disconnected"
                 core.onAaEnded(s.established)
                 if (s.established) {
                     bareEofs = 0
                 } else {
-                    // сервер принял TCP и сразу закрыл (h224): он жив, частые повторы лишь выкидывают AA на экран. Ждём дольше.
+                    // the server accepted TCP and closed it at once (h224): it is alive, frequent retries only throw AA
+                    // onto the screen. Wait longer.
                     bareEofs++
                 }
             }
@@ -3257,10 +3523,13 @@ class AaConnector(
     }
 
     companion object {
-        /** Потолок паузы между подключениями после голых EOF: 3, 6, 12, 24, 30 с. */
+        /** Ceiling of the pause between connections after bare EOFs: 3, 6, 12, 24, 30 s. */
         const val BARE_EOF_BACKOFF_MAX_MS = 30_000L
 
-        /** Причина конца сессии при ECONNREFUSED (другие сбои connect - таймаут, EPERM - отказом сервера не считаем). */
+        /**
+         * The reason a session ended with ECONNREFUSED (other connect failures - timeout, EPERM - do not count as a
+         * server refusal).
+         */
         private const val REFUSED_REASON = AapSession.UNAVAILABLE_REASON + "ConnectException"
     }
 }

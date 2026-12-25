@@ -4,11 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Профиль воздуха (план Э3, 5.3). Профиль USB проверяет BitratePolicyTest без правок. */
+/** Wireless profile. The USB profile is checked by BitratePolicyTest without changes. */
 class BitratePolicyWifiTest {
     private val ceiling = 4_000_000
 
-    /** Модель очереди как в BitratePolicyTest, но слив меняется во времени (шейпер). */
+    /** A queue model as in BitratePolicyTest, but the drain changes over time (a shaper). */
     private class Run(val policy: BitratePolicy, val stepMs: Long = 100, val drainBpsAt: (Long) -> Double) {
         var queue = 0.0
         var now = 0L
@@ -39,7 +39,7 @@ class BitratePolicyWifiTest {
     fun cleanChannelReachesCeilingOnlyAfterSixtySeconds() {
         val r = Run(wifi()) { 10.0 * 1024 * 1024 }
         r.run(59_000)
-        assertEquals("до 60 с выше старта не поднимаемся", 3_000_000, r.policy.current)
+        assertEquals("no rise above the start before 60 s", 3_000_000, r.policy.current)
         r.run(80_000)
         assertEquals(ceiling, r.policy.current)
         assertEquals(0, r.policy.downs)
@@ -47,26 +47,26 @@ class BitratePolicyWifiTest {
 
     @Test
     fun shaperDipReactsFastAndRecoversToStartWithinSixtySeconds() {
-        // полоса 6 Мбит/с, с 20 с на 5 с падает до 1 Мбит/с (сценарий стенда 6->1)
+        // 6 Mbit/s bandwidth, from 20 s for 5 s it drops to 1 Mbit/s (bench scenario 6->1)
         val mbps = 1_000_000 / 8.0
         val r = Run(wifi()) { t -> if (t in 20_000 until 25_000) 1 * mbps else 6 * mbps }
         r.run(20_000)
         assertEquals(0, r.policy.downs)
         r.run(25_000)
         val firstDown = r.changes.first { it.second < 3_000_000 }.first
-        assertTrue("первая реакция через ${firstDown - 20_000} мс", firstDown - 20_000 <= 1_000)
+        assertTrue("the first reaction after ${firstDown - 20_000} ms", firstDown - 20_000 <= 1_000)
         val low = r.changes.filter { it.first in 20_000..25_000 }.minOf { it.second }
-        assertTrue("за провал битрейт опустился до $low", low <= 1_000_000)
+        assertTrue("the bitrate dropped to $low during the dip", low <= 1_000_000)
         r.run(85_000)
-        assertTrue("через 60 с после провала ${r.policy.current}", r.policy.current >= 3_000_000)
+        assertTrue("60 s after the dip ${r.policy.current}", r.policy.current >= 3_000_000)
     }
 
     @Test
     fun stepDownIsAtLeastThirtyPercentEvenIfDrainLooksHigh() {
         val p = wifi()
-        // бэклог большой, а слив (устаревший) говорит о быстром канале: всё равно шаг ×0.7
+        // a large backlog, while the (stale) drain says the channel is fast: still a ×0.7 step
         assertEquals((3_000_000 * 0.7).toInt(), p.update(0, 2_000.0, 10.0 * 1024 * 1024))
-        assertEquals("не чаще раза в 1 с", null, p.update(500, 2_000.0, 10.0 * 1024 * 1024))
+        assertEquals("at most once every 1 s", null, p.update(500, 2_000.0, 10.0 * 1024 * 1024))
         assertEquals((3_000_000 * 0.7 * 0.7).toInt(), p.update(1_000, 2_000.0, 10.0 * 1024 * 1024))
     }
 

@@ -24,10 +24,12 @@ import java.util.concurrent.atomic.AtomicLong
 import okio.source
 
 /** Experimental Samsung desktop -> scrcpy H.264 -> existing HeadSwap CarLife pipeline. */
-class DexConnector(context: Context, private val core: AaBridgeCore) : AaLifecycle, AaPeer {
+class DexConnector(context: Context, private val core: AaBridgeCore, private val onFailed: () -> Unit = {}) :
+    AaLifecycle, AaPeer, com.headswap.desk.aa.TerminalSource {
     private val context = context.applicationContext
     private val started = AtomicBoolean(false)
     private val stopping = AtomicBoolean(false)
+    override val isTerminated: Boolean get() = stopping.get()
     private val finished = CountDownLatch(1)
     private val resources = CopyOnWriteArrayList<AutoCloseable>()
     private val controlQueue = LinkedBlockingQueue<ByteArray>(128)
@@ -207,6 +209,8 @@ class DexConnector(context: Context, private val core: AaBridgeCore) : AaLifecyc
             DexState.error = failure
             setStatus(failure?.let { "DeX: $it. Tap “Stop DeX”, wait for it to stop and reconnect USB CarLife." } ?: "DeX stopped")
             finished.countDown()
+            // The connector is one-shot: its host must be retired, or the next connection would reuse a dead source.
+            if (failure != null) onFailed()
         }
     }
 

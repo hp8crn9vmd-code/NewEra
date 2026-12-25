@@ -14,9 +14,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Картинки для CarLife: обложка AA (PNG 256x256, 90-127 КБ) -> JPEG < 30720 Б (CarlifeUtil.java:398),
- * стрелки манёвров PNG < 30720 Б (RGEventHUDCollection.compressByte). AA объявлена в режиме ENUM: своих картинок
- * манёвров телефон не шлёт, рисуем сами по nextTurn.
+ * Pictures for CarLife: the AA cover (PNG 256x256, 90-127 KB) -> JPEG < 30720 B (CarlifeUtil.java:398),
+ * maneuver arrows PNG < 30720 B (RGEventHUDCollection.compressByte). AA is announced in ENUM mode: the phone sends no
+ * maneuver pictures of its own, we draw them ourselves by nextTurn.
  */
 object MetaImages {
     const val MAX_BYTES = 30720
@@ -24,7 +24,7 @@ object MetaImages {
     private const val ART_SMALL = 160
     private const val ICON = 128
 
-    /** Обложка -> JPEG; null, если картинка не декодируется или не влезает в лимит [maxBytes] даже 160x160 q10. */
+    /** Cover -> JPEG; null if the picture does not decode or does not fit [maxBytes] even at 160x160 q10. */
     fun albumJpeg(src: ByteArray, maxBytes: Int = MAX_BYTES): ByteArray? {
         if (src.isEmpty() || src.size > 8 * 1024 * 1024) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -80,7 +80,9 @@ object MetaImages {
         return null
     }
 
-    /** Стрелка манёвра nextTurn (коды CarLife): белая с тёмной обводкой на прозрачном фоне, PNG 128x128. */
+    /**
+     * The nextTurn maneuver arrow (CarLife codes): white with a dark outline on a transparent background, PNG 128x128.
+     */
     fun turnIcon(nextTurn: Int): ByteArray {
         val bmp = Bitmap.createBitmap(ICON, ICON, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -179,13 +181,13 @@ object MetaImages {
 
     private class PointF2(val x: Float, val y: Float)
 
-    /** Точка на расстоянии len от p в направлении angle (0 вверх, + по часовой). */
+    /** A point at distance len from p in direction angle (0 up, + clockwise). */
     private fun dir(p: PointF2, angle: Int, len: Float): Pair<Float, Float> {
         val a = Math.toRadians(angle.toDouble())
         return Pair(p.x + len * sin(a).toFloat(), p.y - len * cos(a).toFloat())
     }
 
-    /** Наконечник: треугольник с вершиной чуть дальше (x, y) по направлению angle. */
+    /** The arrowhead: a triangle with its tip slightly beyond (x, y) in direction angle. */
     private fun head(x: Float, y: Float, angle: Int): Path {
         val a = Math.toRadians(angle.toDouble())
         val fx = sin(a).toFloat()

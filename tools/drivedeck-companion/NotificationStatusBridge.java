@@ -89,7 +89,7 @@ public final class NotificationStatusBridge {
             });
         }
         if (state.enabled) {
-            view.setContentDescription("Панель DriveDeck. Уведомления: " + state.count);
+            view.setContentDescription("DriveDeck panel. Notifications: " + state.count);
             int save = canvas.save();
             canvas.setMatrix(state.base);
             float density = view.getResources().getDisplayMetrics().density;
@@ -124,7 +124,7 @@ public final class NotificationStatusBridge {
         State state = STATES.get(view);
         if (state == null || !state.enabled || !visible(view) || state.icons.isEmpty()) return;
         info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
-                OPEN_NOTIFICATIONS, "Уведомления: " + state.count));
+                OPEN_NOTIFICATIONS, "Notifications: " + state.count));
         // Geometry of this View's own control, also available to accessibility clients with
         // explicit user consent. No other app's window or notification content is inspected.
         android.graphics.Rect bounds = new android.graphics.Rect(); state.icons.roundOut(bounds);

@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
-import com.headswap.desk.AppLocale
 import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
@@ -115,14 +114,15 @@ object Updater {
         val app = act.applicationContext
         val dialog = AlertDialog.Builder(act)
             .setTitle(act.getString(R.string.upd_status_available, rel.version))
-            .setMessage(act.getString(R.string.upd_downloading, 0))
+            .setMessage(act.getString(R.string.upd_downloading, "0"))
             .setCancelable(false)
             .create()
         val worker = Thread({
             try {
                 val apk = SelfUpdate.download(app, rel) { mb ->
-                    main.post { if (dialog.isShowing) dialog.setMessage(act.getString(R.string.upd_downloading, mb)) }
+                    main.post { if (dialog.isShowing) dialog.setMessage(act.getString(R.string.upd_downloading, mb.toString())) }
                 }
+                check(!Thread.currentThread().isInterrupted) { "Download cancelled." }
                 AppLog.i("NewEra update ${rel.version} downloaded and verified")
                 main.post {
                     runCatching { dialog.dismiss() }
@@ -150,6 +150,6 @@ object Updater {
     }
 
     private fun toast(ctx: Context, text: UiText) {
-        main.post { Toast.makeText(ctx, text.get(AppLocale.wrap(ctx)), Toast.LENGTH_SHORT).show() }
+        main.post { Toast.makeText(ctx, text.get(ctx), Toast.LENGTH_SHORT).show() }
     }
 }

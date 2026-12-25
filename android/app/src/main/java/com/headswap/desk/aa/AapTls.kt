@@ -18,14 +18,14 @@ import javax.net.ssl.SSLEngineResult.HandshakeStatus
 import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509ExtendedTrustManager
 
-/** Сертификат и ключ головного устройства. */
+/** The head unit's certificate and key. */
 class AapCredentials(val certSet: String, val chain: Array<X509Certificate>, val key: PrivateKey)
 
-/** Загрузка PEM-наборов jvc/hur: assets/aa/<set>/{cert,key}.pem. */
+/** Loading the jvc/hur PEM sets: assets/aa/<set>/{cert,key}.pem. */
 object AapCerts {
     val SETS = listOf("jvc", "hur")
 
-    /** Результат загрузки с запасным набором. */
+    /** The result of loading, with the fallback set. */
     class Loaded(val creds: AapCredentials, val requested: String, val error: String?)
 
     private fun pemBody(pem: String, label: String): ByteArray? {
@@ -45,7 +45,7 @@ object AapCerts {
         else -> byteArrayOf(0x83.toByte(), (n ushr 16).toByte(), (n ushr 8).toByte(), n.toByte())
     }
 
-    /** PKCS#1 RSAPrivateKey -> PKCS#8 PrivateKeyInfo (Java читает только второй). */
+    /** PKCS#1 RSAPrivateKey -> PKCS#8 PrivateKeyInfo (Java reads only the latter). */
     fun pkcs1ToPkcs8(pkcs1: ByteArray): ByteArray {
         val rsaAlg = byteArrayOf(0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86.toByte(), 0x48, 0x86.toByte(), 0xF7.toByte(), 0x0D, 0x01, 0x01, 0x01, 0x05, 0x00)
         val inner = ByteArrayOutputStream()
@@ -64,36 +64,36 @@ object AapCerts {
 
     fun parsePrivateKey(pem: String): PrivateKey {
         val pkcs8 = pemBody(pem, "PRIVATE KEY") ?: pemBody(pem, "RSA PRIVATE KEY")?.let { pkcs1ToPkcs8(it) }
-            ?: throw IllegalArgumentException("в key.pem нет PRIVATE KEY / RSA PRIVATE KEY")
+            ?: throw IllegalArgumentException("key.pem has no PRIVATE KEY / RSA PRIVATE KEY")
         return KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(pkcs8))
     }
 
     fun parseCertificate(pem: String): X509Certificate =
         CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(pem.toByteArray(Charsets.US_ASCII))) as X509Certificate
 
-    /** Грузит один набор; бросает, если сертификат/ключ не разобрались. */
+    /** Loads one set; throws if the certificate/key could not be parsed. */
     fun load(opener: (String) -> InputStream, set: String): AapCredentials {
-        require(set in SETS) { "неизвестный набор сертификатов $set, ожидается $SETS" }
+        require(set in SETS) { "unknown certificate set $set, expected $SETS" }
         fun text(name: String) = opener("aa/$set/$name").use { String(it.readBytes(), Charsets.US_ASCII) }
         val cert = parseCertificate(text("cert.pem"))
-        cert.encoded                                   // форсировать нативный разбор DER
+        cert.encoded                                   // force native DER parsing
         val key = parsePrivateKey(text("key.pem"))
         return AapCredentials(set, arrayOf(cert), key)
     }
 
-    /** Запрошенный набор, при ошибке разбора - другой; error заполнен, если был откат. */
+    /** The requested set, or the other one if it cannot be parsed; error is filled in if there was a fallback. */
     fun loadWithFallback(opener: (String) -> InputStream, preferred: String): Loaded {
         return try {
             Loaded(load(opener, preferred), preferred, null)
         } catch (e: Exception) {
             val other = SETS.first { it != preferred }
-            val msg = "набор '$preferred' не загрузился: ${e.javaClass.simpleName}: ${e.message}"
+            val msg = "set '$preferred' did not load: ${e.javaClass.simpleName}: ${e.message}"
             Loaded(load(opener, other), preferred, msg)
         }
     }
 }
 
-/** Клиентский/серверный KeyManager с единственным ключом (HU отдаёт свой сертификат по запросу телефона). */
+/** A client/server KeyManager with a single key (the HU gives its certificate when the phone asks). */
 class SingleKeyKeyManager(private val creds: AapCredentials) : X509ExtendedKeyManager() {
     private val alias = "aa-${creds.certSet}"
     override fun getClientAliases(keyType: String?, issuers: Array<out java.security.Principal>?) = arrayOf(alias)
@@ -106,7 +106,7 @@ class SingleKeyKeyManager(private val creds: AapCredentials) : X509ExtendedKeyMa
     override fun getPrivateKey(alias: String?) = if (alias == this.alias) creds.key else null
 }
 
-/** Доверяет любому сертификату (телефон не проверяется, как в headunit-revived NoCheckTrustManager). */
+/** Trusts any certificate (the phone is not verified, as in headunit-revived's NoCheckTrustManager). */
 class NoCheckTrustManager : X509ExtendedTrustManager() {
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
@@ -118,9 +118,9 @@ class NoCheckTrustManager : X509ExtendedTrustManager() {
 }
 
 /**
- * TLS-клиент (SSLEngine) поверх кадров AAP: записи TLS ездят внутри кадров, не по сокету.
- * handshakeStep(data) -> байты для plain-кадра ENCAPSULATED_SSL; encrypt/decrypt - тело одного кадра.
- * serverMode только для тестов (ответная сторона).
+ * A TLS client (SSLEngine) on top of AAP frames: TLS records travel inside frames, not over the socket.
+ * handshakeStep(data) -> bytes for a plain ENCAPSULATED_SSL frame; encrypt/decrypt - the body of one frame. serverMode
+ * is only for tests (the other side).
  */
 class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls12Only: Boolean = false) {
     private val engine: SSLEngine
@@ -133,7 +133,7 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
     init {
         val ctx = SSLContext.getInstance("TLS")
         ctx.init(arrayOf(SingleKeyKeyManager(creds)), arrayOf(NoCheckTrustManager()), null)
-        // тот же ключ кэша сессий, что у headunit-revived: createSSLEngine("android-auto", 5277)
+        // the same session cache key as headunit-revived: createSSLEngine("android-auto", 5277)
         engine = ctx.createSSLEngine(SNI_NAME, 5277)
         engine.useClientMode = !serverMode
         if (serverMode) engine.needClientAuth = true
@@ -141,7 +141,9 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
         engine.beginHandshake()
     }
 
-    /** Байты от пира (на первом вызове нет), в ответ - байты для пира. После вызова смотри handshakeDone. */
+    /**
+     * Bytes from the peer (none on the first call), in return bytes for the peer. After the call check handshakeDone.
+     */
     fun handshakeStep(data: ByteArray? = null): ByteArray {
         if (data != null && data.isNotEmpty()) inBuf += data
         val out = ByteArrayOutputStream()
@@ -168,7 +170,7 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
             }
             if (handshakeDone && engine.handshakeStatus == HandshakeStatus.NOT_HANDSHAKING) return out.toByteArray()
         }
-        throw IllegalStateException("TLS handshake: цикл не сходится")
+        throw IllegalStateException("TLS handshake: the loop does not converge")
     }
 
     private fun note(r: SSLEngineResult) {
@@ -176,13 +178,13 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
         if (r.status == SSLEngineResult.Status.CLOSED) closed = true
     }
 
-    /** Одна запись TLS (запись до 16 КиБ plaintext = один кадр AAP). */
+    /** One TLS record (a record of up to 16 KiB of plaintext = one AAP frame). */
     fun encrypt(plaintext: ByteArray): ByteArray {
         val out = ByteArrayOutputStream()
         val src = ByteBuffer.wrap(plaintext)
         while (src.hasRemaining()) {
             val r = wrapInto(src, out)
-            if (r.status == SSLEngineResult.Status.CLOSED) throw IllegalStateException("TLS закрыт, отправка невозможна")
+            if (r.status == SSLEngineResult.Status.CLOSED) throw IllegalStateException("TLS is closed, sending is impossible")
         }
         return out.toByteArray()
     }
@@ -190,8 +192,8 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
     class Decrypted(val plaintext: ByteArray, val outgoing: ByteArray)
 
     /**
-     * Тело одного кадра -> (plaintext, байты, которые TLS-слой хочет отправить). plaintext может быть пустым:
-     * запись из одних handshake-данных (TLS 1.3 session tickets).
+     * The body of one frame -> (plaintext, bytes the TLS layer wants to send). plaintext may be empty: a record with
+     * handshake data only (TLS 1.3 session tickets).
      */
     fun decrypt(record: ByteArray, drain: Boolean = true): Decrypted {
         inBuf += record
@@ -215,16 +217,16 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
             if (r.status == SSLEngineResult.Status.BUFFER_UNDERFLOW || r.status == SSLEngineResult.Status.CLOSED) break
             if (r.bytesConsumed() == 0 && r.bytesProduced() == 0) break
         }
-        // после CLOSED / разбора хвоста: что TLS хочет отправить (ответный close_notify и т.п.)
+        // after CLOSED / parsing the tail: what TLS wants to send (the reply close_notify and so on)
         var g2 = 0
         while (drain && engine.handshakeStatus == HandshakeStatus.NEED_WRAP && g2++ < 10) note(wrapInto(ByteBuffer.allocate(0), out))
         return Decrypted(plain.toByteArray(), out.toByteArray())
     }
 
-    /** TLS-слой хочет что-то отправить (KeyUpdate, close_notify...). */
+    /** The TLS layer wants to send something (KeyUpdate, close_notify...). */
     fun wantsWrap(): Boolean = engine.handshakeStatus == HandshakeStatus.NEED_WRAP
 
-    /** Байты, которые TLS-слой хочет отправить; зовёт только нить-писатель сессии. */
+    /** Bytes the TLS layer wants to send; called only by the session's writer thread. */
     fun drainOutgoing(): ByteArray {
         val out = ByteArrayOutputStream()
         var g = 0
@@ -284,9 +286,9 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
 }
 
 /**
- * Самопроверка без сети: полный TLS-handshake клиента (HU, сертификат set) против серверного
- * SSLEngine (сертификат второго набора) в одном процессе, плюс обмен данными в обе стороны.
- * Показывает, принимает ли TLS-стек (Conscrypt на телефоне, JSSE в JVM) сертификат и ключ набора.
+ * Offline self-check: a full TLS handshake of the client (HU, certificate set) against a server SSLEngine (the
+ * certificate of the other set) in one process, plus data exchange in both directions. Shows whether the TLS stack
+ * (Conscrypt on the phone, JSSE in the JVM) accepts the certificate and key of the set.
  */
 object AapTlsSelfTest {
     class Result(val set: String, val ok: Boolean, val detail: String)
@@ -303,14 +305,14 @@ object AapTlsSelfTest {
                 toServer = client.handshakeStep(toClient)
                 if (client.handshakeDone && server.handshakeDone && toServer.isEmpty() && toClient.isEmpty()) break
             }
-            check(client.handshakeDone) { "клиент не завершил handshake" }
-            check(server.handshakeDone) { "сервер не завершил handshake" }
+            check(client.handshakeDone) { "the client did not finish the handshake" }
+            check(server.handshakeDone) { "the server did not finish the handshake" }
             val msg = byteArrayOf(0, 11, 8, 5)
             val got = server.decrypt(client.encrypt(msg))
-            check(got.plaintext.contentEquals(msg)) { "данные клиент->сервер не совпали" }
+            check(got.plaintext.contentEquals(msg)) { "client->server data did not match" }
             val back = client.decrypt(server.encrypt(msg))
-            check(back.plaintext.contentEquals(msg)) { "данные сервер->клиент не совпали" }
-            Result(set, true, "${client.describe()} клиентский сертификат принят сервером")
+            check(back.plaintext.contentEquals(msg)) { "server->client data did not match" }
+            Result(set, true, "${client.describe()} the client certificate was accepted by the server")
         } catch (e: Throwable) {
             Result(set, false, "${e.javaClass.simpleName}: ${e.message}")
         }

@@ -47,7 +47,7 @@ internal object PhonePairingUiProbe {
             RemoteInput.addResultsToIntent(arrayOf(input), fillIn, Bundle().apply { putCharSequence(input.resultKey,"12x") })
             action.actionIntent.send(context,0,fillIn)
             await { manager.activeNotifications.any { it.id == 72 &&
-                it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.contains("ровно 6") == true } }
+                it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.contains("Exactly 6") == true } }
             result.putBoolean("invalidCodeCanRetry", true)
             val cancel = manager.activeNotifications.first { it.id == 71 }.notification.actions.single()
             cancel.actionIntent.send()

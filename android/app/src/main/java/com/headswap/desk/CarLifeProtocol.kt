@@ -45,9 +45,6 @@ object HeadSwapHandshake {
     fun capFps(fps: Int, huMaxFps: Int?): Int = huMaxFps?.let { minOf(fps, it) } ?: fps
 }
 
-/** Kept for the transports' error handling: the engine's FrameParser resynchronizes by itself and never throws it. */
-class ProtocolDesync(msg: String) : Exception(msg)
-
 fun com.headswap.desk.aa.CarlifeMediaInfo.toEngine() =
     carlife.phone.protocol.MediaInfo(source, song, artist, album, durationSeconds, playlistNum, songId, mode)
 

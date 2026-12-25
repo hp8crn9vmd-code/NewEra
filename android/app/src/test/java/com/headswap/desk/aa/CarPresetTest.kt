@@ -7,7 +7,8 @@ import org.junit.Test
 class CarPresetTest {
     @Test
     fun presetsApplyAsWritten() {
-        // режим с кропом без перекодирования молча стал бы 1280×720: такой пресет «изменён вручную» сразу после выбора
+        // a cropped mode without transcoding would silently become 1280×720: such a preset is "changed manually" right
+        // after being chosen
         for (p in CarPreset.values()) {
             assertEquals(p.name, p.settings.videoMode, p.settings.videoMode.effective(p.settings.transcode))
             assertEquals(p.name, p.settings.aaDensity, AaDensity.parse(p.settings.aaDensity))
@@ -30,7 +31,7 @@ class CarPresetTest {
     @Test
     fun allPresetsTranscodeAt15Fps() {
         for (p in CarPreset.values()) {
-            // Corolla Cross (h420): энкодер Xiaomi падает на 1920×720, прямой проброс с SPS-кропом
+            // Corolla Cross (h420): the Xiaomi encoder crashes at 1920×720, direct passthrough with the SPS crop
             assertEquals(p.name, p != CarPreset.TOYOTA_COROLLA_CROSS_2024, p.settings.transcode)
             assertEquals(p.name, FpsSetting.FPS15, p.settings.fps)
         }

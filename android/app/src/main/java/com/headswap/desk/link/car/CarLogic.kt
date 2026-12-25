@@ -1,15 +1,19 @@
 package com.headswap.desk.link.car
 
-/** Чистая логика автостарта по Bluetooth машины, без android.*: проверяется JVM-тестами. */
+/** Pure logic for auto-start by the car's Bluetooth, without android.*: checked by JVM tests. */
 object CarMac {
-    /** Один и тот же адрес? Регистр не важен (CDM отдаёт MAC строчными, BluetoothDevice - заглавными), null никогда не равен. */
+    /**
+     * The same address? Case does not matter (CDM gives the MAC in lower case, BluetoothDevice in upper case); null
+     * never equals.
+     */
     fun same(a: String?, b: String?): Boolean = a != null && b != null && a.equals(b, ignoreCase = true)
 }
 
 /**
- * Debounce отключения машины: ГУ при переподключении даёт всплески ACL_DISCONNECTED/ACL_CONNECTED (в логе Vezel 5 циклов за 7 с),
- * гасить ожидание сразу нельзя. [arm] запускает отсчёт (повторный - сдвигает), [cancel] снимает (пришёл ACL_CONNECTED),
- * [fire] по таймеру отвечает, пора ли гасить: срок вышел и отмены не было; срабатывает один раз. Нить одна (главная).
+ * Debounce of the car disconnect: on reconnect the head unit gives bursts of ACL_DISCONNECTED/ACL_CONNECTED (5 cycles
+ * in 7 s in the Vezel log), so the wait must not be stopped at once. [arm] starts the countdown (again - shifts it),
+ * [cancel] clears it (ACL_CONNECTED came), [fire] on the timer answers whether it is time to stop: the period is over
+ * and there was no cancel; fires once. One thread (main).
  */
 class AutoOffDebounce(private val delayMs: Long, private val clock: () -> Long) {
     private var dueAt = -1L
@@ -31,7 +35,7 @@ class AutoOffDebounce(private val delayMs: Long, private val clock: () -> Long) 
     }
 }
 
-/** Не чаще раза в [intervalMs]: чужие устройства шлют ACL постоянно, лог не засоряем. */
+/** At most once per [intervalMs]: other devices send ACL all the time; do not litter the log. */
 class MinInterval(private val intervalMs: Long, private val clock: () -> Long) {
     private var last = -1L
 
@@ -43,7 +47,10 @@ class MinInterval(private val intervalMs: Long, private val clock: () -> Long) {
     }
 }
 
-/** Какой защитой входить в сеть машины. Удачная защита запоминается ([CarWifi.sec]), дальше без перебора: одна сеть - один MAC. */
+/**
+ * Which security to join the car network with. The working one is remembered ([CarWifi.sec]), no more trying after
+ * that: one network, one MAC.
+ */
 object CarSecPolicy {
     fun first(remembered: String?, hasPass: Boolean): String = when {
         !hasPass -> "open"
@@ -51,45 +58,55 @@ object CarSecPolicy {
         else -> "wpa2"
     }
 
-    /** Повтор WPA3 после неудачи WPA2 - только пока удачная защита неизвестна (иначе машина просто не в эфире). */
+    /**
+     * Retry WPA3 after a WPA2 failure only while the working security is unknown (otherwise the car is just not on
+     * air).
+     */
     fun retryWpa3(remembered: String?, tried: String, hasPass: Boolean): Boolean =
         hasPass && tried == "wpa2" && remembered == null
 }
 
-/** Через сколько ожидания по Wi-Fi без 6/6 просим вход в сеть машины (до этого ГУ может успеть сама прийти в сеть телефона). */
+/**
+ * After how long a Wi-Fi wait without 6/6 we ask to join the car network (before that the head unit may come to the
+ * phone network by itself).
+ */
 const val CAR_NET_DELAY_MS = 15_000L
 
 /**
- * Машина была на связи (сессия USB/воздух, сеть машины) не дольше этого назад: сеть машины просим сразу, без
- * [CAR_NET_DELAY_MS]. Выдернули кабель, оборвался Wi-Fi: машина рядом, ждать её в сети телефона незачем (лог Павла
- * 2026-10-17: 15 с тишины на каждом переключении провод -> воздух).
+ * The car was connected (a USB/air session, the car network) no longer than this ago: ask for the car network at once,
+ * without [CAR_NET_DELAY_MS]. The cable was pulled, Wi-Fi dropped: the car is near, no point waiting for it in the
+ * phone network (a tester's log 2026-10-17: 15 s of silence on every cable -> air switch).
  */
 const val CAR_RECENT_MS = 60_000L
 
-/** Сколько система ищет сеть машины и ждёт одобрения; не нашла - подсказка про Wi-Fi вручную. */
+/** How long the system looks for the car network and waits for approval; not found - a hint to join Wi-Fi manually. */
 const val CAR_NET_TIMEOUT_MS = 90_000L
 
-/** Через сколько ожидания без accept на RFCOMM `carlife` подсказываем переподключить Bluetooth (ГУ открывает его только при подключении BT). */
+/**
+ * After how long a wait without accept on the `carlife` RFCOMM we suggest reconnecting Bluetooth (the head unit opens
+ * it only on a BT connect).
+ */
 const val BT_HINT_MS = 15_000L
 
-/** Как выбранная машина подключается по воздуху; привязано к её Bluetooth-адресу (см. CarProfile). */
+/** How the chosen car connects over the air; tied to its Bluetooth address (see CarProfile). */
 enum class CarConnMode {
     UNKNOWN,
-    /** ГУ присылала TARGET_INFO по Bluetooth: Wi-Fi Direct, телефон входит в её группу. */
+    /** The head unit sent TARGET_INFO over Bluetooth: Wi-Fi Direct, the phone joins its group. */
     BT_CARLIFE,
-    /** 6/6 поднялись с пира из подсети маяка, без Wi-Fi Direct. */
+    /** 6/6 came up from a peer in the beacon subnet, without Wi-Fi Direct. */
     HOTSPOT,
 }
 
-/** События, при которых решается судьба запроса сети машины. */
+/** Events that decide the fate of the car network request. */
 enum class CarNetEvent { AUTO_OFF, STOP, USB_WINS, DESTROY, SESSION_START, SESSION_END }
 
-/** Чистая логика запроса сети машины, без android.*: проверяется JVM-тестами. */
+/** Pure logic for the car network request, without android.*: checked by JVM tests. */
 object CarNetPolicy {
     /**
-     * Пора ли слать запрос: сеть машины задана, идёт ожидание по Wi-Fi (авто или ручное), никакой сессии (ни USB, ни
-     * воздух) и 6/6 ещё нет, запрос не висит и не выдан, с начала ожидания прошло не меньше [delayMs].
-     * Wi-Fi Direct-машине ([wifiDirectCar]) сеть не запрашиваем: телефон входит в группу ГУ, а запрос только мешает.
+     * Whether to send the request: the car network is set, a Wi-Fi wait is running (auto or manual), no session
+     * (neither USB nor air) and no 6/6 yet, no request pending or granted, at least [delayMs] since the wait started. A
+     * Wi-Fi Direct car ([wifiDirectCar]) gets no network request: the phone joins the head-unit group, and a request
+     * only gets in the way.
      */
     fun shouldRequest(
         carWifiSet: Boolean,
@@ -105,18 +122,20 @@ object CarNetPolicy {
         !sixOfSixReady && !wifiDirectCar && waitedMs >= delayMs
 
     /**
-     * Задержка запроса сети машины: 0, если машина была на связи меньше [CAR_RECENT_MS] назад ([sinceCarMs], null = не
-     * была) или выбранная машина сейчас подключена по Bluetooth ([carBtNear]): она рядом и включена, ждать её в сети
-     * телефона незачем (Павел 2026-10-18: первое нажатие плитки CarLife на ГУ падало «не найдено», пока шли 15 с).
-     * Также 0, если 6/6 уже поднимались в сети этой машины ([carNetProven]): ГУ раздаёт свой Wi-Fi и в сеть телефона не
-     * ходит, а выбрать машину по Bluetooth получается не у всех (Павел 2026-10-19: CDM падал, 15 с на каждом старте).
+     * The car network request delay: 0 if the car was connected less than [CAR_RECENT_MS] ago ([sinceCarMs], null =
+     * never was) or the chosen car is connected over Bluetooth now ([carBtNear]): it is near and on, no point waiting
+     * for it in the phone network (a tester 2026-10-18: the first tap on the CarLife tile on the head unit failed with
+     * "not found" during those 15 s). Also 0 if 6/6 has already come up in this car's network ([carNetProven]): the
+     * head unit runs its own Wi-Fi and does not come to the phone network, and not everyone manages to pick the car
+     * over Bluetooth (a tester 2026-10-19: CDM failed, 15 s on every start).
      */
     fun delayMs(sinceCarMs: Long?, carBtNear: Boolean = false, carNetProven: Boolean = false): Long =
         if (carBtNear || carNetProven || (sinceCarMs != null && sinceCarMs in 0 until CAR_RECENT_MS)) 0L else CAR_NET_DELAY_MS
 
     /**
-     * Отпускать ли сеть. Остановка ожидания, кабель и смерть сервиса - да. Начало и конец беспроводной сессии - нет: сеть
-     * машины держит её TCP, а после конца сессии ожидание обычно возобновляется на той же сети.
+     * Whether to release the network. Stopping the wait, the cable and the service dying - yes. The start and end of a
+     * wireless session - no: the car network holds its TCP, and after the session ends the wait usually resumes on the
+     * same network.
      */
     fun shouldRelease(event: CarNetEvent): Boolean = when (event) {
         CarNetEvent.AUTO_OFF, CarNetEvent.STOP, CarNetEvent.USB_WINS, CarNetEvent.DESTROY -> true
@@ -124,13 +143,13 @@ object CarNetPolicy {
     }
 }
 
-/** Чистая логика подсказки «переподключи Bluetooth»: без android.*, проверяется JVM-тестами. */
+/** Pure logic of the "reconnect Bluetooth" hint: without android.*, checked by JVM tests. */
 object BtReconnectHint {
     /**
-     * Показывать ли: идёт ожидание без сессии уже [BT_HINT_MS], ГУ ни разу не подключилась к RFCOMM `carlife`, хотя
-     * телефон с машиной по Bluetooth соединён (Mazda открывает carlife только в момент подключения BT), а по хотспоту
-     * эта машина раньше не подключалась. Один показ на ожидание. ГУ уже прислала TARGET_INFO ([targetInfoThisWait]) -
-     * carlife она открыла, переподключать Bluetooth незачем.
+     * Whether to show it: a wait without a session has run for [BT_HINT_MS], the head unit never connected to the
+     * `carlife` RFCOMM, although the phone is connected to the car over Bluetooth (Mazda opens carlife only at the
+     * moment BT connects), and over the hotspot this car has not connected before. One showing per wait. The head unit
+     * has already sent TARGET_INFO ([targetInfoThisWait]) - it opened carlife, no need to reconnect Bluetooth.
      */
     fun shouldShow(
         waiting: Boolean,

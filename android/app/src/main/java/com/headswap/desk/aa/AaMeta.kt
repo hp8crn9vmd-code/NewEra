@@ -10,9 +10,9 @@ import carlife.phone.protocol.PbField
 import carlife.phone.protocol.PbReader
 
 /**
- * Метаданные AA (ch9 MEDIA_PLAYBACK, ch10 NAVIGATION) -> CarLife (MEDIA_INFO, MEDIA_PROGRESS_BAR, NAVI_NEXT_TURN_INFO).
- * Чистая JVM-логика: разбор, маппинг манёвров, решение что и когда слать. Картинки (PNG -> JPEG, стрелки) делает
- * CarLife-сторона. Разведка: docs/cluster-metadata-recon.md.
+ * AA metadata (ch9 MEDIA_PLAYBACK, ch10 NAVIGATION) -> CarLife (MEDIA_INFO, MEDIA_PROGRESS_BAR, NAVI_NEXT_TURN_INFO).
+ * Pure JVM logic: parsing, maneuver mapping, deciding what to send and when. Images (PNG -> JPEG, arrows) are made by
+ * the CarLife side.
  */
 
 /** ch9 0x8001 MediaPlaybackStatus. state: 1 STOPPED, 2 PLAYING, 3 PAUSED. */
@@ -28,7 +28,7 @@ class AaMediaStatus(
     override fun toString() = "state=${AaMeta.stateName(state)} source=$source pos=${playbackSeconds}s shuffle=$shuffle repeat=$repeat repeat_one=$repeatOne"
 }
 
-/** ch9 0x8003 MediaPlaybackMetadata; art обычно PNG 256x256. */
+/** ch9 0x8003 MediaPlaybackMetadata; art is usually PNG 256x256. */
 class AaMediaMetadata(
     val song: String?,
     val artist: String?,
@@ -42,36 +42,39 @@ class AaMediaMetadata(
         "song=\"$song\" artist=\"$artist\" album=\"$album\" duration=${durationSeconds}s playlist=$playlist rating=$rating art=${AaMeta.blobInfo(art)}"
 }
 
-/** Следующий манёвр: из legacy 0x8004 или из первого шага 0x8006. nextTurn уже в кодах CarLife (RouteGuideParams). */
+/**
+ * Next maneuver: from legacy 0x8004 or from the first step of 0x8006. nextTurn is already in CarLife codes
+ * (RouteGuideParams).
+ */
 class AaNavTurn(
     val nextTurn: Int,
     val road: String,
     val maneuver: String,
     val roundaboutExit: Int?,
     val image: ByteArray?,
-    /** Из legacy 0x8004 (иначе из 0x8006). */
+    /** From legacy 0x8004 (otherwise from 0x8006). */
     val legacy: Boolean = false,
-    /** Реальная следующая улица для ключа и roadName: только road.name, без текста cue. */
+    /** The real next street for the key and roadName: only road.name, without the cue text. */
     val keyRoad: String = road,
 ) {
     override fun toString() = "maneuver=$maneuver -> nextTurn=$nextTurn road=\"$road\"" +
         (if (roundaboutExit != null) " exit=$roundaboutExit" else "") + (if (image != null) " image=${AaMeta.blobInfo(image)}" else "")
 }
 
-/** Дистанция до манёвра: legacy 0x8005 или step_distance из 0x8007. */
+/** Distance to the maneuver: legacy 0x8005 or step_distance from 0x8007. */
 class AaNavDistance(
     val meters: Int,
     val timeSeconds: Int?,
     val destinationMeters: Int? = null,
     val currentRoad: String? = null,
-    /** Из legacy 0x8005 (иначе из 0x8007). */
+    /** From legacy 0x8005 (otherwise from 0x8007). */
     val legacy: Boolean = false,
 ) {
     override fun toString() = "remain=${meters}m time=${timeSeconds}s" +
-        (if (destinationMeters != null) " до цели=${destinationMeters}m" else "") + (if (currentRoad != null) " текущая=\"$currentRoad\"" else "")
+        (if (destinationMeters != null) " to destination=${destinationMeters}m" else "") + (if (currentRoad != null) " current=\"$currentRoad\"" else "")
 }
 
-/** Приёмник метаданных AA (реализует AaBridgeCore); зовётся из нити AA-сессии. */
+/** Receiver of AA metadata (implemented by AaBridgeCore); called from the AA session thread. */
 interface AaMetaSink {
     fun onMediaStatus(s: AaMediaStatus) {}
     fun onMediaMetadata(m: AaMediaMetadata) {}
@@ -85,7 +88,7 @@ interface AaMetaSink {
     fun onNavDistance(d: AaNavDistance) {}
 }
 
-/** Одно сообщение CarLife MEDIA_INFO; art - как пришло из AA (PNG), перекодирует CarLife-сторона. */
+/** One CarLife MEDIA_INFO message; art as received from AA (PNG), the CarLife side re-encodes it. */
 class CarlifeMediaInfo(
     val source: String,
     val song: String,
@@ -100,7 +103,7 @@ class CarlifeMediaInfo(
     override fun toString() = "song=\"$song\" artist=\"$artist\" album=\"$album\" duration=${durationSeconds}s source=$source art=${AaMeta.blobInfo(art)}"
 }
 
-/** Одно сообщение CarLife NAVI_NEXT_TURN_INFO (поле 6 и иконку выбирает CarLife-сторона по настройке). */
+/** One CarLife NAVI_NEXT_TURN_INFO message (field 6 and the icon are chosen by the CarLife side per setting). */
 class NaviTurnInfo(
     val action: Int,
     val nextTurn: Int,
@@ -113,8 +116,9 @@ class NaviTurnInfo(
 }
 
 /**
- * Что класть в поле 6 NAVI_NEXT_TURN_INFO: в 8.6.7 это bytes turnIconData (PNG), в apollo-DuerOS/CarProjection - int32 time.
- * BOTH - оба под номером 6: парсер, ждущий другой wire-type, уносит чужое в unknown fields. Выбор - в «Для разработчиков».
+ * What to put in field 6 of NAVI_NEXT_TURN_INFO: in 8.6.7 it is bytes turnIconData (PNG), in
+ * apollo-DuerOS/CarProjection int32 time. BOTH - both under number 6: a parser expecting the other wire type moves the
+ * foreign one to unknown fields. The choice is in "For developers".
  */
 enum class NaviField6(val icon: Boolean, val time: Boolean) {
     BOTH(true, true), ICON(true, false), TIME(false, true), NONE(false, false);
@@ -172,8 +176,8 @@ object AaMeta {
     const val T_DEST = 24
     const val T_IN_FERRY = 29
 
-    /** Конец маршрута, как Baidu onNaviStateChange(false): nextTurn 24, roadName «目的地». */
-    const val END_ROAD = "目的地"
+    /** End of route, like Baidu onNaviStateChange(false): nextTurn 24, roadName "Destination" (Baidu sends it in Chinese). */
+    const val END_ROAD = "Destination"
 
     fun stateName(s: Int?) = when (s) {
         1 -> "STOPPED"
@@ -191,19 +195,19 @@ object AaMeta {
         else -> "?$s"
     }
 
-    /** "<N Б PNG>" для лога. */
+    /** "<N B PNG>" for the log. */
     fun blobInfo(b: ByteArray?): String {
-        if (b == null) return "нет"
+        if (b == null) return "none"
         val kind = when {
             b.size >= 4 && b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'N'.code.toByte() -> "PNG"
             b.size >= 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() -> "JPEG"
-            b.isEmpty() -> "пусто"
+            b.isEmpty() -> "empty"
             else -> "bin"
         }
-        return "<${b.size} Б $kind>"
+        return "<${b.size} B $kind>"
     }
 
-    // --- разбор ---
+    // --- parsing ---
     private fun fields(p: ByteArray): List<PbField>? = PbReader.parse(p)
     private fun int(f: List<PbField>, n: Int): Int? = PbReader.int(f, n)
     private fun bool(f: List<PbField>, n: Int): Boolean? = int(f, n)?.let { it != 0 }
@@ -242,8 +246,8 @@ object AaMeta {
     }
 
     /**
-     * 0x8006 NavigationState{steps 1, destinations 2}: следующий манёвр = первый шаг.
-     * NavigationStep{maneuver 1 {type 1, roundabout_exit_number 2}, road 2 {name 1}, lanes 3, cue 4 {alternate_text 1}}.
+     * 0x8006 NavigationState{steps 1, destinations 2}: the next maneuver = the first step. NavigationStep{maneuver 1
+     * {type 1, roundabout_exit_number 2}, road 2 {name 1}, lanes 3, cue 4 {alternate_text 1}}.
      */
     fun parseNavState(p: ByteArray): AaNavTurn? {
         val f = fields(p) ?: return null
@@ -257,7 +261,8 @@ object AaMeta {
 
     /**
      * 0x8007 NavigationCurrentPosition{step_distance 1 {distance 1 {meters 1}, time_to_step_seconds 2},
-     * destination_distances 2 {distance 1 {meters 1}}, current_road 3 {name 1}}. null, если нет дистанции до шага.
+     * destination_distances 2 {distance 1 {meters 1}}, current_road 3 {name 1}}. null if there is no distance to the
+     * step.
      */
     fun parseNavPosition(p: ByteArray): AaNavDistance? {
         val f = fields(p) ?: return null
@@ -270,37 +275,37 @@ object AaMeta {
     }
 
     /**
-     * Сообщение ch9/ch10 -> приёмник. Возвращает строку-итог для лога (или null, если тип не про метаданные).
-     * Ошибки разбора не роняют сессию: возвращается текст ошибки.
+     * A ch9/ch10 message -> the receiver. Returns a summary line for the log (or null if the type is not metadata).
+     * Parse errors do not break the session: the error text is returned.
      */
     fun dispatch(chan: Int, type: Int, payload: ByteArray, sink: AaMetaSink?): String? {
         if (sink == null) return null
         return try {
             when (chan) {
                 AapMessages.CH_MEDIA_PLAYBACK -> when (type) {
-                    MEDIA_STATUS -> parseMediaStatus(payload)?.also { sink.onMediaStatus(it) }?.toString() ?: "MediaPlaybackStatus не разобран"
-                    MEDIA_METADATA -> parseMediaMetadata(payload)?.also { sink.onMediaMetadata(it) }?.toString() ?: "MediaPlaybackMetadata не разобран"
+                    MEDIA_STATUS -> parseMediaStatus(payload)?.also { sink.onMediaStatus(it) }?.toString() ?: "MediaPlaybackStatus not parsed"
+                    MEDIA_METADATA -> parseMediaMetadata(payload)?.also { sink.onMediaMetadata(it) }?.toString() ?: "MediaPlaybackMetadata not parsed"
                     else -> null
                 }
                 AapMessages.CH_NAVIGATION -> when (type) {
                     NAV_START -> "cluster START".also { sink.onNavCluster(true) }
                     NAV_STOP -> "cluster STOP".also { sink.onNavCluster(false) }
-                    NAV_STATUS -> parseNavStatus(payload)?.let { sink.onNavStatus(it); "status=${navStatusName(it)}" } ?: "NavigationStatus не разобран"
-                    NAV_TURN -> parseLegacyTurn(payload)?.also { sink.onNavTurn(it) }?.let { "legacy $it" } ?: "NextTurnEvent не разобран"
-                    NAV_DISTANCE -> parseLegacyDistance(payload)?.also { sink.onNavDistance(it) }?.let { "legacy $it" } ?: "NextTurnDistanceEvent не разобран"
-                    NAV_STATE -> parseNavState(payload)?.also { sink.onNavTurn(it) }?.let { "state $it" } ?: "NavigationState без шагов"
-                    NAV_POSITION -> parseNavPosition(payload)?.also { sink.onNavDistance(it) }?.let { "position $it" } ?: "NavigationCurrentPosition без step_distance"
+                    NAV_STATUS -> parseNavStatus(payload)?.let { sink.onNavStatus(it); "status=${navStatusName(it)}" } ?: "NavigationStatus not parsed"
+                    NAV_TURN -> parseLegacyTurn(payload)?.also { sink.onNavTurn(it) }?.let { "legacy $it" } ?: "NextTurnEvent not parsed"
+                    NAV_DISTANCE -> parseLegacyDistance(payload)?.also { sink.onNavDistance(it) }?.let { "legacy $it" } ?: "NextTurnDistanceEvent not parsed"
+                    NAV_STATE -> parseNavState(payload)?.also { sink.onNavTurn(it) }?.let { "state $it" } ?: "NavigationState without steps"
+                    NAV_POSITION -> parseNavPosition(payload)?.also { sink.onNavDistance(it) }?.let { "position $it" } ?: "NavigationCurrentPosition without step_distance"
                     else -> null
                 }
                 else -> null
             }
         } catch (e: Throwable) {
-            "сбой разбора: ${e.javaClass.simpleName}: ${e.message}"
+            "parse failure: ${e.javaClass.simpleName}: ${e.message}"
         }
     }
 
-    // --- маппинг манёвров AA -> CarLife nextTurn ---
-    /** NavigationManeuver.NavigationType (0x8006) -> nextTurn. Неизвестное -> 1 (прямо), как Baidu. */
+    // --- mapping AA maneuvers -> CarLife nextTurn ---
+    /** NavigationManeuver.NavigationType (0x8006) -> nextTurn. Unknown -> 1 (straight), like Baidu. */
     fun turnFromManeuver(type: Int): Int = when (type) {
         1 -> T_START                                    // DEPART
         2 -> T_FRONT                                    // NAME_CHANGE
@@ -380,8 +385,8 @@ object AaMeta {
     }
 
     /**
-     * Как рисовать стрелку для nextTurn: вид и угол выхода в градусах (0 вверх, + вправо).
-     * Рисует Android-хелпер TurnIcons; здесь только таблица, чтобы её проверял JVM-тест.
+     * How to draw the arrow for nextTurn: the kind and the exit angle in degrees (0 up, + right). The Android helper
+     * TurnIcons draws it; only the table is here, so that a JVM test can check it.
      */
     enum class GlyphKind { ARROW, U_TURN, RING, RING_OUT, DEST, START }
 
@@ -409,9 +414,9 @@ object AaMeta {
 }
 
 /**
- * Решает, что и когда слать в CarLife по метаданным AA. Без блокировок: зовётся под монитором AaBridgeCore.
- * ready() - CarLife START уже был и ссылка живая; navHold(on) - держать ли MODULE_STATUS NAVI ради маршрута
- * (ядро сводит его с удержанием NAVI для TTS).
+ * Decides what to send to CarLife and when, from AA metadata. No locking: called under the AaBridgeCore monitor.
+ * ready() - CarLife START already happened and the link is alive; navHold(on) - whether to hold MODULE_STATUS NAVI for
+ * the route (the core combines it with the NAVI hold for TTS).
  */
 class MetaRelay(
     private val log: (String, Boolean) -> Unit,
@@ -420,29 +425,32 @@ class MetaRelay(
     private val ready: () -> Boolean,
     private val navHold: (Boolean) -> Unit,
     private val musicState: (Boolean) -> Unit,
-    /** Перед первым SHOW и повторным после тишины: перевзвести MODULE_STATUS NAVI 0->1, если ГУ этого требует (Honda). */
+    /**
+     * Before the first SHOW and a repeated one after silence: re-arm MODULE_STATUS NAVI 0->1 if the HU requires it
+     * (Honda).
+     */
     private val navRearm: () -> Unit = {},
 ) {
-    // подписки ГУ (CARLIFE_DATA_SUBSCRIBE_START/STOP): музыка по умолчанию включена, навигация - только по START moduleID=0
+    // HU subscriptions (CARLIFE_DATA_SUBSCRIBE_START/STOP): music on by default, navigation only on START moduleID=0
     var musicSubscribed = true
         private set
     var navSubscribed = false
         private set
 
-    // музыка
+    // music
     var playing = false
         private set
     private var mediaSource = ""
     private var info: CarlifeMediaInfo? = null
     private var infoKey: String? = null
-    private var infoPending = false            // MEDIA_INFO отложен, пока AA не играет
+    private var infoPending = false            // MEDIA_INFO deferred while AA is not playing
     private var shownMusicSource: String? = null // Only clear a track already offered on this link.
     private var trackSeq = 0
     private var posMs: Int? = null
     private var lastProgressMs: Int? = null
     private var lastProgressAt = NEVER
 
-    // навигация
+    // navigation
     var routeActive = false
         private set
     private var streetNamesEnabled = true
@@ -456,13 +464,13 @@ class MetaRelay(
     private var lastShowAt = NEVER
     private var lastSent: String? = null
     private var routeEndedAt = NEVER
-    private var navNewSeen = false             // в этой AA-сессии были 0x8006/0x8007
+    private var navNewSeen = false             // this AA session had 0x8006/0x8007
     private var legacySeen = false
     private var legacyIgnoredLogged = false
-    private var awaitSubAt = NEVER             // Honda: после нашего NAVI 0->1 стрелки копим до SUBSCRIBE_START от ГУ
+    private var awaitSubAt = NEVER             // Honda: after our NAVI 0->1 arrows are held until SUBSCRIBE_START from the HU
     private var heldTurns = 0
 
-    /** Новая CarLife-сессия: подписки по умолчанию, на ГУ ещё ничего не показано. */
+    /** New CarLife session: default subscriptions, nothing shown on the HU yet. */
     fun onAttach() {
         musicSubscribed = true
         navSubscribed = false
@@ -474,7 +482,7 @@ class MetaRelay(
         lastProgressAt = NEVER
     }
 
-    /** CarLife START (холодный): переотправить известное, ГУ могло ещё не знать трек и манёвр. */
+    /** CarLife START (cold): resend what is known, the HU may not know the track and maneuver yet. */
     fun onCarlifeStart() {
         shown = false
         lastSent = null
@@ -486,21 +494,22 @@ class MetaRelay(
         }
     }
 
-    /** SUBSCRIBE_START/STOP от ГУ: moduleID 0 навигация, 2 музыка (номера подписки, не MODULE_STATUS). */
+    /** SUBSCRIBE_START/STOP from the HU: moduleID 0 navigation, 2 music (subscription numbers, not MODULE_STATUS). */
     fun onSubscribe(moduleId: Int, on: Boolean) {
         when (moduleId) {
             SUB_NAVI -> {
                 navSubscribed = on
-                log("META подписка навигации: ${if (on) "START, шлю NAVI_NEXT_TURN_INFO" else "STOP"}", true)
+                log("META navigation subscription: ${if (on) "START, sending NAVI_NEXT_TURN_INFO" else "STOP"}", true)
                 if (on && awaitSubAt != NEVER) {
-                    log("META ГУ подписалась через ${clockMs() - awaitSubAt} мс после NAVI=1, придержано стрелок: $heldTurns", true)
+                    log("META the HU subscribed ${clockMs() - awaitSubAt} ms after NAVI=1, arrows held: $heldTurns", true)
                     awaitSubAt = NEVER
                 }
-                // до CarLife START не шлём: на START всё переотправится (onCarlifeStart)
+                // nothing is sent before CarLife START: everything is resent on START (onCarlifeStart)
                 if (on && routeActive && ready()) {
-                    // ГУ (Honda) подписывается заново после каждого NAVI=1 и стрелку берёт только из SHOW после подписки.
-                    // Honda Breeze 2026-10-17 16:15/16:18: SHOW ушёл до SUBSCRIBE_START, дальше только UPDATE -
-                    // на HUD одна дистанция без стрелки, приборка пустая до конца маршрута.
+                    // The HU (Honda) resubscribes after every NAVI=1 and takes the arrow only from a SHOW after the
+                    // subscription. Honda Breeze 2026-10-17 16:15/16:18: SHOW went out before SUBSCRIBE_START, then
+                    // only UPDATE - the HUD showed only a distance without an arrow, the cluster was empty until the
+                    // end of the route.
                     shown = false
                     lastSent = null
                     navHold(true)
@@ -509,23 +518,23 @@ class MetaRelay(
             }
             SUB_MUSIC -> {
                 musicSubscribed = on
-                log("META подписка музыки: ${if (on) "START" else "STOP, MEDIA_INFO не шлю"}", true)
+                log("META music subscription: ${if (on) "START" else "STOP, not sending MEDIA_INFO"}", true)
                 if (on) replayMusic("SUBSCRIBE_START")
             }
-            else -> log("META подписка moduleID=$moduleId ${if (on) "START" else "STOP"}: не поддерживаю", false)
+            else -> log("META subscription moduleID=$moduleId ${if (on) "START" else "STOP"}: not supported", false)
         }
     }
 
-    // --- музыка ---
+    // --- music ---
     fun onMediaStatus(s: AaMediaStatus) {
         s.source?.takeIf { it.isNotBlank() }?.let { mediaSource = it }
         s.playbackSeconds?.let { posMs = it * PROGRESS_UNIT }
         if (s.state != null && s.playing != playing) {
             playing = s.playing
-            log("META музыка: ${AaMeta.stateName(s.state)}", true)
+            log("META music: ${AaMeta.stateName(s.state)}", true)
             musicState(playing)
             if (playing && infoPending) {
-                replayMusic("AA заиграл")
+                replayMusic("AA started playing")
                 return
             }
         }
@@ -539,7 +548,7 @@ class MetaRelay(
     private fun storeMetadata(m: AaMediaMetadata): String? {
         val key = listOf(m.song, m.artist, m.album, m.durationSeconds, m.art?.contentHashCode(), m.art?.size).joinToString("|")
         if (key == infoKey) return null
-        // тот же трек с новой обложкой - источник прежний (ГУ различает треки по source), новый трек - новый ключ
+        // the same track with a new cover - same source (the HU tells tracks apart by source), a new track - a new key
         val sameTrack = info?.let { it.song == (m.song ?: "") && it.artist == (m.artist ?: "") && it.album == (m.album ?: "") } == true
         if (!sameTrack) trackSeq++
         infoKey = key
@@ -552,7 +561,7 @@ class MetaRelay(
             durationSeconds = m.durationSeconds ?: 0,
         )
         if (!sameTrack) lastProgressMs = null
-        return if (sameTrack) "обложка/поля трека обновились" else "новый трек"
+        return if (sameTrack) "cover/track fields updated" else "new track"
     }
 
     /** Android provides metadata and playback together. Do not replay the previous track
@@ -586,8 +595,8 @@ class MetaRelay(
         }
     }
 
-    fun replayActiveMusic() {
-        if (playing && musicSubscribed && info != null) replayMusic("выбор музыки на Honda")
+    fun replayActiveMusic(why: String) {
+        if (playing && musicSubscribed && info != null) replayMusic(why)
     }
 
     private fun replayMusic(why: String) {
@@ -606,20 +615,20 @@ class MetaRelay(
 
     private fun sendInfo(why: String) {
         val i = info ?: return
-        // трек на паузе не показываем: ГУ (Desay G6S, Mazda) считает CarLife-музыку активной и глушит радио
+        // a paused track is not shown: the HU (Desay G6S, Mazda) considers CarLife music active and mutes the radio
         if (!playing) {
             infoPending = true
-            log("META MEDIA_INFO отложен ($why): плеер на паузе", false)
+            log("META MEDIA_INFO postponed ($why): the player is paused", false)
             return
         }
         infoPending = false
         if (!ready() || !musicSubscribed) {
-            log("META MEDIA_INFO отложен ($why): ${if (!ready()) "CarLife не START" else "музыка не подписана"}", false)
+            log("META MEDIA_INFO postponed ($why): ${if (!ready()) "no CarLife START" else "music is not subscribed"}", false)
             return
         }
         if (link().sendMediaInfo(i)) {
             shownMusicSource = i.source
-            log("META -> MEDIA_INFO ($why): длительность=${i.durationSeconds} с", true)
+            log("META -> MEDIA_INFO ($why): duration=${i.durationSeconds} s", true)
         }
         sendProgress(force = true)
     }
@@ -631,25 +640,26 @@ class MetaRelay(
         val last = lastProgressMs
         if (!force && last != null) {
             if (p == last) return
-            // как MusicInfoSender: вперёд не чаще раза в секунду, назад (перемотка) сразу
+            // like MusicInfoSender: forward no more than once a second, backward (seek) right away
             if (p > last && now - lastProgressAt < PROGRESS_MIN_MS) return
         }
         if (link().sendMediaProgress(p)) {
             lastProgressMs = p
             lastProgressAt = now
-            log("META -> MEDIA_PROGRESS_BAR progressBar=$p (${p / PROGRESS_UNIT} с)", false)
+            log("META -> MEDIA_PROGRESS_BAR progressBar=$p (${p / PROGRESS_UNIT} s)", false)
         }
     }
 
-    // --- навигация ---
+    // --- navigation ---
     fun onNavCluster(start: Boolean) {
-        log("META навигация: instrument cluster ${if (start) "START" else "STOP"}", true)
+        log("META navigation: instrument cluster ${if (start) "START" else "STOP"}", true)
         if (!start) endRoute("cluster STOP")
     }
 
     /**
-     * Honda: ядро только что подняло MODULE_STATUS NAVI=1 - ГУ ответит SUBSCRIBE_START и стрелку возьмёт только из SHOW
-     * после него. До подписки (или SUB_WAIT_MS) стрелки не шлём, копим: turn/remain держат последнее, уйдёт оно.
+     * Honda: the core has just raised MODULE_STATUS NAVI=1 - the HU will reply SUBSCRIBE_START and take the arrow only
+     * from a SHOW after it. Before the subscription (or SUB_WAIT_MS) arrows are not sent but held: turn/remain keep the
+     * latest, and that goes out.
      */
     fun awaitSubscribe() {
         awaitSubAt = clockMs()
@@ -661,24 +671,25 @@ class MetaRelay(
             AaMeta.NAV_ACTIVE, AaMeta.NAV_REROUTING -> startRoute("status ${AaMeta.navStatusName(status)}")
             else -> {
                 if (routeActive) endRoute("status ${AaMeta.navStatusName(status)}")
-                else log("META навигация: status ${AaMeta.navStatusName(status)}, маршрута нет", false)
+                else log("META navigation: status ${AaMeta.navStatusName(status)}, no route", false)
             }
         }
     }
 
     /**
-     * Принимать ли событие манёвра/дистанции. Один источник на AA-сессию: как только пришли новые 0x8006/0x8007,
-     * legacy 0x8004/0x8005 игнорируются (иначе ключ манёвра скачет между двумя названиями). Без маршрута событие
-     * стартует его неявно (телефон может не слать статус), кроме хвоста в TAIL_MS после конца маршрута.
+     * Whether to accept a maneuver/distance event. One source per AA session: as soon as new 0x8006/0x8007 arrive,
+     * legacy 0x8004/0x8005 are ignored (otherwise the maneuver key jumps between two names). Without a route an event
+     * starts one implicitly (the phone may not send the status), except for the tail within TAIL_MS after the route
+     * ends.
      */
     private fun acceptNav(legacy: Boolean, what: String): Boolean {
         if (!legacy && !navNewSeen) {
             navNewSeen = true
-            if (legacySeen) log("META навигация: пришли новые 0x8006/0x8007, legacy 0x8004/0x8005 дальше игнорирую", true)
+            if (legacySeen) log("META navigation: new 0x8006/0x8007 arrived, ignoring legacy 0x8004/0x8005 from now on", true)
         }
         if (legacy) {
             if (navNewSeen) {
-                if (!legacyIgnoredLogged) log("META навигация: legacy $what игнорирую, источник - 0x8006/0x8007", false)
+                if (!legacyIgnoredLogged) log("META navigation: ignoring legacy $what, the source is 0x8006/0x8007", false)
                 legacyIgnoredLogged = true
                 return false
             }
@@ -686,18 +697,18 @@ class MetaRelay(
         }
         if (!routeActive) {
             if (clockMs() - routeEndedAt < TAIL_MS) {
-                log("META навигация: $what через ${clockMs() - routeEndedAt} мс после конца маршрута - хвост, игнор", false)
+                log("META navigation: $what ${clockMs() - routeEndedAt} ms after the end of the route - a tail, ignored", false)
                 return false
             }
-            startRoute("пришёл $what")
+            startRoute("$what arrived")
         }
         return true
     }
 
     fun onNavTurn(t: AaNavTurn) {
-        if (!acceptNav(t.legacy, "манёвр")) return
+        if (!acceptNav(t.legacy, "maneuver")) return
         val changed = storeTurn(t)
-        emitTurn(force = changed, why = if (changed) "новый манёвр" else "манёвр повторён")
+        emitTurn(force = changed, why = if (changed) "new maneuver" else "maneuver repeated")
     }
 
     /** Text visibility is not manoeuvre identity. OFF erases cached names without resetting progress. */
@@ -727,31 +738,31 @@ class MetaRelay(
         if (previous?.keyRoad != next.keyRoad) roadDirty = true
         turn = next
         if (changed) {
-            remain = null              // старая дистанция относится к прошлому манёвру
+            remain = null              // the old distance belongs to the previous maneuver
             total = 0
-            turnDirty = true           // первую дистанцию нового манёвра шлём без троттлинга
-            log("META манёвр: nextTurn=${t.nextTurn}", true)
+            turnDirty = true           // the first distance of a new maneuver is sent without throttling
+            log("META maneuver: nextTurn=${t.nextTurn}", true)
         }
         return changed
     }
 
     fun onNavDistance(d: AaNavDistance) {
-        if (!acceptNav(d.legacy, "дистанция")) return
+        if (!acceptNav(d.legacy, "distance")) return
         storeDistance(d)
-        emitTurn(force = false, why = "дистанция")
+        emitTurn(force = false, why = "distance")
     }
 
     private fun storeDistance(d: AaNavDistance) {
-        // два одинаковых поворота подряд (тот же nextTurn|road|exit): ключ не меняется, новый манёвр виден только
-        // по скачку дистанции вверх (h137: 10 -> 170 м). Иначе total остаётся от прошлого поворота.
+        // two identical turns in a row (same nextTurn|road|exit): the key does not change, the new maneuver is visible
+        // only by the distance jumping up (h137: 10 -> 170 m). Otherwise total stays from the previous turn.
         val prev = remain
         if (prev != null && d.meters - prev.meters >= NEW_TURN_JUMP_M) {
             total = 0
             turnDirty = true
-            log("META манёвр: тот же ключ, дистанция ${prev.meters} -> ${d.meters} м - новый поворот", true)
+            log("META maneuver: the same key, distance ${prev.meters} -> ${d.meters} m - a new turn", true)
         }
         remain = d
-        // totalDistance - дистанция на момент смены манёвра (Baidu фиксирует при смене дороги)
+        // totalDistance - the distance at the moment the maneuver changes (Baidu fixes it when the road changes)
         if (total == 0 || d.meters > total) total = d.meters
     }
 
@@ -769,7 +780,7 @@ class MetaRelay(
     }
 
     fun refreshDesktopNavigation() {
-        if (routeActive) emitTurn(force = false, why = "обновление приборки")
+        if (routeActive) emitTurn(force = false, why = "cluster update")
     }
 
     private fun startRoute(why: String) {
@@ -777,8 +788,8 @@ class MetaRelay(
         routeActive = true
         shown = false
         lastSent = null
-        log("META маршрут начат ($why)", true)
-        // NAVI=1 без подписки: VW BT 1538 (h244) шлёт SUBSCRIBE_START только после NAVI=1
+        log("META route started ($why)", true)
+        // NAVI=1 without a subscription: VW BT 1538 (h244) sends SUBSCRIBE_START only after NAVI=1
         if (ready()) navHold(true)
     }
 
@@ -786,7 +797,7 @@ class MetaRelay(
         if (!routeActive) return
         routeActive = false
         routeEndedAt = clockMs()
-        log("META маршрут закончен ($why)", true)
+        log("META route ended ($why)", true)
         if (shown && ready() && navSubscribed) {
             val end = NaviTurnInfo(ACTION_END, AaMeta.T_DEST, AaMeta.END_ROAD, 0, 0, 0)
             if (link().sendNaviTurn(end)) log("META -> NAVI_NEXT_TURN_INFO action=${end.action}", true)
@@ -801,42 +812,48 @@ class MetaRelay(
         navHold(false)
     }
 
-    /** rearm=false: SHOW в ответ на SUBSCRIBE_START - подписка и есть ответ ГУ на 0->1, иначе перевзвод зациклится. */
+    /**
+     * rearm=false: SHOW in reply to SUBSCRIBE_START - the subscription is the HU's answer to 0->1, otherwise the re-arm
+     * would loop.
+     */
     private fun emitTurn(force: Boolean, why: String, rearm: Boolean = true) {
         val t = turn ?: return
-        val d = remain ?: return                    // без дистанции не шлём: на ГУ было бы «0 м»
+        val d = remain ?: return                    // not sent without a distance: the HU would show "0 m"
         if (!ready() || !navSubscribed) return
         val now = clockMs()
         val idle = now - lastTurnAt
         if (!force && !turnDirty && !roadDirty && idle < TURN_MIN_MS) return
-        // h137 (Honda Civic, пустой HU_INFO): после ~40 с без пакетов приборка гасит подсказку и на UPDATE не оживает
+        // h137 (Honda Civic, empty HU_INFO): after ~40 s without packets the cluster hides the hint and does not revive
+        // on UPDATE
         val reshow = shown && idle >= NAVI_RESHOW_MS
-        // h243: служебное сообщение машины или смена режима табло гасят подсказку, ГУ об этом не сообщает -
-        // периодический SHOW возвращает её в пределах NAVI_SHOW_EVERY_MS
+        // h243: a car service message or a display mode change hides the hint, the HU does not report it -
+        // a periodic SHOW brings it back within NAVI_SHOW_EVERY_MS
         val periodic = shown && now - lastShowAt >= NAVI_SHOW_EVERY_MS
         val info = NaviTurnInfo(
-            // h137: погасшая подсказка возвращается только по SHOW, поэтому первый пакет каждого манёвра - SHOW
+            // h137: a hidden hint returns only on SHOW, so the first packet of every maneuver is a SHOW
             if (shown && !reshow && !turnDirty && !periodic) ACTION_UPDATE else ACTION_SHOW, t.nextTurn, t.keyRoad, maxOf(total, d.meters), d.meters, d.timeSeconds ?: 0
         )
         val sig = "${info.action}|${info.nextTurn}|${info.roadName}|${info.totalDistance}|${info.remainDistance}|${info.timeSeconds}"
-        // на стоянке AA шлёт одно и то же: повторяем раз в NAVI_KEEPALIVE_MS, чтобы ГУ не решила, что маршрута нет
+        // when parked AA sends the same thing: repeat every NAVI_KEEPALIVE_MS so the HU does not decide there is no
+        // route
         val keepalive = sig == lastSent
         if (keepalive && idle < NAVI_KEEPALIVE_MS) return
         if (awaitSubAt != NEVER && now - awaitSubAt >= SUB_WAIT_MS) {
-            log("META SUBSCRIBE_START от ГУ не пришёл за ${now - awaitSubAt} мс, шлю без него (придержано $heldTurns)", true)
+            log("META no SUBSCRIBE_START from the HU within ${now - awaitSubAt} ms, sending without it (held $heldTurns)", true)
             awaitSubAt = NEVER
         }
-        // Honda: перевзвод NAVI 0->1 только перед первым SHOW и повторным после тишины (не на SHOW манёвра и периодический)
-        if (awaitSubAt == NEVER && info.action == ACTION_SHOW && rearm && (!shown || reshow)) navRearm()   // может поставить ожидание
+        // Honda: re-arm NAVI 0->1 only before the first SHOW and a repeated one after silence (not on a maneuver SHOW
+        // or the periodic one)
+        if (awaitSubAt == NEVER && info.action == ACTION_SHOW && rearm && (!shown || reshow)) navRearm()   // may set a wait
         if (awaitSubAt != NEVER) {
-            if (heldTurns++ == 0) log("META стрелку придерживаю: жду SUBSCRIBE_START от ГУ ($why)", true)
+            if (heldTurns++ == 0) log("META holding the arrow: waiting for SUBSCRIBE_START from the HU ($why)", true)
             return
         }
         if (link().sendNaviTurn(info)) {
             val loud = !shown || turnDirty || reshow
-            val tag = if (reshow) "$why, повторный показ после ${idle / 1000} с"
+            val tag = if (reshow) "$why, shown again after ${idle / 1000} s"
                 else if (keepalive) "$why, keepalive"
-                else if (periodic && !turnDirty) "$why, периодический SHOW"
+                else if (periodic && !turnDirty) "$why, periodic SHOW"
                 else why
             if (info.action == ACTION_SHOW) lastShowAt = now
             shown = true
@@ -848,9 +865,9 @@ class MetaRelay(
         }
     }
 
-    /** AA-сессия закончилась: маршрут и плеер исчезли вместе с ней. */
+    /** The AA session ended: the route and the player went away with it. */
     fun onAaEnded() {
-        endRoute("AA-сессия закончилась")
+        endRoute("the AA session ended")
         navNewSeen = false
         legacySeen = false
         legacyIgnoredLogged = false
@@ -860,7 +877,7 @@ class MetaRelay(
             musicState(false)
         }
         posMs = null
-        // трек умер вместе с AA: после рестарта не показывать протухший
+        // the track died with AA: do not show a stale one after a restart
         info = null
         infoKey = null
         infoPending = false
@@ -877,25 +894,35 @@ class MetaRelay(
         const val ACTION_END = 3
 
         /**
-         * progressBar в мс: MusicInfoSender (обычный канал, не isSecondVehi) шлёт curTime в мс и троттлит по разнице < 1000.
-         * duration в MEDIA_INFO - в секундах. Если ГУ покажет прогресс в 1000 раз больше - поставить 1.
+         * progressBar in ms: MusicInfoSender (regular channel, not isSecondVehi) sends curTime in ms and throttles on a
+         * difference < 1000. duration in MEDIA_INFO is in seconds. If the HU shows progress 1000 times too large, set
+         * 1.
          */
         @Volatile @JvmStatic var PROGRESS_UNIT = 1000
 
         const val PROGRESS_MIN_MS = 1000L
         const val TURN_MIN_MS = 1000L
-        /** Повтор неизменного манёвра, пока маршрут активен (на стоянке AA шлёт те же данные, дедуп их глушил). */
+        /**
+         * Repeat of an unchanged maneuver while the route is active (when parked AA sends the same data, dedup silenced
+         * it).
+         */
         const val NAVI_KEEPALIVE_MS = 5000L
-        /** Пауза дольше этой: следующий пакет снова SHOW, ГУ могла уже убрать подсказку. */
+        /** A pause longer than this: the next packet is a SHOW again, the HU may already have removed the hint. */
         const val NAVI_RESHOW_MS = 10_000L
-        /** Honda: сколько ждём SUBSCRIBE_START после NAVI=1 (в логах 14-670 мс). Проверяется на следующем событии AA (~1 с). */
+        /**
+         * Honda: how long to wait for SUBSCRIBE_START after NAVI=1 (14-670 ms in logs). Checked on the next AA event
+         * (~1 s).
+         */
         const val SUB_WAIT_MS = 1500L
-        /** Рост дистанции при том же ключе манёвра: это уже следующий такой же поворот (шаг AA - 10 м). */
+        /** Distance growing with the same maneuver key: this is already the next identical turn (AA step is 10 m). */
         const val NEW_TURN_JUMP_M = 40
-        /** SHOW не реже этого, пока маршрут активен: приборка могла погасить подсказку сама (h243, h137). */
+        /**
+         * SHOW no less often than this while the route is active: the cluster may have hidden the hint by itself (h243,
+         * h137).
+         */
         const val NAVI_SHOW_EVERY_MS = 10_000L
 
-        /** Запоздалые манёвр/дистанция после конца маршрута не стартуют его заново в этом окне. */
+        /** Late maneuver/distance after the route ends do not restart it within this window. */
         const val TAIL_MS = 5000L
         private const val NEVER = Long.MIN_VALUE / 4
     }

@@ -24,7 +24,6 @@ import carlinkpro.sdk.AutoDiscovery
 import carlinkpro.sdk.DiscoveryListener
 import carlinkpro.sdk.Mode
 import carlinkpro.sdk.WirelessTarget
-import com.headswap.desk.AppLocale
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.dex.DesktopSetupViews
 import com.headswap.desk.ui.Actions
@@ -56,7 +55,6 @@ class CarLinkSetupActivity : Activity() {
         }
     }
 
-    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

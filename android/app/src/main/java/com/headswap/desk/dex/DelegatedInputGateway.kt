@@ -110,7 +110,7 @@ internal class DelegatedInputGateway(context: Context,
     private fun registerIme(entry: DelegatedInputRegistry.Entry) {
         imeRoutes.register(entry)
         if (imeBackend() == null) {
-            AppLog.i("DESKTOP IME: дисплей ${entry.id} ожидает связи со службой клавиатуры", false)
+            AppLog.i("DESKTOP IME: display ${entry.id} is waiting for the keyboard service", false)
         } else refreshIme(entry)
     }
 
@@ -146,7 +146,7 @@ internal class DelegatedInputGateway(context: Context,
                 null
             } catch (_: LinkageError) { null }
             val state = if (source != null) "LOCAL confirmed ($source)" else "LOCAL unavailable, retry scheduled"
-            AppLog.i("DESKTOP IME: дисплей ${entry.id} — $state", false)
+            AppLog.i("DESKTOP IME: display ${entry.id} — $state", false)
             source != null
         }
     }

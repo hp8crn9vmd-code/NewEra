@@ -16,6 +16,6 @@
     <string name="upd_err_check">Could not check for updates: %1$s</string>
     <string name="upd_err_no_release">No published release with a NewEra APK was found</string>
     <string name="upd_no_browser">No app is available to open the download link</string>
-    <string name="upd_downloading">Downloading… %1$d MB</string>
+    <string name="upd_downloading">Downloading… %1$s MB</string>
     <string name="upd_err_download">Could not download the update: %1$s</string>
 </resources>

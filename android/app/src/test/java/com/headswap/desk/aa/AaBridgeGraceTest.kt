@@ -205,9 +205,9 @@ class BridgeHostTest {
         host.onUsbSessionClosed(immediate = false)
         assertTrue(host.isInGrace)
         Thread.sleep(150)
-        assertTrue(host.onUsbSessionStarted())            // вернулся в окно
+        assertTrue(host.onUsbSessionStarted())            // came back within the window
         assertFalse(host.isInGrace)
-        Thread.sleep(600)                                  // таймер отменён: не сработает
+        Thread.sleep(600)                                  // timer cancelled: will not fire
         assertEquals(1, lc.starts.get())
         assertEquals(0, lc.stops.get())
         assertFalse(host.isDead)
@@ -221,11 +221,11 @@ class BridgeHostTest {
         host.onUsbSessionStarted()
         host.onUsbSessionClosed(immediate = false)
         Thread.sleep(100)
-        assertEquals("до истечения grace AA не закрывается", 0, lc.stops.get())
+        assertEquals("AA does not close before the grace period ends", 0, lc.stops.get())
         assertTrue(down.await(3, TimeUnit.SECONDS))
         assertEquals(1, lc.stops.get())
         assertTrue(host.isDead && host.isTornDown)
-        assertFalse("мёртвый хост не принимает новую сессию", host.onUsbSessionStarted())
+        assertFalse("a dead host does not accept a new session", host.onUsbSessionStarted())
     }
 
     @Test
@@ -259,7 +259,7 @@ class BridgeHostTest {
         val lc = FakeLifecycle()
         val down = CountDownLatch(1)
         val host = BridgeHost(core(), lc, scheduler, { l, _ -> logs.add(l) }, onTornDown = { down.countDown() })
-        host.shutdown("тест")
+        host.shutdown("test")
         assertTrue(down.await(1, TimeUnit.SECONDS))
         assertEquals(0, lc.starts.get())
         assertEquals(0, lc.stops.get())
@@ -270,19 +270,22 @@ class BridgeHostTest {
         val lc1 = FakeLifecycle(stopDelayMs = 500)
         val host1 = BridgeHost(core(), lc1, scheduler, { l, _ -> logs.add(l) })
         host1.onUsbSessionStarted()
-        host1.shutdown("тест")                              // закрытие идёт 500 мс
+        host1.shutdown("test")                              // closing takes 500 ms
         val lc2 = FakeLifecycle()
         val host2 = BridgeHost(core(), lc2, scheduler, { l, _ -> logs.add(l) }, previous = host1)
         assertTrue(host2.onUsbSessionStarted())
         Thread.sleep(150)
-        assertEquals("сервер 5277 одноразовый: пока предыдущая AA не закрыта, нового подключения нет", 0, lc2.starts.get())
+        assertEquals("the 5277 server serves one session: no new connection until the previous AA is closed", 0, lc2.starts.get())
         waitFor { lc2.starts.get() == 1 }
         assertEquals(1, lc2.starts.get())
         assertTrue(host1.isTornDown)
     }
 }
 
-/** Живая AA-сессия переживает обрыв USB: тот же сеанс, keyframe-цикл, источник вернулся на AA; по истечении grace - ByeBye. */
+/**
+ * A live AA session survives a USB break: the same session, the keyframe cycle, the source went back to AA; when grace
+ * expires - ByeBye.
+ */
 class BridgeGraceIntegrationTest {
     @Test
     fun usbDropAndReturnInsideGraceReusesSameAaSessionAndRecoversByKeyframe() {
@@ -306,7 +309,7 @@ class BridgeGraceIntegrationTest {
         val scheduler = Executors.newSingleThreadScheduledExecutor()
         val host = BridgeHost(core, connector, scheduler, { l, _ -> logs.add(l) }, graceMs = 1500, onTornDown = { down.countDown() })
 
-        // USB-сессия 1: CarLife START, AA подключается и отдаёт config + IDR + P
+        // USB session 1: CarLife START, AA connects and sends config + IDR + P
         core.attach(link1)
         host.onUsbSessionStarted()
         core.onCarlifeStart()
@@ -314,40 +317,41 @@ class BridgeGraceIntegrationTest {
         val phone = FakePhone(sock, "jvc", false, "bridge_grace")
         phone.start()
         waitUntil { link1.sent.size >= 2 }
-        assertEquals("видео до обрыва не дошло\n" + logs.joinToString("\n"), 2, link1.sent.size)
+        assertEquals("the video before the drop did not arrive\n" + logs.joinToString("\n"), 2, link1.sent.size)
         assertArrayEquals(FakePhone.SPS_PPS + FakePhone.IDR, link1.sent[0])
         assertTrue(phone.ready.await(10, TimeUnit.SECONDS))
         val aaSession = sessionRef.get()
 
-        // обрыв USB (EIO): CarLife закрыт, AA жива
+        // USB drop (EIO): CarLife is closed, AA is alive
         core.onCarlifeClosed(link1)
         host.onUsbSessionClosed(immediate = false)
         Thread.sleep(300)
-        assertEquals("AA-сессия не пересоздавалась", 1, created.get())
-        assertTrue("AA-сессия жива", aaSession.established)
+        assertEquals("the AA session was not recreated", 1, created.get())
+        assertTrue("the AA session is alive", aaSession.established)
         assertEquals(null, phone.error)
 
-        // USB вернулся внутри grace: новая CarLife-сессия, заглушка "жду кадр", keyframe, IDR от той же AA
+        // USB came back within grace: a new CarLife session, the "waiting for a frame" placeholder, keyframe, an IDR
+        // from the same AA
         val link2 = FakeLink()
         core.attach(link2)
         assertTrue(host.onUsbSessionStarted())
         assertEquals(listOf(AaBridgeCore.TEXT_WAIT_FRAME), link2.texts.toList())
         core.onCarlifeStart()
         waitUntil { link2.sent.isNotEmpty() }
-        assertEquals("после keyframe-цикла IDR не дошёл\n" + logs.joinToString("\n"), 1, link2.sent.size)
-        assertArrayEquals(FakePhone.SPS_PPS2 + FakePhone.IDR2, link2.sent[0])      // свежий SPS+PPS+IDR
+        assertEquals("no IDR arrived after the keyframe cycle\n" + logs.joinToString("\n"), 1, link2.sent.size)
+        assertArrayEquals(FakePhone.SPS_PPS2 + FakePhone.IDR2, link2.sent[0])      // fresh SPS+PPS+IDR
         assertEquals(AaBridgeCore.Source.AA, core.activeSource)
         assertEquals(1, link2.hides)
-        assertEquals("всё ещё та же AA-сессия", 1, created.get())
+        assertEquals("still the same AA session", 1, created.get())
         assertTrue(aaSession === sessionRef.get() && aaSession.established)
 
-        // USB не вернулся за grace: AA закрывается корректно (ByeBye), телефон это видит
+        // USB did not come back within grace: AA closes properly (ByeBye), the phone sees it
         core.onCarlifeClosed(link2)
         host.onUsbSessionClosed(immediate = false)
-        assertTrue("AA не закрылась после grace\n" + logs.joinToString("\n"), down.await(15, TimeUnit.SECONDS))
+        assertTrue("AA did not close after the grace period\n" + logs.joinToString("\n"), down.await(15, TimeUnit.SECONDS))
         phone.join(10_000)
-        assertNull("телефон: ${phone.error}", phone.error)
-        assertTrue("сокет закрыт штатно", phone.sawEof && !phone.reset)
+        assertNull("phone: ${phone.error}", phone.error)
+        assertTrue("the socket was closed properly", phone.sawEof && !phone.reset)
         assertTrue(aaSession.exitOk)
         assertEquals(1, created.get())
         server.close()

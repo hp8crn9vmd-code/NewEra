@@ -19,30 +19,36 @@ import java.util.concurrent.atomic.AtomicLong
 import com.headswap.desk.aa.AapFraming as F
 import com.headswap.desk.aa.AapMessages as M
 
-/** Куда падает видео от AA: чистый Annex-B без заголовков AAP. */
+/** Where video from AA lands: clean Annex-B without AAP headers. */
 interface AaVideoSink {
     /** CODEC_CONFIG: SPS+PPS. */
     fun onCodecConfig(annexB: ByteArray)
 
-    /** DATA: один кадр (8-байтный timestamp AAP снят), ptsUs из этого timestamp. */
+    /** DATA: one frame (the 8-byte AAP timestamp removed), ptsUs from that timestamp. */
     fun onFrame(annexB: ByteArray, ptsUs: Long)
 
-    /** Телефон просит VIDEO_FOCUS NATIVE (плитка «Выйти» в AA). Ответ AA отправляет вызывающий позже (AaPeer.sendVideoFocusNative). */
+    /**
+     * The phone asks for VIDEO_FOCUS NATIVE (the "Exit" tile in AA). The caller sends the reply to AA later
+     * (AaPeer.sendVideoFocusNative).
+     */
     fun onAaNativeFocusRequest() {}
 }
 
 class AapOptions(
     val host: String = "127.0.0.1",
     val port: Int = 5277,
-    /** Сторож тишины только до первого VIDEO MEDIA_START; после него сессия молчать может (статичный экран, нет Ping). */
+    /**
+     * The silence watchdog works only until the first VIDEO MEDIA_START; after that the session may be silent (a static
+     * screen, no Ping).
+     */
     val preVideoTimeoutMs: Long = 30_000,
-    val maxUnackedVideo: Int = 12,         // AapControl.kt maxUnackedFor(): 12 для сокета
+    val maxUnackedVideo: Int = 12,         // AapControl.kt maxUnackedFor(): 12 for a socket
     val maxUnackedAudio: Int = 30,
     val sd: AapSdOptions = AapSdOptions(),
-    /** Если задан, SDR строится в момент запроса телефона (мост: звук зависит от FEATURE_CONFIG ГУ). */
+    /** If set, the SDR is built when the phone requests it (the bridge: audio depends on the HU's FEATURE_CONFIG). */
     val sdProvider: (() -> AapSdOptions)? = null,
     val tls12Only: Boolean = false,
-    /** false = на VIDEO MEDIA_SETUP отвечаем фокусом NATIVE: видео не идёт (проба сервера AaSessionProbe). */
+    /** false = answer VIDEO MEDIA_SETUP with NATIVE focus: no video (the server check AaSessionProbe). */
     val videoFocus: Boolean = true,
 )
 
@@ -56,38 +62,42 @@ class AapStats {
 }
 
 /**
- * Одна сессия Android Auto head unit: TCP-клиент к серверу ГУ в AA (127.0.0.1:5277). Порт
- * pc-headunit/aap/session.py: Version -> TLS в plain-кадрах -> AuthComplete -> шифрованный обмен ->
- * ByeBye / shutdownOutput / дочитать до EOF / close (сервер 5277 одноразовый, грязный обрыв его глушит).
- *
- * Своя нить; sendTouch/requestStop можно звать из любой. log(line, ui): ui=false для потока видео-кадров.
+ * One Android Auto head unit session: a TCP client to the head unit server in AA (127.0.0.1:5277). A port of
+ * pc-headunit/aap/session.py: Version -> TLS in plain frames -> AuthComplete -> encrypted exchange -> ByeBye /
+ * shutdownOutput / read to EOF / close (server 5277 is single-use, an unclean drop silences it). Own thread;
+ * sendTouch/requestStop may be called from any thread. log(line, ui): ui=false for the stream of video frames.
  */
-/** Что мост требует от AA-сессии. */
-/** Палец AA-тача: pointer_id и координаты кадра AA. */
+/** What the bridge needs from an AA session. */
+/** An AA touch finger: pointer_id and the AA frame coordinates. */
 data class TouchPoint(val id: Int, val x: Int, val y: Int)
 
 interface AaPeer {
-    /** Тач со всеми активными пальцами; action_index - позиция в [points] пальца, вызвавшего POINTER_DOWN/UP. */
+    /**
+     * A touch with all active fingers; action_index - the position in [points] of the finger that caused
+     * POINTER_DOWN/UP.
+     */
     fun sendTouch(action: Int, actionIndex: Int, points: List<TouchPoint>)
 
-    /** Один палец с id 0. */
+    /** One finger with id 0. */
     fun sendTouch(action: Int, x: Int, y: Int) = sendTouch(action, 0, listOf(TouchPoint(0, x, y)))
 
     fun requestKeyFrame()
 
-    /** Нажатие кнопки (Android KeyEvent keycode): down, затем up. По умолчанию игнорируется. */
+    /** A key press (Android KeyEvent keycode): down, then up. Ignored by default. */
     fun sendKey(keycode: Int) {}
 
-    /** Поворот шайбы на delta щелчков (> 0 по часовой). По умолчанию игнорируется. */
+    /** A knob turn by delta clicks (> 0 clockwise). Ignored by default. */
     fun sendRotary(delta: Int) {}
 
-    /** PCM16 mono 16 кГц микрофона -> телефону, пока открыта микрофонная сессия AA. По умолчанию игнорируется. */
+    /** Microphone PCM16 mono 16 kHz -> phone, while an AA microphone session is open. Ignored by default. */
     fun sendMicPcm(pcm: ByteArray, capturedAtUs: Long) {}
 
-    /** VideoFocusNotification NATIVE (unsolicited = false): ГУ ушёл с проекции. По умолчанию игнорируется. */
+    /** VideoFocusNotification NATIVE (unsolicited = false): the HU left projection. Ignored by default. */
     fun sendVideoFocusNative() {}
 
-    /** Ночной режим AA (сенсор NIGHT): запоминается и уходит, как только телефон запустил сенсор. По умолчанию игнорируется. */
+    /**
+     * AA night mode (the NIGHT sensor): remembered and sent as soon as the phone starts the sensor. Ignored by default.
+     */
     fun sendNightMode(night: Boolean) {}
 }
 
@@ -110,11 +120,13 @@ class AapSession(
     @Volatile var established = false
         private set
 
-    /** TCP к серверу ГУ установлен (false в конце сессии = connection refused / недоступен). */
+    /**
+     * TCP to the head unit server is established (false at the end of a session = connection refused / unavailable).
+     */
     @Volatile var connected = false
         private set
 
-    /** Телефон открыл видеоканал (VIDEO MEDIA_START). */
+    /** The phone opened the video channel (VIDEO MEDIA_START). */
     @Volatile var videoStarted = false
         private set
     private var establishedAtNs = 0L
@@ -157,7 +169,7 @@ class AapSession(
         thread?.join(timeoutMs)
     }
 
-    /** Корректное завершение: нить сама отправит ByeBye и закроет сокет. */
+    /** A proper end: the thread itself sends ByeBye and closes the socket. */
     fun requestStop(reason: String) {
         userStop = true
         stop(reason)
@@ -167,25 +179,28 @@ class AapSession(
         if (stopReason == null) stopReason = reason
     }
 
-    /** action 0 DOWN, 1 UP, 2 MOVE, 5 POINTER_DOWN, 6 POINTER_UP; координаты в пикселях кадра AA. Игнорируется до готовности сессии. */
+    /**
+     * action 0 DOWN, 1 UP, 2 MOVE, 5 POINTER_DOWN, 6 POINTER_UP; coordinates in AA frame pixels. Ignored until the
+     * session is ready.
+     */
     override fun sendTouch(action: Int, actionIndex: Int, points: List<TouchPoint>) {
         if (!established || stopReason != null) {
-            log("AA touch($action,$actionIndex,$points) пропущен: сессия ${if (established) "завершается" else "ещё не готова"}", true)
+            log("AA touch($action,$actionIndex,$points) skipped: the session is ${if (established) "ending" else "not ready yet"}", true)
             return
         }
         try {
-            // uint64 нс, строго > 0 и монотонно; System.nanoTime() сам по себе может быть отрицательным/произвольным
+            // uint64 ns, strictly > 0 and monotonic; System.nanoTime() itself may be negative/arbitrary
             val ts = System.nanoTime() - clockBaseNs + 1_000_000_000L
             outQueue.offer(MsgJob(M.touchEvent(action, actionIndex, points, ts), false, "touch ts=${ts}ns"))
         } catch (e: Throwable) {
-            log("AA ошибка постановки touch в очередь: ${e.javaClass.simpleName}: ${e.message}", true)
+            log("AA could not queue touch: ${e.javaClass.simpleName}: ${e.message}", true)
         }
     }
 
-    /** Нажатие кнопки: down, затем up (Android KeyEvent keycode). Игнорируется до готовности сессии. */
+    /** A key press: down, then up (Android KeyEvent keycode). Ignored until the session is ready. */
     override fun sendKey(keycode: Int) {
         if (!established || stopReason != null) {
-            log("AA key($keycode) пропущен: сессия ${if (established) "завершается" else "ещё не готова"}", true)
+            log("AA key($keycode) skipped: the session is ${if (established) "ending" else "not ready yet"}", true)
             return
         }
         try {
@@ -193,31 +208,31 @@ class AapSession(
             outQueue.offer(MsgJob(M.keyEvent(ts, keycode, true), false, "key down $keycode ts=${ts}ns"))
             outQueue.offer(MsgJob(M.keyEvent(ts + 1_000_000L, keycode, false), false, "key up $keycode ts=${ts + 1_000_000L}ns"))
         } catch (e: Throwable) {
-            log("AA ошибка постановки key в очередь: ${e.javaClass.simpleName}: ${e.message}", true)
+            log("AA could not queue key: ${e.javaClass.simpleName}: ${e.message}", true)
         }
     }
 
-    /** Поворот шайбы: relative_event KEYCODE_ROTARY_CONTROLLER. Игнорируется до готовности сессии. */
+    /** A knob turn: relative_event KEYCODE_ROTARY_CONTROLLER. Ignored until the session is ready. */
     override fun sendRotary(delta: Int) {
         if (!established || stopReason != null) {
-            log("AA rotary($delta) пропущен: сессия ${if (established) "завершается" else "ещё не готова"}", true)
+            log("AA rotary($delta) skipped: the session is ${if (established) "ending" else "not ready yet"}", true)
             return
         }
         try {
             val ts = System.nanoTime() - clockBaseNs + 1_000_000_000L
             outQueue.offer(MsgJob(M.rotaryEvent(ts, delta), false, "rotary $delta ts=${ts}ns"))
         } catch (e: Throwable) {
-            log("AA ошибка постановки rotary в очередь: ${e.javaClass.simpleName}: ${e.message}", true)
+            log("AA could not queue rotary: ${e.javaClass.simpleName}: ${e.message}", true)
         }
     }
 
     /**
-     * Просит у телефона ключевой кадр циклом VideoFocus NATIVE -> (пауза) -> PROJECTED unsolicited
+     * Asks the phone for a key frame with the VideoFocus cycle NATIVE -> (pause) -> PROJECTED unsolicited
      * (headunit-revived AapTransport.sendKeyframeCycleRelease + focusCycleGainRunnable).
      */
     override fun requestKeyFrame() {
         if (!established || !videoStarted || stopReason != null || !writerActive) {
-            log("AA keyframe-цикл пропущен: сессия ${if (!established) "не готова" else if (!videoStarted) "без видео" else "завершается"}", false)
+            log("AA keyframe cycle skipped: the session is ${if (!established) "not ready" else if (!videoStarted) "without video" else "ending"}", false)
             return
         }
         outQueue.offer(MsgJob(M.videoFocusNotification(projected = false, unsolicited = false), false, "keyframe cycle: NATIVE"))
@@ -235,13 +250,13 @@ class AapSession(
         t.start()
     }
 
-    /** VideoFocus NATIVE одним сообщением (без возврата в PROJECTED): ГУ покинул CarLife после «Выйти». */
+    /** VideoFocus NATIVE in one message (without going back to PROJECTED): the HU left CarLife after "Exit". */
     override fun sendVideoFocusNative() {
         if (!established || stopReason != null || !writerActive) {
-            log("AA VideoFocus NATIVE пропущен: сессия ${if (!established) "не готова" else "завершается"}", true)
+            log("AA VideoFocus NATIVE skipped: the session is ${if (!established) "not ready" else "ending"}", true)
             return
         }
-        log("AA VideoFocus NATIVE (ГУ вышел из CarLife)", true)
+        log("AA VideoFocus NATIVE (the HU left CarLife)", true)
         outQueue.offer(MsgJob(M.videoFocusNotification(projected = false, unsolicited = false), false, "exit: NATIVE"))
     }
 
@@ -252,27 +267,30 @@ class AapSession(
         val changed = night != nightMode
         nightMode = night
         if (!nightSensorStarted) {
-            if (changed) log("AA night=$night запомнила, сенсор NIGHT ещё не запущен телефоном", true)
+            if (changed) log("AA night=$night remembered, the phone has not started the NIGHT sensor yet", true)
             return
         }
         if (!established || stopReason != null || !writerActive) {
-            log("AA night=$night пропущен: сессия ${if (!established) "не готова" else "завершается"}", true)
+            log("AA night=$night skipped: the session is ${if (!established) "not ready" else "ending"}", true)
             return
         }
-        log("AA SENSOR night=$night (тема ГУ)", true)
+        log("AA SENSOR night=$night (HU theme)", true)
         outQueue.offer(MsgJob(M.nightModeEvent(night), false, "night=$night"))
     }
 
-    /** PCM микрофона: нарезается на кадры по 128 мс и уходит в окно maxUnacked; без открытой микрофонной сессии игнорируется. */
+    /**
+     * Microphone PCM: cut into frames of 128 ms and sent within the maxUnacked window; ignored without an open
+     * microphone session.
+     */
     override fun sendMicPcm(pcm: ByteArray, capturedAtUs: Long) {
         if (stopReason != null || !writerActive) return
-        if (uplink.feed(pcm, capturedAtUs) == AaMicUplink.Feed.OVERFLOW) micAbort("телефон не подтверждает кадры микрофона (очередь переполнена)")
+        if (uplink.feed(pcm, capturedAtUs) == AaMicUplink.Feed.OVERFLOW) micAbort("the phone does not acknowledge microphone frames (the queue is full)")
     }
 
-    /** Закрыть микрофонную сессию по инициативе HU: телефону уходит ошибка, источнику звука - close. */
+    /** Close the microphone session on the HU's initiative: the phone gets an error, the audio source gets close. */
     private fun micAbort(why: String) {
         val sum = uplink.close() ?: return
-        log("AA MIC прервана: $why; $sum", true)
+        log("AA MIC aborted: $why; $sum", true)
         if (writerActive) outQueue.offer(MsgJob(M.micResponse(false, sum.sessionId), false, "mic abort"))
         micSink?.onMicClose(why)
     }
@@ -283,15 +301,15 @@ class AapSession(
         val ms = micSink
         if (open) {
             if (ms == null) {
-                send(M.micResponse(success = false))                    // захвата нет: открытие отклоняем
+                send(M.micResponse(success = false))                    // no capture: reject the open
                 return
             }
-            if (uplink.isOpen) {                                         // повторный Open: та же сессия
+            if (uplink.isOpen) {                                         // a repeated Open: the same session
                 send(M.micResponse(success = true, sessionId = micSid))
                 return
             }
             if (window !in 1..4096) {
-                log("AA MIC open: maxUnacked=$window вне 1..4096, отказ", true)
+                log("AA MIC open: maxUnacked=$window is outside 1..4096, refused", true)
                 send(M.micResponse(success = false))
                 return
             }
@@ -300,26 +318,26 @@ class AapSession(
             val accepted = try {
                 ms.onMicOpen()
             } catch (e: Throwable) {
-                log("AA MIC open: источник звука упал: ${e.javaClass.simpleName}: ${e.message}", true)
+                log("AA MIC open: the audio source failed: ${e.javaClass.simpleName}: ${e.message}", true)
                 false
             }
             if (!accepted) {
                 uplink.close()
-                log("AA MIC open отклонён (нет источника звука)", true)
-                send(M.micResponse(success = false))                    // как раньше: отказ с session_id 0
+                log("AA MIC open rejected (no audio source)", true)
+                send(M.micResponse(success = false))                    // as before: a refusal with session_id 0
                 return
             }
             micSeq = sid
             micSid = sid
-            log("AA MIC open принят: session=$sid, окно maxUnacked=$window, кадры по ${AaMicFormat.CHUNK_BYTES} Б", true)
+            log("AA MIC open accepted: session=$sid, window maxUnacked=$window, frames of ${AaMicFormat.CHUNK_BYTES} B", true)
             send(M.micResponse(success = true, sessionId = sid))
-            uplink.activate()                                            // DATA только после ответа в очереди
+            uplink.activate()                                            // DATA only after the reply is queued
         } else {
             val sid = micSid
             val sum = uplink.close()
             if (sum != null) {
                 log("AA MIC close: $sum", true)
-                ms?.onMicClose("AA закрыла микрофон")
+                ms?.onMicClose("AA closed the microphone")
             }
             send(M.micResponse(success = true, sessionId = sid))
         }
@@ -330,7 +348,7 @@ class AapSession(
         val sid = f?.let { PbReader.int(it, 1) } ?: 0
         val stamps = f?.count { it.number == 3 } ?: 0
         val count = if (stamps > 0) stamps else (f?.let { PbReader.int(it, 2) } ?: 0)
-        if (!uplink.ack(sid, count)) log("AA MIC ack проигнорирован: session=$sid count=$count", false)
+        if (!uplink.ack(sid, count)) log("AA MIC ack ignored: session=$sid count=$count", false)
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -344,14 +362,15 @@ class AapSession(
                     Socket().also { it.connect(InetSocketAddress(opts.host, opts.port), 5000) }
                 }).invoke()
             } catch (e: IOException) {
-                // сервер ГУ не слушает: тихий выход без ByeBye и итогов, мост сам повторит
-                log("AA сервер ${opts.host}:${opts.port} недоступен: ${e.javaClass.simpleName}: ${e.message}", false)
+                // the head unit server is not listening: a quiet exit without ByeBye and summaries, the bridge retries
+                // by itself
+                log("AA server ${opts.host}:${opts.port} unavailable: ${e.javaClass.simpleName}: ${e.message}", false)
                 stopReason = "$UNAVAILABLE_REASON${e.javaClass.simpleName}"
                 return
             }
             connected = true
             sock.tcpNoDelay = true
-            log("AA TCP подключено ${opts.host}:${opts.port}", true)
+            log("AA TCP connected ${opts.host}:${opts.port}", true)
             tls = AapTls(creds, serverMode = false, tls12Only = opts.tls12Only)
             versionExchange()
             tlsHandshake()
@@ -360,7 +379,7 @@ class AapSession(
             established = true
             establishedAtNs = System.nanoTime()
             lastRx = System.nanoTime()
-            log("AA сессия установлена (${tls.describe()}), ждём телефон", true)
+            log("AA session established (${tls.describe()}), waiting for the phone", true)
             onEstablished()
             serve()
         } catch (e: PeerClosed) {
@@ -372,36 +391,36 @@ class AapSession(
             log("AA ${e.message}", true)
         } catch (e: javax.net.ssl.SSLException) {
             if (stopReason == null) stopReason = "TLS: ${e.message}"
-            log("AA TLS ошибка: ${e.javaClass.simpleName}: ${e.message}", true)
+            log("AA TLS error: ${e.javaClass.simpleName}: ${e.message}", true)
         } catch (e: IOException) {
             peerClosed = true
-            if (stopReason == null) stopReason = "ошибка сокета: ${e.javaClass.simpleName}: ${e.message}"
-            log("AA ошибка сокета: ${e.javaClass.simpleName}: ${e.message}", true)
+            if (stopReason == null) stopReason = "socket error: ${e.javaClass.simpleName}: ${e.message}"
+            log("AA socket error: ${e.javaClass.simpleName}: ${e.message}", true)
         } catch (e: Throwable) {
             if (stopReason == null) stopReason = "${e.javaClass.simpleName}: ${e.message}"
-            log("AA сбой: ${e.javaClass.simpleName}: ${e.message}", true)
+            log("AA failure: ${e.javaClass.simpleName}: ${e.message}", true)
         } finally {
             if (!connected) {
-                onEnd(stopReason ?: "не подключено", false)
+                onEnd(stopReason ?: "not connected", false)
                 return
             }
-            if (uplink.close() != null) micSink?.onMicClose("сессия AA закрыта")
+            if (uplink.close() != null) micSink?.onMicClose("AA session closed")
             try {
                 shutdown()
                 if (userStop && byeAcked) exitOk = true
             } catch (e: Throwable) {
-                log("AA сбой в shutdown: ${e.javaClass.simpleName}: ${e.message}", true)
+                log("AA failure in shutdown: ${e.javaClass.simpleName}: ${e.message}", true)
             }
             val s = stats
             log(
-                "AA итог: кадров rx=${s.rxFrames} tx=${s.txFrames}; видео config=${s.videoCodecConfig} data=${s.videoData} " +
-                    "байт=${s.videoBytes}; аудио data=${s.audioData}; причина: $stopReason", true
+                "AA summary: frames rx=${s.rxFrames} tx=${s.txFrames}; video config=${s.videoCodecConfig} data=${s.videoData} " +
+                    "bytes=${s.videoBytes}; audio data=${s.audioData}; reason: $stopReason", true
             )
-            onEnd(stopReason ?: "конец", exitOk)
+            onEnd(stopReason ?: "end", exitOk)
         }
     }
 
-    // --- сокет / кадры ---
+    // --- socket / frames ---
     private fun sendRaw(data: ByteArray) {
         stats.txFrames++
         sock.getOutputStream().write(data)
@@ -415,9 +434,9 @@ class AapSession(
         } catch (_: SocketTimeoutException) {
             return
         } catch (e: java.net.SocketException) {
-            throw PeerClosed("соединение сброшено телефоном (${e.message})")
+            throw PeerClosed("the phone reset the connection (${e.message})")
         }
-        if (n < 0) throw PeerClosed("телефон закрыл соединение (EOF)")
+        if (n < 0) throw PeerClosed("the phone closed the connection (EOF)")
         lastRx = System.nanoTime()
         for (fr in parser.feed(readBuf, 0, n)) {
             stats.rxFrames++
@@ -430,15 +449,14 @@ class AapSession(
             val leftMs = (deadlineNs - System.nanoTime()) / 1_000_000
             if (leftMs <= 0) return null
             readMore(minOf(leftMs, POLL_MS.toLong()).toInt())
-            stopReason?.let { throw SessionError("прервано во время handshake: $it") }
+            stopReason?.let { throw SessionError("interrupted during the handshake: $it") }
         }
         return frames.removeFirst()
     }
 
-    // --- исходящая очередь ---
-    // После handshake ВСЕ исходящие кадры (сообщения, touch, ответы TLS-слоя) идут через одну очередь и
-    // одну нить: wrap и write строго атомарно, иначе запись TLS с номером N может уйти после N+1
-    // (или не уйти вовсе), и телефон рвёт TLS. До handshake пишет сама нить сессии напрямую.
+    // --- outgoing queue --- After the handshake ALL outgoing frames (messages, touch, TLS layer replies) go through
+    // one queue and one thread: wrap and write are strictly atomic, otherwise TLS record N could go out after N+1 (or
+    // not at all) and the phone would break TLS. Before the handshake the session thread writes directly.
     private sealed interface Job
     private class MsgJob(val out: AapOut, val media: Boolean, val note: String) : Job
     private object TlsFlushJob : Job
@@ -477,11 +495,11 @@ class AapSession(
                     }
                 }
             } catch (e: Throwable) {
-                // wrap мог пройти, а запись нет: поток TLS рассинхронизирован, продолжать нельзя
+                // wrap may have succeeded while the write did not: the TLS stream is out of sync, it must not continue
                 fatal = true
                 peerClosed = true
-                if (stopReason == null) stopReason = "сбой исходящей записи: ${e.javaClass.simpleName}: ${e.message}"
-                log("AA СБОЙ ЗАПИСИ, TLS-поток рассинхронизирован, закрываю сессию: ${e.javaClass.simpleName}: ${e.message}", true)
+                if (stopReason == null) stopReason = "outgoing write failure: ${e.javaClass.simpleName}: ${e.message}"
+                log("AA WRITE FAILURE, the TLS stream is out of sync, closing the session: ${e.javaClass.simpleName}: ${e.message}", true)
                 outQueue.clear()
                 (job as? MarkerJob)?.latch?.countDown()
                 writerActive = false
@@ -490,11 +508,11 @@ class AapSession(
         }
     }
 
-    /** Ставит сообщение в исходящую очередь (никогда не пишет в сокет из вызывающей нити). */
+    /** Puts a message into the outgoing queue (never writes to the socket from the calling thread). */
     private fun send(out: AapOut, media: Boolean = false, note: String = "") {
         if (!writerActive) {
-            if (fatal) return                       // writer умер: сессия уже закрывается
-            throw IllegalStateException("writer не запущен")
+            if (fatal) return                       // the writer has died: the session is already closing
+            throw IllegalStateException("the writer is not running")
         }
         outQueue.offer(MsgJob(out, media, note))
     }
@@ -503,7 +521,7 @@ class AapSession(
         if (tls.wantsWrap()) outQueue.offer(TlsFlushJob)
     }
 
-    /** Дождаться, пока writer отправит всё накопленное (или сдохнет). */
+    /** Wait until the writer sends everything queued (or dies). */
     private fun flushWriter(timeoutMs: Long) {
         if (!writerActive) return
         val latch = CountDownLatch(1)
@@ -545,17 +563,17 @@ class AapSession(
             val fr = nextFrame(deadline) ?: break
             if (fr.chan == 0 && !fr.encrypted && fr.body.size >= 2 && u16(fr.body, 0) == M.VERSION_RESPONSE) {
                 val v = M.parseVersionResponse(fr.body.copyOfRange(2, fr.body.size))
-                    ?: throw SessionError("VERSION_RESPONSE слишком короткий")
+                    ?: throw SessionError("VERSION_RESPONSE is too short")
                 val extra = if (v.options.isNotEmpty()) " options=" + v.options.joinToString(" ") { "%02x".format(it) } else ""
-                log("AA RX CONTROL(0) VERSION_RESPONSE | телефон выбрал ${v.major}.${v.minor} (просили ${M.VERSION_MAJOR}.${M.VERSION_MINOR}) status=${v.status}$extra", true)
-                if (v.status != 0) throw SessionError("VERSION_RESPONSE status ${v.status}, телефон отказал протоколу ${v.major}.${v.minor}")
+                log("AA RX CONTROL(0) VERSION_RESPONSE | the phone chose ${v.major}.${v.minor} (asked for ${M.VERSION_MAJOR}.${M.VERSION_MINOR}) status=${v.status}$extra", true)
+                if (v.status != 0) throw SessionError("VERSION_RESPONSE status ${v.status}, the phone refused protocol ${v.major}.${v.minor}")
                 return
             }
-            log("AA игнорирую кадр до version response: ch=${fr.chan} flags=0x%02x".format(fr.flags), true)
+            log("AA ignoring a frame before the version response: ch=${fr.chan} flags=0x%02x".format(fr.flags), true)
         }
         throw SessionError(
-            "$NO_VERSION_RESPONSE_REASON. Если соединение открыто, но тишина: сервер ГУ завис на прошлой сессии, " +
-                "перезапусти его в настройках разработчика Android Auto (или force-stop AA)."
+            "$NO_VERSION_RESPONSE_REASON. If the connection is open but silent, the head unit server is hung on the previous session, " +
+                "restart it in the Android Auto developer settings (or force-stop AA)."
         )
     }
 
@@ -563,9 +581,9 @@ class AapSession(
         val deadline = System.nanoTime() + TLS_TIMEOUT_MS * 1_000_000
         sendSsl(tls.handshakeStep())
         while (!tls.handshakeDone) {
-            val fr = nextFrame(deadline) ?: throw SessionError("TLS handshake: таймаут")
+            val fr = nextFrame(deadline) ?: throw SessionError("TLS handshake: timeout")
             if (fr.encrypted || fr.body.size < 2) {
-                log("AA неожиданный кадр во время TLS handshake: ch=${fr.chan} flags=0x%02x".format(fr.flags), true)
+                log("AA unexpected frame during the TLS handshake: ch=${fr.chan} flags=0x%02x".format(fr.flags), true)
                 continue
             }
             val type = u16(fr.body, 0)
@@ -575,12 +593,12 @@ class AapSession(
                     val out = try {
                         tls.handshakeStep(fr.body.copyOfRange(2, fr.body.size))
                     } catch (e: javax.net.ssl.SSLException) {
-                        throw SessionError("TLS handshake не прошёл: ${e.javaClass.simpleName}: ${e.message}")
+                        throw SessionError("TLS handshake failed: ${e.javaClass.simpleName}: ${e.message}")
                     }
                     sendSsl(out)
                 }
-                M.VERSION_RESPONSE -> log("AA отброшен запоздавший VERSION_RESPONSE", true)
-                else -> log("AA неожиданное plain-сообщение во время TLS handshake: type=0x%04x".format(type), true)
+                M.VERSION_RESPONSE -> log("AA dropped a late VERSION_RESPONSE", true)
+                else -> log("AA unexpected plain message during the TLS handshake: type=0x%04x".format(type), true)
             }
         }
     }
@@ -590,13 +608,13 @@ class AapSession(
         sendRaw(F.buildPlain(F.CHANNEL_CONTROL, M.AUTH_COMPLETE, M.AUTH_COMPLETE_DATA))
     }
 
-    // --- основной цикл ---
+    // --- main loop ---
     private fun serve() {
         while (stopReason == null) {
             readMore(POLL_MS)
             while (frames.isNotEmpty() && stopReason == null) onFrame(frames.removeFirst())
             if (stopReason == null && !videoStarted && (System.nanoTime() - establishedAtNs) / 1_000_000 > opts.preVideoTimeoutMs) {
-                stop("видео не началось за ${opts.preVideoTimeoutMs / 1000} с после AuthComplete")
+                stop("video did not start within ${opts.preVideoTimeoutMs / 1000} s after AuthComplete")
             }
         }
     }
@@ -609,17 +627,17 @@ class AapSession(
         val d = try {
             tls.decrypt(fr.body, drain = false)
         } catch (e: javax.net.ssl.SSLException) {
-            throw SessionError("TLS-ошибка от телефона: ${e.javaClass.simpleName}: ${e.message} (ch${fr.chan} flags=0x%02x)".format(fr.flags))
+            throw SessionError("TLS error from the phone: ${e.javaClass.simpleName}: ${e.message} (ch${fr.chan} flags=0x%02x)".format(fr.flags))
         }
         flushTls()
-        if (tls.closed) throw PeerClosed("телефон прислал TLS close_notify")
+        if (tls.closed) throw PeerClosed("the phone sent TLS close_notify")
         if (d.plaintext.isEmpty()) {
-            log("AA RX ch${fr.chan} TLS-запись без данных приложения flags=0x%02x".format(fr.flags), false)
+            log("AA RX ch${fr.chan} TLS record without application data flags=0x%02x".format(fr.flags), false)
             return
         }
         val whole = reasm.push(fr.chan, fr.flags, d.plaintext, fr.total) ?: return
         if (whole.size < 2) {
-            log("AA ch${fr.chan}: сообщение короче поля type", true)
+            log("AA ch${fr.chan}: the message is shorter than the type field", true)
             return
         }
         dispatch(fr.chan, u16(whole, 0), whole.copyOfRange(2, whole.size))
@@ -627,19 +645,19 @@ class AapSession(
 
     private fun onPlainFrame(fr: F.Frame) {
         if (fr.body.size < 2) {
-            log("AA plain-кадр без type: ch=${fr.chan} flags=0x%02x".format(fr.flags), true)
+            log("AA plain frame without type: ch=${fr.chan} flags=0x%02x".format(fr.flags), true)
             return
         }
         val type = u16(fr.body, 0)
         if (type == M.ENCAPSULATED_SSL) {
-            // Пост-handshake записи TLS (тикеты TLS 1.3) могут прийти plain-кадрами; они обязаны пройти
-            // через TLS-слой: он считает записи, пропуск сломал бы расшифровку всех следующих.
+            // Post-handshake TLS records (TLS 1.3 tickets) may arrive in plain frames; they must go through the TLS
+            // layer: it counts records, and skipping one would break the decryption of all the next ones.
             tls.decrypt(fr.body.copyOfRange(2, fr.body.size), drain = false)
             log("AA RX CONTROL(0) ENCAPSULATED_SSL len=${fr.body.size - 2} post-handshake TLS (plain frame)", false)
             flushTls()
             return
         }
-        log("AA RX ch${fr.chan} type=0x%04x неожиданный plain-кадр после handshake flags=0x%02x".format(type, fr.flags), true)
+        log("AA RX ch${fr.chan} type=0x%04x unexpected plain frame after the handshake flags=0x%02x".format(type, fr.flags), true)
     }
 
     private fun dispatch(chan: Int, type: Int, payload: ByteArray) {
@@ -648,7 +666,8 @@ class AapSession(
             onMediaData(chan, type, payload)
             return
         }
-        // ack микрофона идёт 8 раз в секунду, статус плеера и дистанция навигации - раз в секунду: в файл, не в UI
+        // the microphone ack comes 8 times a second, the player status and navigation distance once a second: to the
+        // file, not to the UI
         logMsg("RX", chan, type, payload, media = (chan == M.CH_MIC && type == M.MEDIA_ACK) || M.isPeriodicMeta(chan, type))
 
         if (type == M.CHANNEL_OPEN_REQUEST) {
@@ -661,7 +680,8 @@ class AapSession(
             chan == M.CH_SENSOR -> onSensor(type, payload)
             chan == M.CH_INPUT -> if (type == M.INPUT_BINDING_REQUEST) send(M.bindingResponse(chan))
             chan == M.CH_VIDEO || chan in M.AUDIO_CHANNELS || chan == M.CH_MIC -> onMediaControl(chan, type, payload)
-            // MEDIA_PLAYBACK / NAVIGATION: телефон только присылает статус, отвечать нечего; метаданные -> мост
+            // MEDIA_PLAYBACK / NAVIGATION: the phone only sends the status, there is nothing to answer; metadata -> the
+            // bridge
             chan == M.CH_MEDIA_PLAYBACK || chan == M.CH_NAVIGATION -> AaMeta.dispatch(chan, type, payload, metaSink)?.let {
                 log("AA META ${M.channelName(chan)} ${M.messageName(chan, type)}: $it", !M.isPeriodicMeta(chan, type))
             }
@@ -681,16 +701,16 @@ class AapSession(
                 send(M.byebyeResponse())
                 Thread.sleep(500)                                  // AapControl.kt:378
                 byeAcked = true
-                stop("телефон прислал ByeByeRequest")
+                stop("the phone sent ByeByeRequest")
                 exitOk = true
             }
             M.BYEBYE_RESPONSE -> {
                 byeAcked = true
-                stop("получен ByeByeResponse")
+                stop("ByeByeResponse received")
                 exitOk = true
             }
             M.VOICE_SESSION_NOTIFICATION -> audioSink?.onVoiceSession((firstVarint(payload, 1) ?: 0L).toInt())
-            // CHANNEL_CLOSE_NOTIFICATION и прочее: только лог
+            // CHANNEL_CLOSE_NOTIFICATION and others: log only
         }
     }
 
@@ -699,9 +719,9 @@ class AapSession(
         val sensorType = firstVarint(payload, 1)?.toInt()
         send(M.sensorStartResponse())
         if (sensorType == 10) {                                            // NIGHT
-            nightSensorStarted = true                                      // до send: смена темы в этот момент уйдёт следом
+            nightSensorStarted = true                                      // before send: a theme change at this moment will follow
             send(M.nightModeEvent(nightMode))
-            log("AA SENSOR NIGHT запущен, night=$nightMode", true)
+            log("AA SENSOR NIGHT started, night=$nightMode", true)
         }
     }
 
@@ -723,13 +743,13 @@ class AapSession(
                 val mode = PbReader.parse(payload)?.firstOrNull { it.number == 2 && it.wire == 0 }?.num?.toInt()
                 if (mode == 1) send(M.videoFocusNotification(projected = opts.videoFocus, unsolicited = false))
                 else if (mode == 2) {
-                    log("AA VIDEO_FOCUS_REQUEST NATIVE («Выйти»)", true)
-                    sink.onAaNativeFocusRequest()      // не отвечаем: NATIVE уйдёт, когда ГУ реально выйдет из CarLife
+                    log("AA VIDEO_FOCUS_REQUEST NATIVE (\"Exit\")", true)
+                    sink.onAaNativeFocusRequest()      // no answer: NATIVE goes out when the HU really leaves CarLife
                 }
             }
             type == M.MEDIA_MIC_REQUEST && chan == M.CH_MIC -> onMicRequest(payload)
             type == M.MEDIA_ACK && chan == M.CH_MIC -> onMicAck(payload)
-            // MEDIA_STOP, MEDIA_ACK остальных каналов, UPDATE_UI_CONFIG_*: только лог
+            // MEDIA_STOP, MEDIA_ACK of the other channels, UPDATE_UI_CONFIG_*: log only
         }
     }
 
@@ -740,7 +760,7 @@ class AapSession(
         var note: String
         if (isData) {
             if (payload.size < 8) {
-                log("AA ch$chan: DATA короче своего timestamp (${payload.size} Б)", true)
+                log("AA ch$chan: DATA is shorter than its timestamp (${payload.size} B)", true)
                 return
             }
             for (i in 0 until 8) ptsUs = (ptsUs shl 8) or (payload[i].toLong() and 0xFF)
@@ -767,18 +787,18 @@ class AapSession(
         }
 
         logMsg("RX", chan, type, body, media = true, note = note, text = "")
-        // Видео подтверждает и DATA, и CODEC_CONFIG (AapTransport.kt dispatchVideo), аудио только DATA.
+        // Video acknowledges both DATA and CODEC_CONFIG (AapTransport.kt dispatchVideo), audio only DATA.
         if (chan == M.CH_VIDEO || isData) send(M.mediaAck(chan, sessionIds[chan] ?: 0), media = true)
     }
 
-    // --- завершение ---
+    // --- shutdown ---
     /**
-     * ByeBye, ждём ответ, закрываем так, чтобы сервер увидел чистый конец: ByeByeRequest (если телефон
-     * не закончил сам), ждём ByeByeResponse или EOF до 2 с, shutdownOutput, дочитываем до EOF до 1.5 с
-     * (закрытие с непрочитанными данными шлёт RST), и только потом close.
+     * ByeBye, wait for the reply, close so that the server sees a clean end: ByeByeRequest (if the phone did not finish
+     * itself), wait for ByeByeResponse or EOF for up to 2 s, shutdownOutput, read to EOF for up to 1.5 s (closing with
+     * unread data sends an RST), and only then close.
      */
     private fun shutdown() {
-        log("AA завершаю: ${stopReason ?: "конец"}", true)
+        log("AA ending: ${stopReason ?: "end"}", true)
         if (!::sock.isInitialized) return
         try {
             if (::tls.isInitialized && tls.handshakeDone && !peerClosed && !byeAcked && !byeSent) {
@@ -789,9 +809,9 @@ class AapSession(
                 waitBye(BYE_WAIT_MS)
             }
         } catch (e: Exception) {
-            log("AA при отправке ByeBye: ${e.javaClass.simpleName}: ${e.message}", true)
+            log("AA while sending ByeBye: ${e.javaClass.simpleName}: ${e.message}", true)
         }
-        stopWriter()                                               // всё накопленное уходит до shutdownOutput
+        stopWriter()                                               // everything queued goes out before shutdownOutput
         try {
             try {
                 sock.shutdownOutput()
@@ -803,11 +823,11 @@ class AapSession(
                 sock.close()
             } catch (_: IOException) {
             }
-            log("AA сокет закрыт", true)
+            log("AA socket closed", true)
         }
     }
 
-    /** Читаем (и отвечаем на bye телефона) до ByeByeResponse, EOF или таймаута. */
+    /** Read (and answer the phone's bye) until ByeByeResponse, EOF or the timeout. */
     private fun waitBye(timeoutMs: Long) {
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
         try {
@@ -830,9 +850,9 @@ class AapSession(
             }
         } catch (_: PeerClosed) {
             peerClosed = true
-            log("AA телефон закрыл соединение после ByeBye", true)
+            log("AA the phone closed the connection after ByeBye", true)
         }
-        if (!byeAcked && !peerClosed) log("AA нет ByeByeResponse за ${timeoutMs / 1000.0} с, закрываю всё равно", true)
+        if (!byeAcked && !peerClosed) log("AA no ByeByeResponse within ${timeoutMs / 1000.0} s, closing anyway", true)
     }
 
     private fun drainUntilEof(timeoutMs: Long) {
@@ -850,11 +870,14 @@ class AapSession(
     private fun u16(b: ByteArray, i: Int) = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
 
     companion object {
-        /** Начало причины конца сессии, когда TCP к серверу ГУ не установился (дальше имя исключения; ConnectException = отказ). */
-        const val UNAVAILABLE_REASON = "сервер недоступен: "
+        /**
+         * The start of the session end reason when TCP to the head unit server was not established (the exception name
+         * follows; ConnectException = refusal).
+         */
+        const val UNAVAILABLE_REASON = "server unavailable: "
 
-        /** Начало причины конца сессии, когда TCP принят, но VERSION_RESPONSE не пришёл. */
-        const val NO_VERSION_RESPONSE_REASON = "нет VERSION_RESPONSE"
+        /** The start of the session end reason when TCP was accepted but VERSION_RESPONSE did not arrive. */
+        const val NO_VERSION_RESPONSE_REASON = "no VERSION_RESPONSE"
 
         private const val VERSION_TIMEOUT_MS = 10_000L      // AapTransport.kt HANDSHAKE_TIMEOUT_MS
         private const val TLS_TIMEOUT_MS = 15_000L          // AapSslContext.kt SSL_HANDSHAKE_TIMEOUT_MS

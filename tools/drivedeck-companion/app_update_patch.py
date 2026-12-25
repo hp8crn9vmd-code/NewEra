@@ -3,7 +3,7 @@ import hashlib
 import re
 from pathlib import Path
 
-NOTICE = 'Для обновления откройте HeadSwap Desktop и выберите «Компоненты». Обновление также можно установить вручную из выпуска HeadSwap.'
+NOTICE = 'To update, open HeadSwap Desktop and choose “Components”. The update can also be installed manually from the HeadSwap release.'
 CHECK = 'public static a(Landroid/content/Context;Lc/T4;ZLandroid/view/View;Lc/M9;)V'
 DOWNLOAD = 'public static c(Landroid/content/Context;Lc/G9;Landroid/view/View;Lc/N9;)V'
 APP_FETCH = 'public static d(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;Lc/G9;Lc/C7;J)V'

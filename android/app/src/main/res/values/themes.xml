@@ -21,7 +21,7 @@
         <item name="android:textColorSecondary">#B0C0CE</item>
         <item name="android:fontFamily">@font/golos</item>
     </style>
-    <!-- Тема следует системной (DayNight); цвета берутся из values/colors.xml и values-night/colors.xml -->
+    <!-- The theme follows the system one (DayNight); colors come from values/colors.xml and values-night/colors.xml -->
     <style name="Theme.Headswap" parent="android:Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
@@ -43,7 +43,7 @@
         <item name="android:alertDialogTheme">@style/Theme.Headswap.Dialog</item>
     </style>
 
-    <!-- «Средняя» тема: MainActivity форсирует uiMode night (AppTheme.wrap), цвета подменяются на *_mid -->
+    <!-- Medium theme: MainActivity forces uiMode night (AppTheme.wrap), colors are replaced with *_mid -->
     <style name="Theme.Headswap.Medium" parent="Theme.Headswap">
         <item name="android:windowBackground">@color/bg_mid</item>
         <item name="android:colorBackground">@color/bg_mid</item>
@@ -57,7 +57,7 @@
         <item name="android:textColor">@color/on_mid</item>
     </style>
 
-    <!-- Диалог всегда тёмный: акцент и цвет текста свои, иначе из светлой темы приложения протекают тёмные @color/acc и @color/on (заголовок и кнопки сливаются с фоном) -->
+    <!-- The dialog is always dark: it has its own accent and text colors, otherwise the dark @color/acc and @color/on of the light app theme leak in (the title and buttons blend into the background) -->
     <style name="Theme.Headswap.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
         <item name="android:colorAccent">@color/acc_dlg</item>
         <item name="android:textColor">?android:attr/textColorPrimary</item>

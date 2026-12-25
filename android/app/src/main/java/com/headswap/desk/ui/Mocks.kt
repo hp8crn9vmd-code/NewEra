@@ -13,9 +13,9 @@ import android.widget.LinearLayout
 import com.headswap.desk.R
 
 /**
- * Иллюстрации-схемы для шагов онбординга: «что где нажать» (Onboarding.dc.html). Только рисунок, ничего не нажимается.
- * Цвета из темы приложения; синий системного UI Android (переключатели, галочки) - литералами, как в макете.
- * «Размытие» - полупрозрачные полоски цвета line, на API 31+ ещё и RenderEffect.
+ * Diagram illustrations for onboarding steps: "what to tap where" (Onboarding.dc.html). Drawing only, nothing is
+ * tappable. Colors from the app theme; the blue of the Android system UI (toggles, checkmarks) as literals, as in the
+ * mockup. "Blur" - semi-transparent bars of the line color, plus RenderEffect on API 31+.
  */
 object Mocks {
     private val SYS_BLUE = Color.parseColor("#3B7BEA")
@@ -51,16 +51,16 @@ object Mocks {
         StepId.MIC -> ctx.vbox(10).apply { addView(ctx.micDialog(), lp(MATCH, WRAP)) }
         StepId.BLUETOOTH -> ctx.vbox(8).apply { ctx.bluetoothRows().forEach { addView(it, lp(MATCH, WRAP)) } }
         StepId.LOCATION -> ctx.vbox(8).apply { ctx.locationRows().forEach { addView(it, lp(MATCH, WRAP)) } }
-        /** Шаг выбора машины рисует свой список (OnboardingScreen.renderCar), схемы нет. */
+        /** The car selection step draws its own list (OnboardingScreen.renderCar), no diagram. */
         StepId.CAR -> ctx.vbox()
         StepId.FIRST -> ctx.vbox(10).apply { addView(ctx.usbDialog(), lp(MATCH, WRAP)) }
     }
 
-    // --- окна Android Auto ---
+    // --- Android Auto windows ---
 
     /**
-     * Окно настроек Android Auto: шапка, размытые строки и подсвеченная строка с нужным пунктом;
-     * справа стрелка «пролистайте вниз» на всю высоту окна. chrome = стрелка назад и ⋮; compact = низкая строка и две полоски.
+     * The Android Auto settings window: a header, blurred rows and a highlighted row with the needed item; on the right
+     * a "scroll down" arrow along the whole window. chrome = the back arrow and ⋮; compact = a low row and two bars.
      */
     private fun Context.aaWindow(title: String, row: String, chrome: Boolean, tap: Boolean, check: Boolean, compact: Boolean): View {
         val c = this
@@ -124,7 +124,7 @@ object Mocks {
         }
     }
 
-    /** Стрелка прокрутки вниз: шток затухает сверху (прозрачный -> акцент), внизу наконечник. */
+    /** The scroll-down arrow: the shaft fades at the top (transparent -> accent), the head is at the bottom. */
     private fun Context.scrollArrow(): View {
         val acc = clr(R.color.acc)
         return FrameLayout(this).apply {
@@ -141,7 +141,9 @@ object Mocks {
         }
     }
 
-    /** Окно Android Auto с выпадающим меню ⋮ из четырёх пунктов; нужный подсвечен и помечен рукой. */
+    /**
+     * The Android Auto window with the open ⋮ menu of four items; the needed one is highlighted and marked with a hand.
+     */
     private fun Context.menuWindow(): View {
         val c = this
         val back = vbox().apply {
@@ -196,9 +198,9 @@ object Mocks {
         }
     }
 
-    // --- системные окна ---
+    // --- system windows ---
 
-    /** Шторка с уведомлением Headswap (шаг уведомлений). */
+    /** Notification shade with the app's notification (the notifications step). */
     private fun Context.shade(): View {
         val c = this
         return vbox(8).apply {
@@ -246,7 +248,7 @@ object Mocks {
         }
     }
 
-    /** Сведения о приложении: «Контроль активности: Нет ограничений» с синей галочкой. */
+    /** App info: "Activity control: No restrictions" with a blue checkmark. */
     private fun Context.activityControl(): View {
         val c = this
         return vbox(6).apply {
@@ -269,7 +271,7 @@ object Mocks {
         }
     }
 
-    /** Список «Автозапуск» Xiaomi с включённым Headswap (только на Xiaomi). */
+    /** Xiaomi "Autostart" list with the app enabled (Xiaomi only). */
     private fun Context.autostartList(): View {
         val c = this
         return card(16).apply {
@@ -292,7 +294,7 @@ object Mocks {
         }
     }
 
-    /** Запрос разрешения на микрофон: кнопка «При использовании приложения» обведена. */
+    /** Microphone permission request: the "While using the app" button is outlined. */
     private fun Context.micDialog(): View {
         val c = this
         return vbox(8).apply {
@@ -335,7 +337,7 @@ object Mocks {
         }
     }
 
-    /** Системное окно Bluetooth: переключатель, подключённая магнитола, размытая строка. */
+    /** System Bluetooth window: toggle, connected head unit, blurred row. */
     private fun Context.bluetoothRows(): List<View> {
         val c = this
         val toggle = hbox().apply {
@@ -376,7 +378,7 @@ object Mocks {
         return listOf(toggle, headUnit, ghost)
     }
 
-    /** Системное окно геолокации: переключатель «Включить геолокацию» обведён, ниже размытые строки. */
+    /** System location window: the "Use location" toggle outlined, blurred rows below. */
     private fun Context.locationRows(): List<View> {
         val c = this
         val toggle = hbox(12).apply {
@@ -407,7 +409,7 @@ object Mocks {
         return listOf(toggle, ghosts)
     }
 
-    /** Запрос «Открыть Headswap для USB-аксессуара»: галочка «По умолчанию» и ОК. */
+    /** The "Open the app for the USB accessory" request: the "Use by default" checkbox and OK. */
     private fun Context.usbDialog(): View {
         val c = this
         return vbox(14).apply {
@@ -447,16 +449,16 @@ object Mocks {
         }
     }
 
-    // --- кирпичики ---
+    // --- building blocks ---
 
-    /** Полоска-«строка текста» шириной pct процентов (размытие рисуется полупрозрачной полоской цвета line). */
+    /** A "text line" bar pct percent wide (blur is drawn as a semi-transparent bar of the line color). */
     private fun Context.bar(pct: Int, heightDp: Int = 10): View = hbox().apply {
         weightSum = 100f
         addView(View(this@bar).apply { background = shape(clr(R.color.line), heightDp / 2) }, LinearLayout.LayoutParams(0, dp(heightDp), pct.toFloat()))
         addView(View(this@bar), LinearLayout.LayoutParams(0, dp(heightDp), (100 - pct).toFloat()))
     }
 
-    /** Полупрозрачность и, на API 31+, настоящее размытие. */
+    /** Semi-transparency and, on API 31+, real blur. */
     private fun <T : View> T.blurred(alphaValue: Float, blurDp: Float): T = apply {
         alpha = alphaValue
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -470,7 +472,7 @@ object Mocks {
         pad(this@badge, 12, vPadDp, 12, vPadDp)
     }
 
-    /** Включённый переключатель системного UI Android (синий, как в макете). */
+    /** An enabled Android system UI toggle (blue, as in the mockup). */
     private fun Context.sysSwitch(): View = FrameLayout(this).apply {
         background = shape(SYS_BLUE, 14)
         addView(

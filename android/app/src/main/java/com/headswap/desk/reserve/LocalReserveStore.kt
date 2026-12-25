@@ -24,7 +24,13 @@ internal class LocalReserveStore(context: Context) {
             if (file.baseFile.exists()) throw e
             return null
         }
-        val j = JSONObject(String(ReserveCipher.open(String(encoded, Charsets.UTF_8)), Charsets.UTF_8))
+        val plain = try { ReserveCipher.open(String(encoded, Charsets.UTF_8)) } catch (e: Exception) {
+            if (!ReserveCipher.lostForGood(e)) throw e
+            // Start over, as after clearing the app's data; otherwise recharging stays blocked forever.
+            android.util.Log.w("DriveReserve", "Saved reserve cannot be opened (${e.javaClass.simpleName}); starting a new one")
+            return null
+        }
+        val j = JSONObject(String(plain, Charsets.UTF_8))
         require(j.getInt("v") == 1)
         val ids = j.getJSONArray("seen")
         require(ids.length() <= 10000)

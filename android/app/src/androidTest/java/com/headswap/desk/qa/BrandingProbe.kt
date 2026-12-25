@@ -26,7 +26,7 @@ internal object BrandingProbe {
             }
             for ((width, height) in listOf(1280 to 720, 1024 to 768, 640 to 480)) {
                 val source = VideoSource(width, height, 15, 4_000_000, listener, brandArtwork = artwork)
-                source.banner = "Подключение к рабочему столу. Разблокируйте телефон и дождитесь изображения."
+                source.banner = "Connecting to the desktop. Unlock the phone and wait for the picture."
                 val first = checkNotNull(source.snapshot())
                 val second = checkNotNull(source.snapshot())
                 try {

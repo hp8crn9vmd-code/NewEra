@@ -11,7 +11,6 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.EditText
 import android.widget.TextView
-import com.headswap.desk.AppLocale
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.dex.DesktopSetupViews
 
@@ -27,7 +26,6 @@ class WirelessSetupActivity : Activity() {
         override fun run() { updateStatus(); main.postDelayed(this, 1000) }
     }
 
-    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

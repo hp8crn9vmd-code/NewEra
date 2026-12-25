@@ -30,9 +30,9 @@ A web slot takes no space until its ad has actually loaded, so an empty network 
       "id": "cable-shop-2027-01",
       "from": "2027-01-01",
       "to": "2027-01-31",
-      "title": { "en": "USB cables tested with NewEra", "ar": "كابلات USB مجرّبة مع NewEra" },
-      "text": { "en": "Stable CarLife connection.", "ar": "اتصال CarLife ثابت." },
-      "cta": { "en": "Learn more", "ar": "اعرف أكثر" },
+      "title": { "en": "USB cables tested with NewEra" },
+      "text": { "en": "Stable CarLife connection." },
+      "cta": { "en": "Learn more" },
       "url": "https://example.com/?ref=newera"
     }
   ],

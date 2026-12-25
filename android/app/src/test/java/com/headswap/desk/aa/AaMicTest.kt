@@ -19,9 +19,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Микрофон AA: форматы кадров, нарезка и окно, маршрутизация ГУ / телефон / fallback. */
+/** AA microphone: frame formats, slicing and window, routing HU / phone / fallback. */
 class AaMicTest {
-    // ---------------------------------------------------------------- форматы
+    // ---------------------------------------------------------------- formats
     @Test
     fun dataPayloadIsU64BigEndianMicrosThenPcm() {
         val p = AaMicFormat.dataPayload(0x0102030405060708L, byteArrayOf(9, 8, 7))
@@ -30,7 +30,7 @@ class AaMicTest {
         assertEquals(M.CH_MIC, out.chan)
         assertEquals(M.MEDIA_DATA, out.type)
         assertEquals(8 + 4096, out.payload.size)
-        // кадр AAP: type 0 на канале MIC -> зашифрованный bulk без control-флага
+        // an AAP frame: type 0 on the MIC channel -> encrypted bulk without the control flag
         assertEquals(AapFraming.FLAGS_ENC_BULK, AapFraming.messageFlags(M.CH_MIC, out.type))
     }
 
@@ -38,7 +38,7 @@ class AaMicTest {
     fun microphoneResponseBytes() {
         assertArrayEquals(Golden.hex("08 00 10 01"), M.micResponse(true, 1).payload)
         assertArrayEquals(Golden.hex("08 f9ffffffffffffffff01 10 02"), M.micResponse(false, 2).payload)
-        // MicrophoneRequest от телефона: open=1, max_unacked=4
+        // MicrophoneRequest from the phone: open=1, max_unacked=4
         val f = PbReader.parse(AapPb().bool(1, true).v(4, 4).toByteArray())!!
         assertEquals(1, PbReader.int(f, 1))
         assertEquals(4, PbReader.int(f, 4))
@@ -64,15 +64,15 @@ class AaMicTest {
         val u = uplink(out)
         u.open(1, 8)
         u.activate()
-        // 3 куска по 1500 Б: кадр набирается на 3-м (4096 = 1500+1500+1096), остаток 404 Б ждёт
+        // 3 chunks of 1500 B: the frame fills on the 3rd (4096 = 1500+1500+1096), the remaining 404 B wait
         assertEquals(AaMicUplink.Feed.OK, u.feed(pcm(1500, 0), 1_000_000))
         assertEquals(AaMicUplink.Feed.OK, u.feed(pcm(1500, 1), 1_046_875))
         assertTrue(out.isEmpty())
         assertEquals(AaMicUplink.Feed.OK, u.feed(pcm(1500, 2), 1_093_750))
         assertEquals(1, out.size)
         assertEquals(4096, out[0].pcm.size)
-        assertEquals("timestamp = момент первого байта кадра", 1_000_000L, out[0].ts)
-        // хвост закрытием отбрасывается, не дополняется нулями
+        assertEquals("timestamp = the moment of the frame's first byte", 1_000_000L, out[0].ts)
+        // the tail is discarded on close, not padded with zeros
         val s = u.close()
         assertNotNull(s)
         assertEquals(1, s!!.chunksSent)
@@ -85,8 +85,8 @@ class AaMicTest {
         val u = uplink(out)
         u.open(3, 8)
         u.activate()
-        u.feed(pcm(3000), 0)                                  // кадр 1 не набран
-        u.feed(pcm(6000), 100_000)                             // 1096 Б дополняют кадр 1; кадр 2 начинается с байта 1096 этой порции
+        u.feed(pcm(3000), 0)                                  // frame 1 is not full
+        u.feed(pcm(6000), 100_000)                             // 1096 B complete frame 1; frame 2 starts at byte 1096 of this chunk
         assertEquals(2, out.size)
         assertEquals(0L, out[0].ts)
         assertEquals(100_000L + AaMicFormat.usForBytes(1096), out[1].ts)
@@ -100,9 +100,9 @@ class AaMicTest {
         u.open(1, 2)
         u.activate()
         u.feed(pcm(4096 * 4), 0)
-        assertEquals("окно 2: уходят два кадра", 2, out.size)
-        assertFalse("ack чужой сессии", u.ack(9, 1))
-        assertFalse("ack больше отправленного", u.ack(1, 3))
+        assertEquals("window 2: two frames are sent", 2, out.size)
+        assertFalse("ack of another session", u.ack(9, 1))
+        assertFalse("ack larger than what was sent", u.ack(1, 3))
         assertFalse("ack 0", u.ack(1, 0))
         assertTrue(u.ack(1, 1))
         assertEquals(3, out.size)
@@ -116,7 +116,7 @@ class AaMicTest {
         val out = ArrayList<Emitted>()
         val u = uplink(out)
         u.open(1, 4)
-        u.feed(pcm(4096 * 2), 0)                              // MicrophoneResponse ещё не в очереди
+        u.feed(pcm(4096 * 2), 0)                              // MicrophoneResponse is not queued yet
         assertTrue(out.isEmpty())
         u.activate()
         assertEquals(2, out.size)
@@ -128,7 +128,7 @@ class AaMicTest {
         val u = uplink(out)
         u.open(1, 1)
         u.activate()
-        // окно 1 + очередь 4 = 5 кадров, шестой переполняет
+        // window 1 + queue 4 = 5 frames, the sixth overflows
         assertEquals(AaMicUplink.Feed.OK, u.feed(pcm(4096 * 5), 0))
         assertEquals(1, out.size)
         assertEquals(AaMicUplink.Feed.OVERFLOW, u.feed(pcm(4096), 0))
@@ -145,7 +145,7 @@ class AaMicTest {
         u.activate()
         u.feed(pcm(4096), 0)
         assertNotNull(u.close())
-        assertNull("повторный close", u.close())
+        assertNull("repeated close", u.close())
         assertEquals(AaMicUplink.Feed.CLOSED, u.feed(pcm(4096), 0))
         assertFalse(u.ack(1, 1))
         u.open(2, 4)
@@ -156,7 +156,7 @@ class AaMicTest {
         assertEquals(500_000L, out[1].ts)
     }
 
-    // ---------------------------------------------------------------- роутер
+    // ---------------------------------------------------------------- router
     private class Timer(val at: Long, val task: Runnable) : MicTimerHandle {
         var cancelled = false
         override fun cancel() {
@@ -219,18 +219,18 @@ class AaMicTest {
         r.nowUs = 60_000_000L
         r.router.onHuData(ByteArray(640))
         assertEquals(AaMicRouter.State.HU, r.router.current)
-        assertTrue("таймер fallback снят первым пакетом", r.timers.single().cancelled)
-        assertEquals("timestamp = момент прихода минус длительность порции", listOf(640 to 60_000_000L - 20_000L), r.toAa)
+        assertTrue("the fallback timer is cancelled by the first packet", r.timers.single().cancelled)
+        assertEquals("timestamp = arrival time minus the chunk duration", listOf(640 to 60_000_000L - 20_000L), r.toAa)
         r.router.onHuData(ByteArray(640))
         assertEquals(1280L, r.router.bytesFromHu)
-        r.router.close("AA закрыла")
+        r.router.close("AA closed")
         assertEquals(listOf(true, false), r.record)
         assertEquals(AaMicRouter.State.IDLE, r.router.current)
-        assertEquals("телефонный микрофон в режиме «машина» не трогаем", 0, r.phoneMic!!.starts)
-        assertTrue(r.logs.any { it.contains("MIC open от AA: режим=машина") })
+        assertEquals("the phone microphone is not touched in \"car\" mode", 0, r.phoneMic!!.starts)
+        assertTrue(r.logs.any { it.contains("MIC open from AA: mode=car") })
         assertTrue(r.logs.any { it.contains("MIC_RECORD_RECOG_START") })
-        assertTrue(r.logs.any { it.contains("первые данные") })
-        assertTrue(r.logs.any { it.contains("MIC close") && it.contains("с ГУ 1280 Б") })
+        assertTrue(r.logs.any { it.contains("the first data") })
+        assertTrue(r.logs.any { it.contains("MIC close") && it.contains("from the HU 1280 B") })
     }
 
     @Test
@@ -241,7 +241,7 @@ class AaMicTest {
         r.fire()
         assertEquals(AaMicRouter.State.HU_WAIT, r.router.current)
         assertEquals(0, r.phoneMic!!.starts)
-        assertTrue(r.logs.any { it.contains("fallback выключен") })
+        assertTrue(r.logs.any { it.contains("fallback is off") })
     }
 
     @Test
@@ -259,22 +259,22 @@ class AaMicTest {
         val r = Rig(MicMode.AUTO)
         assertTrue(r.router.open())
         assertEquals(listOf(true), r.record)
-        assertEquals("таймер на 2000 мс", 12_000L, r.timers.single().at)
+        assertEquals("timer for 2000 ms", 12_000L, r.timers.single().at)
         r.nowMs += 2000
         r.fire()
         assertEquals(AaMicRouter.State.PHONE, r.router.current)
-        assertEquals("запись на ГУ остановлена", listOf(true, false), r.record)
+        assertEquals("the recording on the HU is stopped", listOf(true, false), r.record)
         assertEquals(1, r.phoneMic!!.starts)
-        assertTrue(r.logs.any { it.contains("fallback на микрофон телефона") })
-        // дальше звук телефона идёт в AA, данные ГУ игнорируются
+        assertTrue(r.logs.any { it.contains("falling back to the phone microphone") })
+        // from now on phone audio goes to AA, HU data is ignored
         r.nowUs = 70_000_000L
         r.phoneMic.sink!!.invoke(ByteArray(4096))
         assertEquals(listOf(4096 to 70_000_000L - 128_000L), r.toAa)
         r.router.onHuData(ByteArray(640))
         assertEquals(1, r.toAa.size)
-        r.router.close("AA закрыла")
+        r.router.close("AA closed")
         assertEquals(1, r.phoneMic.stops)
-        assertEquals("после fallback ГУ повторно не останавливаем", listOf(true, false), r.record)
+        assertEquals("the HU is not stopped again after the fallback", listOf(true, false), r.record)
     }
 
     @Test
@@ -284,7 +284,7 @@ class AaMicTest {
         r.nowMs += 800
         r.router.onHuData(ByteArray(1024))
         r.nowMs += 5000
-        assertTrue("таймер отменён: сработать ему нечем", r.timers.single().cancelled)
+        assertTrue("the timer is cancelled: there is nothing to fire", r.timers.single().cancelled)
         assertEquals(AaMicRouter.State.HU, r.router.current)
         assertEquals(0, r.phoneMic!!.starts)
     }
@@ -293,7 +293,7 @@ class AaMicTest {
     fun autoGoesStraightToPhoneWithoutCarlife() {
         val r = Rig(MicMode.AUTO, linkUp = false)
         assertTrue(r.router.open())
-        assertTrue("ГУ не просили", r.record.isEmpty())
+        assertTrue("the HU was not asked", r.record.isEmpty())
         assertEquals(AaMicRouter.State.PHONE, r.router.current)
         assertEquals(1, r.phoneMic!!.starts)
     }
@@ -322,7 +322,7 @@ class AaMicTest {
     fun phoneModeRefusedWhenAudioRecordDoesNotStart() {
         assertFalse(Rig(MicMode.PHONE, phone = FakePhoneMic(startOk = false)).router.open())
         assertFalse(Rig(MicMode.PHONE, phone = null).router.open())
-        // авто: ГУ молчит, телефон не запустился - остаёмся без звука, но без падения
+        // auto: the HU is silent, the phone did not start - we stay without audio, but without crashing
         val r = Rig(MicMode.AUTO, phone = FakePhoneMic(startOk = false))
         assertTrue(r.router.open())
         r.nowMs += 2000
@@ -338,8 +338,8 @@ class AaMicTest {
         r.linkUp = false
         r.router.onCarlifeLost()
         assertEquals(AaMicRouter.State.PHONE, r.router.current)
-        assertEquals("CarLife мёртв: MIC_RECORD_END слать некуда", listOf(true), r.record)
-        // режим «машина»: остаёмся ждать ГУ
+        assertEquals("CarLife is dead: there is nowhere to send MIC_RECORD_END", listOf(true), r.record)
+        // "car" mode: keep waiting for the HU
         val c = Rig(MicMode.CAR)
         c.router.open()
         c.router.onCarlifeLost()
@@ -355,7 +355,7 @@ class AaMicTest {
         r.router.open()
         assertEquals(listOf(true, false, true), r.record)
         assertTrue(old.cancelled)
-        old.task.run()                                         // поздний таймер прошлого open не должен переключать
+        old.task.run()                                         // a late timer of the previous open must not switch
         assertEquals(AaMicRouter.State.HU_WAIT, r.router.current)
         assertEquals(0, r.phoneMic!!.starts)
     }
@@ -375,18 +375,18 @@ class AaMicTest {
         assertEquals(MicMode.PHONE, MicMode.parse("phone"))
         assertEquals(MicMode.AUTO, MicMode.parse("auto"))
         assertEquals(MicMode.AUTO, MicMode.parse(null))
-        assertEquals(MicMode.AUTO, MicMode.parse("мусор"))
+        assertEquals(MicMode.AUTO, MicMode.parse("garbage"))
     }
 
-    // ---------------------------------------------------------------- CarLife-сторона
+    // ---------------------------------------------------------------- CarLife side
     @Test
     fun carlifeVrMicMessageParsesAsBaiduSendsIt() {
-        // HU -> MD: канал VR, внутренний заголовок 12 байт [len][time=0][type 0x58001] + PCM
+        // HU -> MD: VR channel, 12-byte inner header [len][time=0][type 0x58001] + PCM
         val pcm = ByteArray(640) { it.toByte() }
         val inner = Wire.dataInner(Msg.VR_MIC_DATA, 0, pcm)
         val m = Wire.parseData(inner)!!
         assertEquals(0x00058001, m.type)
-        assertEquals(360449, Msg.VR_MIC_DATA)                   // CommonParams.MSG_VR_DATA в Baidu 8.6.7
+        assertEquals(360449, Msg.VR_MIC_DATA)                   // CommonParams.MSG_VR_DATA in Baidu 8.6.7
         assertEquals(640, m.declaredLength)
         assertFalse(m.truncated)
         assertArrayEquals(pcm, m.data)
@@ -398,15 +398,15 @@ class AaMicTest {
         assertEquals(65570, Msg.MIC_RECORD_WAKEUP_START)        // CommonParams.MSG_CMD_MIC_RECORD_WAKEUP_START
         assertEquals(65571, Msg.MIC_RECORD_END)
         assertEquals(65572, Msg.MIC_RECORD_RECOG_START)
-        // CMD без тела: [len=0][resv=0][type]
+        // CMD without a body: [len=0][resv=0][type]
         assertArrayEquals(Golden.hex("0000 0000 00010024"), Wire.cmdInner(Msg.MIC_RECORD_RECOG_START, null))
         assertArrayEquals(Golden.hex("0000 0000 00010023"), Wire.cmdInner(Msg.MIC_RECORD_END, null))
-        // MODULE_STATUS VR=1 / VR=0: cnt=1 и {moduleID=4, statusID}
+        // MODULE_STATUS VR=1 / VR=0: cnt=1 and {moduleID=4, statusID}
         assertArrayEquals(Golden.hex("0801 1204 0804 1001"), Msgs.moduleStatusSingle(4, 1))
         assertArrayEquals(Golden.hex("0801 1204 0804 1000"), Msgs.moduleStatusSingle(4, 0))
     }
 
-    // ---------------------------------------------------------------- ядро моста: сквозной путь
+    // ---------------------------------------------------------------- bridge core: end-to-end path
     private class MicLink : CarlifeLink {
         val record = ArrayList<Boolean>()
         override fun sendVideo(payload: ByteArray) = true
@@ -441,12 +441,12 @@ class AaMicTest {
         core.micModeProvider = { MicMode.AUTO }
         core.onCarlifeStart()
         assertTrue(core.onMicOpen())
-        assertEquals("AA open -> запрос записи у ГУ", listOf(true), link.record)
+        assertEquals("AA open -> a recording request to the HU", listOf(true), link.record)
         us = 2_000_000L
         core.onCarlifeMicData(ByteArray(1280))
         assertEquals(listOf(1280 to 2_000_000L - 40_000L), peer.pcm)
-        core.onMicClose("AA закрыла")
-        assertEquals("AA close -> остановка записи на ГУ", listOf(true, false), link.record)
+        core.onMicClose("AA closed")
+        assertEquals("AA close -> the recording on the HU stops", listOf(true, false), link.record)
     }
 
     @Test
@@ -454,7 +454,7 @@ class AaMicTest {
         val core = AaBridgeCore({ _, _ -> })
         core.attach(MicLink())
         core.micModeProvider = { MicMode.CAR }
-        assertFalse("CarLife ещё не START: просить у ГУ нечего", core.onMicOpen())
+        assertFalse("no CarLife START yet: there is nothing to ask the HU for", core.onMicOpen())
     }
 
     @Test
@@ -467,9 +467,9 @@ class AaMicTest {
         assertTrue(core.onMicOpen())
         core.onCarlifeClosed(link)
         assertFalse(core.hasCarlifeLink)
-        // роутер остаётся в ожидании ГУ (режим «машина»), открытый AA-микрофон не падает при закрытии
-        core.onMicClose("AA закрыла")
-        assertEquals("после обрыва MIC_RECORD_END слать некуда", listOf(true), link.record)
+        // the router keeps waiting for the HU ("car" mode), an open AA microphone does not crash on close
+        core.onMicClose("AA closed")
+        assertEquals("after a drop there is nowhere to send MIC_RECORD_END", listOf(true), link.record)
     }
 
     private val M = AapMessages

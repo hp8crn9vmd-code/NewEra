@@ -13,7 +13,7 @@ import com.headswap.desk.ui.Readiness
 import com.headswap.desk.ui.SettingsSection
 import com.headswap.desk.update.Updater
 
-/** Кнопки-действия под шагами диагноза (поле action в logdiag_rules.json) -> готовый код приложения. */
+/** Action buttons under the diagnosis steps (the action field in logdiag_rules.json) -> ready app code. */
 object DiagActions {
     private val LABELS = mapOf(
         "open_aa" to R.string.diag_act_open_aa,
@@ -30,7 +30,7 @@ object DiagActions {
         "share_log" to R.string.diag_act_share_log,
     )
 
-    /** Подпись кнопки; null = действие неизвестно, кнопку не показываем. */
+    /** Button label; null = unknown action, the button is not shown. */
     fun label(action: String?): Int? = LABELS[action]
 
     fun run(host: MainActivity, action: String) {
@@ -48,14 +48,14 @@ object DiagActions {
                 "onboarding" -> host.showOnboarding(rerun = true)
                 "update" -> if (Updater.available(host) != null) Updater.start(host) else Updater.check(host, manual = true)
                 "share_log" -> LogShare.shareReport(host)
-                else -> AppLog.e("DIAG: неизвестное действие $action")
+                else -> AppLog.e("DIAG: unknown action $action")
             }
         } catch (e: Exception) {
-            AppLog.e("DIAG: действие $action не выполнилось", e)
+            AppLog.e("DIAG: action $action failed", e)
         }
     }
 
-    /** Настройки точки доступа (раздел модема), нет такого экрана на прошивке - беспроводные сети. */
+    /** Hotspot settings (the tethering section); if the firmware has no such screen, wireless networks. */
     private fun hotspot(ctx: Context) {
         try {
             ctx.startActivity(
@@ -63,7 +63,7 @@ object DiagActions {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (e: Exception) {
-            AppLog.i("DIAG: TetherSettings не открылся (${e.javaClass.simpleName}), открываю беспроводные сети")
+            AppLog.i("DIAG: TetherSettings did not open (${e.javaClass.simpleName}), opening the wireless settings")
             open(ctx, Settings.ACTION_WIRELESS_SETTINGS)
         }
     }

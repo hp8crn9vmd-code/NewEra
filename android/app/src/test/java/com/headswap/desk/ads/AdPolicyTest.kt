@@ -9,7 +9,7 @@ import org.junit.Test
 class AdPolicyTest {
     private val json = """
         {"enabled":true,"quietDays":7,"fullDays":14,"fullscreenEveryHours":24,
-         "sponsors":[{"id":"s1","from":"2027-01-01","to":"2027-01-31","title":{"en":"Cable","ar":"كابل"},"url":"https://example.com"},
+         "sponsors":[{"id":"s1","from":"2027-01-01","to":"2027-01-31","title":{"en":"Cable","xx":"Cable (xx)"},"url":"https://example.com"},
                      {"id":"bad","from":"2027-01-01","to":"2027-01-31","title":{"en":"x"},"url":"http://insecure.example"}],
          "web":{"hero":{"id":"w1","height":100,"html":"<b>a</b>"},
                 "bottom":{"id":"w2","height":9999,"html":"<b>b</b>"},
@@ -58,8 +58,8 @@ class AdPolicyTest {
     }
 
     @Test fun textFallsBackToEnglish() {
-        assertEquals("كابل", AdConfig.pick(mapOf("en" to "Cable", "ar" to "كابل"), "ar"))
-        assertEquals("Cable", AdConfig.pick(mapOf("en" to "Cable", "ar" to "كابل"), "ru"))
+        assertEquals("Cable (xx)", AdConfig.pick(mapOf("en" to "Cable", "xx" to "Cable (xx)"), "xx"))
+        assertEquals("Cable", AdConfig.pick(mapOf("en" to "Cable", "xx" to "Cable (xx)"), "ru"))
     }
 
     @Test fun autoConnectUnlockLastsSevenDaysAndNeverBlocksInTheCar() {

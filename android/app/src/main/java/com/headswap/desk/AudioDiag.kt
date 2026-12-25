@@ -11,9 +11,9 @@ import android.os.Handler
 import android.os.Looper
 
 /**
- * Диагностика звука телефона в логе (префикс AUDIO): выходные устройства (A2DP/SCO/USB...) и активные плееры.
- * Без разрешений: BLUETOOTH_CONNECT не нужен, видны только аудио-маршруты. Нужна, чтобы понять, кто и куда играет
- * при автоплее по BT (Mazda CX-5).
+ * Phone audio diagnostics in the log (prefix AUDIO): output devices (A2DP/SCO/USB...) and active players.
+ * No permissions: BLUETOOTH_CONNECT is not needed, only audio routes are visible. Needed to understand who plays where
+ * during BT autoplay (Mazda CX-5).
  */
 class AudioDiag {
     private var am: AudioManager? = null
@@ -22,11 +22,11 @@ class AudioDiag {
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
-            for (d in added) if (d.isSink) AppLog.i("AUDIO выход добавлен: ${describe(d)}", ui = false)
+            for (d in added) if (d.isSink) AppLog.i("AUDIO output added: ${describe(d)}", ui = false)
         }
 
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            for (d in removed) if (d.isSink) AppLog.i("AUDIO выход убран: ${describe(d)}", ui = false)
+            for (d in removed) if (d.isSink) AppLog.i("AUDIO output removed: ${describe(d)}", ui = false)
         }
     }
 
@@ -39,7 +39,7 @@ class AudioDiag {
         val m = context.applicationContext.getSystemService(AudioManager::class.java) ?: return
         am = m
         lastPlayers = null
-        AppLog.i("AUDIO выходы: ${m.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString { describe(it) }.ifEmpty { "нет" }}", ui = false)
+        AppLog.i("AUDIO outputs: ${m.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString { describe(it) }.ifEmpty { "none" }}", ui = false)
         m.registerAudioDeviceCallback(deviceCallback, main)
         m.registerAudioPlaybackCallback(playbackCallback, main)
         logPlayers(m.activePlaybackConfigurations)
@@ -61,7 +61,7 @@ class AudioDiag {
         }
         if (summary == lastPlayers) return
         lastPlayers = summary
-        AppLog.i("AUDIO плееры (${configs.size}): $summary", ui = false)
+        AppLog.i("AUDIO players (${configs.size}): $summary", ui = false)
     }
 
     private fun describe(d: AudioDeviceInfo): String = "${typeName(d.type)} '${d.productName}'"

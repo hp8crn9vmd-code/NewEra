@@ -45,8 +45,8 @@ public final class EmbeddedRenderProfile {
                 || baseDensity < (navigator ? Math.round(parentDensity * 0.5f) : minimumDensity)
                 || baseDensity > (navigator ? Math.round(parentDensity * 1.2f) : maximumDensity)) {
             throw new IllegalArgumentException(extendedGeometrySupported
-                    ? "Размер окна или DPI вне диапазона: до 1920×1080, от 96 до 640 DPI"
-                    : "Обновите HeadSwap для этого размера окна или DPI (старая версия: до 1600×900, 120–320 DPI)");
+                    ? "The window size or DPI is out of range: up to 1920×1080, from 96 to 640 DPI"
+                    : "Update HeadSwap for this window size or DPI (old version: up to 1600×900, 120–320 DPI)");
         }
         double requestedScale = navigator
                 ? REFERENCE_NAVIGATOR_SCALE * (double) REFERENCE_PARENT_DENSITY / parentDensity : 1;

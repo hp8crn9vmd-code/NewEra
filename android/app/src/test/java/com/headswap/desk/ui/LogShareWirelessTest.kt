@@ -27,7 +27,7 @@ class LogShareWirelessTest {
     fun picksOnlyLinesWithWlMark() {
         val lines = listOf(
             "12:00:00.001 WL begin wifi-b bind=0.0.0.0",
-            "12:00:00.002 сервис: wifi-b, слушаю 6 портов",
+            "12:00:00.002 service: wifi-b, listening on 6 ports",
             "12:00:00.003 WLAN down",
             "12:00:00.004 WL udp beacon-first iface=wlan2",
         )
@@ -54,7 +54,7 @@ class LogShareWirelessTest {
 
     @Test
     fun noLinesGivesStub() {
-        assertEquals("WL-строк нет\n", LogShare.wirelessLog(listOf("headswap-1.log" to listOf("обычная строка"))))
-        assertEquals("WL-строк нет\n", LogShare.wirelessLog(emptyList()))
+        assertEquals("no WL lines\n", LogShare.wirelessLog(listOf("headswap-1.log" to listOf("an ordinary line"))))
+        assertEquals("no WL lines\n", LogShare.wirelessLog(emptyList()))
     }
 }

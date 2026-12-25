@@ -28,27 +28,27 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-/** Порты беспроводного CarLife (Baidu MD 8.6.7, CommonParams): ГУ подключается к телефону как TCP-клиент. */
+/** Wireless CarLife ports (Baidu MD 8.6.7, CommonParams): the head unit connects to the phone as a TCP client. */
 object Tcp6Ports {
     val DEFAULT: Map<Int, Int> = linkedMapOf(
         Ch.CMD to 7240, Ch.VIDEO to 8240, Ch.MEDIA to 9240, Ch.TTS to 9241, Ch.VR to 9242, Ch.TOUCH to 9340,
     )
 
-    /** Канал Data: принимаем и игнорируем, в готовность 6/6 не входит. */
+    /** The Data channel: accepted and ignored, not part of the 6/6 readiness. */
     const val DATA = 9440
 }
 
 class BadInnerHeader(msg: String) : IOException(msg)
 
 /**
- * Inner-сообщения из сокета одного канала, без внешнего заголовка: заголовок 8 байт (CMD, TOUCH: длина u16)
- * или 12 байт (VIDEO, MEDIA, TTS, VR: длина u32), затем тело по declared len (как ConnectSocket.readData у Baidu).
- * Резинка по типам нет: неверный заголовок = разрыв с причиной (U5 в плане, решается по H4).
+ * Inner messages from one channel's socket, without an outer header: an 8-byte header (CMD, TOUCH: length u16) or 12
+ * bytes (VIDEO, MEDIA, TTS, VR: length u32), then the body by the declared len (like Baidu's ConnectSocket.readData).
+ * No slack by type: a wrong header = a disconnect with a reason (U5 in the plan, decided by H4).
  */
 object InnerCodec {
     fun hdrLen(chan: Int) = if (Ch.isCmdStyle(chan)) 8 else 12
 
-    /** Следующее inner целиком; null = чистый EOF на границе сообщения. EOFException = обрыв посреди сообщения. */
+    /** The next whole inner; null = a clean EOF at a message boundary. EOFException = a drop mid-message. */
     fun read(chan: Int, din: DataInputStream): ByteArray? {
         val hl = hdrLen(chan)
         val hdr = ByteArray(hl)
@@ -60,11 +60,11 @@ object InnerCodec {
         val declared = if (cmd) Wire.u16(hdr, 0) else Wire.u32(hdr, 0)
         val type = Wire.u32(hdr, if (cmd) 4 else 8)
         val limit = if (cmd) InnerAssembler.MAX_CMD_DECLARED else Wire.MAX_OUTER_LEN
-        if (declared !in 0..limit) throw BadInnerHeader("неверная длина сообщения в канале ${Ch.name(chan)} (лимит $limit байт)")
-        // VW CNS3 (Tiguan L Pro, h129) шлёт VIDEO_HEARTBEAT в CMD-сокет в CMD-кадре: 8 байт, длина 0
+        if (declared !in 0..limit) throw BadInnerHeader("invalid message length on channel ${Ch.name(chan)} (limit $limit bytes)")
+        // VW CNS3 (Tiguan L Pro, h129) sends VIDEO_HEARTBEAT into the CMD socket in a CMD frame: 8 bytes, length 0
         val cmdHb = chan == Ch.CMD && type == Msg.VIDEO_HEARTBEAT && declared == 0
         if (!cmdHb && type ushr 16 != chan) {
-            throw BadInnerHeader("тип сообщения не соответствует каналу ${Ch.name(chan)} (заголовок $hl байт)")
+            throw BadInnerHeader("the message type does not match channel ${Ch.name(chan)} (header $hl bytes)")
         }
         val inner = ByteArray(hl + declared)
         System.arraycopy(hdr, 0, inner, 0, hl)
@@ -74,9 +74,9 @@ object InnerCodec {
     }
 
     /**
-     * Heartbeat в CMD-сокете мог прийти и 12-байтным видео-заголовком [длина u32][тип u32][метка u32]: тогда после
-     * прочитанных 8 байт висят 4 байта метки. Смотрим вперёд, только если 12 байт уже в буфере (не блокируемся):
-     * следующий заголовок с CMD-типом через 4 байта, а не сразу, значит хвост есть, пропускаем.
+     * A heartbeat in the CMD socket could also come with a 12-byte video header [length u32][type u32][stamp u32]: then
+     * after the 8 bytes read, 4 stamp bytes remain. Look ahead only if 12 bytes are already in the buffer (no
+     * blocking): the next header with a CMD type 4 bytes later rather than at once means there is a tail; skip it.
      */
     private fun skipHeartbeatTail(din: DataInputStream) {
         if (!din.markSupported() || din.available() < 12) return
@@ -96,23 +96,23 @@ object InnerCodec {
 class LinkSetupException(msg: String) : Exception(msg)
 
 /**
- * Серверная сторона беспроводного CarLife: слушает 6 портов каналов (+ Data 9440) на одном адресе и ждёт ГУ.
- * Правила приёма: первое подключение на порт побеждает, повторное на тот же порт закрывается (у Baidu наоборот,
- * побеждает последнее); все сокеты должны прийти с адреса первого принятого. Слушатели живут до закрытия транспорта,
- * чтобы отбивать лишние подключения.
+ * The server side of wireless CarLife: listens on the 6 channel ports (+ Data 9440) on one address and waits for the
+ * head unit. Accept rules: the first connection per port wins, a repeated one on the same port is closed (Baidu does
+ * the opposite, the last one wins); all sockets must come from the address of the first accepted. Listeners live until
+ * the transport closes, to refuse extra connections.
  */
 class Tcp6Listener(
     private val bind: InetAddress,
     private val ports: Map<Int, Int> = Tcp6Ports.DEFAULT,
     private val dataPort: Int? = Tcp6Ports.DATA,
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
-    /** Кого пускать при bind на 0.0.0.0: ветка B пускает только адреса из подсетей, куда идёт маяк. */
+    /** Whom to let in when bound to 0.0.0.0: branch B lets in only addresses from the subnets the beacon goes to. */
     private val peerOk: (InetAddress) -> Boolean = { true },
     /** After the first socket, six channels must arrive together; waiting for the first peer is separate. */
     private val assemblyTimeoutMs: Long = 15_000L,
 ) {
     private val lock = Object()
-    private val servers = LinkedHashMap<Int, ServerSocket>()   // канал -> сервер; DATA_CHAN = порт Data
+    private val servers = LinkedHashMap<Int, ServerSocket>()   // channel -> server; DATA_CHAN = the Data port
     private val accepted = LinkedHashMap<Int, Socket>()
     private var dataSocket: Socket? = null
     private var peer: InetAddress? = null
@@ -122,7 +122,7 @@ class Tcp6Listener(
 
     init { require(assemblyTimeoutMs > 0) }
 
-    /** Открыть все порты. Не открылся любой из шести: исключение с причиной, всё уже закрыто. */
+    /** Open all ports. If any of the six failed to open: an exception with the reason, everything already closed. */
     fun open(): Tcp6Listener {
         val all = LinkedHashMap(ports)
         if (dataPort != null) all[DATA_CHAN] = dataPort
@@ -135,8 +135,8 @@ class Tcp6Listener(
                 } catch (e: IOException) {
                     s.close()
                     WLog.ev(WLog.TCP, "bind-fail", "chan" to chanName(chan), "port" to port, "err" to e.message)
-                    if (chan == DATA_CHAN) continue   // без Data жить можно
-                    throw LinkSetupException("tcp6: порт ${chanName(chan)} $port не открылся: ${e.message}")
+                    if (chan == DATA_CHAN) continue   // we can live without Data
+                    throw LinkSetupException("tcp6: port ${chanName(chan)} $port did not open: ${e.message}")
                 }
                 synchronized(lock) { servers[chan] = s }
                 WLog.ev(WLog.TCP, "bind", "chan" to chanName(chan), "port" to s.localPort, "addr" to bind.hostAddress)
@@ -151,13 +151,15 @@ class Tcp6Listener(
         return this
     }
 
-    /** Адрес первого принятого пира (после 6/6 - ГУ); до первого подключения null. */
+    /** The address of the first accepted peer (after 6/6, the head unit); null before the first connection. */
     val peerAddress: InetAddress? get() = synchronized(lock) { peer }
 
-    /** Фактический порт канала (в тестах порты 0). */
+    /** The channel's actual port (ports are 0 in tests). */
     fun boundPort(chan: Int): Int = synchronized(lock) { servers[chan]?.localPort ?: -1 }
 
-    /** Ждать все 6 сокетов. Не дождались: всё закрыто, исключение с причиной k/6 и списком недостающих. */
+    /**
+     * Wait for all 6 sockets. If not: everything closed, an exception with the reason k/6 and the list of missing ones.
+     */
     fun await(timeoutMs: Long, label: String): MultiSocketTransport {
         val start = clock()
         synchronized(lock) {
@@ -171,7 +173,7 @@ class Tcp6Listener(
                 lock.wait(minOf(left, assemblyLeft ?: left, 250L).coerceAtLeast(1))
             }
             if (closed) {
-                throw LinkSetupException("tcp6: слушатель закрыт до 6/6 (${accepted.size}/${ports.size})")
+                throw LinkSetupException("tcp6: the listener was closed before 6/6 (${accepted.size}/${ports.size})")
             }
             if (accepted.size < ports.size) {
                 val missing = ports.filterKeys { it !in accepted }.map { (c, p) -> "${Ch.name(c)}($p)" }
@@ -179,11 +181,11 @@ class Tcp6Listener(
                 WLog.ev(WLog.TCP, "timeout", "ready" to "$k/${ports.size}", "waitedMs" to clock() - start, "missing" to missing.joinToString(","))
                 dropAccepted()
                 closeLocked()
-                throw LinkSetupException("tcp6: за ${timeoutMs / 1000} с подключилось $k/${ports.size}, нет ${missing.joinToString(", ")}")
+                throw LinkSetupException("tcp6: $k/${ports.size} connected within ${timeoutMs / 1000} s, missing ${missing.joinToString(", ")}")
             }
             WLog.ev(WLog.TCP, "ready", "ready" to "${ports.size}/${ports.size}", "peer" to peer?.hostAddress, "ms" to clock() - start)
             handedOff = true
-            return MultiSocketTransport(LinkedHashMap(accepted), ports, "$label, ГУ ${peer?.hostAddress}", { close() }, clock)
+            return MultiSocketTransport(LinkedHashMap(accepted), ports, "$label, HU ${peer?.hostAddress}", { close() }, clock)
         }
     }
 
@@ -201,7 +203,7 @@ class Tcp6Listener(
         lock.notifyAll()
     }
 
-    /** Закрыть и сокеты каналов (подъём не состоялся). */
+    /** Also close the channel sockets (the bring-up failed). */
     private fun dropAccepted() {
         for (s in accepted.values) quiet { s.close() }
     }
@@ -226,7 +228,7 @@ class Tcp6Listener(
             val s = try {
                 server.accept()
             } catch (_: IOException) {
-                return   // сервер закрыт
+                return   // server closed
             }
             onAccept(chan, s)
         }
@@ -256,8 +258,9 @@ class Tcp6Listener(
             }
             setOptions(s)
             if (chan == Ch.VIDEO) {
-                // малый буфер отправки: иначе очередь прячется в ядре (до МиБ), запись не блокируется и слив не меряется,
-                // политика битрейта на воздухе слепнет (лог VW 15.10: слив 6-19 МиБ/с, битрейт ни разу не сдвинулся)
+                // a small send buffer: otherwise the queue hides in the kernel (up to MiB), writes do not block and the
+                // drain is not measured, and the over-the-air bitrate policy goes blind (VW log 15.10: drain 6-19
+                // MiB/s, the bitrate never moved)
                 s.sendBufferSize = VIDEO_SNDBUF
                 WLog.ev(WLog.TCP, "sndbuf", "chan" to "VIDEO", "asked" to VIDEO_SNDBUF, "got" to s.sendBufferSize)
             }
@@ -274,7 +277,7 @@ class Tcp6Listener(
         }
     }
 
-    /** Data-канал Baidu (9440) нам не нужен: вычитываем, чтобы не забился буфер приёма ГУ. */
+    /** Baidu's Data channel (9440) is not needed: we drain it so the head unit's receive buffer does not clog. */
     private fun drainData(s: Socket) {
         val buf = ByteArray(4096)
         var total = 0L
@@ -290,7 +293,7 @@ class Tcp6Listener(
         WLog.ev(WLog.TCP, "data-closed", "rx" to total)
     }
 
-    /** Отмена подъёма до 6/6 (сервис остановлен): закрыть всё, включая принятые сокеты. */
+    /** Cancel the bring-up before 6/6 (service stopped): close everything, including accepted sockets. */
     fun abort() {
         synchronized(lock) {
             dropAccepted()
@@ -303,7 +306,7 @@ class Tcp6Listener(
     companion object {
         private const val DATA_CHAN = 0
 
-        /** SO_SNDBUF видео-сокета (ядро удваивает): ~250 мс при 4 Мбит/с. */
+        /** SO_SNDBUF of the video socket (the kernel doubles it): ~250 ms at 4 Mbit/s. */
         const val VIDEO_SNDBUF = 64 * 1024
 
         fun setOptions(s: Socket) {
@@ -322,10 +325,10 @@ class Tcp6Listener(
 }
 
 /**
- * Шесть TCP-сокетов в формате Baidu: каждый канал свой сокет, внешнего заголовка нет. Читатель и писатель на канал.
- * На video-сокет ГУ может слать VIDEO_HEARTBEAT (0x20002, 12 байт), VW CNS3 шлёт его в CMD-сокет (8 байт):
- * вычитываем и считаем, в протокол не отдаём.
- * Обрыв любого сокета закрывает все (ровно один onClosed с именем канала в причине).
+ * Six TCP sockets in Baidu format: each channel has its own socket, no outer header. A reader and a writer per channel.
+ * The head unit may send VIDEO_HEARTBEAT (0x20002, 12 bytes) on the video socket; VW CNS3 sends it into the CMD socket
+ * (8 bytes): we read and count it, not passing it to the protocol. A drop of any socket closes all of them (exactly one
+ * onClosed with the channel name in the reason).
  */
 class MultiSocketTransport internal constructor(
     private val sockets: Map<Int, Socket>,
@@ -356,7 +359,7 @@ class MultiSocketTransport internal constructor(
     private val t0 = clock()
     @Volatile private var onClosedCb: ((String) -> Unit)? = null
 
-    // heartbeat ГУ на video-сокете (VW CNS3 шлёт его в CMD-сокет, тогда считаем ещё и hbCmd)
+    // head-unit heartbeat on the video socket (VW CNS3 sends it into the CMD socket; then hbCmd is counted too)
     @Volatile private var hbCount = 0L
     @Volatile private var hbCmd = 0L
     private var hbFirstMs = 0L
@@ -436,7 +439,8 @@ class MultiSocketTransport internal constructor(
     private fun closeAll() {
         Tcp6Listener.quiet { closeListener() }
         for (s in sockets.values) Tcp6Listener.quiet { s.close() }
-        // свою нить не прерываем: после fail() на ней идёт весь CarLifeSession.close() (остановка видео, onClosed)
+        // do not interrupt our own thread: after fail() the whole CarLifeSession.close() runs on it (video stop,
+        // onClosed)
         val me = Thread.currentThread()
         for (t in threads) if (t !== me) t.interrupt()
     }
@@ -447,7 +451,7 @@ class MultiSocketTransport internal constructor(
             while (!closed.get()) {
                 val inner = InnerCodec.read(chan, din)
                 if (inner == null) {
-                    fail(chan, "EOF (ГУ закрыла сокет)")
+                    fail(chan, "EOF (the HU closed the socket)")
                     return
                 }
                 rx.addAndGet(inner.size.toLong())
@@ -458,12 +462,12 @@ class MultiSocketTransport internal constructor(
                 synchronized(dispatchLock) { sink(chan, inner) }
             }
         } catch (e: BadInnerHeader) {
-            AppLog.e("tcp6 ${Ch.name(chan)}: плохой заголовок inner: ${e.message}")
-            fail(chan, "плохой заголовок: ${e.message}")
+            AppLog.e("tcp6 ${Ch.name(chan)}: bad inner header: ${e.message}")
+            fail(chan, "bad header: ${e.message}")
         } catch (e: EOFException) {
-            fail(chan, "обрыв посреди сообщения")
+            fail(chan, "cut off in the middle of a message")
         } catch (e: Exception) {
-            if (!closed.get()) fail(chan, "ошибка чтения: ${e.message}")
+            if (!closed.get()) fail(chan, "read error: ${e.message}")
         }
     }
 
@@ -516,7 +520,7 @@ class MultiSocketTransport internal constructor(
             }
         } catch (_: InterruptedException) {
         } catch (e: Exception) {
-            if (!closed.get()) fail(chan, "ошибка записи: ${e.message}")
+            if (!closed.get()) fail(chan, "write error: ${e.message}")
         }
     }
 
@@ -525,7 +529,7 @@ class MultiSocketTransport internal constructor(
     }
 }
 
-/** Для тестов и диагностики: inner из потока по одному (обёртка над InnerCodec). */
+/** For tests and diagnostics: inners from a stream one by one (a wrapper over InnerCodec). */
 fun readInners(chan: Int, input: InputStream): List<ByteArray> {
     val din = DataInputStream(input)
     val out = ArrayList<ByteArray>()

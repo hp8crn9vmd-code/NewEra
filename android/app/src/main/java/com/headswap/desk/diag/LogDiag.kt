@@ -5,10 +5,10 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 /**
- * Диагноз подключения по логу приложения: 1-3 вероятные причины и совет пользователю.
- * Kotlin-порт tools/logdiag.py (+ нужной части tools/logdigest.py), правила общие:
- * tools/logdiag_rules.json (в сборку копируется в assets). Поведение сверяется общими
- * кейсами tools/logdiag_cases/ (LogDiagTest и tools/test_logdiag.py). Чистая логика без Android.
+ * Connection diagnosis from the app log: 1-3 likely causes and advice for the user.
+ * The rules are in tools/logdiag_rules.json (copied into assets at build time). Their markers match the text of the
+ * app's own log messages: a changed message needs its marker changed too. Behaviour is checked against the sample
+ * logs in tools/logdiag_cases/ (LogDiagTest). Pure logic without Android.
  */
 object LogDiag {
     const val SHOW = 3
@@ -16,13 +16,12 @@ object LogDiag {
 
     class Cond(val fact: String, val op: String, val value: Any?)
 
-    /** Шаг решения в правиле: текст ru/en и необязательное действие-кнопка (open_aa, video, ... см. DiagActions). */
-    class RuleStep(val text: String, val textEn: String?, val action: String?)
+    /** A solution step in a rule: text and an optional action button (open_aa, video, ... see DiagActions). */
+    class RuleStep(val text: String, val action: String?)
 
     class Rule(
         val id: String,
         val title: String,
-        val titleEn: String?,
         val category: String,
         val score: Int,
         val all: List<Cond>,
@@ -31,19 +30,16 @@ object LogDiag {
         val boost: List<Pair<Cond, Int>>,
         val evidence: List<String>,
         val what: String?,
-        val whatEn: String?,
         val steps: List<RuleStep>,
         val advice: String,
-        val adviceEn: String?,
         val ask: String?,
-        val askEn: String?,
         val fixedIn: String?,
         val suppresses: List<String>,
     )
 
     class Rules(val latest: String, val markers: Map<String, Regex>, val rules: List<Rule>)
 
-    /** Шаг для показа: текст на нужном языке и действие (null = без кнопки). */
+    /** A step to show: text and an action (null = no button). */
     class Step(val text: String, val action: String?)
 
     class Cause(
@@ -60,7 +56,7 @@ object LogDiag {
         val isNote get() = category == "note"
     }
 
-    /** Окружение из device.txt (в приложении — из PackageInfo и Build). */
+    /** Environment from device.txt (in the app, from PackageInfo and Build). */
     class Env(val version: String?, val device: String? = null, val android: String? = null, val sdk: Int? = null)
 
     class Marker {
@@ -73,7 +69,7 @@ object LogDiag {
 
     class Result(val facts: Map<String, Any?>, val causes: List<Cause>)
 
-    // ------------------------------------------------------------ правила
+    // ------------------------------------------------------------ rules
 
     fun parseRules(json: String): Rules {
         val o = JSONObject(json)
@@ -86,7 +82,6 @@ object LogDiag {
             Rule(
                 id = r.getString("id"),
                 title = r.getString("title"),
-                titleEn = r.optStr("title_en"),
                 category = r.getString("category"),
                 score = r.getInt("score"),
                 all = conds(r.optJSONArray("all")),
@@ -97,16 +92,13 @@ object LogDiag {
                 } ?: emptyList(),
                 evidence = strs(r.optJSONArray("evidence")),
                 what = r.optStr("what"),
-                whatEn = r.optStr("what_en"),
                 steps = r.optJSONArray("steps")?.let { a ->
                     (0 until a.length()).map { j ->
-                        a.getJSONObject(j).let { s -> RuleStep(s.getString("text"), s.optStr("text_en"), s.optStr("action")) }
+                        a.getJSONObject(j).let { s -> RuleStep(s.getString("text"), s.optStr("action")) }
                     }
                 } ?: emptyList(),
                 advice = r.getString("advice"),
-                adviceEn = r.optStr("advice_en"),
                 ask = r.optStr("ask"),
-                askEn = r.optStr("ask_en"),
                 fixedIn = r.optStr("fixed_in"),
                 suppresses = strs(r.optJSONArray("suppresses")),
             )
@@ -125,23 +117,23 @@ object LogDiag {
         return Cond(c.getString(0), c.getString(1), if (v == JSONObject.NULL) null else v)
     }
 
-    // ------------------------------------------------------------ разбор лога
+    // ------------------------------------------------------------ log parsing
 
     private val TS_RE = Regex("""^(\d\d):(\d\d):(\d\d)\.(\d{3}) (.*)$""")
     private val STAMP_RE = Regex("""(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)""")
-    private val RESUME_RE = Regex("""^== РЕЗЮМЕ СЕССИИ \((\d+) с, причина: (.*)\)\s*$""")
-    private val SENT_RE = Regex("""^видео: отправлено кадров=(\d+).*\(\+(\d+) за (\d+)с\)""")
+    private val RESUME_RE = Regex("""^== SESSION SUMMARY \((\d+) s, reason: (.*)\)\s*$""")
+    private val SENT_RE = Regex("""^video: sent frames=(\d+).*\(\+(\d+) in (\d+)s\)""")
     private val HU_INFO_RE = Regex("""manufacturer="([^"]*)".*?model="([^"]*)"""")
-    private val AA_SUMMARY_RE = Regex("""AA итог: кадров rx=(\d+) tx=(\d+); видео config=(\d+) data=(\d+)""")
+    private val AA_SUMMARY_RE = Regex("""AA summary: frames rx=(\d+) tx=(\d+); video config=(\d+) data=(\d+)""")
     private val AA_MSG_RE = Regex("""^AA (RX|TX) ([A-Z_]+)\((\d+)\) ([A-Z_0-9]+)""")
     private val CHANNEL_RE = Regex("""STATISTIC_INFO channel=(\d+)""")
     private val EIO_RE = Regex("""EIO \(I/O error\)|ENODEV""")
     private val PAUSE_RE = Regex("""VIDEO_ENCODER_PAUSE""")
-    private val FRAMES_RE = Regex("""кадров=(\d+)""")
+    private val FRAMES_RE = Regex("""frames=(\d+)""")
     private val EIO_REASON_RE = Regex("EIO|ENODEV")
     private const val DAY = 86_400_000L
 
-    /** Время строки -> мс с датой из имени файла и переходом через полночь (как Clock в logdigest.py). */
+    /** Line time -> ms with the date from the file name and rollover past midnight (like Clock in logdigest.py). */
     private class Clock(name: String) {
         private val stamp: Long?
         private var base: Long
@@ -212,7 +204,7 @@ object LogDiag {
             orphanOk = false
             var lastPause: Long? = null
             text.lineSequence().forEachIndexed { i, raw ->
-                if (i == 0 && raw.startsWith("[... начало обрезано")) { orphanOk = true; return@forEachIndexed }
+                if (i == 0 && raw.startsWith("[... the beginning is cut")) { orphanOk = true; return@forEachIndexed }
                 val m = TS_RE.matchEntire(raw)
                 val t = m?.let { g -> g.groupValues.let { clock.at(it[1].toInt(), it[2].toInt(), it[3].toInt(), it[4].toInt()) } }
                 scanMarkers(raw, t)
@@ -260,16 +252,16 @@ object LogDiag {
             val k = line.trim().substringBefore(':').trim()
             val v = line.trim().substringAfter(':').trim()
             when (k) {
-                "запрошенное разрешение" -> s.requested = v.substringBefore("; ответ:").trim()
-                "видео" -> FRAMES_RE.find(v)?.let { s.frames = it.groupValues[1].toInt() }
+                "requested resolution" -> s.requested = v.substringBefore("; answer:").trim()
+                "video" -> FRAMES_RE.find(v)?.let { s.frames = it.groupValues[1].toInt() }
                 "HU_INFO" -> HU_INFO_RE.find(v)?.let {
-                    val h = "${it.groupValues[1]} ${it.groupValues[2]}".trim().ifEmpty { "пустой HU_INFO" }
+                    val h = "${it.groupValues[1]} ${it.groupValues[2]}".trim().ifEmpty { "empty HU_INFO" }
                     hu[h] = (hu[h] ?: 0) + 1
                 }
             }
         }
 
-        /** true, если началось РЕЗЮМЕ (следующие строки с отступом - его поля). */
+        /** true if a SUMMARY started (the following indented lines are its fields). */
         private fun line(t: Long, body: String): Boolean {
             if (body.startsWith("AA ")) { aaLine(t, body); return false }
             if (body.startsWith("== ")) {
@@ -284,13 +276,13 @@ object LogDiag {
                 }
                 when {
                     body.startsWith("== USB_ACCESSORY_ATTACHED") -> lastAttach = t
-                    body.startsWith("== ГУ ПРОСИТ РАЗРЕШЕНИЕ:") -> cur?.requested = body.substringAfter(':').trim()
+                    body.startsWith("== HU REQUESTS RESOLUTION:") -> cur?.requested = body.substringAfter(':').trim()
                 }
                 return false
             }
-            if (body == "сессия: старт") {
+            if (body == "session: start") {
                 orphanOk = false
-                cur?.let { if (it.reason == null) it.reason = "без резюме" }
+                cur?.let { if (it.reason == null) it.reason = "no summary" }
                 val la = lastAttach
                 cur = if (la != null && t - la in 0..10_000) newSession(la) else newSession(t)
                 return false
@@ -311,18 +303,18 @@ object LogDiag {
         }
 
         private fun aaLine(t: Long, body: String) {
-            if (body.startsWith("AA TCP подключено") || body.startsWith("AA сессия установлена") && aa == null) {
+            if (body.startsWith("AA TCP connected") || body.startsWith("AA session established") && aa == null) {
                 aa = AaSess(t)
                 return
             }
-            if (body.startsWith("AA итог:")) {
+            if (body.startsWith("AA summary:")) {
                 AA_SUMMARY_RE.find(body)?.let { m ->
                     sessionFor(aa?.start ?: t)?.aaData?.add(m.groupValues[4].toInt())
                 }
                 aa = null
                 return
             }
-            if (body.startsWith("AA телефон закрыл соединение")) {
+            if (body.startsWith("AA the phone closed the connection")) {
                 ep("EOF")
                 if ("ByeBye" in body) return
                 val a = aa
@@ -330,7 +322,7 @@ object LogDiag {
                 if (a != null && a.cfg == 0 && a.vdata == 0 && ms != null && t - ms <= 5000) noGms++
                 return
             }
-            if (body.startsWith("AA завершаю: peer closed") && "EOF" !in body) { ep("peer closed"); return }
+            if (body.startsWith("AA ending: peer closed") && "EOF" !in body) { ep("peer closed"); return }
             val m = AA_MSG_RE.find(body) ?: return
             val (d, ch, _, msg) = m.destructured
             val a = aa
@@ -344,7 +336,7 @@ object LogDiag {
         }
     }
 
-    /** logs: (имя файла, текст) в хронологическом порядке. */
+    /** logs: (file name, text) in chronological order. */
     fun facts(logs: List<Pair<String, String>>, env: Env, rules: Rules): Pair<Map<String, Any?>, Map<String, Marker>> {
         val dg = Digest(rules.markers)
         for ((name, text) in logs) dg.feed(name, text)
@@ -382,13 +374,13 @@ object LogDiag {
 
     private fun near(a: List<Long>, b: List<Long>, ms: Long) = a.count { x -> b.any { kotlin.math.abs(x - it) <= ms } }
 
-    // ------------------------------------------------------------ правила по фактам
+    // ------------------------------------------------------------ rules over facts
 
     private val VER_RE = Regex("""(\d+)\.(\d+)(?:\.(\d+))?""")
 
     fun vtuple(v: String?): List<Int>? {
         val m = VER_RE.find(v ?: return null) ?: return null
-        if (m.range.first != 0) return null  // как re.match: версия с начала строки
+        if (m.range.first != 0) return null  // like re.match: version from the start of the line
         return m.groupValues.drop(1).map { it.toIntOrNull() ?: 0 }
     }
 
@@ -423,7 +415,7 @@ object LogDiag {
                 "<=" -> a <= b
                 ">" -> a > b
                 "<" -> a < b
-                else -> throw IllegalArgumentException("неизвестный оператор ${c.op}")
+                else -> throw IllegalArgumentException("unknown operator ${c.op}")
             }
         }
         return when (c.op) {
@@ -433,7 +425,7 @@ object LogDiag {
         }
     }
 
-    fun diagnose(f: Map<String, Any?>, found: Map<String, Marker>, rules: Rules, en: Boolean = false): List<Cause> {
+    fun diagnose(f: Map<String, Any?>, found: Map<String, Marker>, rules: Rules): List<Cause> {
         val hits = ArrayList<Pair<Cause, List<String>>>()
         val myVer = vtuple(f["version"] as? String)
         for (r in rules.rules) {
@@ -442,29 +434,29 @@ object LogDiag {
             if (r.none.any { check(it, f) }) continue
             var score = r.score
             for ((c, add) in r.boost) if (check(c, f)) score += add
-            var advice = (if (en) r.adviceEn else null) ?: r.advice
-            var steps = r.steps.map { Step((if (en) it.textEn else null) ?: it.text, it.action) }
+            var advice = r.advice
+            var steps = r.steps.map { Step(it.text, it.action) }
             r.fixedIn?.let { fixed ->
                 val fv = vtuple(fixed)
                 if (myVer != null && fv != null && cmpVer(myVer, fv) >= 0) continue
-                // без шагов в правиле сам совет становится вторым шагом, иначе экран показал бы только «обновитесь»
+                // with no steps in the rule the advice itself becomes the second step, otherwise the screen would show
+                // only "update"
                 if (steps.isEmpty()) steps = listOf(Step(advice, null))
-                steps = listOf(Step(if (en) "Update NewEra to $fixed or newer" else "Обновите NewEra до $fixed или новее", "update")) + steps
-                advice = (if (en) "Update NewEra to $fixed or newer (latest ${rules.latest}): this is fixed there. "
-                else "Обновите NewEra до $fixed или новее (последняя ${rules.latest}): там это исправлено. ") + advice
+                steps = listOf(Step("Update NewEra to $fixed or newer", "update")) + steps
+                advice = "Update NewEra to $fixed or newer (the latest is ${rules.latest}): this is fixed there. $advice"
             }
             val evidence = r.evidence.mapNotNull { k ->
                 found[k]?.takeIf { it.n > 0 }?.let { e -> "${e.first}" + if (e.n > 1) "  (×${e.n})" else "" }
             }
             val cause = Cause(
                 id = r.id,
-                title = (if (en) r.titleEn else null) ?: r.title,
+                title = r.title,
                 category = r.category,
                 score = minOf(score, 100),
                 advice = advice,
-                ask = (if (en) r.askEn else null) ?: r.ask,
+                ask = r.ask,
                 evidence = evidence,
-                what = (if (en) r.whatEn else null) ?: r.what,
+                what = r.what,
                 steps = steps,
             )
             hits.add(cause to r.suppresses)
@@ -473,11 +465,11 @@ object LogDiag {
         return hits.map { it.first }.filter { it.id !in suppressed }.sortedByDescending { it.score }
     }
 
-    fun run(logs: List<Pair<String, String>>, env: Env, rules: Rules, en: Boolean = false): Result {
+    fun run(logs: List<Pair<String, String>>, env: Env, rules: Rules): Result {
         val (f, found) = facts(logs, env, rules)
-        return Result(f, diagnose(f, found, rules, en))
+        return Result(f, diagnose(f, found, rules))
     }
 
-    /** Причины для показа (без заметок, не ниже порога, не больше SHOW). */
+    /** Causes to show (no notes, not below the threshold, at most SHOW). */
     fun top(causes: List<Cause>): List<Cause> = causes.filter { !it.isNote && it.score >= MIN_SCORE }.take(SHOW)
 }

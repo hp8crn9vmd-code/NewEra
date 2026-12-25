@@ -23,10 +23,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Surface -> OpenGL -> Surface: декодер AA рисует в SurfaceTexture, GL-нить копирует кадр на Surface входа
- * энкодера (копия на GPU, без ByteBuffer) и сама перерисовывает последний кадр, если новых нет idleRedrawMs.
- * Нужна потому, что встроенный KEY_REPEAT_PREVIOUS_FRAME_AFTER в Android повторяет кадр всего ~10 раз
- * (kRepeatLastFrameCount) и умолкает: на статичном экране AA через секунду ГУ остался бы без кадров.
+ * Surface -> OpenGL -> Surface: the AA decoder draws into a SurfaceTexture, the GL thread copies the frame to the
+ * encoder's input Surface (a GPU copy, no ByteBuffer) and itself redraws the last frame if there are no new ones for
+ * idleRedrawMs. Needed because Android's built-in KEY_REPEAT_PREVIOUS_FRAME_AFTER repeats a frame only ~10 times
+ * (kRepeatLastFrameCount) and goes quiet: on a static AA screen the HU would be left without frames after a second.
  */
 class GlRelay(
     private val outSurface: Surface,
@@ -34,11 +34,11 @@ class GlRelay(
     private val height: Int,
     private val idleRedrawMs: Long = 100,
     private val log: (String) -> Unit = {},
-    /** Размер исходного кадра AA (по умолчанию как выход) и вырезаемый из него прямоугольник. */
+    /** Source AA frame size (by default same as output) and the rectangle cut from it. */
     private val srcWidth: Int = width,
     private val srcHeight: Int = height,
     crop: VideoCrop = VideoCrop.NONE,
-    /** Целевая частота выхода: гейт не отдаёт кадр в энкодер чаще (0 = без ограничения). */
+    /** Target output rate: the gate does not pass frames to the encoder more often (0 = unlimited). */
     targetFps: Int = 0,
     limitHighFps: Boolean = false,
     preserveSourceTimestamps: Boolean = false,
@@ -58,7 +58,7 @@ class GlRelay(
     private var uMatrix = 0
     private val tm = FloatArray(16)
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
-        // x, y, u, v; кроп = центральный прямоугольник вместо всей текстуры (uSTMatrix применяется шейдером поверх)
+        // x, y, u, v; crop = a central rectangle instead of the whole texture (the shader applies uSTMatrix on top)
         put(floatArrayOf(
             -1f, -1f, crop.u0, crop.v0, 1f, -1f, crop.u1, crop.v0,
             -1f, 1f, crop.u0, crop.v1, 1f, 1f, crop.u1, crop.v1,
@@ -67,7 +67,7 @@ class GlRelay(
     }
     @Volatile private var haveFrame = false
 
-    // переход заглушка -> AA (зум-растворение), только GL-нить
+    // placeholder -> AA transition (zoom dissolve), GL thread only
     private var introProgram = 0
     private var iPos = 0
     private var iTex = 0
@@ -77,24 +77,30 @@ class GlRelay(
     private var iVideo = 0
     private var bannerTex = 0
     private var introArmed = false
-    /** Время первого кадра перехода (0 = ещё не нарисован). */
+    /** Time of the first transition frame (0 = not drawn yet). */
     private var introStartNs = 0L
 
-    /** Последний кадр в текстуре гейт пропустил и он ещё не показан: tick отдаст его, как только гейт откроется. Только GL-нить. */
+    /**
+     * The gate skipped the last frame in the texture and it is not shown yet: tick passes it as soon as the gate opens.
+     * GL thread only.
+     */
     private var skipped = false
     private var lastFreshNs = 0L
     @Volatile private var released = false
     private var lastDrawNs = 0L
     @Volatile private var initError: Throwable? = null
 
-    /** Сюда декодер выводит кадры. */
+    /** The decoder outputs frames here. */
     lateinit var inputSurface: Surface
         private set
 
     val fresh = AtomicLong()
     val redraws = AtomicLong()
 
-    /** Сколько свежих кадров AA гейт не пустил в энкодер сразу (показаны позже перерисовкой или заменены следующим). */
+    /**
+     * How many fresh AA frames the gate did not let into the encoder right away (shown later by a redraw or replaced by
+     * the next one).
+     */
     val gated = AtomicLong()
 
     val targetFps: Int get() = gate.targetFps
@@ -102,7 +108,7 @@ class GlRelay(
     val sourceTimeRejected: Long get() = sourceClock?.rejected ?: 0
     val sourceTimeClamps: Long get() = sourceClock?.monotonicClamps ?: 0
 
-    /** Целевая частота на лету, без пересоздания кодека. Любая нить. */
+    /** Target rate on the fly, without recreating the codec. Any thread. */
     fun setTargetFps(fps: Int) {
         gate.targetFps = fps
     }
@@ -119,14 +125,15 @@ class GlRelay(
             }
             latch.countDown()
         }
-        // при отказе освобождаем EGL и нить: окно EGL держит Surface энкодера, и запасной путь (декодер прямо в энкодер) к нему не подключится
+        // on failure EGL and the thread are released: the EGL window holds the encoder Surface, and the fallback path
+        // (decoder straight into the encoder) could not attach to it
         if (!latch.await(5, TimeUnit.SECONDS)) {
             stop()
-            throw IllegalStateException("GL-нить не поднялась")
+            throw IllegalStateException("the GL thread did not start")
         }
         initError?.let {
             stop()
-            throw IllegalStateException("инициализация GL: ${it.message}", it)
+            throw IllegalStateException("GL initialization: ${it.message}", it)
         }
         handler.postDelayed(tick, 20)
     }
@@ -135,12 +142,14 @@ class GlRelay(
         override fun run() {
             if (released) return
             if (haveFrame && introArmed) {
-                // переход: рисуем каждый период гейта, иначе на статичном AA анимация шла бы по 10 кадров в секунду
+                // transition: draw every gate period, otherwise on static AA the animation would run at 10 frames per
+                // second
                 if (drawGated()) redraws.incrementAndGet()
             } else if (haveFrame) {
                 val now = SystemClock.elapsedRealtimeNanos()
-                // перерисовка: статика (нет новых кадров idleRedrawMs) или последний кадр, который задержал гейт и за период новых не пришло
-                // (пока поток идёт, задержанный кадр заменяется свежим и tick его не трогает: частота выхода остаётся ровной)
+                // redraw: static content (no new frames for idleRedrawMs) or the last frame the gate held back with no
+                // new one during the period (while the stream flows, a held frame is replaced by a fresh one and tick
+                // does not touch it: the output rate stays even)
                 val idle = now - lastDrawNs >= idleRedrawMs * 1_000_000
                 val lateSkipped = skipped && now - lastFreshNs >= gate.periodNs()
                 if ((idle || lateSkipped) && drawGated()) redraws.incrementAndGet()
@@ -150,8 +159,9 @@ class GlRelay(
     }
 
     /**
-     * Переход с кадра заглушки в AA: первый кадр после вызова = заглушка целиком, дальше за INTRO_MS она
-     * увеличивается и тает, а AA под ней «отъезжает» с лёгкого зума на место. Bitmap после загрузки в GL освобождается.
+     * Transition from the placeholder frame to AA: the first frame after the call = the whole placeholder, then over
+     * INTRO_MS it grows and fades, while AA under it "pulls back" from a slight zoom into place. The Bitmap is released
+     * after upload to GL.
      */
     fun startIntro(banner: Bitmap) {
         if (released) return
@@ -190,19 +200,22 @@ class GlRelay(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         introArmed = true
         introStartNs = 0
-        log("GlRelay: переход заглушка -> AA взведён (${banner.width}x${banner.height})")
+        log("GlRelay: the placeholder -> AA transition is armed (${banner.width}x${banner.height})")
     }
 
-    /** Новая AA-сессия: старый кадр больше не повторять до первого нового. */
+    /** New AA session: do not repeat the old frame until the first new one. */
     fun clear() {
         haveFrame = false
     }
 
-    /** Кадр в энкодер только если гейт пускает; иначе он остаётся в текстуре (updateTexImage уже сделан) до следующей перерисовки. */
+    /**
+     * A frame goes to the encoder only if the gate lets it; otherwise it stays in the texture (updateTexImage already
+     * done) until the next redraw.
+     */
     private fun drawGated(fresh: Boolean = false): Boolean {
         if (!gate.shouldEmit(SystemClock.elapsedRealtimeNanos())) {
             skipped = true
-            if (fresh) gated.incrementAndGet()      // повторные отказы tick-а одного кадра не считаем
+            if (fresh) gated.incrementAndGet()      // repeated tick refusals of the same frame are not counted
             return false
         }
         val sourcePts = sourceClock?.presentationNs(System.nanoTime())
@@ -220,7 +233,8 @@ class GlRelay(
             try {
                 handler.removeCallbacks(tick)
                 st?.release()
-                // init() мог упасть до inputSurface: без проверки исключение пропустило бы освобождение EGL ниже
+                // init() may have failed before inputSurface: without the check the exception would skip the EGL
+                // release below
                 if (::inputSurface.isInitialized) inputSurface.release()
                 if (display != EGL14.EGL_NO_DISPLAY) {
                     EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
@@ -308,7 +322,7 @@ class GlRelay(
             val t = (now - introStartNs) / (INTRO_MS * 1_000_000f)
             if (t >= 1f) {
                 introArmed = false
-                log("GlRelay: переход заглушка -> AA завершён")
+                log("GlRelay: the placeholder -> AA transition is complete")
             } else {
                 GLES20.glUseProgram(introProgram)
                 GLES20.glUniform1f(iT, t)
@@ -348,7 +362,7 @@ class GlRelay(
             GLES20.glCompileShader(sh)
             val ok = IntArray(1)
             GLES20.glGetShaderiv(sh, GLES20.GL_COMPILE_STATUS, ok, 0)
-            check(ok[0] != 0) { "шейдер: ${GLES20.glGetShaderInfoLog(sh)}" }
+            check(ok[0] != 0) { "shader: ${GLES20.glGetShaderInfoLog(sh)}" }
             return sh
         }
         val p = GLES20.glCreateProgram()
@@ -357,20 +371,23 @@ class GlRelay(
         GLES20.glLinkProgram(p)
         val ok = IntArray(1)
         GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0)
-        check(ok[0] != 0) { "линковка: ${GLES20.glGetProgramInfoLog(p)}" }
+        check(ok[0] != 0) { "linking: ${GLES20.glGetProgramInfoLog(p)}" }
         return p
     }
 
     companion object {
         private const val EGL_RECORDABLE_ANDROID = 0x3142
 
-        /** Длительность перехода заглушка -> AA. Дольше - на низком CBR-битрейте растворение рассыпается на блоки. */
+        /**
+         * Duration of the placeholder -> AA transition. Longer - at low CBR bitrate the dissolve breaks into blocks.
+         */
         private const val INTRO_MS = 700L
 
-        // uT 0..1, e = ease-out cubic. AA: зум 1.08 -> 1 (кроп-координаты сжимаются к центру до uSTMatrix).
-        // Заглушка: зум 1 -> 1.35 и прозрачность 1 -> 0 (чуть быстрее зума, чтобы к концу не висела дымкой).
-        // uT общий для обоих шейдеров: точность обязана совпадать (GLSL ES), в вершинном по умолчанию highp, во
-        // фрагментном mediump - Mali (Exynos 9611) на этом падает при линковке, Adreno прощает. Явный mediump в обоих.
+        // uT 0..1, e = ease-out cubic. AA: zoom 1.08 -> 1 (crop coordinates shrink toward the center before uSTMatrix).
+        // Placeholder: zoom 1 -> 1.35 and opacity 1 -> 0 (slightly faster than the zoom, so it does not hang as a haze
+        // at the end). uT is shared by both shaders: the precision must match (GLSL ES), the vertex default is highp,
+        // the fragment one mediump - Mali (Exynos 9611) fails at link time on this, Adreno forgives. Explicit mediump
+        // in both.
         private const val INTRO_VERTEX = """
             uniform mat4 uSTMatrix;
             uniform mediump float uT;

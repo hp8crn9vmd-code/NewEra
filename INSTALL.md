@@ -1,6 +1,6 @@
 # Installing and activating NewEra
 
-Get a signed NewEra APK from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or the **NewEra-apk** artifact of a [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml).
+Get a signed NewEra APK from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or the **NewEra-release-apk** artifact of a [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml).
 
 Builds with Android package `com.newera.app` install alongside 0.0.27 and earlier builds that use `com.headswap.desk`. Complete setup in the new app. Settings, activation state and Drive Reserve are stored per installation. Activate access again after an update to the same package.
 

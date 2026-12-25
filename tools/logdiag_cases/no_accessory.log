@@ -1,4 +1,4 @@
-09:00:00.000 сканирование (старт activity)
-09:00:00.001 аксессуар не найден (getAccessoryList=null)
-09:00:00.010 AA selftest [jvc]: TLS in-memory OK TLSv1.3 TLS_AES_128_GCM_SHA256 клиентский сертификат принят сервером
-09:00:05.000 открыты настройки Android Auto
+09:00:00.000 USB state=WAITING_FOR_ACCESSORY (activity started): Phone ready. Waiting for USB CarLife
+09:00:00.001 USB state=WAITING_FOR_ACCESSORY (activity started): Phone ready. Waiting for USB CarLife
+09:00:00.010 AA selftest [jvc]: TLS in-memory OK TLSv1.3 TLS_AES_128_GCM_SHA256 the client certificate was accepted by the server
+09:00:05.000 Android Auto settings opened

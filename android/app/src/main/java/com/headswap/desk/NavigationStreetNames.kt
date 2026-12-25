@@ -3,7 +3,10 @@ package com.headswap.desk
 import com.headswap.desk.aa.NaviField6
 import com.headswap.desk.aa.NaviTurnInfo
 
-/** Normalize source text once; apply receiver presentation limits only at the TBT boundary. */
+/**
+ * Normalize source text once; apply receiver presentation limits only at the TBT boundary. Russian street names arrive
+ * from the navigator as is: their words for "street" and "avenue" are shortened to fit the cluster.
+ */
 internal object NavigationStreetNames {
     private const val OTHER_MAX_CODE_POINTS = 256
     private val ROAD_TYPE = Regex(

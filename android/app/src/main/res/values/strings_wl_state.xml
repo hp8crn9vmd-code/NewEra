@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Беспровод (бета, ветка B): состояние ожидания машины, пишет BridgeService в CarLifeState.wireless -->
+<!-- Wireless (beta, branch B): the state of waiting for the car, written by BridgeService to CarLifeState.wireless -->
 <resources>
     <string name="wl_state_waiting">waiting for the car over Wi-Fi (%1$s)</string>
     <string name="wl_state_no_hotspot">no hotspot: turn on the phone\'s Wi-Fi hotspot</string>
@@ -16,5 +16,5 @@
     <string name="wl_wifi_off_text">The car connects over Wi-Fi Direct: turn on Wi-Fi (no need to join a network) and turn off the hotspot. Tap to open Wi-Fi.</string>
     <string name="wl_usb_to_air_title">Cable disconnected</string>
     <string name="wl_usb_to_air_text">The car is near over Bluetooth, connecting wirelessly.</string>
-    <string name="wl_state_gave_up">the car did not connect within %1$d min</string>
+    <string name="wl_state_gave_up">the car did not connect within %1$s min</string>
 </resources>

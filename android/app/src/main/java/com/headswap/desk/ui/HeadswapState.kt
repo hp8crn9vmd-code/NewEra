@@ -10,7 +10,7 @@ import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.AaServerCheck
 import com.headswap.desk.aa.AaState
 
-/** Сводка состояния для главного экрана и уведомления. Чистая логика без Android: считается из Inputs. */
+/** State summary for the home screen and the notification. Pure logic without Android: calculated from Inputs. */
 enum class Phase { OFF, WAITING, CONNECTED, RECONNECTING, PARKED, ERROR }
 
 enum class StageState { DONE, ACTIVE, PAUSE, ERR, TODO, PEND }
@@ -30,7 +30,7 @@ data class HomeState(
     val title: UiText,
     val sub: UiText,
     val stages: List<Pair<UiText, Pair<StageState, UiText>>>,
-    /** Оставшиеся секунды grace (только RECONNECTING), иначе -1. */
+    /** Remaining seconds of grace (only RECONNECTING), otherwise -1. */
     val graceLeftS: Int,
     val graceTotalS: Int,
     val primary: PrimaryAction?,
@@ -45,36 +45,54 @@ class Inputs(
     val bridgeRunning: Boolean,
     val aaStatus: String,
     val protocolKnown: Boolean,
-    /** Сервер ГУ AA запущен по пробе при открытии экрана; null - не проверяли или проба не дала ответа. */
+    /**
+     * The AA head unit server is running, by the check made when the screen opened; null - not checked or the check
+     * gave no answer.
+     */
     val serverRunning: Boolean? = null,
-    /** Подключённая сессия закончилась (обрыв USB или «Стоп»), AA закрыта штатно: сервер ГУ должен был остаться. */
+    /**
+     * A connected session ended (a USB drop or "Stop"), AA was closed properly: the head unit server should have stayed
+     * up.
+     */
     val ended: Boolean,
     val graceLeftS: Int,
     val graceTotalS: Int,
     val usbAudio: Boolean,
-    /** Мост не стартует из-за настройки (нет сертификата head unit): текст для пользователя. */
+    /** The bridge does not start because of a setting (no head unit certificate): text for the user. */
     val setupError: UiText? = null,
-    /** Размер видео на ГУ («1280×720»): фактический режим сессии. */
+    /** Video size on the HU ("1280×720"): the actual mode of the session. */
     val videoRes: String = "1280×720",
-    /** Сессия идёт по Wi-Fi: CarLife и звук идут к ГУ по воздуху, кабеля нет. */
+    /** The session runs over Wi-Fi: CarLife and audio reach the HU over the air, there is no cable. */
     val wireless: Boolean = false,
-    /** Сколько мс подряд сервер ГУ отказывает (ECONNREFUSED) настоящим подключениям моста; 0 = не отказывает. */
+    /**
+     * For how many ms in a row the head unit server has refused (ECONNREFUSED) the bridge's real connections; 0 = it
+     * does not refuse.
+     */
     val refusedForMs: Long = 0,
-    /** Сколько попыток моста подряд принято по TCP без VERSION_RESPONSE (зависший сервер). */
+    /** How many bridge attempts in a row were accepted over TCP without VERSION_RESPONSE (a hung server). */
     val versionHangs: Int = 0,
-    /** Хоть раз установилась настоящая AA-сессия: сервер ГУ работал. Без этого «не отвечает» не показываем (новичку - «Запустите сервер ГУ»). */
+    /**
+     * A real AA session was established at least once: the head unit server worked. Without this "not responding" is
+     * not shown (a newcomer sees "Start the head unit server").
+     */
     val serverWorked: Boolean = false,
-    /** Отказ не в окне ~10 с после закрытия нашей сессии: на свежем старте моста сервер ГУ не запущен, ждать нечего. */
+    /**
+     * The refusal is outside the ~10 s window after our session closed: on a fresh start of the bridge the head unit
+     * server is not running, there is nothing to wait for.
+     */
     val refusedFresh: Boolean = false,
-    /** Идёт автопроба сервера ГУ (короткая сессия AA, ~1 с). */
+    /** An automatic check of the head unit server is running (a short AA session, ~1 s). */
     val serverChecking: Boolean = false,
 )
 
 object HomeLogic {
-    /** Отказ сервера ГУ короче этого - норма: после ByeBye AA снова слушает порт примерно через 6 с. */
+    /**
+     * A refusal of the head unit server shorter than this is normal: after ByeBye AA listens on the port again after
+     * about 6 s.
+     */
     const val REFUSED_DOWN_MS = 15_000L
 
-    /** Столько попыток подряд «TCP есть, VERSION_RESPONSE нет» - сервер завис. */
+    /** This many attempts in a row with "TCP but no VERSION_RESPONSE" - the server is hung. */
     const val HANGS_DOWN = 2
 
     val LABELS = listOf(
@@ -92,7 +110,8 @@ object HomeLogic {
         val connected = i.bridgeRunning && st.startsWith("bridge: AA -> CarLife")
         val refused = i.bridgeRunning && "waiting for head unit server" in st
         val total = if (i.graceTotalS > 0) i.graceTotalS else 8
-        // кабель есть, мост пробует подключиться, а сервер, который раньше работал, не отвечает на настоящие попытки
+        // there is a cable, the bridge is trying to connect, but the server, which used to work, does not answer real
+        // attempts
         val serverDown = i.bridgeRunning && i.serverWorked && (i.refusedForMs >= REFUSED_DOWN_MS || i.versionHangs >= HANGS_DOWN)
         return when {
             i.setupError != null && !i.bridgeRunning -> state(
@@ -126,7 +145,8 @@ object HomeLogic {
                     StageState.DONE to if (i.wireless) CARLIFE_WIFI else CARLIFE,
                     StageState.DONE to UiText.res(R.string.home_stage_connected),
                     StageState.DONE to UiText.raw(i.videoRes),
-                    // настройка «Звук через Headswap» (бывш. «Звук через USB») - это звук по каналу CarLife; без кабеля он идёт по Wi-Fi
+                    // the "Audio through Headswap" setting (formerly "Audio over USB") is audio over the CarLife
+                    // channel; without a cable it goes over Wi-Fi
                     if (i.usbAudio) StageState.DONE to UiText.raw(if (i.wireless) "Wi-Fi" else "USB")
                     else StageState.PEND to UiText.res(R.string.home_stage_off),
                 ),
@@ -139,9 +159,10 @@ object HomeLogic {
                 ),
             )
             serverDown -> serverDownState()
-            // «Запустите сервер ГУ» сразу, если сервер не работал, отказ не в окне после закрытия нашей сессии
-            // или проба сказала «отказ». Короткий отказ после ByeBye у работавшего сервера - норма,
-            // пока AA снова слушает; ждём как обычное подключение. Проба «запущен» - тоже просто «Подключаюсь»
+            // "Start the head unit server" right away if the server has not worked, the refusal is outside the window
+            // after our session closed, or the check said "refused". A short refusal after ByeBye from a server that
+            // worked is normal until AA listens again; wait as for a usual connection. A check result of "running" is
+            // also simply "Connecting"
             refused && i.serverRunning != true && (!i.serverWorked || i.refusedFresh || i.serverRunning == false) -> state(
                 Phase.OFF, Tone.PRI, HeroIcon.POWER, UiText.res(R.string.home_title_off),
                 UiText.res(R.string.home_sub_refused, TEXT_START_CHAIN),
@@ -183,12 +204,12 @@ object HomeLogic {
                 ),
                 notifText = UiText.res(R.string.home_title_checking),
             )
-            // проба не дала ответа или ещё не было: запущен ли сервер ГУ, не знаем
+            // the check gave no answer or has not been made: we do not know whether the head unit server is running
             else -> unknownState()
         }
     }
 
-    /** «Запустите сервер ГУ»: проба получила отказ или сервер завис. */
+    /** "Start the head unit server": the check got a refusal or the server is hung. */
     private fun offState() = state(
         Phase.OFF, Tone.PRI, HeroIcon.POWER, UiText.res(R.string.home_title_off), TEXT_START_CHAIN,
         listOf(
@@ -199,7 +220,7 @@ object HomeLogic {
         notifText = UiText.res(R.string.notif_server_off),
     )
 
-    /** «Проверьте сервер ГУ»: проба не дала ответа, ни «запущен», ни «не запущен» не утверждаем. */
+    /** "Check the head unit server": the check gave no answer, so claim neither "running" nor "not running". */
     private fun unknownState() = state(
         Phase.OFF, Tone.PRI, HeroIcon.POWER, UiText.res(R.string.home_title_unknown), UiText.res(R.string.home_sub_unknown),
         listOf(
@@ -211,8 +232,8 @@ object HomeLogic {
     )
 
     /**
-     * «Машина отключена»: мост сам штатно закрыл установленную сессию (ByeBye). Держится до нового кабеля.
-     * [serverKnownUp] - проба после поездки подтвердила, что сервер ГУ остался; иначе нейтральный текст.
+     * "Car disconnected": the bridge itself properly closed an established session (ByeBye). Stays until a new cable.
+     * [serverKnownUp] - a check after the trip confirmed that the head unit server stayed up; otherwise a neutral text.
      */
     private fun parkedState(serverKnownUp: Boolean) = state(
         Phase.PARKED, Tone.PRI, HeroIcon.CAR, UiText.res(R.string.home_title_parked),
@@ -225,7 +246,10 @@ object HomeLogic {
         notifText = UiText.res(if (serverKnownUp) R.string.notif_parked else R.string.notif_parked_unknown),
     )
 
-    /** «Сервер ГУ не отвечает»: настоящие подключения моста не получают ответа (отказ дольше REFUSED_DOWN_MS или HANGS_DOWN зависаний), нужно включить сервер снова. */
+    /**
+     * "The head unit server is not responding": the bridge's real connections get no answer (a refusal longer than
+     * REFUSED_DOWN_MS or HANGS_DOWN hangs), the server must be turned on again.
+     */
     private fun serverDownState() = state(
         Phase.ERROR, Tone.ERR, HeroIcon.ALERT, UiText.res(R.string.home_title_server_down), UiText.res(R.string.home_sub_server_down),
         listOf(
@@ -249,9 +273,9 @@ object HomeLogic {
 }
 
 /**
- * Наблюдаемая сводка (только чтение из CarLifeState/AaState + то, что сама знает UI-часть):
- * собирает Inputs и помнит переходы (оборвалась ли сессия, когда подключились, до какого момента держится grace).
- * Вызывается с главной нити: экраном и тикером уведомления.
+ * An observable summary (only reads CarLifeState/AaState plus what the UI part itself knows): collects Inputs and
+ * remembers transitions (whether the session dropped, when it connected, until when grace holds). Called from the main
+ * thread: by the screen and the notification ticker.
  */
 object HeadswapStatus {
     private var prevRunning = false
@@ -264,7 +288,10 @@ object HeadswapStatus {
 
     private val graceRe = Regex("""kept alive for\s+(\d+)\s*s""")
 
-    /** Пользователь нажал «Открыть Android Auto» (идёт включать сервер ГУ): снимаем «Машина отключена». Запущен ли сервер, скажет проба при возврате на экран. */
+    /**
+     * The user tapped "Open Android Auto" (going to turn the head unit server on): clear "Car disconnected". The check
+     * on returning to the screen will tell whether the server is running.
+     */
     fun markServerRequested() {
         ended = false
         AaServerCheck.forgetAuto()
@@ -281,7 +308,7 @@ object HeadswapStatus {
             ended = false
             sawConnected = false
             connectedSince = 0
-            AaServerCheck.forgetAuto()      // после поездки сервер мог упасть: итог пробы до неё больше не верен
+            AaServerCheck.forgetAuto()      // after a trip the server may have crashed: the check result from before it is no longer valid
         }
         if (connectedNow || reconnectingNow) sawConnected = true
         if (connectedNow) {
@@ -305,7 +332,8 @@ object HeadswapStatus {
         prevRunning = running
 
         val aaPrefs = AaPrefs(ctx)
-        // AaConnector знает об установленных сессиях только в процессе; признак запоминаем, чтобы пережить перезапуск приложения
+        // AaConnector knows about established sessions only within the process; the flag is stored so that it survives
+        // an app restart
         if (AaState.serverFailures.worked && !aaPrefs.serverWorked) aaPrefs.serverWorked = true
         val serverWorked = aaPrefs.serverWorked
         val left = if (graceDeadline > 0) ((graceDeadline - now + 999) / 1000).toInt() else -1
@@ -319,7 +347,7 @@ object HeadswapStatus {
             graceLeftS = left,
             graceTotalS = graceTotalS,
             usbAudio = aaPrefs.usbAudio,
-            // известный текст нет-сертификата подменяем ресурсом, остальные ошибки показываем как есть
+            // the known "no certificate" text is replaced with a resource, other errors are shown as is
             setupError = AaState.setupError?.let { if (it == AaCreds.MISSING_TEXT) UiText.res(R.string.home_err_no_cert) else UiText.raw(it) },
             videoRes = (CarLifeState.videoMode ?: aaPrefs.videoGeometry.effective(aaPrefs.transcode)).outLabel,
             wireless = CarLifeState.wirelessSession,
@@ -332,7 +360,7 @@ object HeadswapStatus {
 
     fun current(ctx: Context): HomeState = HomeLogic.compute(inputs(ctx))
 
-    /** Подключён ли USB-аксессуар (для подсказок на экране). */
+    /** Whether the USB accessory is connected (for the hints on the screen). */
     fun accessoryPresent(ctx: Context): Boolean =
         ctx.getSystemService(UsbManager::class.java).accessoryList?.isNotEmpty() == true
 }

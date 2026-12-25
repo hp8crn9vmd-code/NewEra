@@ -76,7 +76,6 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
     @Volatile private var firstFrame = false
     @Volatile private var established = false
     @Volatile private var failure: String? = null
-    @Volatile private var generationStartedAt = 0L
     private var phonePowerPending = false // Guarded by stateLock.
     private val death = IBinder.DeathRecipient {
         EmbeddedSessionRegistry.producerStopped(this)
@@ -101,7 +100,10 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
             // A disconnect callback is not proof that the producer process died.
             fail(helperUnavailableMessage(), Failure.HELPER_UNAVAILABLE)
         }
-        override fun onNullBinding(name: ComponentName) { connected.countDown(); fail("Shizuku didn't start the desktop service") }
+        override fun onNullBinding(name: ComponentName) {
+            fail("Shizuku didn't start the desktop service", Failure.HELPER_UNAVAILABLE)
+            connected.countDown()
+        }
     }
 
     override fun start() {
@@ -121,17 +123,20 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         }
         main.post {
             if (!stopping.get()) try {
-                check(DexPrivilegeAccess.isReady(context)) { "Open Shizuku, start the service and grant NewEra access" }
+                val access = DexPrivilegeAccess.status(context)
+                check(access == DexPrivilegeAccess.Status.READY) { bindFailureMessage(access) }
                 bindRequested = true
                 Shizuku.bindUserService(args, connection)
-            } catch (e: Exception) { connected.countDown(); fail(e.message ?: "Shizuku unavailable") }
+            } catch (e: Exception) {
+                fail(e.message ?: "Shizuku unavailable", Failure.HELPER_UNAVAILABLE)
+                connected.countDown()
+            }
         }
         try { watchdog.scheduleWithFixedDelay({
             if (!stopping.get()) try {
                 core.tick()
                 core.desktopVideoError?.let { fail(it) }
-                if (generationStartedAt != 0L && !firstFrame &&
-                    System.nanoTime() - generationStartedAt > TimeUnit.SECONDS.toNanos(30)) {
+                if (!firstFrame && core.desktopFirstFrameOverdue()) {
                     fail("The desktop didn't send the first frame within 30 seconds")
                 }
             } catch (e: Exception) { fail(e.message ?: "Desktop error") }
@@ -144,9 +149,12 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         if (stopping.get()) return
         this.generation = generation
         firstFrame = false
-        generationStartedAt = System.nanoTime()
         try {
-            check(connected.await(12, TimeUnit.SECONDS)) { "Shizuku didn't respond within 12 seconds" }
+            // The first start of a Shizuku user service can take well over ten seconds on a slow phone.
+            if (!connected.await(30, TimeUnit.SECONDS)) {
+                fail(bindFailureMessage(DexPrivilegeAccess.status(context)), Failure.HELPER_UNAVAILABLE)
+                return
+            }
             check(!stopping.get()) { "Connection stopped" }
             val remote = checkNotNull(service) { "Shizuku service unavailable" }
             val prefs = DexPrefs(context)
@@ -209,7 +217,6 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
             (queued as? Future<*>)?.cancel(false)
         }
         firstFrame = false
-        generationStartedAt = 0
         DexState.running = false
         DexState.displayId = -1
         DexState.independentPhoneLock = null
@@ -441,6 +448,14 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
     private fun helperUnavailableMessage(): String =
         if (DexPrivilegeAccess.isReady(context)) "The desktop service ended; Shizuku is available"
         else "Shizuku server unavailable. Start Shizuku and reconnect"
+
+    private fun bindFailureMessage(access: DexPrivilegeAccess.Status): String = when (access) {
+        DexPrivilegeAccess.Status.READY -> "Shizuku is running but didn't start the desktop service. Restart Shizuku and reconnect"
+        DexPrivilegeAccess.Status.PERMISSION_REQUIRED, DexPrivilegeAccess.Status.DENIED_PERMANENTLY ->
+            "Allow NewEra in Shizuku: Authorized applications"
+        DexPrivilegeAccess.Status.NOT_INSTALLED, DexPrivilegeAccess.Status.NOT_RUNNING ->
+            "Open Shizuku, start the service and reconnect"
+    }
 
     private fun failureKind(error: Throwable): Failure =
         if (error is DeadObjectException || error.cause is DeadObjectException) Failure.HELPER_UNAVAILABLE else Failure.OTHER

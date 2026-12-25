@@ -6,11 +6,15 @@ import kotlin.math.roundToInt
 /** road is the next manoeuvre's street from a known navigation field, or empty; never an instruction fallback. */
 internal data class ClusterNavigationHint(val nextTurn: Int, val road: String, val distanceMeters: Int?, val timeSeconds: Int? = null)
 
-/** CarLife accepts a manoeuvre enum, not free text. Unknown directions stay unknown. */
+/**
+ * CarLife accepts a manoeuvre enum, not free text. Unknown directions stay unknown. The Russian words are the phrases
+ * Russian navigators (Yandex) put in their notifications: they are matched, never shown.
+ */
 internal object NavigationHintParser {
     private val distance = Regex("""(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?)\s*(километр(?:а|ов)?|метр(?:а|ов)?|км|м|kilomet(?:er|re)s?|met(?:er|re)s?|km|m|mi|miles?|ft|feet|yd|yards?)(?![\p{L}/])""", RegexOption.IGNORE_CASE)
     private val durationOrTotal = Regex("""(?:осталось|до (?:конца|финиша|прибытия|места назначения)|remaining|to destination)""", RegexOption.IGNORE_CASE)
-    // Not \b: since JDK 19 it only treats ASCII letters as word characters, so "затем\b" never matched.
+    // Not \b: since JDK 19 it only treats ASCII letters as word characters, so a pattern ending in a Russian word and
+    // \b never matched.
     private val nextInstruction = Regex("""(?:,?\s*затем(?!\p{L})|,?\s*(?:and\s+)?then(?!\p{L}))""", RegexOption.IGNORE_CASE)
     private val commands = listOf(
         """(?:развернитесь|разворот|(?:make a |take a )?u[- ]turn)""" to AaMeta.T_BACK,

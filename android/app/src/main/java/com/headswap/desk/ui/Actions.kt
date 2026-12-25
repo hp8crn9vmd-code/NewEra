@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import com.headswap.desk.MainActivity
-import com.headswap.desk.AppLocale
 import com.headswap.desk.AppLog
 import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
@@ -32,8 +31,8 @@ import com.headswap.desk.link.car.CarLifeConnectionMode
 import com.headswap.desk.link.car.WirelessPrefs
 
 /**
- * Действия, которые раньше жили прямо в MainActivity (кнопки UI и команды intent):
- * сканирование USB, старт/стоп сервиса моста, запуск сервера ГУ, диагностика.
+ * Actions that used to live directly in MainActivity (UI buttons and intent commands):
+ * USB scan, bridge service start/stop, HU server start, diagnostics.
  */
 object Actions {
     private const val AA_PACKAGE = "com.google.android.projection.gearhead"
@@ -252,14 +251,14 @@ object Actions {
             autoConnect.stop()
             detachedIdle.explicitConnect() // Keep explicit Stop distinct from passive detached idle.
         }
-        AppLog.i(if (userInitiated) "кнопка Стоп" else "остановка для восстановления подключения")
+        AppLog.i(if (userInitiated) "Stop button" else "stopped to restore the connection")
         val serviceRequested = BridgeService.alive || usbGate.isStarting
         usbGate.reset() // Any outstanding system USB permission callback is now stale.
         publish(UsbScanState.WAITING_FOR_ACCESSORY, "Connection stopped", "stop")
         if (serviceRequested) ctx.startForegroundService(Intent(ctx, BridgeService::class.java).setAction(BridgeService.ACTION_STOP))
     }
 
-    /** Самопроверка сертификатов AA и TLS без сети: результат в лог и AaState.selftest. */
+    /** Offline self-check of the AA certificates and TLS: the result goes to the log and AaState.selftest. */
     fun aaSelftest(ctx: Context) {
         val app = ctx.applicationContext
         Thread({ AaCreds.selfTest(app) }, "aa-selftest").start()
@@ -267,23 +266,23 @@ object Actions {
 
     fun transcodeTest(ctx: Context, opts: String) = TranscodeSelfCheck.run(ctx, opts)
 
-    /** Настройки Android Auto (сервер ГУ): HyperOS прячет их из системных настроек. */
+    /** Android Auto settings (head unit server): HyperOS hides them from the system settings. */
     fun openAaSettings(ctx: Context) {
         try {
             ctx.startActivity(
                 Intent().setComponent(ComponentName(AA_PACKAGE, AA_SETTINGS_ACTIVITY))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-            AppLog.i("открыты настройки Android Auto")
+            AppLog.i("Android Auto settings opened")
         } catch (e: Exception) {
-            AppLog.e("не открыть настройки Android Auto", e)
-            Toast.makeText(ctx, AppLocale.wrap(ctx).getString(R.string.act_open_aa_failed, "${e.javaClass.simpleName}: ${e.message}"), Toast.LENGTH_LONG).show()
+            AppLog.e("could not open the Android Auto settings", e)
+            Toast.makeText(ctx, ctx.getString(R.string.act_open_aa_failed, "${e.javaClass.simpleName}: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
     /**
-     * Кнопка «Открыть Android Auto» на главном экране и в онбординге: сервер ГУ включает пользователь сам
-     * (⋮ → «Вкл. сервер головного устр-ва»), поэтому только снимаем «Машина отключена» и открываем настройки AA.
+     * The "Open Android Auto" button on the home screen and in onboarding: the user turns the head unit server on (⋮ →
+     * "Start head unit server"), so only clear "Car disconnected" and open the AA settings.
      */
     fun startServerFromUi(ctx: Context) {
         HeadswapStatus.markServerRequested()
@@ -291,27 +290,27 @@ object Actions {
     }
 
     /**
-     * Ручная проба сервера ГУ («Для разработчиков»): одна попытка полным рукопожатием, итог тостом и строками SRVCHECK в лог.
-     * Только без моста и USB: проба сбивает Android Auto. На состояние главного экрана не влияет.
+     * A manual check of the head unit server ("For developers"): one attempt with a full handshake, the result as a
+     * toast and SRVCHECK lines in the log. Only without the bridge and USB: the check disturbs Android Auto. It does
+     * not affect the home screen state.
      */
     fun checkServer(ctx: Context) {
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
         fun toast(text: String) = main.post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
-        val str = AppLocale.wrap(app)
         val refusal = AaServerCheck.start(app) { result, detail ->
             toast(
                 when (result) {
-                    ProbeResult.ALIVE -> str.getString(R.string.dev_check_server_alive)
-                    ProbeResult.REFUSED -> str.getString(R.string.dev_check_server_refused)
-                    ProbeResult.HUNG -> str.getString(R.string.dev_check_server_hung)
-                    ProbeResult.ERROR -> str.getString(R.string.dev_check_server_error, detail ?: "?")
+                    ProbeResult.ALIVE -> app.getString(R.string.dev_check_server_alive)
+                    ProbeResult.REFUSED -> app.getString(R.string.dev_check_server_refused)
+                    ProbeResult.HUNG -> app.getString(R.string.dev_check_server_hung)
+                    ProbeResult.ERROR -> app.getString(R.string.dev_check_server_error, detail ?: "?")
                 },
             )
         }
         if (refusal != null) {
             toast(
-                str.getString(
+                app.getString(
                     when (refusal) {
                         ManualServerCheck.Refusal.BRIDGE -> R.string.dev_check_server_bridge
                         ManualServerCheck.Refusal.USB -> R.string.dev_check_server_usb
@@ -324,6 +323,6 @@ object Actions {
 
     /** Legacy AA diagnostics entry; this fork never records microphone audio. */
     fun micTest(ctx: Context) {
-        AppLog.i("HeadSwap DeX: запись микрофона не поддерживается")
+        AppLog.i("HeadSwap DeX: microphone recording is not supported")
     }
 }
