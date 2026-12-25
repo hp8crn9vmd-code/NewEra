@@ -198,8 +198,16 @@ internal class ReserveCard(
                     val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Reward video diagnostics", report))
                 }
-                // Loads each ad type without showing it: tells missing reward demand from an integration fault.
-                .setNegativeButton("Run fill test") { _, _ -> diagnostics.post { controller.runFillTest() } }
+                // Load-only tests: NewEra's own path, or Start.io exactly as its official demo in a separate process.
+                .setNegativeButton("Fill tests") { _, _ ->
+                    android.app.AlertDialog.Builder(activity)
+                        .setTitle("Fill tests · load only, no reward")
+                        .setItems(arrayOf("NewEra path", "Official Start.io setup (separate process)")) { _, which ->
+                            diagnostics.post { if (which == 0) controller.runFillTest() else controller.runOfficialProbe() }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
                 .show()
         }
         addView(diagnostics, LayoutParams(-1, -2).apply { topMargin = dp(8) })
