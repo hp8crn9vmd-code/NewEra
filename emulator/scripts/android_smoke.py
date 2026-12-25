@@ -43,6 +43,17 @@ def button(label, wait=40, click=True):
     raise AssertionError(f"Missing Android UI element: {label}. On the screen: {seen}")
 
 
+def start_demo():
+    # The first tap can come before the picture area exists. The app then says so, and a user taps again.
+    for attempt in range(3):
+        button("Demo")
+        try:
+            return button("Local demo", click=False)
+        except AssertionError as missing:
+            print(f"Demo, attempt {attempt + 1}: {missing}")
+    raise AssertionError("The demo did not start")
+
+
 def access_units():
     # Generated from a solid 640×360 color with libx264 and one AUD per frame.
     # Keeping the small fixture avoids an FFmpeg runtime dependency on the runner.
@@ -105,8 +116,7 @@ def run(apk, evidence):
     adb("shell", "settings", "put", "system", "screen_off_timeout", "600000")
     adb("install", "-r", str(apk), timeout=90)
     adb("shell", "am", "start", "-W", "-n", "com.newera.emulator/.MainActivity", timeout=40)
-    button("Demo")
-    button("Local demo", click=False)
+    start_demo()
     evidence.joinpath("demo.png").write_bytes(adb("exec-out", "screencap", "-p"))
     button("Disconnect")
 
@@ -159,7 +169,11 @@ if __name__ == "__main__":
     finally:
         evidence.mkdir(parents=True, exist_ok=True)
         try:
-            evidence.joinpath("logcat.txt").write_bytes(adb("logcat", "-d", "-t", "2000"))
+            log = adb("logcat", "-d", "-t", "2000")
+            evidence.joinpath("logcat.txt").write_bytes(log)
+            if sys.exc_info()[0]:
+                wanted = re.compile(rb"com\.newera\.emulator|FATAL|ANR in|not responding")
+                print(b"\n".join([line for line in log.splitlines() if wanted.search(line)][-60:]).decode(errors="replace"))
             evidence.joinpath("last.png").write_bytes(adb("exec-out", "screencap", "-p"))
         except subprocess.SubprocessError:
             pass

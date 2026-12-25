@@ -8,6 +8,7 @@
     <string name="connecting">Opening connection…</string>
     <string name="negotiating">Negotiating video with the phone…</string>
     <string name="streaming">%1$s connected · %2$d × %3$d · %4$d fps</string>
+    <string name="display_not_ready">The display is still starting. Try again.</string>
     <string name="disconnected">Disconnected</string>
     <string name="ip_address">Phone IP address</string>
     <string name="wifi_help">CarLife only. Turn on CarLife Wi-Fi waiting on the phone and connect both devices to the same network. ICCOA CarLink works over USB.</string>
