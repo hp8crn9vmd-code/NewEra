@@ -635,6 +635,53 @@ class AaBridgeCoreTest {
 
     private fun pts(vararg p: Int) = p.toList().chunked(3).map { TouchPoint(it[0], it[1], it[2]) }
 
+    /** Some HUs repeat DOWN while the finger is still on the screen; the drag must go on. */
+    @Test
+    fun repeatedDownCannotSplitAnActiveDrag() {
+        val peer = FakePeer()
+        core.peer = peer
+        core.onCarlifeTouch(0, 50, 50)
+        core.onCarlifeTouch(0, 50, 50)
+        now += 4000
+        core.onCarlifeTouch(0, 53, 54)
+        core.onCarlifeTouch(2, 60, 70)
+        core.onCarlifeTouch(0, 50, 50)
+        core.onCarlifeTouch(1, 60, 70)
+        core.onCarlifeTouch(0, 50, 50)
+        core.onCarlifeTouch(1, 50, 50)
+        assertEquals(
+            listOf(Triple(0, 50, 50), Triple(2, 53, 54), Triple(2, 60, 70), Triple(1, 60, 70), Triple(0, 50, 50), Triple(1, 50, 50)),
+            peer.touches.toList(),
+        )
+    }
+
+    @Test
+    fun moveAndUpWithoutAFingerDownAreIgnored() {
+        val peer = FakePeer()
+        core.peer = peer
+        core.onCarlifeTouch(2, 10, 10)
+        core.onCarlifeTouch(261, 10, 10, 50, 50)
+        core.onCarlifeTouch(1, 10, 10)
+        assertTrue(peer.events.isEmpty())
+    }
+
+    @Test
+    fun changingTheReceiverOrTheVideoSizeReleasesTheDesktopFinger() {
+        val first = FakePeer()
+        val second = FakePeer()
+        core.peer = first
+        core.desktopInputEnabled = true
+        core.onCarlifeTouch(0, 100, 100)
+        core.peer = second
+        assertEquals(Triple(3, 0, pts(0, 100, 100)), first.events.last())
+        core.onCarlifeTouch(2, 110, 110)                               // the rest of the old gesture
+        core.onCarlifeTouch(1, 110, 110)
+        assertTrue(second.events.isEmpty())
+        core.onCarlifeTouch(0, 20, 20)
+        core.videoMode = VideoMode.entries.first { it != core.videoMode }
+        assertEquals(listOf(0, 3), second.events.map { it.first })
+    }
+
     @Test
     fun pinchSecondFingerUpFirst() {
         val peer = FakePeer()
@@ -1145,25 +1192,28 @@ class AaBridgeAudioTest {
     }
 
     @Test
-    fun carlifeStartAfterPauseResetsInit() {
+    fun videoPauseAndResumeKeepMusicWithoutAnotherInit() {
         core.onCarlifeStart()
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 1)
         core.onCarlifePause()
-        core.onCarlifeStart()
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 2)
-        assertEquals(listOf(0x30001, 0x30006, 0x30001, 0x30006), link.audio.map { it.type })
+        core.onCarlifeStart()
+        core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 3)
+        assertEquals(listOf(0x30001, 0x30006, 0x30006, 0x30006), link.audio.map { it.type })
+        assertEquals(listOf(3 to 1), link.modules.toList())
     }
 
     @Test
-    fun carlifeStartAfterPauseFlushesPendingTtsStop() {
-        // h482: the prompt ended on the HU screen, START came before 1500 ms - TTS_STOP was lost, music was muted
+    fun videoResumeKeepsPendingTtsStopUntilItsOwnDeadline() {
+        // h482: the prompt ended on the HU screen, START came before 1500 ms - TTS_STOP was lost, music was muted. The
+        // resumed picture must neither lose the STOP nor cut the end of the prompt.
         core.onCarlifeStart()
         core.onCarlifePause()
         core.onAudioData(AapMessages.CH_AUDIO_SPEECH, pcm(100), 1)
         core.onAudioStop(AapMessages.CH_AUDIO_SPEECH)
         timers.advance(800)
         core.onCarlifeStart()
-        assertEquals(4 to 0x40002, link.audio.last().let { it.chan to it.type })
+        assertEquals(0, link.audio.count { it.type == 0x40002 })
         timers.advance(1500)
         assertEquals(1, link.audio.count { it.type == 0x40002 })
     }

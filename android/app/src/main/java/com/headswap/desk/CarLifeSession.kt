@@ -256,6 +256,7 @@ class CarLifeSession(
         }
         CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
         every("statistics", 1000, 1000) { tick() }
+        if (cfg.desktopVideo != null) every("sound", 20, 20) { desktopAv.drainDueAudio() }
         every("PAUSE heartbeat", PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS) { pauseHeartbeat() }
         every("bitrate", 1000, BITRATE_POLL_MS) { adaptBitrate() }
         every("Mobis keepalive", MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS) { mobisKeepalive() }
@@ -645,7 +646,7 @@ class CarLifeSession(
             Msg.VIDEO_ENCODER_START -> onVideoStart()
             Msg.VIDEO_ENCODER_PAUSE -> {
                 paused = true
-                desktopAv.reset(false)
+                desktopAv.videoActive(false)
                 desktopVideoDelivery.pause()
                 if (pauseHeartbeatHu) { // first heartbeat right away; Desay over USB - as before, after 2 s
                     lastVideoTx = 0L
@@ -870,7 +871,7 @@ class CarLifeSession(
 
     /** START: the AA gate is reset, the stub (if active) starts with SPS+PPS+IDR. */
     @Synchronized private fun onVideoStart() {
-        if (!carlifeStarted || paused) desktopAv.reset(true)
+        if (!carlifeStarted || paused) desktopAv.videoActive(true)
         paused = false
         desktopVideoDelivery.start(SystemClock.elapsedRealtime())
         if (pendingW <= 0) {
@@ -950,6 +951,7 @@ class CarLifeSession(
     }
 
     override val isAir: Boolean get() = air
+    override val repeatAvcParameterSets: Boolean get() = cfg.desktopVideo != null
 
     override fun sendVideoTakeover(payload: ByteArray): Boolean = sendVideoTakeoverAt(payload, null)
 

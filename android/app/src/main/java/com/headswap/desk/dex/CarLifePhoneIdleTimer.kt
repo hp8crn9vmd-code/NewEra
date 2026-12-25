@@ -88,8 +88,9 @@ internal class CarLifePhoneIdleTimer(
         if (eligible()) {
             // The request is asynchronous: "busy" can last several seconds before the
             // panel lease acquires its own wake lock. Keep the unlocked USB session awake
-            // throughout the handoff, recovery and clock retries.
-            guard.acquire(5_000)
+            // throughout the handoff and recovery. While the activity clock is unreadable nothing here
+            // could ever turn the panel off, so the phone's own screen timeout stays in charge.
+            if (clockFailures == 0) guard.acquire(5_000)
             if (DexState.phoneScreenOff || DexState.phoneScreenBusy) {
                 armedAt = now
                 nextProbe = now + timeout
@@ -117,6 +118,7 @@ internal class CarLifePhoneIdleTimer(
                 if (selectedTimeout != prefs.phoneIdleTimeout) { refresh(); return@post }
                 val now = SystemClock.uptimeMillis()
                 if (activity == null) {
+                    releaseGuard()
                     if (clockFailures == 0) AppLog.i("DESKTOP PANEL TIMER: activity clock unavailable; will retry", false)
                     nextProbe = now + minOf(30_000L, 2_000L shl clockFailures.coerceAtMost(4))
                     clockFailures = (clockFailures + 1).coerceAtMost(4)

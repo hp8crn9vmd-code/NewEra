@@ -78,7 +78,6 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
     @Volatile private var firstFrame = false
     @Volatile private var established = false
     @Volatile private var failure: String? = null
-    @Volatile private var generationStartedAt = 0L
     private val death = IBinder.DeathRecipient {
         if (nativeHasStopped()) EmbeddedSessionRegistry.producerStopped(this)
         serviceDied.countDown()
@@ -133,7 +132,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
             connected.countDown()
             fail(helperUnavailableMessage(), Failure.HELPER_UNAVAILABLE)
         }
-        override fun onNullBinding(name: ComponentName) { connected.countDown(); fail("Desktop service unavailable. Activate access from a computer") }
+        override fun onNullBinding(name: ComponentName) { fail("Desktop service unavailable. Activate access from a computer"); connected.countDown() }
     }
 
     override fun start() {
@@ -158,15 +157,14 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
                     .putExtras(Bundle().apply { putBinder(DelegatedInputGateway.EXTRA_BINDER, inputGateway) })
                 bindRequested = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
                 check(bindRequested) { "Android didn't start the desktop service" }
-            } catch (e: Exception) { connected.countDown(); fail(e.message ?: "Access from computer unavailable") }
+            } catch (e: Exception) { fail(e.message ?: "Access from computer unavailable"); connected.countDown() }
         }
         try { watchdog.scheduleWithFixedDelay({
             if (!stopping.get()) try {
                 check(DelegatedDesktopAccess.isReady(context)) { "Access ended. Connect the phone to a computer to reactivate" }
                 core.tick()
                 core.desktopVideoError?.let { fail(it) }
-                if (generationStartedAt != 0L && !firstFrame &&
-                    System.nanoTime() - generationStartedAt > TimeUnit.SECONDS.toNanos(30)) {
+                if (!firstFrame && core.desktopFirstFrameOverdue()) {
                     fail("The desktop didn't send the first frame within 30 seconds")
                 }
             } catch (e: Exception) { fail(e.message ?: "Desktop error") }
@@ -179,7 +177,6 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
         if (stopping.get()) return
         this.generation = generation
         firstFrame = false
-        generationStartedAt = System.nanoTime()
         try {
             check(connected.await(12, TimeUnit.SECONDS)) { "The desktop service didn't respond within 12 seconds" }
             check(!stopping.get()) { "Connection stopped" }
@@ -263,7 +260,6 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
             (queued as? Future<*>)?.cancel(false)
         }
         firstFrame = false
-        generationStartedAt = 0
         DexState.running = false
         DexState.displayId = -1
         val remote = service

@@ -542,6 +542,14 @@ class AaTranscoder(
         try {
             while (running) {
                 val idx = c.dequeueOutputBuffer(info, 50_000)
+                if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    // Some encoders publish SPS/PPS only here, without a CODEC_CONFIG buffer
+                    val csd = listOf("csd-0", "csd-1").mapNotNull { c.outputFormat.getByteBuffer(it) }.map { b ->
+                        val copy = b.duplicate()
+                        ByteArray(copy.remaining()).also(copy::get)
+                    }
+                    if (csd.size == 2) out.onEncoderConfig(AnnexB.normalize(AnnexB.glue(csd[0], csd[1])))
+                }
                 if (idx >= 0) {
                     val buf = c.getOutputBuffer(idx)
                     if (buf != null && info.size > 0) {

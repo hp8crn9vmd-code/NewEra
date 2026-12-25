@@ -131,6 +131,7 @@ class DesktopAudioCapture(context: Context) {
         var started = false
         var failure: Throwable? = null
         try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
             // AudioService propagates new delegated grants to its native permission cache asynchronously.
             for (attempt in 0..2) {
                 if (capture.cancelled.get()) return

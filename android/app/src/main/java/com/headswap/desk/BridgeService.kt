@@ -1346,7 +1346,9 @@ class BridgeService : Service() {
                 access.useShizuku -> ShizukuDexConnector(applicationContext, core) { reason ->
                     main.post { ref[0]?.let { onDesktopSourceFailed(it, reason) } }
                 }
-                else -> DexConnector(applicationContext, core)
+                else -> DexConnector(applicationContext, core) {
+                    main.post { ref[0]?.let { onDesktopSourceFailed(it, ShizukuDexConnector.Failure.OTHER) } }
+                }
             }
             AppLog.i("DEX: video ${mode.outW}x${mode.outH} over CarLife; USB playback audio opt-in; the CarLife microphone is not forwarded")
             val h = BridgeHost(core, conn, scheduler, log, previous = previous, onTornDown = {

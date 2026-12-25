@@ -32,6 +32,9 @@ interface CarlifeLink {
     /** Link over the air (6 TCP sockets), not USB / tcp-debug. */
     val isAir: Boolean get() = false
 
+    /** Whether later key frames must carry SPS/PPS too: a decoder that was reset cannot start without them. */
+    val repeatAvcParameterSets: Boolean get() = false
+
     /** The current placeholder frame (null = none): transcoding starts its fade into the AA picture from it. */
     fun placeholderSnapshot(): android.graphics.Bitmap? = null
 
@@ -136,8 +139,10 @@ class AaBridgeCore(
     @Volatile var peer: AaPeer? = null
         set(v) {
             synchronized(touchLock) {
-                field = v
-                fingers.clear()
+                if (field !== v) {
+                    cancelTouch()                  // the old receiver must not be left with a finger down
+                    field = v
+                }
             }
             v?.sendNightMode(huTheme == THEME_DARK)
         }
@@ -181,6 +186,12 @@ class AaBridgeCore(
      * here.
      */
     @Volatile var videoMode: VideoGeometry = VideoMode.DEFAULT
+        set(value) = synchronized(touchLock) {
+            if (field != value) {
+                cancelTouch()                      // a gesture cannot continue in other coordinates
+                field = value
+            }
+        }
 
     /**
      * Manual AA UI DPI, taken together with videoMode (AaDensity.AUTO = the mode's density). SDR only, does not affect
@@ -206,6 +217,7 @@ class AaBridgeCore(
     private var desktopSurfaceGeneration = 0L
     private var desktopSurfaceReady = false
     private var desktopSurfaceFirstFrame = false
+    private var firstFrameWaitSince = 0L
     private var desktopSurfaceCsdVerified = false
     private var desktopSurfaceCreating = false
     private var desktopSurfaceStopped = false
@@ -234,6 +246,7 @@ class AaBridgeCore(
         if (!desktopSurfaceEnabled || desktopSurfaceStopped || generation != desktopSurfaceGeneration ||
             generation == 0L || transcoder == null || !carlifeStarted || desktopVideoError != null) return false
         desktopSurfaceReady = true
+        firstFrameWaitSince = clockMs()
         aaVideoSeen = true
         gotIdr = true // No compressed source IDR exists in this mode.
         outputEnabled = !carlifePaused
@@ -242,6 +255,14 @@ class AaBridgeCore(
         transcoder?.requestSyncFrame()
         return true
     }
+
+    /**
+     * The desktop's display is ready, the HU wants a picture and none has come. The time under VIDEO_ENCODER_PAUSE
+     * (camera, the HU's own screen) does not count: no frame can go out then.
+     */
+    @Synchronized
+    fun desktopFirstFrameOverdue(): Boolean = desktopSurfaceReady && !desktopSurfaceFirstFrame && carlifeStarted &&
+        !carlifePaused && clockMs() - firstFrameWaitSince > FIRST_FRAME_LIMIT_MS
 
     @Synchronized
     fun desktopSurfaceFailed(generation: Long, message: String) {
@@ -344,6 +365,7 @@ class AaBridgeCore(
     private var transcoder: VideoTranscoder? = null
     private var encCsd: ByteArray? = null
     private var outGotIdr = false
+    private var headersOnNextIdr = false
     private val idrThrottle = IdrThrottle()            // IDR requests when the CarLife queue overflows
     private var overflowIdrRequests = 0L
     private var lastStatsIdrRequests = 0L
@@ -359,6 +381,12 @@ class AaBridgeCore(
     // --- AA audio -> CarLife ---
     /** The "Audio over USB" UI switch. */
     @Volatile var usbAudioEnabled = true
+        @Synchronized set(value) {
+            if (field == value) return
+            val before = audioViaUsb
+            field = value
+            if (before != audioViaUsb) onAudioRouteChanged()
+        }
 
     /**
      * Whether to wait for the HU's FEATURE_CONFIG before connecting to AA (to decide whether to announce audio sinks).
@@ -496,11 +524,11 @@ class AaBridgeCore(
     private var mediaGateDrops = 0L
     private var ttsPackets = 0
 
-    /** MEDIA is initialized on the HU and playing (for the MODULE_CONTROL MUSIC reply). */
+    /**
+     * MEDIA is initialized on the HU and playing: the reply to MODULE_CONTROL MUSIC. When the audio does not go through
+     * CarLife it is always false: MUSIC=1 would make the HU leave the source the phone is really heard on.
+     */
     val isMediaInited: Boolean @Synchronized get() = audioInited[CarlifeAudio.CH_MEDIA] == true
-
-    /** Reply to MODULE_CONTROL MUSIC: with audio over USB - by MEDIA INIT, otherwise by the AA player state (ch9). */
-    val musicActive: Boolean @Synchronized get() = isMediaInited || (!audioViaUsb && meta.playing)
 
     // --- AA metadata (ch9/ch10) -> CarLife MEDIA_INFO / PROGRESS / NAVI_NEXT_TURN_INFO ---
     private val meta = MetaRelay(
@@ -625,6 +653,8 @@ class AaBridgeCore(
         huMobisNx4c = false                    // HU_INFO / STATISTIC_INFO will arrive again in this session
         huVwCns2Delphi = false                 // STATISTIC_INFO will arrive again in this session
         huIdleVideoHeartbeat = false           // STATISTIC_INFO will arrive again in this session
+        btAudio = false                        // FEATURE_CONFIG will arrive again in this session
+        featureConfigSeen = false
         vrReply = false
         touchDecimator.reset()
         touchDecimationLogged = 1
@@ -649,9 +679,10 @@ class AaBridgeCore(
     // --- CarLife events ---
     @Synchronized
     fun onCarlifeStart() {
-        // Desay G6S (Mazda) sends START without PAUSE on every NAVI/MEDIA press: audio is already running, and a
-        // repeated INIT mid-track breaks it on the HU (log 2026-10-11). Audio is reset only on the first START and
-        // after PAUSE.
+        // Video START/PAUSE control the picture only: music and prompts keep their own INIT/DATA/STOP, also while the
+        // camera or the HU's own screen is shown. A repeated INIT mid-track breaks the audio on the HU (Desay G6S sends
+        // START on every NAVI/MEDIA press, log 2026-10-11), so the audio is reset only on the first START.
+        val newSession = !carlifeStarted
         val warm = carlifeStarted && !carlifePaused
         // Wireless, resuming after PAUSE: the decoder ate AA frames during the whole pause (the gate dropped only
         // encoder output), its state is alive. Do not wait for an IDR from AA (the VideoFocus cycle, 0.2-2 s of
@@ -660,16 +691,11 @@ class AaBridgeCore(
         // IDR from AA.
         val resume = AIR_WARM_RESUME_ENABLED && huVwBt1420 && link.isAir && carlifeStarted && carlifePaused &&
             transcodeEnabled && transcoder != null && gotIdr && active == Source.AA
-        // START after PAUSE is the same live session: a delayed TTS STOP is sent right away, otherwise resetAudio eats
-        // it, the HU keeps the prompt channel open and mutes music until the next prompt (h482, ix35 HSAE).
-        if (carlifeStarted && carlifePaused && ttsStopTimer.pending) {
-            log("BRIDGE CarLife START after PAUSE: sending the delayed TTS STOP now", true)
-            stopAudio(CarlifeAudio.CH_TTS)
-        }
+        if (carlifePaused) firstFrameWaitSince = clockMs()
         carlifeStarted = true
         carlifePaused = false
-        if (warm) log("BRIDGE CarLife START without PAUSE: leaving the audio alone, not repeating INIT", true)
-        else resetAudio()                      // new START: MEDIA/TTS init again on the first packet
+        if (newSession) resetAudio()           // the first START: MEDIA/TTS init again on the first packet
+        else log("BRIDGE CarLife START ${if (warm) "without" else "after"} PAUSE: keeping the audio streams and a delayed TTS STOP (h482)", true)
         if (desktopSurfaceEnabled) {
             startTranscoder()
             if (!warm) meta.onCarlifeStart()
@@ -721,6 +747,8 @@ class AaBridgeCore(
      */
     @Synchronized
     fun onCarlifeMusicControl(status: Int?): Boolean {
+        // MUSIC is about the CarLife input; the same player may be heard over Bluetooth, and must not be paused then
+        if (!audioViaUsb) return false
         if (HU_MUSIC_FOLLOW_ENABLED && status == 0 && carlifeStarted) {
             val p = peer
             if (meta.playing && !huPausedAa && p != null) {
@@ -750,7 +778,7 @@ class AaBridgeCore(
             }
             if (now - lastHuResumeMs < HU_RESUME_ANSWER_MS) return true   // a burst of MUSIC=1 while AA spins up
         }
-        return musicActive
+        return isMediaInited
     }
 
     private fun sendPauseKey(p: AaPeer) {
@@ -857,11 +885,29 @@ class AaBridgeCore(
         peer?.requestKeyFrame()
     }
 
+    /** The audio moved to CarLife or away from it: whatever the old route left behind no longer applies. */
+    private fun onAudioRouteChanged() {
+        huPausedAa = false
+        callPausedAa = false
+        resumeOnHuMusic = false
+        lastHuResumeMs = NEVER
+        if (!carlifeStarted) return
+        if (audioViaUsb) {
+            meta.replayActiveMusic("audio is back on CarLife")
+        } else {
+            link.dropQueuedMedia()
+            stopAllAudio("the audio no longer goes through CarLife")
+        }
+    }
+
     /** The HU's FEATURE_CONFIG parsed; mode = the AUDIO_TRANSMISSION_MODE value (null - no key). */
+    @Synchronized
     fun onHuFeatureConfig(audioTransmissionMode: Int?) {
+        val before = audioViaUsb
+        if (audioTransmissionMode != null) btAudio = audioTransmissionMode == CarlifeAudio.AUDIO_MODE_BT
+        if (before != audioViaUsb) onAudioRouteChanged()
         featureConfigSeen = true
-        if (audioTransmissionMode == CarlifeAudio.AUDIO_MODE_BT) {
-            btAudio = true
+        if (btAudio) {
             log("BRIDGE !!!!!! HU: AUDIO_TRANSMISSION_MODE=1 (audio over Bluetooth). NOT sending audio over USB, AA audio stays on the phone (the MEDIA/SPEECH sinks are not announced)", true)
         } else {
             log("BRIDGE AUDIO_TRANSMISSION_MODE=${audioTransmissionMode ?: "not in the list"}: audio over USB ${if (usbAudioEnabled) "on" else "off in the UI"}", true)
@@ -1020,10 +1066,7 @@ class AaBridgeCore(
             touchDecimator.reset()
             touchPacer.reset()
         }
-        synchronized(touchLock) {
-            if (desktopInputEnabled && fingers.isNotEmpty()) peer?.let { sendFingers(it, 3, 0, "CANCEL") }
-            fingers.clear()
-        }
+        cancelTouch()
         log("BRIDGE CarLife closed (AA ${if (aaVideoSeen) "alive" else "without video"}, keeping it)", true)
         return true
     }
@@ -1043,6 +1086,22 @@ class AaBridgeCore(
      * 1.
      */
     private val fingers = ArrayList<Finger>(2)
+
+    /** What the receiver of the touches has actually been told: one gesture per finger lifetime. */
+    private val touchStream = ProjectionTouchStream()
+
+    private fun emitTouch(action: Int, index: Int, points: List<TouchPoint>) {
+        val p = peer ?: return
+        touchStream.send(action, index, points, p::sendTouch)
+    }
+
+    /** The current gesture is over: forget the fingers and, on the desktop, release them with a CANCEL. */
+    private fun cancelTouch() = synchronized(touchLock) {
+        fingers.clear()
+        touchStream.cancel { action, index, points ->
+            if (desktopInputEnabled) peer?.sendTouch(action, index, points)
+        }
+    }
 
     /**
      * HU TOUCH_ACTION -> AA. action as in MotionEvent: action&255 = 0 DOWN, 1 UP, 2 MOVE, 5 POINTER_DOWN, 6 POINTER_UP,
@@ -1226,8 +1285,7 @@ class AaBridgeCore(
             log("BRIDGE touch action=$action x=$x y=$y not forwarded (no AA counterpart)", false)
             return@synchronized
         }
-        val p = peer
-        if (p == null) {
+        if (peer == null) {
             log("BRIDGE touch $name $x,$y ignored: AA is not connected", false)
             fingers.clear()
             return@synchronized
@@ -1235,32 +1293,37 @@ class AaBridgeCore(
         val second = px != 0 || py != 0
         when (act) {
             3 -> {
-                if (fingers.isNotEmpty()) sendFingers(p, act, 0, name)
+                if (fingers.isNotEmpty()) sendFingers(act, 0, name)
                 fingers.clear()
             }
             AapMessages.TOUCH_DOWN -> {
-                fingers.clear()
+                if (fingers.isNotEmpty()) {
+                    // Some HUs repeat DOWN while the finger is still on the screen: a second DOWN would cut the drag
+                    val (ax, ay) = videoMode.mapTouch(x, y)
+                    emitTouch(act, 0, listOf(TouchPoint(fingers[0].id, ax, ay)))
+                    return@synchronized
+                }
                 fingers.add(Finger(0, x, y))
-                sendFingers(p, act, 0, name)
+                sendFingers(act, 0, name)
             }
             AapMessages.TOUCH_MOVE -> {
-                if (fingers.isEmpty()) fingers.add(Finger(0, x, y))   // DOWN lost: as before, one finger with id 0
+                if (fingers.isEmpty()) return@synchronized            // no finger is down: nothing to move
                 fingers[0].set(x, y)
                 if (fingers.size > 1 && second) fingers[1].set(px, py)
-                sendFingers(p, act, 0, name)
+                sendFingers(act, 0, name)
             }
             AapMessages.TOUCH_POINTER_DOWN -> {
                 if (fingers.size >= 2 || idx > 1) {
                     log("BRIDGE touch $name action=$action: more than two fingers are not forwarded", false)
                     return@synchronized
                 }
-                if (fingers.isEmpty()) fingers.add(Finger(0, x, y))
+                if (fingers.isEmpty()) return@synchronized
                 val pos = idx.coerceAtMost(fingers.size)
                 val fresh = Finger(if (fingers[0].id == 0) 1 else 0, x, y)
                 fingers.add(pos, fresh)
                 fingers[0].set(x, y)
                 if (second) fingers[1].set(px, py) else if (fingers[1] === fresh) fresh.set(x, y)
-                sendFingers(p, act, pos, name)
+                sendFingers(act, pos, name)
             }
             AapMessages.TOUCH_POINTER_UP -> {
                 if (fingers.size < 2 || idx > 1) {
@@ -1269,24 +1332,24 @@ class AaBridgeCore(
                 }
                 fingers[0].set(x, y)
                 if (second) fingers[1].set(px, py)
-                sendFingers(p, act, idx, name)
+                sendFingers(act, idx, name)
                 fingers.removeAt(idx)
             }
             else -> {                                              // UP of the last finger
                 if (fingers.size > 1) {                            // POINTER_UP lost: lift the second finger first
-                    sendFingers(p, AapMessages.TOUCH_POINTER_UP, 1, "POINTER_UP")
+                    sendFingers(AapMessages.TOUCH_POINTER_UP, 1, "POINTER_UP")
                     fingers.removeAt(1)
                 }
-                if (fingers.isEmpty()) fingers.add(Finger(0, x, y))
+                if (fingers.isEmpty()) return@synchronized
                 fingers[0].set(x, y)
-                sendFingers(p, act, 0, name)
+                sendFingers(act, 0, name)
                 fingers.clear()
             }
         }
     }
 
     /** All active fingers -> AA in one event; for a single finger the log is the same as before multi-touch. */
-    private fun sendFingers(p: AaPeer, act: Int, index: Int, name: String) {
+    private fun sendFingers(act: Int, index: Int, name: String) {
         val mode = videoMode
         val points = fingers.map { f ->
             val (ax, ay) = mode.mapTouch(f.x, f.y)
@@ -1303,7 +1366,7 @@ class AaBridgeCore(
             val aa = points.joinToString(" ") { "#${it.id} ${it.x},${it.y}" }
             log("BRIDGE touch $name[$index] fingers ${points.size}: HU $gu -> AA $aa (${mode.label})", ui)
         }
-        p.sendTouch(act, index, points)
+        emitTouch(act, index, points)
     }
 
     /** HU TOUCH_CAR_HARD_KEY_CODE (wheel buttons) -> AA: an Android KeyEvent press per [HARD_KEY_TO_ANDROID]. */
@@ -1423,6 +1486,7 @@ class AaBridgeCore(
 
     @Synchronized
     override fun onAudioStart(chan: Int) {
+        if (!audioViaUsb) return
         log("BRIDGE AA audio START ch$chan (${AapMessages.channelName(chan)}) -> CarLife ${carlifeChannel(chan)?.let { chName(it) } ?: "not forwarded"}", true)
         if (carlifeChannel(chan) == CarlifeAudio.CH_MEDIA) releaseHuPause("AA MEDIA START")
         if (carlifeChannel(chan) == CarlifeAudio.CH_TTS) ttsPendingStop = false
@@ -1768,6 +1832,7 @@ class AaBridgeCore(
      * before it clogs the HU.
      */
     private fun muteMedia(call: PhoneCall, why: String) {
+        if (!audioViaUsb) return
         huPausedAa = true
         callPausedAa = true
         resumeOnHuMusic = false
@@ -1831,19 +1896,13 @@ class AaBridgeCore(
         if (MODULE_MUSIC_ENABLED) link.sendModuleStatus(CarlifeAudio.MODULE_MUSIC, status)
     }
 
-    /**
-     * The AA player changed state (ch9). MUSIC by it - only when audio is not over USB: otherwise MEDIA INIT/PAUSE owns
-     * it.
-     */
+    /** The AA player changed state (ch9). MODULE_STATUS MUSIC follows MEDIA INIT/PAUSE, not the player. */
     private fun musicByState(playing: Boolean) {
+        if (!audioViaUsb) return
         if (playing) releaseHuPause("AA started playing")
         else {
             log("BRIDGE the AA player stopped: our KEYCODE $KEYCODE_MEDIA_PAUSE ${ago(lastPauseKeyMs)}, user input ${ago(lastUserInputMs)}, BT HFP ${ago(lastHfpConnectMs)}", true)
             muteMediaOnCall("the AA player stopped")
-        }
-        if (audioViaUsb || !MODULE_MUSIC_ENABLED || !carlifeStarted) return
-        if (link.sendModuleStatus(CarlifeAudio.MODULE_MUSIC, if (playing) 1 else 0)) {
-            log("BRIDGE CarLife MODULE_STATUS MUSIC=${if (playing) 1 else 0} (AA player, audio not over USB)", true)
         }
     }
 
@@ -1925,6 +1984,7 @@ class AaBridgeCore(
     }
 
     private fun stopAllAudio(why: String) {
+        dropTtsPending()
         ttsStopTimer.cancel()
         mediaReleaseTimer.cancel()
         voiceExitTimer.cancel()
@@ -1934,6 +1994,11 @@ class AaBridgeCore(
         if (audioInited.values.any { it } || mediaPaused) log("BRIDGE stopping CarLife audio: $why", true)
         stopAudio(CarlifeAudio.CH_MEDIA)
         stopAudio(CarlifeAudio.CH_TTS)
+        if (vrReply) {
+            vrReply = false
+            link.sendAudio(CarlifeAudio.CH_VR, CarlifeAudio.VR_STOP, ByteArray(0))
+            vrModuleOff(why)
+        }
         ttsNaviHeld = false
         if (naviSent && !routeNaviHeld) {
             naviSent = false
@@ -1962,7 +2027,7 @@ class AaBridgeCore(
     override fun onNavDistance(d: AaNavDistance) = meta.onNavDistance(d)
 
     @Synchronized fun onMusicSourceSelected(from: CarlifeLink) {
-        if (link === from && huHonda && carlifeStarted) meta.replayActiveMusic()
+        if (link === from && huHonda && carlifeStarted) meta.replayActiveMusic("music choice on Honda")
     }
 
     @Synchronized fun onDesktopMedia(from: CarlifeLink, status: AaMediaStatus?, metadata: AaMediaMetadata?) {
@@ -2892,18 +2957,22 @@ class AaBridgeCore(
         }
         val types = AnnexB.nalTypes(data)
         val idr = 5 in types
-        if (!outGotIdr) {
-            if (!idr) {
+        val repeatHeaders = link.repeatAvcParameterSets
+        val includeHeaders = idr && (!outGotIdr || (repeatHeaders && headersOnNextIdr))
+        val payload = if (!includeHeaders || (AnnexB.startsWithSps(data) && 8 in types)) data else {
+            val cfg = encCsd
+            if (cfg != null) AnnexB.glue(cfg, data)
+            else if (outGotIdr) data           // the stream is running and its headers came inline
+            else {
                 encDropped++
                 return
             }
-            val payload = if (AnnexB.startsWithSps(data) && 8 in types) data else {
-                val cfg = encCsd
-                if (cfg == null) {
-                    encDropped++
-                    return
-                }
-                AnnexB.glue(cfg, data)
+        }
+        if (!outGotIdr) {
+            if (!idr) {
+                encDropped++
+                requestFirstIdr()
+                return
             }
             val takeover = active != Source.AA
             if (!(if (takeover) link.sendVideoTakeoverAt(payload, presentationUs) else link.sendVideoAt(payload, presentationUs))) {
@@ -2912,6 +2981,7 @@ class AaBridgeCore(
                 return
             }
             outGotIdr = true
+            headersOnNextIdr = false
             sent++
             idrSent++
             if (active != Source.AA) {
@@ -2936,7 +3006,7 @@ class AaBridgeCore(
             if (huVw20082138 || huMobisNx4c) link.onEncodedKeyFrame(payload.size)
             return
         }
-        if (!link.sendVideoAt(data, presentationUs)) {
+        if (!link.sendVideoAt(payload, presentationUs)) {
             // frame not accepted (CarLife queue full): no P frames from now on, everything is dropped above until the
             // next IDR
             outGotIdr = false
@@ -2945,9 +3015,14 @@ class AaBridgeCore(
             return
         }
         sent++
-        if (idr) idrSent++
+        if (idr) {
+            idrSent++
+            // Every second key frame carries SPS/PPS: a decoder that started over needs them in the stream, while some
+            // HUs resume only on a bare IDR.
+            if (repeatHeaders) headersOnNextIdr = !includeHeaders
+        }
         AaState.bridgeSent = sent
-        if (idr && (huVw20082138 || huMobisNx4c)) link.onEncodedKeyFrame(data.size)
+        if (idr && (huVw20082138 || huMobisNx4c)) link.onEncodedKeyFrame(payload.size)
     }
 
     /**
@@ -2960,6 +3035,11 @@ class AaBridgeCore(
         if (!idrThrottle.tryRequest(clockMs())) return
         overflowIdrRequests++
         t.requestSyncFrame()
+    }
+
+    /** The desktop's first key frame may have come out before its display or SPS/PPS were ready: ask for another one. */
+    private fun requestFirstIdr() {
+        if (desktopSurfaceEnabled) requestIdrOnOverflow()
     }
 
     /**
@@ -3030,6 +3110,7 @@ class AaBridgeCore(
     fun onCarlifeKeyFrameRequest() {
         val t = transcoder
         if (t != null) {
+            if (link.repeatAvcParameterSets) headersOnNextIdr = true
             t.requestSyncFrame()
         } else if (carlifeStarted) {
             gotIdr = false
@@ -3226,6 +3307,7 @@ class AaBridgeCore(
 
         fun isHondaChannel(channel: String?) =
             channel != null && channel.length == 8 && HONDA_CHANNEL_PREFIXES.any { channel.startsWith(it) }
+        private const val FIRST_FRAME_LIMIT_MS = 30_000L
         const val HONDA_20772121_CHANNEL = "20772121"     // Honda Civic 11 2023 (China, h295): no workarounds, in tests - "another Honda without the flag"
         const val HONDA_20832125_CHANNEL = "20832125"     // Honda Vezel: the same after reversing in passthrough, log of 26.10
         /**

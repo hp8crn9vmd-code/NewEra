@@ -595,8 +595,8 @@ class MetaRelay(
         }
     }
 
-    fun replayActiveMusic() {
-        if (playing && musicSubscribed && info != null) replayMusic("music choice on Honda")
+    fun replayActiveMusic(why: String) {
+        if (playing && musicSubscribed && info != null) replayMusic(why)
     }
 
     private fun replayMusic(why: String) {

@@ -42,6 +42,7 @@ class DesktopSurfaceCoreTest {
         val encoders = CopyOnWriteArrayList<Encoder>()
         val compressedFactories = AtomicInteger()
         val presentationTimes = CopyOnWriteArrayList<Long>()
+        override var repeatAvcParameterSets = false
         var createGate: CountDownLatch? = null
         val createEntered = CountDownLatch(1)
         var failCreation = false
@@ -74,7 +75,8 @@ class DesktopSurfaceCoreTest {
         val events = LinkedBlockingQueue<Event>()
         val inputs = LinkedBlockingQueue<SurfaceVideoInput>()
         val failure = CountDownLatch(1)
-        val core = AaBridgeCore({ message, _ -> if (message.startsWith("DEX video stopped:")) failure.countDown() })
+        @Volatile var now = 1_000L
+        val core = AaBridgeCore({ message, _ -> if (message.startsWith("DEX video stopped:")) failure.countDown() }, { now })
             .apply { videoMode = DesktopVideoGeometry }
         val link = SurfaceLink(journal)
         var closeGate: CountDownLatch? = null
@@ -138,7 +140,62 @@ class DesktopSurfaceCoreTest {
         assertArrayEquals(cfg + idr, f.link.transport.sent.single())
         assertEquals(generation, f.event("first").generation)
         encoder.output.onEncoderFrame(idr, true)
+        assertArrayEquals(idr, f.link.transport.sent.last()) // Sinks that carry configuration separately.
         assertNull(f.events.poll(50, TimeUnit.MILLISECONDS))
+    }
+
+    /** Reversing right after plugging in: the picture cannot start while the HU shows its camera. */
+    @Test fun timeUnderTheCameraDoesNotCountAgainstTheFirstFrame() = Fixture().use { f ->
+        val generation = f.start()
+        assertFalse("the display is not ready yet", f.core.desktopFirstFrameOverdue())
+        assertTrue(f.core.desktopSurfaceReady(generation))
+        f.now += 20_000
+        f.core.onCarlifePause()
+        f.now += 60_000
+        assertFalse(f.core.desktopFirstFrameOverdue())
+        f.core.onCarlifeStart()
+        f.now += 29_000
+        assertFalse(f.core.desktopFirstFrameOverdue())
+        f.now += 2_000
+        assertTrue(f.core.desktopFirstFrameOverdue())
+        val out = f.link.encoders.single().output
+        out.onEncoderConfig(cfg)
+        out.onEncoderFrame(idr, true)
+        assertFalse(f.core.desktopFirstFrameOverdue())
+    }
+
+    /** VIDEO_ENCODER_RESET: the head unit's decoder starts over and needs SPS/PPS in the stream again. */
+    @Test fun carlifeDecoderCanRejoinAnActiveDesktopAndRequestAnImmediateRefresh() = Fixture().use { f ->
+        f.link.repeatAvcParameterSets = true
+        val generation = f.start()
+        val encoder = f.link.encoders.single()
+        val out = encoder.output
+        assertTrue(f.core.desktopSurfaceReady(generation))
+        out.onEncoderConfig(cfg)
+        fun sendIdr(expected: ByteArray) {
+            out.onEncoderFrame(idr, true)
+            assertArrayEquals(expected, f.link.transport.sent.last())
+        }
+        sendIdr(cfg + idr)
+        f.event("first")
+        repeat(2) {
+            sendIdr(idr)
+            out.onEncoderFrame(p, false)
+            assertArrayEquals(p, f.link.transport.sent.last())
+            sendIdr(cfg + idr)
+        }
+        val syncs = encoder.fake.syncs.get()
+        f.core.onCarlifeKeyFrameRequest()
+        assertTrue(encoder.fake.syncs.get() > syncs)
+        sendIdr(cfg + idr)
+        f.link.transport.accept = false
+        out.onEncoderFrame(idr, true)
+        f.link.transport.accept = true
+        val accepted = f.link.transport.sent.size
+        out.onEncoderFrame(p, false)
+        assertEquals(accepted, f.link.transport.sent.size)
+        sendIdr(cfg + idr)
+        assertEquals(1, f.link.transport.takeovers)
     }
 
     @Test fun pauseAndRestartKeepSurfaceButRequireFreshEncoderIdr() = Fixture().use { f ->

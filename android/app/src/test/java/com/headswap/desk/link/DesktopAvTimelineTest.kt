@@ -19,7 +19,62 @@ class DesktopAvTimelineTest {
         written(400_000, true)
         now += 40_000; written(405_000, false)
     }
-    @Test fun stalledVideoCannotReplayAnOldGopOrLetPcmRunAhead() {
+    @Test fun tenMinutesOfVideoJitterAndCameraTransitionsDoNotInsertAudioGapsOrDrift() {
+        var now = 1_000_000L
+        val times = mutableListOf<Long>()
+        val samples = mutableListOf<Int>()
+        val t = DesktopAvTimeline({ now }) { _, bytes, _ ->
+            times += now
+            samples += java.nio.ByteBuffer.wrap(bytes).int
+        }
+        t.reset(true)
+        t.frame(now - 20_000, true, 30)!!.apply { assertTrue(begin()); written() }
+        repeat(60_000) { tick ->
+            now += 10_000
+            val camera = tick % 1000 in 700..799
+            if (tick % 1000 == 700) t.videoActive(false)
+            if (tick % 1000 == 800) t.videoActive(true)
+            if (!camera && tick % 4 == 0) {
+                val delay = if (tick % 30 < 10) 100_000L else 20_000L
+                t.frame(now - delay, true, 25)!!.apply { assertTrue(begin()); written() }
+            }
+            assertTrue(t.pcm(3, java.nio.ByteBuffer.allocate(4).putInt(tick).array(), now))
+            t.drainDueAudio()
+        }
+        repeat(2) { now += 10_000; t.drainDueAudio() }
+        assertEquals((0 until 60_000).toList(), samples)
+        assertTrue(times.zipWithNext().all { (a, b) -> b - a == 10_000L })
+        assertTrue(t.diagnostics().contains("audioTargetMs=20"))
+        assertTrue(t.diagnostics().contains("stalePcm=0"))
+    }
+    @Test fun pictureNeedsANewKeyFrameAfterTheCamera() {
+        var now = 1_000_000L
+        val t = DesktopAvTimeline({ now }) { _, _, _ -> }
+        t.reset(true)
+        t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
+        val old = t.frame(now, false, 30)!!
+        t.videoActive(false)
+        assertFalse(old.begin())
+        assertNull(t.frame(now, true, 30))
+        t.videoActive(true)
+        assertNull(t.frame(now, false, 30))
+        assertTrue(t.frame(now, true, 30)!!.begin())
+    }
+    @Test fun audioDeadlineFiresWithNoFurtherPictureOrCaptureBlock() {
+        var now = 1_000_000L
+        val sent = mutableListOf<Int>()
+        val t = DesktopAvTimeline({ now }, { 100 }) { _, bytes, _ -> sent += bytes[0].toInt() }
+        t.reset(true)
+        t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
+        t.pcm(3, byteArrayOf(7), now)
+        now += 99_000
+        t.drainDueAudio()
+        assertTrue(sent.isEmpty())
+        now += 1_000
+        repeat(2) { t.drainDueAudio() }
+        assertEquals(listOf(7), sent)
+    }
+    @Test fun aStalledVideoWriterCannotReplayAnOldGopOrMuteLiveAudio() {
         var now = 1_000_000L
         val heard = mutableListOf<Int>()
         val t = DesktopAvTimeline({ now }) { _, bytes, ttl -> assertTrue(ttl > 0); heard += bytes[0].toInt() }
@@ -29,7 +84,7 @@ class DesktopAvTimelineTest {
         assertTrue(blocked.begin())
         val waiting = t.frame(now, false, 30)!!
         repeat(60) { now += 20_000; t.pcm(3, byteArrayOf(it.toByte()), now) }
-        assertTrue(heard.all { it < 2 })
+        assertEquals((0 until 60).toList(), heard)
         blocked.written()
         assertFalse(waiting.begin())
         assertNull(t.frame(now, false, 30))
@@ -38,7 +93,7 @@ class DesktopAvTimelineTest {
         now += 10_000
         assertTrue(idr.begin()) // even a fragmented access unit makes one admission decision
         idr.written()
-        assertTrue(heard.last() >= 58 && heard.none { it in 2..49 })
+        assertEquals((0 until 60).toList(), heard)
         assertTrue(t.frame(now, false, 30)!!.begin())
     }
     @Test fun steadyStreamUsesMeasuredVideoLatencyAndStaticPictureDoesNotMuteMusic() {
