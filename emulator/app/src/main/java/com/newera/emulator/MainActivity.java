@@ -533,7 +533,11 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     }
 
     private int begin(String transport, String protocol) {
-        if (!alive || surface == null || !surface.isValid()) return -1;
+        if (!alive) return -1;
+        if (surface == null || !surface.isValid()) {
+            setStatus(getString(R.string.display_not_ready));
+            return -1;
+        }
         disconnect(false);
         int token = generation;
         busy = true;
