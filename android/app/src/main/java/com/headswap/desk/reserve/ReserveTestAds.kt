@@ -101,9 +101,14 @@ class ReserveTestAds(
         return buildString {
             append("NewEra ").append(com.headswap.desk.BuildConfig.VERSION_NAME)
             append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
+            append("\nDevice signals (local, read-only):").append(DeviceAdSignals.report(activity))
             append("\nInMobi SDK: ").append(InMobiRewardEngine.SDK_VERSION)
             append(if (InMobiRewardEngine.ENABLED) " · placement configured" else " · not configured")
             append("\nInMobi result: ").append(inMobiEvidence)
+            SdkLogTail.inMobi.takeIf { it.isNotEmpty() }?.let { lines ->
+                append("\nInMobi log (this app only, redacted):")
+                lines.forEach { append("\n  ").append(it) }
+            }
             append("\nInMobi test or live ads: set in the InMobi dashboard")
             append("\nStart.io SDK: ").append(SDK_VERSION)
             append("\nApp ID: ").append(APP_ID)
@@ -305,6 +310,7 @@ class ReserveTestAds(
         diagnostic = null
         dnsEvidence = "Not attempted"
         inMobiEvidence = NOT_ATTEMPTED
+        SdkLogTail.clear()
         stage = AdIntegrity.Stage.PREFLIGHT
         busy = true
         val attempt = ++generation
@@ -330,6 +336,7 @@ class ReserveTestAds(
         }
         stage = AdIntegrity.Stage.PREFLIGHT
         fillResults = null
+        DeviceAdSignals.refreshAdvertisingId(activity)
         busy = true
         val attempt = ++generation
         onStatus("Running ad fill test")
@@ -461,6 +468,7 @@ class ReserveTestAds(
             fail(AdIntegrity.Failure.NETWORK, AdIntegrity.Stage.PREFLIGHT)
             return
         }
+        DeviceAdSignals.refreshAdvertisingId(activity) // Consent is granted here; state only, never the ID.
         val id = UUID.randomUUID().toString()
         if (!ReserveAdLease.acquire(id)) {
             finish("A reward video is already in progress")
@@ -497,6 +505,7 @@ class ReserveTestAds(
         inMobiAd = null
         inMobiEvidence = evidence
         Log.i(TAG, "InMobi: $evidence · trying Start.io")
+        SdkLogTail.captureInMobi()
         if (!transportSafe() || !allowed() || !canRecharge()) {
             finish("Recharge cancelled", closeAd = true)
             return
@@ -562,8 +571,10 @@ class ReserveTestAds(
         override fun onAdLoadFailed(ad: InMobiInterstitial, status: InMobiAdRequestStatus) {
             main.post {
                 if (!inMobiCurrent(attempt, id) || inMobiAd !== ad || stage != AdIntegrity.Stage.LOAD_REQUEST) return@post
-                // Status code names only (NO_FILL, NETWORK_UNREACHABLE, ...); messages may carry IDs.
-                fallbackToStartIo(attempt, id, "No video · " + (runCatching { status.statusCode.name }.getOrNull() ?: "UNKNOWN"))
+                // Code name plus InMobi's own message, with IDs, addresses and long numbers redacted.
+                val code = runCatching { status.statusCode.name }.getOrNull() ?: "UNKNOWN"
+                val message = runCatching { AdIntegrity.diagnosticHint(status.message) }.getOrNull()
+                fallbackToStartIo(attempt, id, "No video · $code" + (message?.let { " · InMobi says: $it" } ?: ""))
             }
         }
         override fun onAdDisplayFailed(ad: InMobiInterstitial) {
