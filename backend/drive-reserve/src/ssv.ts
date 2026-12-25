@@ -1,13 +1,13 @@
 // Google SSV signs the original encoded query preceding &signature=.
 const KEYS_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
 
-function decode64(value: string): Uint8Array {
+function decode64(value: string) {
   const s = value.replace(/-/g, "+").replace(/_/g, "/");
   return Uint8Array.from(atob(s.padEnd(Math.ceil(s.length / 4) * 4, "=")), c => c.charCodeAt(0));
 }
 
 // Google returns ASN.1 DER ECDSA signatures; Web Crypto expects raw r || s.
-export function derToRaw(bytes: Uint8Array): Uint8Array {
+export function derToRaw(bytes: Uint8Array) {
   if (bytes.length < 8 || bytes[0] !== 0x30 || bytes[1] !== bytes.length - 2) throw Error("DER sequence");
   let pos = 2;
   const out = new Uint8Array(64);
@@ -39,8 +39,9 @@ export async function verifySsv(rawQuery: string): Promise<URLSearchParams> {
     if (seen.has(name) || name === "signature" || name === "key_id") throw Error("duplicate field");
     seen.add(name);
   }
-  const response = await fetch(KEYS_URL, { redirect: "error", signal: AbortSignal.timeout(5000) });
-  if (!response.ok) throw Error("verifier keys unavailable");
+  // Workers reject redirect: "error", so a redirect is refused by its status instead.
+  const response = await fetch(KEYS_URL, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+  if (response.status !== 200) throw Error("verifier keys unavailable");
   const body = await response.json() as {keys: {keyId: number; pem: string}[]};
   const entry = body.keys.find(k => String(k.keyId) === match[3]);
   if (!entry) throw Error("unknown key");
