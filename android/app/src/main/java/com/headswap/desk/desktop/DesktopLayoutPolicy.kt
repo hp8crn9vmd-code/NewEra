@@ -10,9 +10,7 @@ internal object DesktopLayoutPolicy {
         val columns: Int, val columnWidth: Int, val cardHeight: Int,
         val iconSize: Int, val cardPadding: Int, val labelGap: Int,
         val edge: Int, val verticalEdge: Int, val gap: Int,
-        val labelSp: Int,
-        /** Each app gets a visible button. A long list is calmer without boxes. */
-        val tiles: Boolean
+        val labelSp: Int
     )
 
     const val MAX_COLUMNS = 8
@@ -24,25 +22,24 @@ internal object DesktopLayoutPolicy {
      * [area] is the height left for the apps, when something else also needs room on the page.
      * When all [apps] fit with room to spare, they become larger instead of leaving the page empty.
      */
-    fun catalog(width: Int, height: Int, fontScale: Float, maxColumns: Int = MAX_COLUMNS, area: Int? = null,
+    fun catalog(width: Int, height: Int, fontScale: Float, area: Int? = null,
         apps: Int = Int.MAX_VALUE): Catalog {
-        require(width > 0 && height > 0 && maxColumns > 0)
+        require(width > 0 && height > 0)
         val scale = if (fontScale.isFinite()) fontScale.coerceIn(1f, 2f) else 1f
         val compact = width < 460 || height < 360
-        val few = maxColumns <= 2 // Basic mode: two large buttons instead of a list of apps.
         val edge = minOf(if (width < 300) 8 else if (compact) 12 else 24, (width - 1) / 2)
         val verticalEdge = minOf(if (height < 220) 5 else if (compact) 10 else 12, (height - 1) / 2)
-        val gap = if (few) 12 else if (compact) 6 else 8
+        val gap = if (compact) 6 else 8
         val available = (width - edge * 2).coerceAtLeast(1)
         val preferredWidth = ((if (compact) 108 else 140) * (1f + .35f * (scale - 1f))).roundToInt()
         val minimum = maxOf(InterfaceDesign.CAR_TARGET_DP, preferredWidth)
-        val columns = ((available.toLong() + gap) / (minimum + gap)).toInt().coerceIn(1, maxColumns)
+        val columns = ((available.toLong() + gap) / (minimum + gap)).toInt().coerceIn(1, MAX_COLUMNS)
         val column = ((available - (columns - 1) * gap) / columns).coerceAtLeast(1)
         val pad = minOf(if (compact) 6 else 7, (column - 1) / 4)
         val labelGap = if (compact) 3 else 4
         // Reserve space for two scaled text lines, rather than clipping with Android font scaling.
         fun rest(labelSp: Int) = pad * 2 + labelGap + ceil(labelSp * scale * 2 * NAME_LINE).toInt()
-        val smallestLabel = if (few && !compact) 22 else if (compact) 15 else 18
+        val smallestLabel = if (compact) 15 else 18
         val widest = (column - 2 * pad).coerceAtLeast(1)
         val smallest = minOf(if (compact) 44 else 56, widest)
         val least = maxOf(InterfaceDesign.CAR_TARGET_DP, smallest + rest(smallestLabel))
@@ -50,13 +47,13 @@ internal object DesktopLayoutPolicy {
         val span = (area ?: (height - verticalEdge * 2)) + gap
         val needed = (apps.coerceAtLeast(1) - 1) / columns + 1
         val rows = (span / (least + gap)).coerceIn(1, needed)
-        val largest = minOf(if (few) 112 else 96, widest)
+        val largest = minOf(96, widest)
         val room = maxOf(least, span / rows - gap)
         val labelSp = if (compact) smallestLabel
             else (22 downTo smallestLabel).firstOrNull { room - rest(it) >= minOf(64, widest) } ?: smallestLabel
         val card = minOf(room, maxOf(least, largest + rest(labelSp)))
         val icon = (card - rest(labelSp)).coerceIn(1, largest)
-        return Catalog(columns, column, card, icon, pad, labelGap, edge, verticalEdge, gap, labelSp, few)
+        return Catalog(columns, column, card, icon, pad, labelGap, edge, verticalEdge, gap, labelSp)
     }
 
     /** How far to scroll so that the page starts with a whole row. [top] is the first visible row's offset. */

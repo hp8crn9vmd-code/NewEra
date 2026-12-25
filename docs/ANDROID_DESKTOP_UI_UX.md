@@ -7,9 +7,9 @@
 | Fixed 156 dp columns, 144 dp tile height and fixed margins | Calculate from the actual available launcher viewport, font scale and minimum touch target; cap column count and preserve scroll on compact screens |
 | Pinned apps repeated in the visible grid | Partition by launcher component key while dock is visible; all admitted apps return in dashboard mode |
 | Reordering after pinning depended on a duplicate grid item | Dock long-press exposes unpin and move up/down; grid drag still supported |
-| High-contrast but inconsistent green full-row selection and fixed surfaces | Restrained night-friendly gradient, native icons, matching press/hardware-focus states; no wallpaper, animated distractions or ads on the car UI |
+| High-contrast but inconsistent green full-row selection and fixed surfaces | Restrained night-friendly gradient, native icons, matching press/hardware-focus states; no wallpaper or animated distractions on the car UI |
 | Catalog reset to top on Home | Retain scroll position; provide opening feedback for dock app switches |
-| The "Apps" title, clock and pinning hint took the top of the page (changed after 0.0.40) | The app grid starts at the top. The clock sits above the dock when there is room, always with English digits. The status line appears only for loading, errors, an empty list and Basic mode |
+| The "Apps" title, clock and pinning hint took the top of the page (changed after 0.0.40) | The app grid starts at the top. The clock sits above the dock when there is room, always with English digits. The status line appears only for loading, errors and an empty list |
 | App package changes primarily updated selected panel | Debounced catalog updates when apps are installed, changed, or removed |
 
 ## Second review — after 0.0.40
@@ -38,7 +38,7 @@ Names stay below Google's 24 dp on most screens. At 24 dp, a 1280x720 screen wou
 Not included: reading notifications for badges, voice, and a light theme for the day.
 
 ## Boundaries
-This is NewEra's owned Android Desktop launcher, not the external panel provider's UI or the underlying Android applications. The embedded display engine, launch permission checks, Android Desktop ownership, CarLife transport, Reserve session admission, and Start.io controller remain unchanged. No attempt is made to force Honda OEM full-screen or hide OEM safety overlays. Long press customization should only be used when parked; the app has no verified motion/park sensor.
+This is NewEra's owned Android Desktop launcher, not the external panel provider's UI or the underlying Android applications. The embedded display engine, launch permission checks, Android Desktop ownership, and CarLife transport remain unchanged. No attempt is made to force Honda OEM full-screen or hide OEM safety overlays. Long press customization should only be used when parked; the app has no verified motion/park sensor.
 
 ## Verification
 Unit tests validate viewport geometry and icon fit over compact, portrait, landscape and split sizes, text scales through 200%, contrast and catalog partition. CI compiles device tests and builds one signed production APK. Actual rendered UI and touch performance must still be validated on a real phone/head unit.
@@ -46,8 +46,7 @@ Unit tests validate viewport geometry and icon fit over compact, portrait, lands
 ### Field checklist
 - Honda e:NS1: portrait, OEM CarLife window, reverse camera overlay and return.
 - Landscape and small split window: scroll to all apps, no horizontal clipping.
-- Reserve zero: only supported Maps and Phone in catalog; no Pro pins/panels.
-- Reserve positive: dock and catalog partition; pin/unpin/reorder, reopen app and Home; reload after uninstall.
+- Dock and catalog partition; pin/unpin/reorder, reopen app and Home; reload after uninstall.
 - Head-unit rotary input: select offscreen row, navigate by direction, activate, Back and Home.
 - Large font, display cutouts, system bar reveal, app launch failures and reconnection.
 - Compare launch latency, responsiveness and actual display ratios on hardware; no field measurements claimed.

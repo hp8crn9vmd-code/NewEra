@@ -51,7 +51,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 
-NewEra Launcher and the installed profiles need NewEra Pro, which includes the free hours. Basic mode uses Android Desktop. More about the launcher: [NewEra Launcher](docs/NEWERA_LAUNCHER.md).
+Every profile is included. There are no ads and no time limits. More about the launcher: [NewEra Launcher](docs/NEWERA_LAUNCHER.md).
 
 New installs use the built-in **Android Desktop** profile at **1280 × 720** and **128 DPI**. Updates keep your profile and settings.
 

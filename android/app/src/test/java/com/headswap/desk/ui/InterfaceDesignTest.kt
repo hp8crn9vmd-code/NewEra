@@ -35,10 +35,4 @@ class InterfaceDesignTest {
         val small = InterfaceDesign.carOverlayDiameter(140, 140, 76, 12, 8)
         assertTrue(2 * small + 24 + 8 <= 140)
     }
-
-    @Test fun compactAndLargeFontReserveUseNativeText() {
-        assertFalse(InterfaceDesign.accessibleReserveLayout(1f, 360))
-        assertTrue(InterfaceDesign.accessibleReserveLayout(1.3f, 360))
-        assertTrue(InterfaceDesign.accessibleReserveLayout(1f, 320))
-    }
 }

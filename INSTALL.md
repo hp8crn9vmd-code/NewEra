@@ -2,7 +2,7 @@
 
 Get a signed NewEra APK from this repository's [Releases](https://github.com/hp8crn9vmd-code/NewEra/releases) or the **NewEra-release-apk** artifact of a [CI run](https://github.com/hp8crn9vmd-code/NewEra/actions/workflows/ci.yml).
 
-Builds with Android package `com.newera.app` install alongside 0.0.27 and earlier builds that use `com.headswap.desk`. Complete setup in the new app. Settings, activation state and Drive Reserve are stored per installation. Activate access again after an update to the same package.
+Builds with Android package `com.newera.app` install alongside 0.0.27 and earlier builds that use `com.headswap.desk`. Complete setup in the new app. Settings and activation state are stored per installation. Activate access again after an update to the same package.
 
 Android 13 or newer is required. **Wi-Fi** activation needs a Wi-Fi network for a short time. **From computer** activation uses USB debugging. To connect to the head unit, use USB CarLife, or wireless CarLife if your head unit supports it.
 

@@ -32,7 +32,7 @@ class CarAclReceiver : BroadcastReceiver() {
             if (WirelessCarLife.unavailableReason(context) != null) return
             WLog.ev(WLog.TRIGGER, "acl-connected", "dev" to WLog.maskMac(addr))
             try {
-                if (com.headswap.desk.reserve.ReserveTierAccess.automatic(context))
+                if (com.headswap.desk.dex.DexPrefs(context).autoConnectUsb)
                     context.startForegroundService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B_AUTO))
             } catch (e: Exception) {      // ForegroundServiceStartNotAllowedException etc.: a start from the background without exemptions is forbidden
                 AppLog.e("ACL: starting the service", e)

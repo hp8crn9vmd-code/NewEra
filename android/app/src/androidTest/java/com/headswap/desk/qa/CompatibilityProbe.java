@@ -57,7 +57,6 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("drivedeck".equals(probe)) { DriveDeckRuntimeProbe.run(this); return; }
         if ("components".equals(probe)) { ComponentProbe.run(this); return; }
         if ("settings".equals(probe)) { DesktopSettingsProbe.run(this); return; }
-        if ("reserve-cipher".equals(probe)) { com.headswap.desk.reserve.ReserveCipherTest.run(this); return; }
         if ("first-run".equals(probe)) { FirstRunProbe.run(this); return; }
         if ("phone-curtain".equals(probe)) { PhoneCurtainProbe.run(this); return; }
         Bundle result = new Bundle(); int code = Activity.RESULT_CANCELED;

@@ -51,8 +51,8 @@ object Actions {
 
     @Synchronized fun hasManualConnectionRequest() = manualRequest
     @Synchronized fun clearManualConnectionRequest() { manualRequest = false }
-    @Synchronized fun mayStart(ctx: Context): Boolean = (CarLifeState.running || !com.headswap.desk.reserve.ReserveAdLease.inUse()) && com.headswap.desk.reserve.ReserveTierPolicy.mayStart(
-        com.headswap.desk.reserve.ReserveTierAccess.automatic(ctx) && !autoConnect.stopped, manualRequest, CarLifeState.running)
+    @Synchronized fun mayStart(ctx: Context): Boolean = CarLifeState.running || manualRequest ||
+        DexPrefs(ctx).autoConnectUsb && !autoConnect.stopped
 
     private const val USB_PERMISSION_TOKEN = "headswap.usb.permission.token"
 
@@ -78,7 +78,7 @@ object Actions {
 
     /** Observe only; never launch background work from this receiver. */
     @Synchronized fun observeUsbConnection(ctx: Context) {
-        autoConnect.manual = !com.headswap.desk.reserve.ReserveTierAccess.automatic(ctx)
+        autoConnect.manual = !DexPrefs(ctx).autoConnectUsb
         if (!observingUsb) {
             val app = ctx.applicationContext
             app.registerReceiver(object : BroadcastReceiver() {
@@ -120,9 +120,7 @@ object Actions {
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY, "CarLife over Wi-Fi selected", reason)
             }
             if (!CarLifeState.running) {
-                val block = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(ctx)
-                if (block != null) return publish(UsbScanState.FAILED, block, reason)
-                if (!mayStart(ctx)) return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Tap Connect for manual access", reason)
+                if (!mayStart(ctx)) return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Tap Connect to start", reason)
             }
             if (detachedIdle.idle) {
                 return publish(UsbScanState.DETACHED, "USB disconnected. Waiting to reconnect; access retained", reason)

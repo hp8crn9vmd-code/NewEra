@@ -234,7 +234,7 @@ internal object DesktopMusicPlayback {
         }, state.position)
     }
 
-    private fun allowed(context: Context): Boolean = com.headswap.desk.reserve.ReserveTierAccess.drivingPro(context) && DexPrefs(context).useDelegated && DelegatedDesktopAccess.isReady(context)
+    private fun allowed(context: Context): Boolean = DexPrefs(context).useDelegated && DelegatedDesktopAccess.isReady(context)
     private fun releaseObserver() {
         val old = watched; val listener = callback
         watched = null; callback = null

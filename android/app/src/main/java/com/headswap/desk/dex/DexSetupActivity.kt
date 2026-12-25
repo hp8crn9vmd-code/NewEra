@@ -3,7 +3,6 @@ package com.headswap.desk.dex
 import com.headswap.desk.link.ReceiverAudioCalibration
 import android.Manifest
 import android.app.Activity
-import com.headswap.desk.reserve.ReserveBlock
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -41,6 +40,7 @@ import com.headswap.desk.BridgeService
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.CarLifeState
+import com.headswap.desk.OldData
 import com.headswap.desk.component.DesktopComponentEntry
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.MainActivity
@@ -57,8 +57,6 @@ import rikka.shizuku.Shizuku
 
 /** USB desktop setup; local ADB activation is a separate, explicit action. */
 open class DexSetupActivity : Activity() {
-    private var reserveCard: com.headswap.desk.reserve.ReserveCard? = null
-    private var reserveResumed = false
     private lateinit var prefs: DexPrefs
     private val clusterPrefs by lazy { AaPrefs(this) }
     private lateinit var title: TextView
@@ -153,47 +151,18 @@ open class DexSetupActivity : Activity() {
     private lateinit var shizukuManagerButton: Button
     private val ui by lazy { DesktopSetupViews(this) }
     private var autoConnectSwitch: android.widget.Switch? = null
-    private var autoConnectHint: TextView? = null
     private var autoConnectReverting = false
 
-    private fun renderAutoConnectHint() {
-        val pro = com.headswap.desk.reserve.ReserveTierAccess.isPro(this)
-        setAutoConnectSwitch(pro && prefs.autoConnectUsb)
-        autoConnectSwitch?.isEnabled = pro && !accessChoiceLocked()
-        autoConnectHint?.apply {
-            text = "Recharge Reserve to enable automatic connection. Manual Maps and Phone remain available."
-            visibility = if (pro) View.GONE else View.VISIBLE
-        }
+    private fun renderAutoConnect() {
+        setAutoConnectSwitch(prefs.autoConnectUsb)
+        autoConnectSwitch?.isEnabled = !accessChoiceLocked()
     }
 
-    private fun reserveBlockReason(): ReserveBlock? = ReserveBlock.reason(
-        homeVisible = reserveResumed && ::homePage.isInitialized && homePage.isShown && homePage.visibility == View.VISIBLE,
-        setupScreen = wizardStep,
-        phoneDisplay = display?.displayId == android.view.Display.DEFAULT_DISPLAY,
-        activeOrPending = accessChoiceLocked() || CarLifeState.running,
-        disconnected = runCatching { getSystemService(UsbManager::class.java).accessoryList.isNullOrEmpty() }.getOrDefault(false),
-        autoConnect = com.headswap.desk.reserve.ReserveTierAccess.automatic(this)
-    )
-
     private fun applyAutoConnectSetting(on: Boolean) {
-        if (on && !com.headswap.desk.reserve.ReserveTierAccess.isPro(this)) { renderAutoConnectHint(); return }
         prefs.autoConnectUsb = on
         setAutoConnectSwitch(on)
         Actions.observeUsbConnection(this)
         renderAccessControls()
-        renderAutoConnectHint()
-        reserveCard?.refresh()
-    }
-
-    private fun requestRechargeAutoConnectOff() {
-        if (reserveBlockReason() != ReserveBlock.AUTO_CONNECT) return
-        AlertDialog.Builder(this).setTitle("Turn off automatic connection?")
-            .setMessage("NewEra will connect only when you tap Connect. You can turn automatic connection back on from the home page after recharging.")
-            .setNegativeButton("Keep on", null)
-            .setPositiveButton("Turn off") { _, _ ->
-                if (reserveBlockReason() == ReserveBlock.AUTO_CONNECT) applyAutoConnectSetting(false)
-                else reserveCard?.refresh()
-            }.show()
     }
 
     /** Moves the switch without treating it as the user's choice. */
@@ -331,7 +300,7 @@ open class DexSetupActivity : Activity() {
                 return
             }
             Actions.observeUsbConnection(this@DexSetupActivity)
-            renderAutoConnectHint()
+            renderAutoConnect()
             if (stopped) {
                 observedStop = true
                 cancelContinuation()
@@ -473,6 +442,7 @@ open class DexSetupActivity : Activity() {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
         AppLocale.dropOldChoice(this)
+        if (savedInstanceState == null) OldData.remove(this)
         prefs = DexPrefs(this)
         completeInitialSetupIfReady()
         launchInitialSetup = savedInstanceState == null && prefs.initialSetupAutoPending &&
@@ -567,7 +537,6 @@ open class DexSetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        reserveResumed = true
         selectedPanel = DesktopComponents.selected(this)
         com.headswap.desk.update.Updater.maybeCheck(this)
         renderInstalledVersions()
@@ -578,13 +547,12 @@ open class DexSetupActivity : Activity() {
         navigationChoice.control.isChecked = clusterPrefs.metaNavi
         streetNamesChoice.control.isChecked = clusterPrefs.metaNaviStreetNames
         phoneIdle.onStart()
-        renderAutoConnectHint()
+        renderAutoConnect()
     }
 
 
 
     override fun onPause() {
-        reserveResumed = false
         phoneIdle.onStop()
         super.onPause()
     }
@@ -610,8 +578,6 @@ open class DexSetupActivity : Activity() {
     }
 
     override fun onDestroy() {
-        reserveCard?.dispose()
-        reserveCard = null
         closeDiscovery()
         if (shizukuListenersRegistered) {
             Shizuku.removeBinderReceivedListener(shizukuReceived)
@@ -710,15 +676,10 @@ open class DexSetupActivity : Activity() {
             // Honor the action the user saw, even if USB disconnected since the last refresh.
             when (homeAction) {
                 PhoneHomeActionPolicy.Action.DISCONNECT, PhoneHomeActionPolicy.Action.CANCEL -> stop()
-                PhoneHomeActionPolicy.Action.CONNECT -> {
-                    if (!com.headswap.desk.reserve.ReserveAdLease.inUse()) beginConnect(explicit = true)
-                }
+                PhoneHomeActionPolicy.Action.CONNECT -> beginConnect(explicit = true)
                 PhoneHomeActionPolicy.Action.FINISH_SETUP -> openRequiredSetup()
                 PhoneHomeActionPolicy.Action.ACTIVATE -> openActivationSetup()
-                PhoneHomeActionPolicy.Action.CHOOSE_PROFILE -> if (!accessChoiceLocked()) {
-                    DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
-                }
-                PhoneHomeActionPolicy.Action.ACTIVATING, PhoneHomeActionPolicy.Action.RECHARGING -> Unit
+                PhoneHomeActionPolicy.Action.ACTIVATING -> Unit
             }
         }
         connectButtonHint = ui.text(connection, "Tap again to cancel the connection.", 13f).apply { visibility = View.GONE }
@@ -729,15 +690,6 @@ open class DexSetupActivity : Activity() {
         }
         phoneScreenHint = ui.text(connection, "", 13f)
 
-
-
-        reserveCard?.dispose()
-        reserveCard = com.headswap.desk.reserve.ReserveCard(this,
-            blockedReason = ::reserveBlockReason,
-            onDisableAutoConnect = ::requestRechargeAutoConnectOff
-        ).also { card ->
-            home.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
-        }
         val options = ui.section(home, "Connection options")
         desktopChoice = ui.choice(options, "Profile: $desktopProfileName ▾") {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
@@ -776,7 +728,6 @@ open class DexSetupActivity : Activity() {
         ui.help(autoConnect.row, "Connect automatically") {
             "On: CarLife starts as soon as the cable is connected.\n\nOff: CarLife starts only when you tap “Connect”, and stays stopped after the cable is unplugged until you tap it again."
         }
-        autoConnectHint = ui.text(options, "", 13f).apply { visibility = View.GONE }
         // The next action is always the first card; update announcements never displace it.
         home.removeView(connection)
         home.addView(connection, 1)
@@ -1392,8 +1343,7 @@ open class DexSetupActivity : Activity() {
             showState("Access active", "Tap “Finish setup”, then connect the head unit.")
             return
         }
-        if (!Actions.mayStart(this)) { showState("Ready", "Tap Connect for Maps and Phone."); return }
-        com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this)?.let { showState("Choose Android Desktop", it); return }
+        if (!Actions.mayStart(this)) { showState("Ready", "Tap Connect to start."); return }
         setup.visibility = View.GONE
         shizukuSetup.visibility = View.GONE
         armed = true
@@ -1868,7 +1818,7 @@ open class DexSetupActivity : Activity() {
         launcherSettingsButton.visibility =
             if (prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP && selectedPanel?.builtIn == true) View.VISIBLE else View.GONE
         if (settingsShown) renderSettingsControls(desktop, enabled, activationInProgress)
-        renderAutoConnectHint()
+        renderAutoConnect()
         renderConnectionControl()
         if (settingsShown) renderPhoneActivationControls()
         renderPhoneScreenControl()
@@ -1921,7 +1871,7 @@ open class DexSetupActivity : Activity() {
      * so the persistent notification guides the user to Wireless debugging (and a code only if needed).
      */
     private fun maybeAutoReactivate() {
-        if (wizardStep || !visible || !com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) return
+        if (wizardStep || !visible || !prefs.autoConnectUsb) return
         val key = "boot${runCatching { Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT) }.getOrDefault(0)}-v${BuildConfig.VERSION_CODE}"
         val start = AutoReactivationPolicy.shouldStart(
             useWifiActivation = prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI,
@@ -1938,7 +1888,7 @@ open class DexSetupActivity : Activity() {
 
     /** The update card is hidden during a car session so it never competes with driving controls. */
     private fun renderUpdateBanner() {
-        val release = if (accessChoiceLocked() || wizardStep || com.headswap.desk.reserve.ReserveAdLease.inUse()) null else com.headswap.desk.update.Updater.banner(this)
+        val release = if (accessChoiceLocked() || wizardStep) null else com.headswap.desk.update.Updater.banner(this)
         val version = release?.version
         if (version != updateShown) {
             updateShown = version
@@ -2106,10 +2056,8 @@ open class DexSetupActivity : Activity() {
             connectionPending = armed || monitorBridge && BridgeService.alive,
         )
         connectionButtonState = state
-        val blockedProfile = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this)
         val activationBusy = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
         homeAction = PhoneHomeActionPolicy.action(state, activationBusy,
-            com.headswap.desk.reserve.ReserveAdLease.inUse(), blockedProfile != null,
             DesktopAccess.activationSetupComplete(this), initialSetupSection.visibility == View.VISIBLE)
         connectButton.updateText(homeAction.label)
         val fill = if (homeAction == PhoneHomeActionPolicy.Action.DISCONNECT) NewEraPalette.dangerFill
@@ -2131,8 +2079,6 @@ open class DexSetupActivity : Activity() {
         setupReviewButton.visibility = if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) View.GONE else View.VISIBLE
         setupReviewButton.isEnabled = !accessChoiceLocked()
         val nextHint = when (homeAction) {
-            PhoneHomeActionPolicy.Action.CHOOSE_PROFILE -> blockedProfile.orEmpty()
-            PhoneHomeActionPolicy.Action.RECHARGING -> "Finish or cancel the reward video before connecting."
             else -> ""
         }
         connectButtonHint.visibility = if (nextHint.isEmpty()) View.GONE else View.VISIBLE
@@ -2197,11 +2143,8 @@ open class DexSetupActivity : Activity() {
         }
         Actions.observeUsbConnection(this)
         if (!CarLifeState.running && !explicit && !Actions.mayStart(this)) {
-            showState("Ready", "Tap Connect for Maps and Phone.")
+            showState("Ready", "Tap Connect to start.")
             return
-        }
-        if (!CarLifeState.running) com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this)?.let {
-            showState("Choose Android Desktop", it); return
         }
         // A deliberate retry must not be superseded by the next refresh noticing
         // the previous Stop (especially while a permission dialog is open).

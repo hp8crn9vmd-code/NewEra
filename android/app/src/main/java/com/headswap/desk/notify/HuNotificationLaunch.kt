@@ -20,7 +20,7 @@ internal object HuNotificationActionPolicy {
 internal object HuNotificationLaunch {
     class Ticket(val action: HuNotifications.Action, val parentId: Int, val parentProof: Any) {
         fun current(context: Context): Boolean {
-            if (!HuNotificationFeature.AVAILABLE || !com.headswap.desk.reserve.ReserveTierAccess.drivingPro(context)) return false
+            if (!HuNotificationFeature.AVAILABLE) return false
             val keyguard = context.getSystemService(KeyguardManager::class.java)
             return HuNotifications.current(action) && !keyguard.isDeviceLocked && !keyguard.isKeyguardLocked &&
                 EmbeddedSessionRegistry.isCurrentParent(parentId, parentProof)
@@ -30,7 +30,7 @@ internal object HuNotificationLaunch {
     private val tickets = HashMap<IBinder, Pending>()
     fun clear() { synchronized(tickets) { tickets.clear() } }
     fun open(context: Context, parentId: Int, key: String, packageName: String): Boolean {
-        if (!HuNotificationFeature.AVAILABLE || !com.headswap.desk.reserve.ReserveTierAccess.drivingPro(context)) return false
+        if (!HuNotificationFeature.AVAILABLE) return false
         val action = HuNotifications.action(key, packageName) ?: return false
         val parent = EmbeddedSessionRegistry.captureParent(parentId) ?: return false
         val ticket = Ticket(action, parentId, parent)

@@ -338,10 +338,9 @@ class BridgeService : Service() {
      * Restart after the process was killed: the state is lost; if the chosen car is nearby over Bluetooth, wait for it
      * as on ACL_CONNECTED.
      */
-    private var hostReservePro: Boolean? = null
 
     private fun onStickyRestart() {
-        if (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) { finish(); return }
+        if (!DexPrefs(this).autoConnectUsb) { finish(); return }
         AppLog.i("service: restarted by the system after the process was killed")
         val mac = CarProfile(this).btMac
         if (!BuildConfig.WIRELESS_BETA || mac == null || WirelessCarLife.unavailableReason(this) != null) {
@@ -392,8 +391,8 @@ class BridgeService : Service() {
             onCarAutoOff()
             return
         }
-        if (session == null && (!Actions.mayStart(this) || com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this) != null)) {
-            CarLifeState.status = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this) ?: "Tap Connect for manual access"
+        if (session == null && !Actions.mayStart(this)) {
+            CarLifeState.status = "Tap Connect to start"
             failStart()
             return
         }
@@ -716,7 +715,7 @@ class BridgeService : Service() {
      */
     private fun onCarAuto() {
         Actions.observeUsbConnection(this)
-        if (session == null && (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this) || Actions.isUsbAutoStartStopped())) {
+        if (session == null && (!DexPrefs(this).autoConnectUsb || Actions.isUsbAutoStartStopped())) {
             // Manual connection: the car coming into range never starts CarLife by itself.
             AppLog.i("AUTO trigger ignored: manual connection, waiting for Connect")
             if (session == null && host == null && !linkWaiting) finish()
@@ -811,7 +810,7 @@ class BridgeService : Service() {
      */
     private fun usbToAir() {
         usbToAirPending = false
-        if (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) {
+        if (!DexPrefs(this).autoConnectUsb) {
             if (session == null && host == null) finish()
             return
         }
@@ -1135,16 +1134,13 @@ class BridgeService : Service() {
     /** [abort] releases what the caller opened when no session is created from it. */
     private fun startSession(kind: String, label: String, abort: () -> Unit,
         create: (AaBridgeCore, SessionConfig, lost: (HeadUnitSession, Boolean) -> Unit, closed: (String) -> Unit) -> HeadUnitSession) {
-        val newPro = com.headswap.desk.reserve.ReserveTierAccess.isPro(this)
-        val reserveBlock = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this, newPro)
-        if (!Actions.mayStart(this) || reserveBlock != null) {
+        if (!Actions.mayStart(this)) {
             abort()
-            CarLifeState.status = reserveBlock ?: "Tap Connect for manual access"
+            CarLifeState.status = "Tap Connect to start"
             cancelWirelessWaiting("manual connection required")
             failStart()
             return
         }
-        com.headswap.desk.reserve.ReserveTierAccess.beginDrive(newPro)
         lastSessionWasUsb = kind == TransportCaps.USB_AOA.kind
         physicalUsbDetached = false
         main.removeCallbacks(usbToAirTick)
@@ -1180,8 +1176,6 @@ class BridgeService : Service() {
         desktopRecovery.newConnection()
         // Keep the DeX source through a short USB reconnect, using BridgeHost's existing grace lifecycle.
         var h = host
-        if (h != null && hostReservePro != newPro) h.shutdown("Reserve tier changed")
-        hostReservePro = newPro
         val wantMode: VideoGeometry = desktopVideo?.initialGeometry() ?: VideoMode.R720
         val wantDensity = desktopSelection.densityFor(wantMode)
         // Cancellation and the alive check must hold the same host lock. Otherwise the
@@ -1192,7 +1186,6 @@ class BridgeService : Service() {
             if (h == null) {
                 // Source construction failed; do not leave a USB transport open without a video source.
                 abort()
-                com.headswap.desk.reserve.ReserveTierAccess.endDrive()
                 CarLifeState.status = AaState.setupError ?: "bridge failed to start"
                 failStart()
                 return
@@ -1478,7 +1471,6 @@ class BridgeService : Service() {
         cancelDesktopRecovery()
         session = null
         CarLifeState.running = false
-        com.headswap.desk.reserve.ReserveTierAccess.endDrive()
         Actions.clearManualConnectionRequest()
         if (s.transportKind == TransportCaps.USB_AOA.kind || CarLinkKind.owns(s.transportKind)) Actions.onUsbSessionClosed()
         markCarSeen()
@@ -1525,7 +1517,7 @@ class BridgeService : Service() {
             } else failStart()
             return
         }
-        if (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this) && wifiBMode && !stopRequested) {
+        if (!DexPrefs(this).autoConnectUsb && wifiBMode && !stopRequested) {
             cancelWirelessWaiting("automatic connection unavailable")
             if (host == null) finish()
         }
@@ -1568,7 +1560,6 @@ class BridgeService : Service() {
         stopClusterSources()
         cancelDesktopRecovery()
         alive = false
-        com.headswap.desk.reserve.ReserveTierAccess.endDrive()
         Actions.clearManualConnectionRequest()
         autoMode = false
         cancelAutoOff()

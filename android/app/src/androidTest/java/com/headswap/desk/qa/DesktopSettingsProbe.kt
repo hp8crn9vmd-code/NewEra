@@ -189,9 +189,6 @@ internal object DesktopSettingsProbe {
             awaitVisibleWindow(test, root)
 
             onUi(test) {
-                check(root.nodes().filterIsInstance<TextView>().any { it.text == "Recharge. Connect. Drive." })
-                check(root.nodes().filterIsInstance<TextView>().any { it.text.toString().startsWith("Test reserve ·") })
-                check(root.nodes().filterIsInstance<Button>().any { it.text == "Recharge Reserve +12H" })
                 root.navigation("Settings").performClick()
             }
             test.waitForIdleSync()
