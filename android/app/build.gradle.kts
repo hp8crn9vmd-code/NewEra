@@ -123,7 +123,10 @@ androidComponents {
 }
 
 dependencies {
-    // Direct reward video integrations, no AdMob mediation or UMP: InMobi first, Start.io as fallback.
+    // Direct reward video integrations, no mediation: AdMob first, then InMobi, then Start.io.
+    implementation("com.google.android.gms:play-services-ads:25.6.0")
+    // Google's consent form; AdMob is asked for a video only when it allows ad requests.
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation("com.inmobi.monetization:inmobi-ads-kotlin:11.6.0")
     // Same version InMobi uses; only to show whether the advertising ID is usable in Ad diagnostics.
     implementation("com.google.android.gms:play-services-ads-identifier:18.0.1")

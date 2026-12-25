@@ -16,6 +16,11 @@ import android.os.SystemClock
 import android.util.Log
 import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.inmobi.ads.AdMetaInfo
 import com.inmobi.ads.InMobiAdRequestStatus
 import com.inmobi.ads.InMobiInterstitial
@@ -27,7 +32,7 @@ import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener
 import com.startapp.sdk.adsbase.adlisteners.AdEventListener
 import java.util.UUID
 
-/** Rewarded video controller: InMobi first, then Start.io when InMobi has no video.
+/** Rewarded video controller: AdMob first, then InMobi, then Start.io, each only when the previous has no video.
  * All transitions run on the main thread.
  * Historical class name retained for compatibility with Reserve UI and tier access.
  */
@@ -53,6 +58,10 @@ class ReserveTestAds(
     private var dnsTunnel: StartIoDnsCompat? = null
     private var dnsEvidence = "Not attempted"
     private var fillResults: List<AdIntegrity.FillResult>? = null
+    private var adMobAd: RewardedAd? = null
+    private var adMobPhase = false
+    private var adMobTimer: Runnable? = null
+    private var adMobEvidence = NOT_ATTEMPTED
     private var inMobiAd: InMobiInterstitial? = null
     private var inMobiPhase = false
     private var inMobiTimer: Runnable? = null
@@ -96,15 +105,19 @@ class ReserveTestAds(
     private fun safe() = transportSafe() && activity.hasWindowFocus() && safeToShow()
     private fun privacySafe() = transportSafe() && activity.hasWindowFocus() && safeForPrivacy()
     fun isBusy() = busy
-    internal fun hasDiagnostic() = diagnostic != null || fillResults != null || inMobiEvidence != NOT_ATTEMPTED
+    internal fun hasDiagnostic() = diagnostic != null || fillResults != null ||
+        inMobiEvidence != NOT_ATTEMPTED || adMobEvidence != NOT_ATTEMPTED
     internal fun diagnosticReport(): String? {
         val d = diagnostic
         val fill = fillResults
-        if (d == null && fill == null && inMobiEvidence == NOT_ATTEMPTED) return null
+        if (!hasDiagnostic()) return null
         return buildString {
             append("NewEra ").append(com.headswap.desk.BuildConfig.VERSION_NAME)
             append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
             append("\nDevice signals (local, read-only):").append(DeviceAdSignals.report(activity))
+            append("\nAdMob SDK: ").append(AdMobRewardEngine.SDK_VERSION)
+            append(if (PRODUCTION_ENABLED) " · live unit" else " · Google sample unit (test)")
+            append("\nAdMob result: ").append(adMobEvidence)
             append("\nInMobi SDK: ").append(InMobiRewardEngine.SDK_VERSION)
             append(if (InMobiRewardEngine.ENABLED) " · placement configured" else " · not configured")
             append("\nInMobi result: ").append(inMobiEvidence)
@@ -189,7 +202,7 @@ class ReserveTestAds(
     }
 
     /**
-     * Both networks answered "no ad", so the user cannot earn Reserve by watching one. Grant the
+     * InMobi and Start.io both answered "no ad" (AdMob had none either, or could not be asked), so the user cannot earn Reserve by watching one. Grant the
      * same 12 hours, at most once per 24 hours. Blocked connections, timeouts, errors, cancelled
      * and unfinished videos never reach this. Returns the status to show, or null for the default.
      */
@@ -243,6 +256,9 @@ class ReserveTestAds(
     private fun finish(status: String, closeAd: Boolean = false) {
         main.removeCallbacks(timeout)
         main.removeCallbacks(safetyMonitor)
+        cancelAdMobTimer()
+        adMobPhase = false
+        adMobAd = null
         cancelInMobiTimer()
         inMobiPhase = false
         inMobiAd = null // InMobi has no close call; stale callbacks are ignored by identity.
@@ -299,12 +315,12 @@ class ReserveTestAds(
         }
         dialog = AlertDialog.Builder(activity)
             .setTitle("Advertising privacy")
-            .setMessage("Reward videos are served by InMobi and, when InMobi has no video, by Start.io. Their SDKs may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. Allowing reward videos lets InMobi, Start.io and their partners use this information to choose relevant ads.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
+            .setMessage("Reward videos are served by Google AdMob and, when it has no video, by InMobi or Start.io. Their SDKs may process device identifiers, IP address, device and app information, approximate location and ad interactions, and share information with advertising partners. Allowing reward videos lets Google, InMobi, Start.io and their partners use this information to choose relevant ads. In some regions Google also shows its own consent form.\n\nYou can decline and continue using Maps and Phone. You can change this choice here at any time. Turning ads off stops new NewEra ad requests; an already initialized SDK may continue some processing until the app is restarted. Review the advertising privacy notice before choosing.")
             .setPositiveButton("Allow reward videos") { _, _ ->
                 if (current(attempt)) {
                     if (!persistChoice(true)) finish("Privacy setting could not be saved")
                     else if (recharge) awaitReady(attempt) { load(attempt) }
-                    else finish("Reward videos enabled")
+                    else googlePrivacyForm(attempt)
                 }
             }
             .setNegativeButton("Disable ads") { _, _ ->
@@ -322,6 +338,18 @@ class ReserveTestAds(
         dialog?.show()
     }
 
+    /** Where Google requires it, its consent choices stay changeable from Privacy options. */
+    private fun googlePrivacyForm(attempt: Long) {
+        val shown = runCatching {
+            AdMobRewardEngine.privacyFormRequired(activity).also { required ->
+                if (required) AdMobRewardEngine.showPrivacyForm(activity) {
+                    if (current(attempt)) finish("Reward videos enabled")
+                }
+            }
+        }.getOrDefault(false)
+        if (!shown) finish("Reward videos enabled")
+    }
+
     fun rechargeWhenFocused() {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (busy || closed || !alive()) return
@@ -331,6 +359,7 @@ class ReserveTestAds(
         }
         diagnostic = null
         dnsEvidence = "Not attempted"
+        adMobEvidence = NOT_ATTEMPTED
         inMobiEvidence = NOT_ATTEMPTED
         inMobiNoFill = false
         freeEvidence = null
@@ -501,8 +530,173 @@ class ReserveTestAds(
         lease = id
         receipt = RewardReceipt()
         main.post(safetyMonitor)
-        if (InMobiRewardEngine.ENABLED) requestInMobi(attempt, id)
-        else startStartIo(attempt, id)
+        requestAdMob(attempt, id)
+    }
+
+    private fun adMobCurrent(attempt: Long, id: String) = current(attempt) && lease == id && adMobPhase
+
+    private fun cancelAdMobTimer() {
+        adMobTimer?.let { main.removeCallbacks(it) }
+        adMobTimer = null
+    }
+
+    /** Each AdMob wait is bounded separately: a slow, blocked or empty answer moves on to InMobi. */
+    private fun armAdMobTimer(attempt: Long, id: String, ms: Long, step: String) {
+        cancelAdMobTimer()
+        val timer = Runnable { leaveAdMob(attempt, id, "$step timed out") }
+        adMobTimer = timer
+        main.postDelayed(timer, ms)
+    }
+
+    private fun leaveAdMob(attempt: Long, id: String, evidence: String) {
+        if (!adMobCurrent(attempt, id)) return
+        cancelAdMobTimer()
+        adMobPhase = false
+        adMobAd = null
+        adMobEvidence = evidence
+        Log.i(TAG, "AdMob: $evidence · trying the next network")
+        if (!transportSafe() || !allowed() || !canRecharge()) {
+            finish("Recharge cancelled", closeAd = true)
+            return
+        }
+        if (InMobiRewardEngine.ENABLED) requestInMobi(attempt, id) else startStartIo(attempt, id)
+    }
+
+    private fun requestAdMob(attempt: Long, id: String) {
+        if (!current(attempt) || lease != id) return
+        main.removeCallbacks(timeout) // The AdMob timer below bounds this phase.
+        adMobPhase = true
+        stage = AdIntegrity.Stage.SDK_PRIVACY
+        onStatus("Checking privacy settings")
+        armAdMobTimer(attempt, id, ADMOB_START_MS, "Consent check")
+        try {
+            AdMobRewardEngine.updateConsent(activity) { error ->
+                if (!adMobCurrent(attempt, id)) return@updateConsent
+                // An earlier session's consent may still be valid when the update fails.
+                if (error != null) startAdMob(attempt, id, error)
+                else {
+                    cancelAdMobTimer() // Never time out while the user reads Google's form.
+                    awaitReady(attempt) {
+                        AdMobRewardEngine.showConsentFormIfRequired(activity) { formError ->
+                            if (adMobCurrent(attempt, id)) startAdMob(attempt, id, formError)
+                        }
+                    }
+                }
+            }
+        } catch (error: RuntimeException) {
+            leaveAdMob(attempt, id, "Consent check failed · ${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun startAdMob(attempt: Long, id: String, consentError: String?) {
+        if (!AdMobRewardEngine.canRequestAds(activity)) {
+            leaveAdMob(attempt, id, "Not asked · " + (consentError ?: "no consent in Google's form"))
+            return
+        }
+        stage = AdIntegrity.Stage.SDK_INIT
+        onStatus("Preparing reward service")
+        armAdMobTimer(attempt, id, ADMOB_START_MS, "Start")
+        try {
+            AdMobRewardEngine.initialize(activity) {
+                if (adMobCurrent(attempt, id)) awaitReady(attempt) { loadAdMob(attempt, id) }
+            }
+        } catch (error: RuntimeException) {
+            leaveAdMob(attempt, id, "Start failed · ${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun loadAdMob(attempt: Long, id: String) {
+        if (!adMobCurrent(attempt, id)) return
+        if (!safe() || !allowed() || !canRecharge()) {
+            finish("Recharge cancelled", closeAd = true)
+            return
+        }
+        if (network() == AdIntegrity.Network.OFFLINE) {
+            fail(AdIntegrity.Failure.NETWORK, AdIntegrity.Stage.PREFLIGHT)
+            return
+        }
+        onStatus(if (PRODUCTION_ENABLED) "Loading reward video" else "Loading test video")
+        armAdMobTimer(attempt, id, ADMOB_LOAD_MS, "Load")
+        stage = AdIntegrity.Stage.LOAD_REQUEST
+        try {
+            AdMobRewardEngine.load(activity, PRODUCTION_ENABLED, object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    main.post {
+                        if (!adMobCurrent(attempt, id) || stage != AdIntegrity.Stage.LOAD_REQUEST) return@post
+                        cancelAdMobTimer()
+                        stage = AdIntegrity.Stage.LOAD_CALLBACK
+                        adMobEvidence = "Video received"
+                        adMobAd = ad
+                        awaitReady(attempt) { showAdMob(attempt, id, ad) }
+                    }
+                }
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    main.post {
+                        if (adMobCurrent(attempt, id) && stage == AdIntegrity.Stage.LOAD_REQUEST)
+                            leaveAdMob(attempt, id, AdMobRewardEngine.loadError(error))
+                    }
+                }
+            })
+        } catch (error: RuntimeException) {
+            leaveAdMob(attempt, id, "Load failed · ${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun showAdMob(attempt: Long, id: String, ad: RewardedAd) {
+        if (!adMobCurrent(attempt, id) || adMobAd !== ad) return
+        if (!safe() || !allowed() || !canRecharge()) {
+            finish("Recharge cancelled", closeAd = true)
+            return
+        }
+        val reward = receipt ?: return finish("Reward unavailable")
+        if (!reward.beginShow()) return
+        adMobPhase = false // From here a failure ends the attempt; no second video after this one.
+        stage = AdIntegrity.Stage.SHOW_REQUEST
+        armTimeout(240_000L)
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() {
+                main.post { if (current(attempt) && adMobAd === ad) stage = AdIntegrity.Stage.SHOW_CALLBACK }
+            }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                main.post {
+                    if (current(attempt) && adMobAd === ad) {
+                        adMobEvidence = "Video could not be displayed (${error.code})"
+                        fail(AdIntegrity.Failure.SHOW, AdIntegrity.Stage.SHOW_CALLBACK,
+                            hint = "AdMob display failed", closeAd = true)
+                    }
+                }
+            }
+            override fun onAdDismissedFullScreenContent() {
+                // Never reward dismissal. Accept an already queued reward event for this exact attempt.
+                main.postDelayed({
+                    val done = receipt
+                    if (current(attempt) && adMobAd === ad) finish(when {
+                        done?.credited == true -> "Reserve recharged · all apps unlocked"
+                        done?.attempted == true -> "Reward storage failed (LEDGER)"
+                        else -> "Video closed · no reward recorded"
+                    })
+                }, 500L)
+            }
+        }
+        onStatus("Reward video playing")
+        try {
+            ad.show(activity) {
+                main.post {
+                    if (current(attempt) && adMobAd === ad && allowed() && transportSafe()) {
+                        reward.complete { credit(id) }
+                        if (reward.credited) {
+                            adMobEvidence = "Video completed · reward recorded"
+                            onStatus("Reserve recharged · all apps unlocked")
+                        }
+                    }
+                }
+            }
+        } catch (error: RuntimeException) {
+            if (current(attempt)) {
+                adMobEvidence = "Video could not be displayed"
+                fail(AdIntegrity.Failure.SHOW, AdIntegrity.Stage.SHOW_REQUEST, error, closeAd = true)
+            }
+        }
     }
 
     private fun startStartIo(attempt: Long, id: String) = startSdk(attempt, id) { requestReward(attempt, id) }
@@ -847,9 +1041,11 @@ class ReserveTestAds(
         private val DNS_COMPAT_ENABLED = com.headswap.desk.BuildConfig.RESERVE_DNS_COMPAT
         internal val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211443831"
         private const val SDK_VERSION = "5.5.2"
-        // 3: InMobi added as a reward video provider; earlier choices are asked again.
-        private const val CONSENT_VERSION = 3
+        // 4: Google AdMob added as a reward video provider; earlier choices are asked again.
+        private const val CONSENT_VERSION = 4
         private const val NOT_ATTEMPTED = "Not attempted"
+        private const val ADMOB_START_MS = 10_000L
+        private const val ADMOB_LOAD_MS = 20_000L
         private const val INMOBI_INIT_MS = 15_000L
         private const val INMOBI_LOAD_MS = 30_000L
         internal const val PRIVACY_PREFS = "startio_privacy_v1"
