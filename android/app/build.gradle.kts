@@ -20,8 +20,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 92
-        versionName = "0.0.36"
+        versionCode = 93
+        versionName = "0.0.37"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         buildConfigField("boolean", "RESERVE_PRODUCTION_ADS", (project.findProperty("newera.reserve.productionAds") == "true").toString())
@@ -123,7 +123,10 @@ androidComponents {
 }
 
 dependencies {
-    // Direct reward video integrations, no AdMob mediation or UMP: InMobi first, Start.io as fallback.
+    // Direct reward video integrations, no mediation: AdMob first, then InMobi, then Start.io.
+    implementation("com.google.android.gms:play-services-ads:25.6.0")
+    // Google's consent form; AdMob is asked for a video only when it allows ad requests.
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     implementation("com.inmobi.monetization:inmobi-ads-kotlin:11.6.0")
     // Same version InMobi uses; only to show whether the advertising ID is usable in Ad diagnostics.
     implementation("com.google.android.gms:play-services-ads-identifier:18.0.1")

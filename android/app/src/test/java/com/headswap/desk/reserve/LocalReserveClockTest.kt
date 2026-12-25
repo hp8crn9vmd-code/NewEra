@@ -21,6 +21,22 @@ class LocalReserveClockTest {
         assertEquals(0L, remaining(5, 9999L, 110000L))
         assertEquals(0L, remaining(6, 1000L, 99999L))
     }
+    @Test fun freeGrantOncePerDay() {
+        val day = LocalReserveClock.FREE_INTERVAL_MS
+        fun wait(boot: Int, elapsed: Long, wall: Long) =
+            LocalReserveClock.freeWait(5, 10000L, 100000L, boot, elapsed, wall)
+        assertEquals(day, wait(5, 10000L, 100000L))
+        assertEquals(1L, wait(5, 10000L + day - 1, 100000L))
+        assertEquals(0L, wait(5, 10000L + day, 100000L))
+        // Moving the date forward without a reboot gives nothing.
+        assertEquals(day - 1000L, wait(5, 11000L, 100000L + 10 * day))
+        assertEquals(day - 1000L, wait(6, 1000L, 101000L))
+        assertEquals(0L, wait(6, 1000L, 100000L + day))
+        // Clock set back or restored state: wait, never grant.
+        assertEquals(day, wait(6, 1000L, 99999L))
+        assertEquals(day, wait(5, 9999L, 100000L + day))
+        assertEquals(day, wait(4, 10000L + day, 100000L + day))
+    }
     @Test fun expiryAndInvalidInput() {
         assertEquals(0L, remaining(5, 43210000L, 100000L))
         assertEquals(0L, remaining(-1, 1000L, 110000L))

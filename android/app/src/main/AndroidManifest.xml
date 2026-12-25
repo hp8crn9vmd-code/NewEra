@@ -102,6 +102,9 @@
         <!-- Initialize Start.io only after explicit phone-side consent. No launch/return ads. -->
         <provider android:name="com.startapp.sdk.adsbase.StartAppInitProvider"
             android:authorities="${applicationId}.startappinitprovider" tools:node="remove" />
+        <!-- Public AdMob app ID. The SDK is initialized only after the user allows reward videos. -->
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3607960472847022~6824798069" />
         <meta-data android:name="com.startapp.sdk.RETURN_ADS_ENABLED" android:value="false" />
         <meta-data android:name="com.startapp.sdk.SPLASH_ENABLED" android:value="false" />
         <!-- Same Privacy Sandbox declaration as the official Start.io demo; the SDK starts only after consent. -->
