@@ -34,7 +34,7 @@ class ReserveTestAds(
 ) {
     private val testStore = ReserveTestStore(activity)
     private val localStore = LocalReserveStore(activity)
-    private val preferences = activity.getSharedPreferences("startio_privacy_v1", Context.MODE_PRIVATE)
+    private val preferences = activity.getSharedPreferences(PRIVACY_PREFS, Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private var closed = false
     private var busy = false
@@ -72,8 +72,7 @@ class ReserveTestAds(
         else remaining() <= ReservePolicy.CAPACITY_SECONDS - ReservePolicy.REWARD_SECONDS
     private fun credit(id: String) = if (PRODUCTION_ENABLED) localStore.recordEarnedReward(id) else testStore.recordTestReward(id)
     // Choices made under the earlier non-personalized wording must be asked again.
-    private fun allowed() = preferences.getBoolean("allowed", false) &&
-        preferences.getInt("consent_version", 1) >= CONSENT_VERSION
+    private fun allowed() = consentGranted(preferences)
     private fun current(attempt: Long) = !closed && busy && generation == attempt
     private fun alive() = !closed && !activity.isFinishing && !activity.isDestroyed
     // During the SDK's own fullscreen Activity the host legitimately loses focus.
@@ -331,6 +330,26 @@ class ReserveTestAds(
             main.post(safetyMonitor)
             startSdk(attempt, id) { fillStep(attempt, id, 0, emptyList()) }
         }
+    }
+
+    /**
+     * Opens [OfficialStartIoProbeActivity] in its own process: Start.io set up exactly as its
+     * official demo, without this controller. Same consent and car-disconnected gates.
+     */
+    fun runOfficialProbe() {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        if (busy || closed || !alive()) return
+        if (!allowed()) {
+            onStatus("Allow reward videos in Privacy options first")
+            return
+        }
+        // Window focus may not be back yet right after the chooser closes.
+        if (!transportSafe() || !safeToShow()) {
+            onStatus("Official test unavailable · phone or connection not ready")
+            return
+        }
+        runCatching { activity.startActivity(Intent(activity, OfficialStartIoProbeActivity::class.java)) }
+            .onFailure { onStatus("Official test could not start") }
     }
 
     private fun fillStep(attempt: Long, id: String, index: Int, results: List<AdIntegrity.FillResult>) {
@@ -615,9 +634,12 @@ class ReserveTestAds(
     companion object {
         internal val PRODUCTION_ENABLED = com.headswap.desk.BuildConfig.RESERVE_PRODUCTION_ADS
         private val DNS_COMPAT_ENABLED = com.headswap.desk.BuildConfig.RESERVE_DNS_COMPAT
-        private val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211443831"
+        internal val APP_ID = if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "205489527" else "211443831"
         private const val SDK_VERSION = "5.5.2"
         private const val CONSENT_VERSION = 2
+        internal const val PRIVACY_PREFS = "startio_privacy_v1"
+        internal fun consentGranted(prefs: android.content.SharedPreferences) =
+            prefs.getBoolean("allowed", false) && prefs.getInt("consent_version", 1) >= CONSENT_VERSION
         private const val FILL_STEP_MS = 20_000L
         // AUTOMATIC lets the server pick any available type: the widest check that anything can arrive.
         private val FILL_MODES = listOf(

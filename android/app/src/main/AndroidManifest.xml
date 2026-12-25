@@ -104,6 +104,12 @@
             android:authorities="${applicationId}.startappinitprovider" tools:node="remove" />
         <meta-data android:name="com.startapp.sdk.RETURN_ADS_ENABLED" android:value="false" />
         <meta-data android:name="com.startapp.sdk.SPLASH_ENABLED" android:value="false" />
+        <!-- Same Privacy Sandbox declaration as the official Start.io demo; the SDK starts only after consent. -->
+        <property android:name="android.adservices.AD_SERVICES_CONFIG"
+            android:resource="@xml/ad_services_config" />
+        <!-- Ad diagnostics: Start.io exactly as its official demo, in its own process. Loads only. -->
+        <activity android:name=".reserve.OfficialStartIoProbeActivity" android:exported="false"
+            android:process=":startio_official" android:label="Official Start.io test" />
 
         <activity android:name=".dex.PhonePanelWakeActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonepanel"
