@@ -24,7 +24,7 @@ final class AppChooser {
         grid.setNumColumns(GridView.AUTO_FIT);
         grid.setColumnWidth(Ui.dp(context, 128));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        grid.setSelector(Ui.tileSelector(context));
         int pad = Ui.dp(context, 12);
         grid.setPadding(pad, pad, pad, 0);
         grid.setAdapter(new BaseAdapter() {

@@ -68,9 +68,7 @@ public final class AppsCard extends LinearLayout {
             for (int i = start; i < start + across; i++) {
                 if (i >= next.size()) { line.addView(new View(getContext()), new LayoutParams(0, 1, 1)); continue; }
                 AppEntry app = next.get(i);
-                AppTile tile = new AppTile(getContext(), icons, app);
-                tile.setOnClickListener(v -> open.accept(app));
-                line.addView(tile, new LayoutParams(0, -1, 1));
+                line.addView(new AppTile(getContext(), icons, app).opens(() -> open.accept(app)), new LayoutParams(0, -1, 1));
             }
             addView(line, new LayoutParams(-1, 0, 1));
         }

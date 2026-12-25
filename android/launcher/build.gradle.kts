@@ -11,12 +11,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     implementation(project(":desktop-panel-sdk"))
     testImplementation("junit:junit:4.13.2")
+    // Real views in unit tests: only a real list shows whether a finger reaches the app in it.
+    testImplementation("org.robolectric:robolectric:4.18.1")
     // In unit tests android.jar is stubs, the weather answers need the real org.json.
     testImplementation("org.json:json:20240303")
 }

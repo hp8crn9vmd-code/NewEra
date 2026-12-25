@@ -10,7 +10,11 @@ import com.newera.launcher.R;
 import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.apps.IconCache;
 
-/** A large icon with its name. The whole tile is the target; only a touch draws a surface around it. */
+/**
+ * A large icon with its name. The whole tile is the target; only a touch draws a surface around it.
+ * In a list the list itself takes the tap, and it passes over a child that can have the focus. So a tile
+ * takes the focus and the tap only where it stands alone: {@link #opens}.
+ */
 public final class AppTile extends LinearLayout {
     public static final int ICON_DP = 64;
     public final ImageView icon;
@@ -26,7 +30,6 @@ public final class AppTile extends LinearLayout {
         int side = Ui.dp(context, 6), pad = Ui.dp(context, 12);
         setPadding(side, pad, side, pad);
         setBackground(Ui.pressable(context, 0, Ui.dp(context, 18)));
-        setFocusable(true);
         icon = new ImageView(context);
         icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(icon, new LayoutParams(Ui.dp(context, ICON_DP), Ui.dp(context, ICON_DP)));
@@ -36,8 +39,15 @@ public final class AppTile extends LinearLayout {
         label.setMaxLines(2);
         label.setPadding(0, Ui.dp(context, 10), 0, 0);
         addView(label, new LayoutParams(-1, -2));
-        Ui.asButton(this, null);
         bind(entry);
+    }
+
+    /** A tile outside a list is a button of its own. */
+    AppTile opens(Runnable open) {
+        setFocusable(true);
+        setOnClickListener(v -> open.run());
+        Ui.asButton(this, null);
+        return this;
     }
 
     @Override protected void onDetachedFromWindow() {

@@ -146,7 +146,7 @@ public final class AppDrawer extends LinearLayout {
         grid.setVerticalScrollBarEnabled(false);
         grid.setClipToPadding(false);
         grid.setPadding(0, 0, 0, Ui.dp(context, 12));
-        grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        grid.setSelector(Ui.tileSelector(context));
         grid.setOnItemClickListener((parent, view, position, id) -> {
             dismissSearchInput();
             open.accept(adapter.getItem(position));
@@ -248,10 +248,11 @@ public final class AppDrawer extends LinearLayout {
         Ui.visible(empty, matches.isEmpty() && !query.isEmpty());
     }
 
-    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        int inner = w - getPaddingLeft() - getPaddingRight();
-        grid.setNumColumns(DashboardGeometry.columns(inner, Ui.dp(getContext(), 136), 10));
+    /** The columns are known before the grid measures its tiles. Later it would keep tiles of the old width. */
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int inner = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+        if (inner > 0) grid.setNumColumns(DashboardGeometry.columns(inner, Ui.dp(getContext(), 136), 10));
+        super.onMeasure(widthSpec, heightSpec);
     }
 
     private final class Adapter extends BaseAdapter {

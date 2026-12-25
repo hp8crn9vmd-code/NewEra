@@ -157,6 +157,14 @@ public final class Ui {
                 new android.graphics.drawable.InsetDrawable(rounded(0xffffffff,radius),inset));
     }
 
+    /** Shows the tile that the knob or a keyboard chose. For a finger the tile itself answers. */
+    public static Drawable tileSelector(Context context) {
+        android.graphics.drawable.StateListDrawable selector=new android.graphics.drawable.StateListDrawable();
+        selector.addState(new int[]{android.R.attr.state_pressed},rounded(0x00000000,0));
+        selector.addState(new int[]{},rounded(0x3297b6d0,dp(context,18)));
+        return selector;
+    }
+
     public static Drawable glassPressable(Context context, float radiusDp) {
         return new RippleDrawable(ColorStateList.valueOf(color(context, R.color.nl_accent_dim)),
                 glass(context, radiusDp), rounded(0xffffffff, dp(context, radiusDp)));
