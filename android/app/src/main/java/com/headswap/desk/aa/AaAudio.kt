@@ -48,7 +48,7 @@ object CarlifeAudio {
     const val TTS_STOP = 0x00040002
     const val TTS_DATA = 0x00040003
 
-    /** VR channel MD->HU: voice assistant reply audio (docs/carlife-protocol.md §7.2), INIT as for MEDIA. */
+    /** VR channel MD->HU: voice assistant reply audio, INIT as for MEDIA. */
     const val CH_VR = 5
     const val VR_INIT = 0x00050002
     const val VR_DATA = 0x00050003

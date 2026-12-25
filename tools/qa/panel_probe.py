@@ -9,6 +9,7 @@ import sys
 
 PACKAGE = "com.newera.app"
 COMPONENT = "com.newera.app.test/com.headswap.desk.qa.CompatibilityProbe"
+HELPER = "com.headswap.desk.dex.ShellPanelHelper"  # Class names keep the source package.
 
 
 def main():
@@ -49,7 +50,7 @@ def main():
     apk = package_path.removeprefix("package:")
     helper_mode = "ime" if args.reconnect else "ime-and-panel"
     shell(f"CLASSPATH={shlex.quote(apk)} /system/bin/setsid /system/bin/nohup /system/bin/app_process / "
-          f"{PACKAGE}.dex.ShellPanelHelper {uid} {token} {helper_mode} </dev/null >/dev/null 2>&1 &")
+          f"{HELPER} {uid} {token} {helper_mode} </dev/null >/dev/null 2>&1 &")
     options.extend(["-e", "panel_token", token])
     result = shell(shlex.join(["am", "instrument", "--no-hidden-api-checks", "-w", *options, COMPONENT]), timeout=80)
     print(result)

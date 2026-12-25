@@ -85,7 +85,7 @@ Requirements: JDK 21 and the Android SDK with `platforms;android-37.0` and `buil
 | `KEY_ALIAS` | Signing key alias |
 | `KEY_PASSWORD` | Signing key password |
 
-CI runs the unit tests and builds a debug APK on every push and pull request. When the signing secrets are set, it also builds a signed `app-release.apk`. Both APKs are uploaded as the **NewEra-apk** artifact.
+CI runs the unit tests and builds a debug APK on every push and pull request. When the signing secrets are set, it also builds a signed `app-release.apk`. They are uploaded as the **NewEra-test-apk** and **NewEra-release-apk** artifacts.
 
 To sign a release locally, put `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `~/.android-keys/headswap-release.properties`. More in [BUILDING.md](BUILDING.md).
 

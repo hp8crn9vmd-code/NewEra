@@ -265,7 +265,7 @@ class MainActivity : Activity() {
         private const val REQ_LOCAL_NETWORK = 37
         private const val REQ_PHONE_STATE = 40      // 38 - the CDM dialog (CarPairing), 39 - BLUETOOTH_CONNECT
 
-        /** adb shell am start -n com.headswap.desk/.MainActivity --es cmd aa_selftest */
+        /** adb shell am start -n com.newera.app/com.headswap.desk.MainActivity --es cmd aa_selftest */
         const val EXTRA_CMD = "cmd"
         private const val STATE_SCREENS = "screens"
 
