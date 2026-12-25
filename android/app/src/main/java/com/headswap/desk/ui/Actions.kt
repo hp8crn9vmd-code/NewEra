@@ -113,6 +113,9 @@ object Actions {
     @Synchronized fun scan(ctx: Context, reason: String, retryPermission: Boolean = false): UsbScanResult {
         try {
             observeUsbConnection(ctx)
+            // A running CarLink connection is not this scan's: leave its status alone.
+            if (CarLifeState.running && CarLifeState.carLink)
+                return publish(UsbScanState.ALREADY_RUNNING, "CarLink connected", reason)
             if (WirelessPrefs(ctx).mode == CarLifeConnectionMode.WIFI) {
                 usbGate.reset()
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY, "CarLife over Wi-Fi selected", reason)

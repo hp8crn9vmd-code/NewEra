@@ -45,10 +45,16 @@ import com.headswap.desk.dex.DexState
 import com.headswap.desk.dex.DesktopRecoveryPolicy
 import com.headswap.desk.dex.DesktopAudioCapture
 import com.headswap.desk.link.CarTransport
+import com.headswap.desk.link.HeadUnitSession
 import com.headswap.desk.link.LinkSetupException
 import com.headswap.desk.link.StreamTransport
 import com.headswap.desk.link.Tcp6Listener
 import com.headswap.desk.link.TransportCaps
+import com.headswap.desk.link.carlink.CarLinkKind
+import com.headswap.desk.link.carlink.CarLinkLauncher
+import com.headswap.desk.link.carlink.CarLinkRequest
+import com.headswap.desk.link.carlink.CarLinkSession
+import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.link.bt.CarBtState
 import com.headswap.desk.link.bt.CarlifeBtProbe
 import com.headswap.desk.link.car.AutoOffDebounce
@@ -90,7 +96,7 @@ class BridgeService : Service() {
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private var session: CarLifeSession? = null
+    private var session: HeadUnitSession? = null
     private var clusterMedia: ClusterMediaSource? = null
     private var notificationShade: com.headswap.desk.notify.HuNotificationShade? = null
     private var clusterNavigation: ClusterNavigationSource? = null
@@ -106,7 +112,7 @@ class BridgeService : Service() {
     private var lastSessionWasUsb = false
     private var physicalUsbDetached = false
     private val desktopRecovery = DesktopRecoveryPolicy()
-    private data class Recovery(val attempt: DesktopRecoveryPolicy.Attempt, val session: CarLifeSession,
+    private data class Recovery(val attempt: DesktopRecoveryPolicy.Attempt, val session: HeadUnitSession,
         val owner: BridgeHost, val isolatedSession: Boolean)
     private var pendingDesktopRecovery: Recovery? = null
     /** debug tcp6: слушатель ждёт 6/6 (нить debug-tcp6); Стоп его отменяет. */
@@ -130,7 +136,7 @@ class BridgeService : Service() {
     private var autoStarted = false
     /** USB-сессия кончилась при машине рядом: через [USB_TO_AIR_MS] начнём ждать по воздуху. Только главная нить. */
     private var usbToAirPending = false
-    private var usbHandoffFrom: CarLifeSession? = null
+    private var usbHandoffFrom: HeadUnitSession? = null
     private val serviceStarts = ServiceStartOwnership()
     private val usbToAirTick = Runnable { usbToAir() }
     private val autoOff = AutoOffDebounce(AUTO_OFF_DEBOUNCE_MS) { SystemClock.elapsedRealtime() }
@@ -198,6 +204,8 @@ class BridgeService : Service() {
                 AppLog.i("USB_ACCESSORY_DETACHED")
                 // A queued old broadcast must not stop a new accessory or a wireless session.
                 observePhysicalUsbDetach("USB accessory detached broadcast")
+                session?.takeIf { it.transportKind == CarLinkKind.USB && CarLinkLauncher.accessory(this@BridgeService) == null }
+                    ?.close("The cable was disconnected")
             }
         }
     }
@@ -290,6 +298,8 @@ class BridgeService : Service() {
         }
         startForegroundTyped(n)
         command(intent)
+        // Refused or failed before a session existed: the CarLink screen shows why.
+        if (intent.action == ACTION_CARLINK && session == null) CarLinkState.status = CarLifeState.status
         return stickiness()
     }
 
@@ -319,6 +329,8 @@ class BridgeService : Service() {
     }
 
     private fun command(intent: Intent?) {
+        // Taken first: whatever gate refuses it below, a request with a PIN must not wait for a later start.
+        val carLink = if (intent?.action == ACTION_CARLINK) CarLinkLauncher.take() else null
         if (intent?.action == ACTION_STOP) {
             AppLog.i("сервис: стоп по команде")
             stopRequested = true
@@ -373,6 +385,10 @@ class BridgeService : Service() {
         }
         if (session != null) {
             AppLog.i("сервис: сессия уже идёт, повторный старт игнорирую")
+            return
+        }
+        if (intent?.action == ACTION_CARLINK) {
+            if (carLink != null) startCarLink(carLink) else failStart()
             return
         }
 
@@ -1020,43 +1036,75 @@ class BridgeService : Service() {
         }, "link-$kind").start()
     }
 
-    private fun startSession(transport: CarTransport) {
+    private fun startSession(transport: CarTransport) =
+        startSession(transport.caps.kind, transport.label, abort = { transport.close() }) { core, cfg, lost, closed ->
+            var created: HeadUnitSession? = null
+            CarLifeSession(transport, cfg, core, PhoneThermal(this), CallStateSource.NONE,
+                brandArtwork = BrandArtwork.bitmap(resources),
+                onHuSize = { w, hh -> AaPrefs(this).saveHuSize(w, hh) },
+                onNavigationInterestChanged = { main.post {
+                    if (!stopRequested && session === created) clusterNavigation?.subscriptionChanged()
+                } },
+                onDesktopOutputLost = lost, onClosed = closed).also { created = it }
+        }
+
+    /** CarLink (ICCOA), experimental: only the head-unit side differs, the desktop and its lifecycle are shared. */
+    private fun startCarLink(request: CarLinkRequest) {
+        val prefs = DexPrefs(this)
+        if (!prefs.useDesktopService) { // The legacy desktop has a fixed size; the screen refuses this earlier.
+            CarLifeState.status = "CarLink needs computer activation or Shizuku"
+            failStart()
+            return
+        }
+        cancelWirelessWaiting("CarLink")
+        val selection = prefs.desktopVideoSelection()
+        startSession(request.kind, request.label, abort = {}) { core, cfg, lost, closed ->
+            CarLinkSession(request.kind, request.label, request.endpoint, core, selection::densityFor, cfg.desktopBitrateBps,
+                request.onPicture, request.onEnded, PhoneThermal(this), BrandArtwork.bitmap(resources),
+                onDesktopOutputLost = lost, onClosed = closed)
+        }
+    }
+
+    /** [abort] releases what the caller opened when no session is created from it. */
+    private fun startSession(kind: String, label: String, abort: () -> Unit,
+        create: (AaBridgeCore, SessionConfig, lost: (HeadUnitSession, Boolean) -> Unit, closed: (String) -> Unit) -> HeadUnitSession) {
         val newPro = com.headswap.desk.reserve.ReserveTierAccess.isPro(this)
         val reserveBlock = com.headswap.desk.reserve.ReserveTierAccess.profileBlock(this, newPro)
         if (!Actions.mayStart(this) || reserveBlock != null) {
-            transport.close()
+            abort()
             CarLifeState.status = reserveBlock ?: "Tap Connect for manual access"
             cancelWirelessWaiting("manual connection required")
             failStart()
             return
         }
         com.headswap.desk.reserve.ReserveTierAccess.beginDrive(newPro)
-        lastSessionWasUsb = transport.caps.kind == TransportCaps.USB_AOA.kind
+        lastSessionWasUsb = kind == TransportCaps.USB_AOA.kind
         physicalUsbDetached = false
         main.removeCallbacks(usbToAirTick)
         usbToAirPending = false
         getSystemService(NotificationManager::class.java).cancel(USB_TO_AIR_NOTIF_ID)
         main.removeCallbacks(carNetTick)      // сессия идёт: новых запросов сети машины нет (сам запрос держим, CarNetEvent.SESSION_START)
         cancelBtHint()
-        CarLifeState.accessory = transport.label
-        CarLifeState.wirelessSession = transport.caps.kind == TransportCaps.TCP6.kind
-        if (transport.caps.kind != TransportCaps.TCP6.kind) WLog.begin(transport.caps.kind)
+        CarLifeState.accessory = label
+        CarLifeState.wirelessSession = kind == TransportCaps.TCP6.kind || kind == CarLinkKind.WIFI
+        CarLifeState.carLink = CarLinkKind.owns(kind)
+        if (kind != TransportCaps.TCP6.kind) WLog.begin(kind)
 
         val aaPrefs = AaPrefs(this)
         val dexPrefs = DexPrefs(this)
         val desktopSelection = dexPrefs.desktopVideoSelection()
         val desktopVideo = desktopSelection.takeIf { dexPrefs.useDesktopService }
         val screenOn = getSystemService(PowerManager::class.java).isInteractive
-        val desktopOutput = transport.caps.kind == TransportCaps.USB_AOA.kind ||
-            transport.caps.kind == TransportCaps.TCP6.kind
-        val clusterTransport = desktopOutput || transport.caps.kind == TransportCaps.TCP_DEBUG.kind
+        val carLifeOutput = kind == TransportCaps.USB_AOA.kind || kind == TransportCaps.TCP6.kind
+        val desktopOutput = carLifeOutput || CarLinkKind.owns(kind)
+        val clusterTransport = carLifeOutput || kind == TransportCaps.TCP_DEBUG.kind
         val cfg = SessionConfig(
             screenOn, false, if (desktopVideo != null) com.headswap.desk.aa.FpsSetting.AUTO else aaPrefs.fpsSetting,
             metaMusic = clusterTransport && aaPrefs.metaMusic, metaNavi = clusterTransport && aaPrefs.metaNavi,
             metaNaviStreetNames = aaPrefs.metaNaviStreetNames,
             naviField6 = aaPrefs.naviField6, desktopVideo = desktopVideo,
             desktopBitrateBps = dexPrefs.desktopBitrateMbps * 1_000_000,
-            receiverAudio = if (desktopVideo != null) com.headswap.desk.link.ReceiverAudioCalibration(this, transport.caps.kind) else null,
+            receiverAudio = if (desktopVideo != null && !CarLinkKind.owns(kind)) com.headswap.desk.link.ReceiverAudioCalibration(this, kind) else null,
         )
         MetaRelay.PROGRESS_UNIT = if (aaPrefs.progressSeconds) 1 else 1000
 
@@ -1076,7 +1124,7 @@ class BridgeService : Service() {
             host = h
             if (h == null) {
                 // Source construction failed; do not leave a USB transport open without a video source.
-                transport.close()
+                abort()
                 com.headswap.desk.reserve.ReserveTierAccess.endDrive()
                 CarLifeState.status = AaState.setupError ?: "bridge failed to start"
                 failStart()
@@ -1097,28 +1145,23 @@ class BridgeService : Service() {
         CarLifeState.running = true
         stopRequested = false
 
-        val sref = arrayOfNulls<CarLifeSession>(1)
-        val s = CarLifeSession(transport, cfg, h.core, PhoneThermal(this), CallStateSource.NONE,
-            brandArtwork = BrandArtwork.bitmap(resources),
-            onHuSize = { w, hh -> aaPrefs.saveHuSize(w, hh) },
-            onNavigationInterestChanged = { main.post { if (!stopRequested && session === sref[0]) clusterNavigation?.subscriptionChanged() } },
-            onDesktopOutputLost = { owner, hadPicture -> main.post {
-                if (!stopRequested && session === owner)
-                    com.headswap.desk.dex.DesktopMusicPlayback.usbOutputLost(this, owner, hadPicture && DexState.running)
-            } }
-        ) { reason -> main.post { onSessionClosed(sref[0]!!, reason) } }
+        val sref = arrayOfNulls<HeadUnitSession>(1)
+        val s = create(h.core, cfg, { owner, hadPicture -> main.post {
+            if (!stopRequested && session === owner)
+                com.headswap.desk.dex.DesktopMusicPlayback.usbOutputLost(this, owner, hadPicture && DexState.running)
+        } }, { reason -> main.post { onSessionClosed(sref[0]!!, reason) } })
         sref[0] = s
         session = s
         com.headswap.desk.dex.DesktopMusicPlayback.attach(applicationContext, this, s,
             desktopOutput,
             ready = { session === s && DexState.running && s.hasFreshDesktopVideo() },
-            audioReady = { !DexPrefs(this).usbPlaybackAudio || !h.core.audioViaUsb ||
+            audioReady = { !DexPrefs(this).usbPlaybackAudio || !h.core.audioViaUsb || !s.acceptsAudio ||
                 com.headswap.desk.dex.DesktopAudioState.running })
         desktopAudio.attach(h.core, desktopOutput) {
             session === s && s.canCaptureDesktopAudio()
         }
         com.headswap.desk.dex.DelegatedPanelAccess.attachOutput(s) {
-            session === s && desktopOutput && s.canCaptureDesktopAudio()
+            session === s && desktopOutput && s.isWritingOutput()
         }
         powerDiagnostics?.stop()
         powerDiagnostics = if (desktopOutput) com.headswap.desk.dex.DesktopPowerDiagnostics(this).also { it.start() } else null
@@ -1129,13 +1172,13 @@ class BridgeService : Service() {
                 requestOff = { session === s && h.setPhoneScreenOff(true) }).also { it.start() }
         } else null
         s.start()
-        startClusterSources(s, cfg, clusterTransport, aaPrefs)
+        if (s is CarLifeSession) startClusterSources(s, cfg, clusterTransport, aaPrefs)
         if (!h.onUsbSessionStarted()) {
             s.close("desktop source exited before connecting")
             h.shutdown("source exited during connection")
             return
         }
-        if (transport.caps.kind == TransportCaps.USB_AOA.kind) Actions.onUsbSessionStarted()
+        if (kind == TransportCaps.USB_AOA.kind) Actions.onUsbSessionStarted()
     }
 
     private fun startClusterSources(owner: CarLifeSession, config: SessionConfig, clusterTransport: Boolean, prefs: AaPrefs) {
@@ -1256,7 +1299,7 @@ class BridgeService : Service() {
     }
 
     /** All recovery state belongs to the foreground service, never the setup Activity. */
-    private fun canRecoverDesktop(current: CarLifeSession, isolatedSession: Boolean): Boolean = runCatching {
+    private fun canRecoverDesktop(current: HeadUnitSession, isolatedSession: Boolean): Boolean = runCatching {
         alive && !stopRequested && session === current && DexPrefs(this).useDesktopService &&
             (!isolatedSession || com.headswap.desk.dex.DesktopDisplayBackendPolicy.requiresVdm(
                 android.os.Build.VERSION.SDK_INT, DexPrefs(this).desktopMode)) &&
@@ -1349,7 +1392,7 @@ class BridgeService : Service() {
         if (h == null) finish()
     }
 
-    private fun onSessionClosed(s: CarLifeSession, reason: String) {
+    private fun onSessionClosed(s: HeadUnitSession, reason: String) {
         AppLog.i("сервис: сессия завершена ($reason)")
         if (session !== s) return
         stopClusterSources()
@@ -1368,9 +1411,10 @@ class BridgeService : Service() {
         CarLifeState.running = false
         com.headswap.desk.reserve.ReserveTierAccess.endDrive()
         Actions.clearManualConnectionRequest()
-        if (s.transportKind == TransportCaps.USB_AOA.kind) Actions.onUsbSessionClosed()
+        if (s.transportKind == TransportCaps.USB_AOA.kind || CarLinkKind.owns(s.transportKind)) Actions.onUsbSessionClosed()
         markCarSeen()
         CarLifeState.wirelessSession = false
+        CarLifeState.carLink = false
         if (wifiBMode && autoStarted && !autoMode && !stopRequested) {
             // машина ушла по Bluetooth, пока шла беспроводная сессия (ГУ держала Wi-Fi): ожидание заново не начинаем
             wifiBMode = false
@@ -1487,6 +1531,8 @@ class BridgeService : Service() {
         const val ACTION_WIFI_B_AUTO = "com.headswap.desk.WIFI_B_AUTO"
         /** Машина отключилась по Bluetooth (ACL_DISCONNECTED): через debounce снять ожидание. */
         const val ACTION_WIFI_B_AUTO_OFF = "com.headswap.desk.WIFI_B_AUTO_OFF"
+        /** The connection the CarLink screen left in CarLinkLauncher. */
+        const val ACTION_CARLINK = "com.headswap.desk.CARLINK"
         private const val CHANNEL = "bridge"
         private const val NOTIF_ID = 1
         private const val HINT_NOTIF_ID = 2

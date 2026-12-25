@@ -81,7 +81,7 @@ class WirelessSetupActivity : Activity() {
     private fun updateStatus() {
         if (!::status.isInitialized) return
         val message = WirelessCarLife.unavailableReason(this) ?: when {
-            CarLifeState.wirelessSession && CarLifeState.running -> "CarLife connected over Wi-Fi"
+            CarLifeState.wirelessSession && CarLifeState.running && !CarLifeState.carLink -> "CarLife connected over Wi-Fi"
             CarLifeState.wireless != null -> CarLifeState.wireless
             else -> "Ready to connect"
         }

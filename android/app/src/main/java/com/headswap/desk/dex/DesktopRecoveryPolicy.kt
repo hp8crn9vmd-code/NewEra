@@ -49,7 +49,7 @@ internal class DesktopRecoveryPolicy {
                               permittedAccessoryPresent: Boolean): Boolean = connected && when (kind) {
             "usb-aoa" -> !usbAutoStartStopped && permittedAccessoryPresent
             "tcp6" -> true
-            else -> false
+            else -> com.headswap.desk.link.carlink.CarLinkKind.owns(kind)
         }
     }
 }

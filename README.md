@@ -25,6 +25,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 - **A real desktop on the head unit.** Android Desktop gives you a pinnable app sidebar with Back and Home.
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless CarLife head unit.
+- **CarLink, experimental.** Head units with ICCOA CarLink can be connected over USB or Wi-Fi from a separate screen. It has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **Audio over CarLife.** Music and navigation prompts play through the car's speakers, with automatic audio/video sync and an optional manual offset.
 - **Keyboard on the head unit.** The system keyboard opens inside the app window on the car screen, even with the phone's panel off.
 - **Instrument cluster and HUD.** Current track info, the next maneuver and the street name are sent to compatible clusters and HUDs.
@@ -102,6 +103,7 @@ NewEra stands on the work of these projects and authors:
 - **[HeadSwap Desktop](https://github.com/SadykovIV/headswap_desk)** by [SadykovIV](https://github.com/SadykovIV): the Android desktop, the DriveDeck profile and CarLife output without Android Auto. NewEra is based on its 0.6.13 release.
 - **[DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates)** by [RotkivKiv](https://github.com/RotkivKiv): the car launcher, patched to run on a separate display.
 - **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)**: the CarLife protocol engine.
+- **[CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro)** (GPL-3.0-or-later): the experimental CarLink (ICCOA) phone side.
 
 ## License
 

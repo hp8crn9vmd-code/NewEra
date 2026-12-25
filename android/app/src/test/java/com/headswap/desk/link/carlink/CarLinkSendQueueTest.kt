@@ -1,0 +1,74 @@
+package com.headswap.desk.link.carlink
+
+import com.headswap.desk.aa.VideoQueueLimit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.concurrent.thread
+
+class CarLinkSendQueueTest {
+    private var now = 1_000L
+    private val queue = CarLinkSendQueue { now }
+
+    private fun send(durationMs: Long = 1): CarLinkPacket = checkNotNull(queue.take()).also {
+        now += durationMs
+        queue.written(it, durationMs * 1_000_000)
+    }
+
+    @Test fun orderIsKeptAndTimestampsStrictlyIncreasePerMedium() {
+        assertTrue(queue.offerVideo(ByteArray(10), 500, key = true))
+        assertTrue(queue.offerAudio(ByteArray(4), 100))
+        assertTrue(queue.offerVideo(ByteArray(10), 400, key = false))
+        assertTrue(queue.offerAudio(ByteArray(4), 100))
+        assertEquals(listOf(true to 500L, false to 100L, true to 501L, false to 101L), List(4) { send().let { it.video to it.ptsUs } })
+        assertEquals(0, queue.videoFrames)
+        assertEquals(0L, queue.videoBytes)
+    }
+
+    @Test fun aStalledHeadUnitRefusesVideoUntilTheBacklogIsWritten() {
+        var accepted = 0
+        while (queue.offerVideo(ByteArray(100), accepted.toLong(), accepted == 0)) accepted++
+        assertEquals(VideoQueueLimit.MAX_FRAMES + 1, accepted)
+        assertEquals(1L, queue.overflows)
+        assertEquals(now, queue.lastOverflowMs)
+        send()
+        assertTrue("room again after one write", queue.offerVideo(ByteArray(100), 99, key = true))
+    }
+
+    @Test fun oneLargeKeyFrameIsAcceptedByAnEmptyQueue() {
+        assertTrue(queue.offerVideo(ByteArray(2_000_000), 0, key = true))
+        assertFalse(queue.offerVideo(ByteArray(10), 1, key = false))
+    }
+
+    @Test fun lateAudioIsReplacedByNewAudioWithoutTouchingVideo() {
+        assertTrue(queue.offerVideo(ByteArray(10), 0, key = true))
+        val chunk = CarLinkSendQueue.MAX_AUDIO_BYTES / 4
+        for (i in 1..6) assertTrue(queue.offerAudio(ByteArray(chunk), i * 1000L))
+        assertEquals(2L, queue.audioDropped)
+        assertTrue(send().video)
+        assertEquals(listOf(3000L, 4000L, 5000L, 6000L), List(4) { send().ptsUs })
+        assertFalse(queue.offerAudio(ByteArray(CarLinkSendQueue.MAX_AUDIO_BYTES + 4), 9))
+    }
+
+    @Test fun aStuckWriteCountsAsBacklog() {
+        queue.offerVideo(ByteArray(10), 0, key = true)
+        val packet = checkNotNull(queue.take())
+        now += 700
+        assertEquals(700L, queue.backlogMs())
+        queue.written(packet, 700_000_000)
+        assertEquals(0L, queue.backlogMs())
+    }
+
+    @Test fun closeReleasesAWaitingWriterAndRefusesEverything() {
+        var result: CarLinkPacket? = CarLinkPacket(true, ByteArray(0), 0, false)
+        val writer = thread { result = queue.take() }
+        queue.close()
+        writer.join(5_000)
+        assertFalse(writer.isAlive)
+        assertNull(result)
+        assertFalse(queue.offerVideo(ByteArray(1), 0, key = true))
+        assertFalse(queue.offerAudio(ByteArray(4), 0))
+    }
+}

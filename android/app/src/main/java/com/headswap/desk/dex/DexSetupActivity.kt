@@ -359,6 +359,8 @@ open class DexSetupActivity : Activity() {
                     }
                     desktopConnectionReady() -> showState(desktopName,
                         if (prefs.usbPlaybackAudio) DesktopAudioState.status else "Audio on phone")
+                    DexState.running && CarLifeState.running && CarLifeState.carLink ->
+                        showState("Waiting for CarLink…", "Open CarLink on the head unit.", busy = true)
                     DexState.running && CarLifeState.running -> showState("Waiting for CarLife…",
                         "Open CarLife on the head unit.", busy = true)
                     Actions.lastUsbResult.state == Actions.UsbScanState.FAILED && !BridgeService.alive -> {
@@ -373,7 +375,7 @@ open class DexSetupActivity : Activity() {
                         armed = false
                         showState("No video yet", "Tap Connect to retry.")
                     }
-                    BridgeService.alive -> showState("Starting $desktopName…", "Waiting for CarLife.", busy = true)
+                    BridgeService.alive -> showState("Starting $desktopName…", if (CarLifeState.carLink) "Waiting for CarLink." else "Waiting for CarLife.", busy = true)
                 }
             }
             // This only checks USB, never ADB. The USB gate deduplicates permission dialogs/starts.
@@ -755,6 +757,9 @@ open class DexSetupActivity : Activity() {
         }
         wirelessSetupButton = ui.button(options, "Wireless setup") {
             startActivity(Intent(this, WirelessSetupActivity::class.java))
+        }
+        ui.button(options, "CarLink (experimental)") {
+            startActivity(Intent(this, com.headswap.desk.link.carlink.CarLinkSetupActivity::class.java))
         }
         val autoConnect = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb) { checked ->
             if (autoConnectReverting) return@toggle
@@ -2457,7 +2462,7 @@ open class DexSetupActivity : Activity() {
             Actions.UsbScanState.STARTING, Actions.UsbScanState.ALREADY_RUNNING -> {
                 monitorBridge = true
                 if (bridgeStartedAt == 0L) bridgeStartedAt = SystemClock.elapsedRealtime()
-                showState("Starting $desktopName…", "Waiting for CarLife.", busy = true)
+                showState("Starting $desktopName…", if (CarLifeState.carLink) "Waiting for CarLink." else "Waiting for CarLife.", busy = true)
             }
             Actions.UsbScanState.FAILED -> {
                 armed = false
