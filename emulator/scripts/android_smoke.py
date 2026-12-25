@@ -22,6 +22,16 @@ def adb(*args, timeout=20):
     return subprocess.check_output(["adb", *args], timeout=timeout)
 
 
+def tap(node):
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
+def other_app_hangs(seen):
+    """Android's question about another app, such as the home screen of a slow test device, covers this one."""
+    return any(re.search(r"isn.t responding", text) and "NewEra Emulator" not in text for text in seen)
+
+
 def button(label, wait=40, click=True):
     # Android reports a dialog's buttons in capitals.
     deadline, seen = time.monotonic() + wait, []
@@ -30,12 +40,15 @@ def button(label, wait=40, click=True):
             adb("shell", "uiautomator", "dump", "/sdcard/newera-emulator-ui.xml", timeout=14)
             root = ElementTree.fromstring(adb("shell", "cat", "/sdcard/newera-emulator-ui.xml"))
             seen = [node.get("text") for node in root.iter("node") if node.get("text")]
+            wanted = "Close app" if other_app_hangs(seen) else label
             for node in root.iter("node"):
-                if label.lower() in (node.get("text", "").lower(), node.get("class", "").lower()):
-                    bounds = tuple(map(int, re.findall(r"\d+", node.get("bounds", ""))))
-                    if click and len(bounds) == 4:
-                        adb("shell", "input", "tap", str((bounds[0] + bounds[2]) // 2),
-                            str((bounds[1] + bounds[3]) // 2))
+                if wanted.lower() in (node.get("text", "").lower(), node.get("class", "").lower()):
+                    if wanted != label:
+                        print(f"Closing Android's message: {seen}")
+                        tap(node)
+                        break
+                    if click:
+                        tap(node)
                     return
         except (subprocess.SubprocessError, ElementTree.ParseError):
             pass
@@ -44,7 +57,7 @@ def button(label, wait=40, click=True):
 
 
 def start_demo():
-    # The first tap can come before the picture area exists. The app then says so, and a user taps again.
+    # The first tap can come before the picture area exists, or land on a system message. A user taps again.
     for attempt in range(3):
         button("Demo")
         try:
@@ -111,6 +124,9 @@ def session(frames, listeners, opened, key_seen, done):
 
 def run(apk, evidence):
     evidence.mkdir(parents=True, exist_ok=True)
+    # Without this, a message about a hanging home screen can take the taps meant for the app. An app that hangs is then
+    # closed at once, so a hang of the emulator itself still fails the check. Android reads it when the display changes.
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("shell", "wm", "size", "1280x720")
     adb("shell", "wm", "density", "160")
     adb("shell", "settings", "put", "system", "screen_off_timeout", "600000")
@@ -171,9 +187,8 @@ if __name__ == "__main__":
         try:
             log = adb("logcat", "-d", "-t", "2000")
             evidence.joinpath("logcat.txt").write_bytes(log)
-            if sys.exc_info()[0]:
-                wanted = re.compile(rb"com\.newera\.emulator|FATAL|ANR in|not responding")
-                print(b"\n".join([line for line in log.splitlines() if wanted.search(line)][-60:]).decode(errors="replace"))
+            wanted = rb"com\.newera\.emulator|FATAL|ANR in|not responding" if sys.exc_info()[0] else rb"ANR in"
+            print(b"\n".join([line for line in log.splitlines() if re.search(wanted, line)][-60:]).decode(errors="replace"))
             evidence.joinpath("last.png").write_bytes(adb("exec-out", "screencap", "-p"))
         except subprocess.SubprocessError:
             pass
