@@ -94,9 +94,13 @@ public final class AppCard extends LinearLayout {
         text.leftMargin = flat ? margin : 0;
         text.topMargin = flat ? 0 : margin / 2;
         name.setGravity((flat ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM) | Gravity.START);
-        name.setMaxLines(flat ? 1 : 2);
+        int room = width - 2 * margin - (flat ? size + margin : 0);
         float wanted = Math.max(sp(LEAST_SP), Math.min(sp(MOST_SP), height * (flat ? .3f : .14f))) * (empty ? .72f : 1f);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_PX, fit(wanted, width - 2 * margin - (flat ? size + margin : 0)));
+        // A name that is too long for the line beside the symbol takes a second one, if both are still readable.
+        float twoLines = (height - 2 * margin) / 2.5f;
+        boolean wraps = flat && twoLines >= sp(LEAST_SP) * .8f && width(shown(), wanted) > room;
+        name.setMaxLines(flat && !wraps ? 1 : 2);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_PX, fit(wraps ? Math.min(wanted, twoLines) : wanted, room));
         if (empty) {
             int inside = Math.round(size * .22f);
             icon.setPadding(inside, inside, inside, inside);
@@ -106,13 +110,20 @@ public final class AppCard extends LinearLayout {
 
     /** As large as wanted, but never so large that a word breaks in the middle. */
     private float fit(float wanted, int room) {
-        Paint paint = new Paint(name.getPaint());
-        paint.setTextSize(wanted);
-        String shown = name.getText().toString();
-        if (app != null) shown = shown.toUpperCase(Locale.ROOT);
         float widest = 0;
-        for (String word : shown.split("\\s+")) widest = Math.max(widest, paint.measureText(word));
+        for (String word : shown().split("\\s+")) widest = Math.max(widest, width(word, wanted));
         return widest <= room || widest == 0 ? wanted : Math.max(sp(LEAST_SP) * .8f, wanted * room / widest);
+    }
+
+    private String shown() {
+        String text = name.getText().toString();
+        return app == null ? text : text.toUpperCase(Locale.ROOT);
+    }
+
+    private float width(String text, float size) {
+        Paint paint = new Paint(name.getPaint());
+        paint.setTextSize(size);
+        return paint.measureText(text);
     }
 
     private int between(float px, int leastDp, int mostDp) {

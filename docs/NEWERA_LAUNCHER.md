@@ -14,6 +14,8 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 
 **While an app is open, a cross stands beside the house.** The house leaves the app open and goes Home. The cross closes the app and goes Home. Closing is what happens when you swipe an app away from the recent apps of the phone: its page ends and it leaves the bar, but its messages and calls still arrive. The other open apps stay open. The cross is not shown on Home or on the page with all apps, where there is nothing to close.
 
+![An open app with the cross beside the house](ui/launcher-app.png)
+
 **The open apps stay in the bar** in the order in which they were opened, and the one in front is marked. Open the phone, then another app, then all apps: a tap on the phone in the bar goes back to it, normally at the page where it was left. The bar holds eight apps; the one not used for the longest time makes room. Hold an icon to take it off the bar without closing the app. A new connection to the car starts with an empty bar.
 
 **To fill or change a place,** tap an empty one, or hold any of them. **Leave empty** is a choice too and is kept. Holding an app on the page with all apps puts it in the first empty place; if there is none, the launcher asks which app it should replace. An app never has two places.
@@ -29,6 +31,8 @@ The car screen has no page for settings. They are on the phone, under **Arrange 
 - **Names on Home are bold capitals,** everything else is regular. The font is Barlow.
 - **Orange is the only color and marks one thing:** the button at the start. Orange never carries a word, because orange letters would be hard to read on both grounds.
 - **Icons have no color.** An app that offers a symbol for themed icons is shown with it; any other icon is drawn in shades of gray.
+
+![The light theme](ui/launcher-light.png)
 
 The phone app and Android Desktop use the same colors and the same font. On the phone they follow Android's light or dark theme.
 
