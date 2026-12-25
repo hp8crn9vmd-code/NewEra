@@ -10,7 +10,7 @@ class DesktopLayoutPolicyTest {
             for (height in listOf(1, 100, 180, 320, 720, 1280, 1920))
                 for (scale in listOf(1f, 1.15f, 1.5f, 2f)) {
                     val p = DesktopLayoutPolicy.catalog(width, height, scale)
-                    assertTrue(p.columns in 1..6)
+                    assertTrue(p.columns in 1..DesktopLayoutPolicy.MAX_COLUMNS)
                     assertTrue(p.columnWidth >= 1)
                     assertTrue(p.columns * p.columnWidth + (p.columns - 1) * p.gap + 2 * p.edge <= width)
                     assertTrue(p.iconSize + 2 * p.cardPadding <= p.columnWidth)
@@ -31,23 +31,61 @@ class DesktopLayoutPolicyTest {
             DesktopLayoutPolicy.catalog(320, 900, 1f).columns)
     }
 
-    @Test fun showsOneMoreRowWhenItNearlyFits() {
-        fun rows(height: Int) = DesktopLayoutPolicy.catalog(1024, height, 1f).let {
-            (height - 2 * it.verticalEdge + it.gap).toFloat() / (it.cardHeight + it.gap) to it
+    @Test fun wholeRowsFillThePage() {
+        for (width in listOf(480, 720, 948, 1204, 1460)) for (height in 360..1300) {
+            val spec = DesktopLayoutPolicy.catalog(width, height, 1f)
+            val span = height - 2 * spec.verticalEdge + spec.gap
+            val rows = span / (spec.cardHeight + spec.gap)
+            assertTrue(rows >= 1)
+            // Unless the icons are already as large as they get, no part of another row is left at the bottom.
+            if (spec.iconSize < 96 && spec.iconSize < spec.columnWidth - 2 * spec.cardPadding)
+                assertTrue("$width x $height", span - rows * (spec.cardHeight + spec.gap) < rows)
+            assertTrue(spec.iconSize >= 56)
+            assertTrue(spec.cardHeight >= spec.iconSize + 2 * spec.cardPadding + spec.labelGap + 2 * DesktopLayoutPolicy.NAME_LINE * spec.labelSp - 1)
         }
-        // 1280×720 at 200 dpi: the fourth row used to be cut off.
-        val (visible, tight) = rows(576)
-        assertTrue("$visible rows", visible >= 4f)
-        assertEquals(10, tight.cardPadding)
-        // With room for only half a row the cards keep their size.
-        val (_, normal) = rows(500)
-        assertEquals(12, normal.cardPadding)
-        assertTrue(normal.cardHeight > tight.cardHeight)
-        for (height in 200..1300) {
-            val spec = DesktopLayoutPolicy.catalog(1024, height, 1f)
-            assertTrue(spec.cardPadding >= 6)
-            assertTrue(spec.cardHeight >= spec.iconSize + 2 * spec.cardPadding + spec.labelGap + 2 * 1.4 * spec.labelSp - 1)
-        }
+        // 1280x720 at 200 dpi, beside the dock.
+        val usual = DesktopLayoutPolicy.catalog(948, 576, 1f)
+        assertEquals(6, usual.columns)
+        assertEquals(4, (576 - 24 + usual.gap) / (usual.cardHeight + usual.gap))
+        assertTrue(usual.iconSize >= 60 && usual.labelSp >= 18)
+    }
+
+    @Test fun appsGrowWhenAllOfThemFitWithRoomToSpare() {
+        val many = DesktopLayoutPolicy.catalog(1204, 720, 1f)
+        val some = DesktopLayoutPolicy.catalog(1204, 720, 1f, apps = 28)
+        assertEquals(7, some.columns)
+        assertEquals(many.columns, some.columns)
+        assertTrue(some.iconSize > many.iconSize)
+        assertTrue(28 / 7 * (some.cardHeight + some.gap) - some.gap <= 720 - 2 * some.verticalEdge)
+        assertEquals(many, DesktopLayoutPolicy.catalog(1204, 720, 1f, apps = 60))
+        assertEquals(96, DesktopLayoutPolicy.catalog(1204, 720, 1f, apps = 1).iconSize)
+        assertEquals(22, some.labelSp)
+    }
+
+    @Test fun roomTakenByAMessageMakesFewerButWholeRows() {
+        val whole = DesktopLayoutPolicy.catalog(948, 576, 1f)
+        val less = DesktopLayoutPolicy.catalog(948, 576, 1f, area = 460)
+        assertEquals(whole.columns, less.columns)
+        assertEquals(3, (460 + less.gap) / (less.cardHeight + less.gap))
+        assertTrue(DesktopLayoutPolicy.catalog(948, 576, 1f, area = 10).cardHeight >= InterfaceDesign.CAR_TARGET_DP)
+    }
+
+    @Test fun scrollingStopsAtAWholeRow() {
+        assertEquals(0, DesktopLayoutPolicy.rowSnap(0, 100, 8))
+        assertEquals(-20, DesktopLayoutPolicy.rowSnap(-20, 100, 8))
+        assertEquals(38, DesktopLayoutPolicy.rowSnap(-70, 100, 8))
+        assertEquals(4, DesktopLayoutPolicy.rowSnap(-104, 100, 8))
+        assertEquals(0, DesktopLayoutPolicy.rowSnap(-20, 0, 8))
+    }
+
+    @Test fun suggestionsUseOnlyFreePlacesInTheDock() {
+        assertEquals(3, DesktopLayoutPolicy.suggestions(400, 76, 1))
+        assertEquals(1, DesktopLayoutPolicy.suggestions(400, 76, 4))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 76, 9))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(0, 76, 0))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 0, 0))
+        assertTrue(DesktopLayoutPolicy.railMusic(576, 76, 38))
+        assertFalse(DesktopLayoutPolicy.railMusic(360, 76, 38))
     }
 
     @Test fun clockNeverTakesTheDockFromTwoPinnedApps() {

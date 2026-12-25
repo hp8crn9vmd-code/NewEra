@@ -2,4 +2,5 @@
 <!-- Android 6-11: the car Wi-Fi password (car_wifi.xml) does not go into the cloud backup; the rest is the default -->
 <full-backup-content>
     <exclude domain="sharedpref" path="car_wifi.xml" />
+    <exclude domain="sharedpref" path="desktop_usage.xml" />
 </full-backup-content>

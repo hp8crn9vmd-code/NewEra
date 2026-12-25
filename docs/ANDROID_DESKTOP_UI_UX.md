@@ -12,6 +12,31 @@
 | The "Apps" title, clock and pinning hint took the top of the page (changed after 0.0.40) | The app grid starts at the top. The clock sits above the dock when there is room, always with English digits. The status line appears only for loading, errors, an empty list and Basic mode |
 | App package changes primarily updated selected panel | Debounced catalog updates when apps are installed, changed, or removed |
 
+## Second review — after 0.0.40
+
+What the review was measured against:
+
+- Google's [visual principles](https://developers.google.com/cars/design/design-foundations/visual-principles?hl=en) and [sizing](https://developers.google.com/cars/design/automotive-os/design-system/sizing?hl=en) for cars: touch targets of at least 76 dp, 24 dp for secondary text, contrast of 4.5:1, no moving text.
+- The [U.S. DOT guidelines](https://www.transportation.gov/briefing-room/us-dot-releases-guidelines-minimize-vehicle-distractions): no more than two seconds of looking away at a time and twelve in total for one task.
+- How CarPlay and Android Auto keep recently used apps in a dock that is always visible.
+
+| Finding | Change |
+|---|---|
+| Names were 16 sp in boxes with outlines, icons came in every shape and size | No boxes. Icons share one outline and size; a bare symbol gets a plate. Names are 18 to 22 sp and icons up to 96 dp, as far as the page allows |
+| The last row was cut off and the space below it wasted | The page always holds whole rows. When all apps fit, they grow to fill it. Scrolling settles on a whole row, and a thin bar shows that there are more |
+| Alphabetical order put the calculator before the map | Navigation, phone, music and messages come first, by what Android and the apps declare. Everything keeps a fixed place, so the hand learns it |
+| Free places in the dock were empty | Up to three suggested apps below a thin line: the last one used, then those usually opened at this time of day. An app that stays keeps its place |
+| Pausing music meant leaving the map | A music button in the dock with the album cover: one tap pauses or plays. It appears only while a player is active and there is room |
+| Nothing showed which app is open, or whether a tap was received | A bar marks the open app, or Home on the app page. The tapped app stays lit while it opens. Back is dimmed where it has nothing to do |
+| Errors and "Opening" moved the page or covered the map's instructions at the top | One message at the bottom, over the page |
+| The dock menu had small rows and could not be used with the head unit's knob | A dialog with 64 dp rows that the knob can operate |
+
+Names stay below Google's 24 dp on most screens. At 24 dp, a 1280x720 screen would lose a row or most names would take two lines.
+
+**What the dock learns.** The app keeps the last 200 openings on the car screen: the app's component name and the minute. They stay in the app's private storage, are excluded from backup and device transfer, and are never sent. Hold a suggested app and choose "Don't suggest" to keep it out.
+
+Not included: reading notifications for badges, voice, and a light theme for the day.
+
 ## Boundaries
 This is NewEra's owned Android Desktop launcher, not the external panel provider's UI or the underlying Android applications. The embedded display engine, launch permission checks, Android Desktop ownership, CarLife transport, Reserve session admission, and Start.io controller remain unchanged. No attempt is made to force Honda OEM full-screen or hide OEM safety overlays. Long press customization should only be used when parked; the app has no verified motion/park sensor.
 

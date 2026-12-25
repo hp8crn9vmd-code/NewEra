@@ -10,38 +10,69 @@ internal object DesktopLayoutPolicy {
         val columns: Int, val columnWidth: Int, val cardHeight: Int,
         val iconSize: Int, val cardPadding: Int, val labelGap: Int,
         val edge: Int, val verticalEdge: Int, val gap: Int,
-        val labelSp: Int
+        val labelSp: Int,
+        /** Each app gets a visible button. A long list is calmer without boxes. */
+        val tiles: Boolean
     )
 
-    fun catalog(width: Int, height: Int, fontScale: Float, maxColumns: Int = 6): Catalog {
-        require(width > 0 && height > 0 && maxColumns in 1..6)
+    const val MAX_COLUMNS = 8
+    /** Height of one line of an app name, in text sizes. */
+    const val NAME_LINE = 1.4f
+    const val MAX_SUGGESTIONS = 3
+
+    /**
+     * [area] is the height left for the apps, when something else also needs room on the page.
+     * When all [apps] fit with room to spare, they become larger instead of leaving the page empty.
+     */
+    fun catalog(width: Int, height: Int, fontScale: Float, maxColumns: Int = MAX_COLUMNS, area: Int? = null,
+        apps: Int = Int.MAX_VALUE): Catalog {
+        require(width > 0 && height > 0 && maxColumns > 0)
         val scale = if (fontScale.isFinite()) fontScale.coerceIn(1f, 2f) else 1f
         val compact = width < 460 || height < 360
+        val few = maxColumns <= 2 // Basic mode: two large buttons instead of a list of apps.
         val edge = minOf(if (width < 300) 8 else if (compact) 12 else 24, (width - 1) / 2)
         val verticalEdge = minOf(if (height < 220) 5 else if (compact) 10 else 12, (height - 1) / 2)
-        val gap = if (compact) 8 else 12
+        val gap = if (few) 12 else if (compact) 6 else 8
         val available = (width - edge * 2).coerceAtLeast(1)
         val preferredWidth = ((if (compact) 108 else 140) * (1f + .35f * (scale - 1f))).roundToInt()
         val minimum = maxOf(InterfaceDesign.CAR_TARGET_DP, preferredWidth)
         val columns = ((available.toLong() + gap) / (minimum + gap)).toInt().coerceIn(1, maxColumns)
         val column = ((available - (columns - 1) * gap) / columns).coerceAtLeast(1)
-        var pad = minOf(if (compact) 8 else 12, (column - 1) / 4)
-        val icon = minOf(if (compact) 46 else 54, (column - 2 * pad).coerceAtLeast(1))
-        val labelSp = if (compact) 15 else 16
-        val labelGap = if (compact) 6 else 9
+        val pad = minOf(if (compact) 6 else 7, (column - 1) / 4)
+        val labelGap = if (compact) 3 else 4
         // Reserve space for two scaled text lines, rather than clipping with Android font scaling.
-        val labelHeight = ceil(labelSp * scale * 2 * 1.4).toInt()
-        var card = maxOf(InterfaceDesign.CAR_TARGET_DP, icon + pad * 2 + labelGap + labelHeight)
-        // When one more row nearly fits, take the missing height from the cards' padding.
-        val span = height - verticalEdge * 2 + gap
-        val fitted = span / (span / (card + gap) + 1) - gap
-        val less = (card - fitted + 1) / 2
-        if (fitted >= InterfaceDesign.CAR_TARGET_DP && less <= pad - minOf(pad, 6)) {
-            card = fitted
-            pad -= less
-        }
-        return Catalog(columns, column, card, icon, pad, labelGap, edge, verticalEdge, gap, labelSp)
+        fun rest(labelSp: Int) = pad * 2 + labelGap + ceil(labelSp * scale * 2 * NAME_LINE).toInt()
+        val smallestLabel = if (few && !compact) 22 else if (compact) 15 else 18
+        val widest = (column - 2 * pad).coerceAtLeast(1)
+        val smallest = minOf(if (compact) 44 else 56, widest)
+        val least = maxOf(InterfaceDesign.CAR_TARGET_DP, smallest + rest(smallestLabel))
+        // As many whole rows as fit. What is left over makes the names and icons larger, up to a limit.
+        val span = (area ?: (height - verticalEdge * 2)) + gap
+        val needed = (apps.coerceAtLeast(1) - 1) / columns + 1
+        val rows = (span / (least + gap)).coerceIn(1, needed)
+        val largest = minOf(if (few) 112 else 96, widest)
+        val room = maxOf(least, span / rows - gap)
+        val labelSp = if (compact) smallestLabel
+            else (22 downTo smallestLabel).firstOrNull { room - rest(it) >= minOf(64, widest) } ?: smallestLabel
+        val card = minOf(room, maxOf(least, largest + rest(labelSp)))
+        val icon = (card - rest(labelSp)).coerceIn(1, largest)
+        return Catalog(columns, column, card, icon, pad, labelGap, edge, verticalEdge, gap, labelSp, few)
     }
+
+    /** How far to scroll so that the page starts with a whole row. [top] is the first visible row's offset. */
+    fun rowSnap(top: Int, rowHeight: Int, gap: Int): Int {
+        val hidden = -top
+        if (hidden <= 0 || rowHeight <= 0) return 0
+        val step = rowHeight + gap
+        return if (hidden * 2 < step) -hidden else step - hidden
+    }
+
+    /** Free places in the dock below the pinned apps. */
+    fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int): Int =
+        if (itemHeight <= 0) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)
+
+    /** The music button must leave room for Back, Home and at least two apps. */
+    fun railMusic(height: Int, itemHeight: Int, clockHeight: Int): Boolean = height - clockHeight >= itemHeight * 5
 
     /** The dock has room for a clock when Back, Home and two pinned apps still fit below it. */
     fun railClock(height: Int, itemHeight: Int, clockHeight: Int): Boolean = height - clockHeight >= itemHeight * 4

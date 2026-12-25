@@ -38,4 +38,16 @@ class DesktopAppCatalogTest {
         assertFalse(DesktopAppCatalog.ownsDisplay(42, 43))
         assertTrue(DesktopAppCatalog.ownsDisplay(42, 42))
     }
+
+    @Test fun appsForTheRoadComeFirstAndTheRestKeepsItsOrder() {
+        val entries = listOf("calculator", "maps", "music", "notes", "phone", "radio", "waze").map { DesktopAppCatalog.Entry(it, "Main", it) }
+        val roles = mapOf("waze" to DesktopAppCatalog.Role.NAVIGATION, "maps" to DesktopAppCatalog.Role.NAVIGATION,
+            "phone" to DesktopAppCatalog.Role.PHONE, "music" to DesktopAppCatalog.Role.MUSIC)
+        val ordered = DesktopAppCatalog.drivingFirst(entries, roles)
+        assertEquals(listOf("maps", "waze", "phone", "music", "calculator", "notes", "radio"), ordered.map { it.label })
+        assertEquals(entries, DesktopAppCatalog.drivingFirst(entries, emptyMap()))
+        // One app for each purpose that the pinned apps do not cover.
+        assertEquals(listOf("phone", "music"), DesktopAppCatalog.starters(ordered, roles, listOf(entries[1])).map { it.label })
+        assertEquals(listOf("maps", "phone", "music"), DesktopAppCatalog.starters(ordered, roles, emptyList()).map { it.label })
+    }
 }
