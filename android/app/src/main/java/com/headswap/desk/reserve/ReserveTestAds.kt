@@ -565,8 +565,10 @@ class ReserveTestAds(
         override fun onAdLoadFailed(ad: InMobiInterstitial, status: InMobiAdRequestStatus) {
             main.post {
                 if (!inMobiCurrent(attempt, id) || inMobiAd !== ad || stage != AdIntegrity.Stage.LOAD_REQUEST) return@post
-                // Status code names only (NO_FILL, NETWORK_UNREACHABLE, ...); messages may carry IDs.
-                fallbackToStartIo(attempt, id, "No video · " + (runCatching { status.statusCode.name }.getOrNull() ?: "UNKNOWN"))
+                // Code name plus InMobi's own message, with IDs, addresses and long numbers redacted.
+                val code = runCatching { status.statusCode.name }.getOrNull() ?: "UNKNOWN"
+                val message = runCatching { AdIntegrity.diagnosticHint(status.message) }.getOrNull()
+                fallbackToStartIo(attempt, id, "No video · $code" + (message?.let { " · InMobi says: $it" } ?: ""))
             }
         }
         override fun onAdDisplayFailed(ad: InMobiInterstitial) {
