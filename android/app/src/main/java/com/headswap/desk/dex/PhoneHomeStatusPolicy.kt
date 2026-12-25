@@ -1,0 +1,54 @@
+package com.headswap.desk.dex
+
+import com.headswap.desk.dex.InitialSetupStatusPolicy.Item
+import com.headswap.desk.dex.PhoneHomeActionPolicy.Action
+import com.headswap.desk.link.car.CarLifeConnectionMode
+
+/**
+ * What the home screen says about the connection: one state and one line about what to do next.
+ * It always agrees with the button below it, because both come from the same [Action].
+ */
+internal object PhoneHomeStatusPolicy {
+    enum class Kind { CONNECTED, WORKING, PROBLEM, SETUP, NOTE, READY }
+
+    /** Something the connection or the activation has to say right now. */
+    data class Message(val heading: String, val detail: String)
+
+    data class View(val kind: Kind, val heading: String, val detail: String) {
+        /** "Send log" is offered next to a failure, where it is most useful. */
+        val offersLog: Boolean get() = kind == Kind.PROBLEM
+    }
+
+    /**
+     * A live connection always wins over stale flags. A failure is only shown while the user has not stopped the
+     * session, so a deliberate stop never reads as an error.
+     */
+    fun view(action: Action, failed: Boolean, stopped: Boolean, message: Message?, missing: List<Item>,
+        mode: CarLifeConnectionMode, automatic: Boolean): View = when {
+        action == Action.DISCONNECT -> View(Kind.CONNECTED, "Connected", message?.detail.orEmpty())
+        failed && !stopped -> of(Kind.PROBLEM, message) ?: View(Kind.PROBLEM, "Couldn't connect", "Tap Connect to try again.")
+        action == Action.CANCEL -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Connecting…", "")
+        action == Action.ACTIVATING -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Activating…", "")
+        action == Action.FINISH_SETUP -> of(Kind.SETUP, message) ?: View(Kind.SETUP,
+            if (missing.size == 1) "One step left" else "Finish setting up", steps(missing))
+        action == Action.ACTIVATE -> of(Kind.SETUP, message) ?: View(Kind.SETUP, "Activation needed",
+            "Android ends it when the phone restarts or NewEra is updated. It takes a moment.")
+        else -> of(Kind.NOTE, message) ?: View(Kind.READY, "Ready to connect", howToConnect(mode, automatic))
+    }
+
+    private fun of(kind: Kind, message: Message?) = message?.let { View(kind, it.heading, it.detail) }
+
+    /** "Allow NewEra notifications, then activate NewEra." */
+    private fun steps(missing: List<Item>): String =
+        missing.mapIndexed { index, item -> if (index == 0) item.label else item.label.replaceFirstChar(Char::lowercase) }
+            .joinToString(", then ").let { if (it.isEmpty()) "" else "$it." }
+
+    private fun howToConnect(mode: CarLifeConnectionMode, automatic: Boolean): String = when (mode) {
+        CarLifeConnectionMode.USB ->
+            if (automatic) "Plug the phone into the car. It connects by itself." else "Plug the phone into the car, then tap Connect."
+        CarLifeConnectionMode.WIFI -> "Open CarLife on the head unit, then tap Connect."
+        CarLifeConnectionMode.AUTO ->
+            if (automatic) "Plug the phone into the car, or tap Connect for Wi-Fi."
+            else "Tap Connect. The cable is used when it is plugged in, otherwise Wi-Fi."
+    }
+}

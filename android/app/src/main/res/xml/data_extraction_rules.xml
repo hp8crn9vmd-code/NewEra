@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12+: the car Wi-Fi password (car_wifi.xml) goes neither into the cloud backup nor to another device during a transfer.
-     The same goes for the list of apps opened in the car (desktop_usage.xml) -->
+     The same goes for the lists of apps opened in the car (desktop_usage.xml, launcher_usage.xml) -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="car_wifi.xml" />
         <exclude domain="sharedpref" path="desktop_usage.xml" />
+        <exclude domain="sharedpref" path="launcher_usage.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="car_wifi.xml" />
         <exclude domain="sharedpref" path="desktop_usage.xml" />
+        <exclude domain="sharedpref" path="launcher_usage.xml" />
     </device-transfer>
 </data-extraction-rules>

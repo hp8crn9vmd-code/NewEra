@@ -33,13 +33,5 @@
             android:taskAffinity="${applicationId}.launcher"
             android:theme="@style/NlTheme.NewEraLauncher"
             android:windowSoftInputMode="stateAlwaysHidden|adjustNothing" />
-
-        <!-- The same settings on the phone. The same process, because both screens write them. -->
-        <activity
-            android:name="com.newera.launcher.PhoneSettingsActivity"
-            android:exported="false"
-            android:label="@string/nl_settings_name"
-            android:process=":launcher"
-            android:theme="@style/NlTheme.NewEraLauncher" />
     </application>
 </manifest>

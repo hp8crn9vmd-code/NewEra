@@ -31,6 +31,8 @@ public final class AppSearch {
             tokens = normalized.isEmpty() ? new String[0] : normalized.split("\\s+");
         }
 
+        public boolean isEmpty() { return tokens.length == 0; }
+
         public boolean matchesIndexed(String indexed) {
             for (String token : tokens) {
                 if (!indexed.contains(token)) return false;

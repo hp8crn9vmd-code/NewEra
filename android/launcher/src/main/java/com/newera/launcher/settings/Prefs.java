@@ -9,16 +9,19 @@ import com.newera.launcher.core.Favorites;
 /** All user settings. Shared by the head-unit launcher and the phone settings screen. */
 public final class Prefs {
     private static final String FILE = "launcher";
+    /** Its own file, because it goes neither into a backup nor to another phone (data_extraction_rules.xml). */
+    private static final String USAGE_FILE = "launcher_usage";
     private static final String MUSIC_VISIBLE = "music_visible", MUSIC_RIGHT = "music_right",
             CLOCK_24H = "clock_24h", AUTO_MAP = "auto_map", NAVIGATION = "navigation_app",
             FAVORITES = "favorites", WEATHER = "weather";
 
-    private final SharedPreferences prefs;
+    private final SharedPreferences prefs, usage;
     private final Context context;
 
     public Prefs(Context context) {
         this.context = context.getApplicationContext();
         this.prefs = this.context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        this.usage = this.context.getSharedPreferences(USAGE_FILE, Context.MODE_PRIVATE);
     }
 
     public SharedPreferences raw() { return prefs; }
@@ -40,9 +43,6 @@ public final class Prefs {
 
     public com.newera.launcher.core.Palette palette() { return com.newera.launcher.core.Palette.of(prefs.getString("theme", null)); }
     public void setPalette(com.newera.launcher.core.Palette value) { prefs.edit().putString("theme", value.id()).apply(); }
-
-    public boolean setupHidden() { return prefs.getBoolean("setup_hidden", false); }
-    public void setSetupHidden(boolean value) { prefs.edit().putBoolean("setup_hidden", value).apply(); }
 
     public boolean reduceMotion() { return prefs.getBoolean("reduce_motion", com.newera.launcher.core.MotionPolicy.DEFAULT_REDUCED); }
     public void setReduceMotion(boolean value) { prefs.edit().putBoolean("reduce_motion", value).apply(); }
@@ -162,6 +162,16 @@ public final class Prefs {
     }
     public void setNativeWidgets(com.newera.launcher.core.NativeWidgets widgets) {
         prefs.edit().putString("native_widgets", widgets.encode()).apply();
+    }
+
+    /** Apps opened from the launcher, the latest first. Kept on the phone for the apps card of Home. */
+    public java.util.List<String> recentApps() {
+        String stored = usage.getString("recent_apps", "");
+        return stored.isEmpty() ? java.util.List.of() : java.util.List.of(stored.split("\n"));
+    }
+    public void rememberOpened(ComponentName app) {
+        usage.edit().putString("recent_apps", String.join("\n",
+                com.newera.launcher.core.HomeApps.opened(recentApps(), app.flattenToString()))).apply();
     }
 
     public Favorites favorites() { return Favorites.decode(prefs.getString(FAVORITES, "")); }

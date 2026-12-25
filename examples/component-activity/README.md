@@ -32,7 +32,7 @@ Replace `SERIAL` with your test device's ID from the first command.
 1. On the phone, launch "HeadSwap Display" from the app list. The main display has ID 0. Tap "Check tap".
 2. In the app, choose **Android Desktop**, activate access and connect to CarLife. On the head unit, open the app list and choose "HeadSwap Display".
 3. The window on the head unit should show a secondary display ID other than 0. Tapping in this window should increase its counter. The numeric ID may change after disconnecting and starting again.
-4. To check a DPI change, stop the session, choose another value under **Settings → Video settings**, then reconnect. To check the base DPI, keep this example out of the **Fix app DPI** list. For apps on that list, Android may report the increased density of the internal buffer.
+4. To check a DPI change, stop the session, choose another value under **Settings → Picture**, then reconnect. To check the base DPI, keep this example out of the **App scaling** list. For apps on that list, Android may report the increased density of the internal buffer.
 
 The tested Activity uses its own context and attached window. It needs no USB, ADB, input or phone screen permissions. [Connection guide](../../INSTALL.md)
 

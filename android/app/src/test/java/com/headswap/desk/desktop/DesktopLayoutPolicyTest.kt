@@ -79,11 +79,12 @@ class DesktopLayoutPolicyTest {
     }
 
     @Test fun suggestionsUseOnlyFreePlacesInTheDock() {
-        assertEquals(3, DesktopLayoutPolicy.suggestions(400, 76, 1))
-        assertEquals(1, DesktopLayoutPolicy.suggestions(400, 76, 4))
-        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 76, 9))
-        assertEquals(0, DesktopLayoutPolicy.suggestions(0, 76, 0))
-        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 0, 0))
+        assertEquals(3, DesktopLayoutPolicy.suggestions(400, 76, 1, true))
+        assertEquals(1, DesktopLayoutPolicy.suggestions(400, 76, 4, true))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 76, 9, true))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(0, 76, 0, true))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 0, 0, true))
+        assertEquals("The app page already shows every app", 0, DesktopLayoutPolicy.suggestions(400, 76, 1, false))
         assertTrue(DesktopLayoutPolicy.railMusic(576, 76, 38))
         assertFalse(DesktopLayoutPolicy.railMusic(360, 76, 38))
     }

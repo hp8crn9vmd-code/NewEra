@@ -21,6 +21,8 @@ public final class Ui {
 
     /** Minimum touch target for every interactive control (audit). */
     public static final int MIN_TOUCH_DP = 48;
+    /** One corner for every card of the launcher. */
+    public static final int CARD_RADIUS_DP = 22;
 
     /** Announce a custom clickable view as a button, optionally naming what a tap does. */
     public static void asButton(View view, CharSequence clickLabel) {
@@ -148,8 +150,11 @@ public final class Ui {
         fill.addState(new int[]{android.R.attr.state_selected},rounded(0x2497b6d0,radius));
         fill.addState(new int[]{android.R.attr.state_focused},rounded(0x3297b6d0,radius));
         fill.addState(new int[]{},rounded(0x00000000,radius));
+        // The surface keeps clear of the edges of the bar. The target is the whole cell.
+        int inset=dp(context,5);
         return new RippleDrawable(ColorStateList.valueOf(color(context,R.color.nl_accent_dim)),
-                fill,rounded(0xffffffff,radius));
+                new android.graphics.drawable.InsetDrawable(fill,inset),
+                new android.graphics.drawable.InsetDrawable(rounded(0xffffffff,radius),inset));
     }
 
     public static Drawable glassPressable(Context context, float radiusDp) {

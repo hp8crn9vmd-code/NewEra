@@ -614,7 +614,7 @@ class PhonePairingService : Service() {
         active = false
         val cancelledMessage = if (cancelled) when (IndependentRecoveryAccess.snapshot(this).kind) {
             IndependentRecoveryAccess.Kind.PENDING, IndependentRecoveryAccess.Kind.RESTORE_REQUIRED ->
-                "Preparation stopped. Debugging setup isn't finished; in “Activation”, choose “Fix activation setup”."
+                "Preparation stopped. Debugging setup isn't finished; tap “Fix it” under Settings → Activation."
             IndependentRecoveryAccess.Kind.OWNED, IndependentRecoveryAccess.Kind.REUSED ->
                 "Preparation stopped. Restoration without Wi-Fi is kept; you can repeat activation."
             IndependentRecoveryAccess.Kind.DISABLED -> "Preparation cancelled."

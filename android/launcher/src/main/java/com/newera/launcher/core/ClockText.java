@@ -7,13 +7,13 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DecimalStyle;
 import java.util.Locale;
 
-/** Clock and English date, independent of the phone's display language. */
+/** Clock and short English date for the dock, independent of the phone's display language. */
 public final class ClockText {
     private ClockText() {}
 
     private static final DateTimeFormatter TWELVE = formatter("h:mm");
     private static final DateTimeFormatter TWENTY_FOUR = formatter("HH:mm");
-    private static final DateTimeFormatter DATE = formatter("EEEE, d MMMM");
+    private static final DateTimeFormatter DATE = formatter("EEE, d MMM");
 
     public record Value(String time, String date) {}
 

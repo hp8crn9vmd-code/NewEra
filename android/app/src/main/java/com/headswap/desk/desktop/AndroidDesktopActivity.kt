@@ -188,7 +188,9 @@ class AndroidDesktopActivity : Activity() {
     private var pinnedEntries: List<DesktopAppCatalog.Entry> = emptyList()
     private val usage by lazy { DesktopUsage(this) }
     private var suggestedEntries: List<DesktopAppCatalog.Entry> = emptyList()
-    /** What the dock shows: the pinned apps, then the suggested ones. */
+    /** Remembered over the app page, which shows no suggestions, so that an app keeps its place. */
+    private var suggestedPlaces: List<String> = emptyList()
+    /** What the dock shows: the pinned apps, then the suggested ones while an app is open. */
     private var dockEntries: List<DesktopAppCatalog.Entry> = emptyList()
     private var roles: Map<String, DesktopAppCatalog.Role> = emptyMap()
     private var launching: DesktopAppCatalog.Entry? = null
@@ -616,7 +618,7 @@ class AndroidDesktopActivity : Activity() {
             menu.visibility = View.VISIBLE
             launching = null
             openKey = null
-            paintLaunch()
+            refreshDock()
             if (dashboard) targetGuidance.show(false)
             updateStatus()
             updateCatalogEmpty()
@@ -868,11 +870,14 @@ class AndroidDesktopActivity : Activity() {
 
     private fun refreshDock(pinsChanged: Boolean = false) {
         val places = if (dashboard) 0
-            else DesktopLayoutPolicy.suggestions(rail.height, railGeometry().itemHeight, pinnedEntries.size)
+            else DesktopLayoutPolicy.suggestions(rail.height, railGeometry().itemHeight, pinnedEntries.size,
+                appOpen = ::menu.isInitialized && menu.visibility != View.VISIBLE)
         val next = usage.suggest(entries.map { it.key }, pinnedEntries.map { it.key },
             DesktopAppCatalog.starters(entries, roles, pinnedEntries).map { it.key }, places, localMinute())
         val available = entries.associateBy { it.key }
-        suggestedEntries = DesktopUsage.keepPlaces(suggestedEntries.map { it.key }, next).mapNotNull { available[it] }
+        val kept = DesktopUsage.keepPlaces(suggestedPlaces, next)
+        if (places > 0) suggestedPlaces = kept
+        suggestedEntries = kept.mapNotNull { available[it] }
         val dock = pinnedEntries + suggestedEntries
         if (pinsChanged || dock != dockEntries) {
             dockEntries = dock

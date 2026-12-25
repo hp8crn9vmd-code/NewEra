@@ -30,6 +30,21 @@ public final class FirstChoices {
         }
     }
 
+    /** Apps to begin with on Home, before the driver has opened any: music, messages, and so on. */
+    public static List<String> starters(Context context, List<AppEntry> apps) {
+        PackageManager pm = context.getPackageManager();
+        List<String> found = new java.util.ArrayList<>();
+        for (String category : new String[]{Intent.CATEGORY_APP_MUSIC, Intent.CATEGORY_APP_MESSAGING,
+                Intent.CATEGORY_APP_CONTACTS, Intent.CATEGORY_APP_CALENDAR, Intent.CATEGORY_APP_BROWSER}) {
+            Intent query = new Intent(Intent.ACTION_MAIN).addCategory(category);
+            for (ResolveInfo one : pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))) {
+                ComponentName app = inCatalog(apps, one.activityInfo.packageName);
+                if (app != null && !found.contains(app.flattenToString())) { found.add(app.flattenToString()); break; }
+            }
+        }
+        return List.copyOf(found);
+    }
+
     /** Null when the phone has several map apps and the user has not told Android which one to prefer. */
     private static String defaultMap(PackageManager pm) {
         Intent maps = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MAPS);

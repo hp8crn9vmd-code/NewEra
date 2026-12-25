@@ -9,8 +9,8 @@ import org.junit.Test;
 
 public class WidgetPresetsTest {
     private static final WidgetLayout BASE = WidgetLayout.defaults();
-    private static final WidgetLayout WEATHER = BASE.change(WidgetLayout.Kind.WEATHER, true, false);
-    private static final WidgetLayout MUSIC = BASE.change(WidgetLayout.Kind.MUSIC, true, true);
+    private static final WidgetLayout WEATHER = BASE.change(WidgetLayout.Kind.WEATHER, true, 2);
+    private static final WidgetLayout MUSIC = BASE.change(WidgetLayout.Kind.MUSIC, true, 3);
 
     @Test public void aNewPresetStartsFromTheCurrentLayout() {
         WidgetPresets presets = new WidgetPresets();

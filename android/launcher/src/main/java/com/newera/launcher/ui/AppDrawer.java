@@ -28,7 +28,10 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-/** Searchable grid of every app the host can open. Long-press adds or removes a favorite. */
+/**
+ * Every app that the host can open, without those that stand in the dock below. The search finds them all.
+ * A long press adds an app to the dock or removes it.
+ */
 public final class AppDrawer extends LinearLayout {
     private final EditText search;
     private final LinearLayout searchBar;
@@ -138,10 +141,11 @@ public final class AppDrawer extends LinearLayout {
 
         grid = new GridView(context);
         grid.setAdapter(adapter);
-        grid.setVerticalSpacing(Ui.dp(context, 8));
-        grid.setHorizontalSpacing(Ui.dp(context, 8));
+        grid.setVerticalSpacing(Ui.dp(context, 4));
+        grid.setHorizontalSpacing(0);
+        grid.setVerticalScrollBarEnabled(false);
         grid.setClipToPadding(false);
-        grid.setPadding(0, Ui.dp(context, 12), 0, Ui.dp(context, 12));
+        grid.setPadding(0, 0, 0, Ui.dp(context, 12));
         grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
         grid.setOnItemClickListener((parent, view, position, id) -> {
             dismissSearchInput();
@@ -238,16 +242,16 @@ public final class AppDrawer extends LinearLayout {
         AppSearch.Query query = AppSearch.compile(search.getText().toString());
         List<AppEntry> matches = new ArrayList<>();
         for (IndexedApp entry : searchIndex)
-            if (query.matchesIndexed(entry.text())) matches.add(entry.app());
+            if (query.isEmpty() ? !isFavorite.test(entry.app()) : query.matchesIndexed(entry.text())) matches.add(entry.app());
         adapter.items = matches;
         adapter.notifyDataSetChanged();
-        Ui.visible(empty, matches.isEmpty() && !all.isEmpty());
+        Ui.visible(empty, matches.isEmpty() && !query.isEmpty());
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         int inner = w - getPaddingLeft() - getPaddingRight();
-        grid.setNumColumns(DashboardGeometry.columns(inner, Ui.dp(getContext(), 124), 8));
+        grid.setNumColumns(DashboardGeometry.columns(inner, Ui.dp(getContext(), 136), 10));
     }
 
     private final class Adapter extends BaseAdapter {
@@ -258,9 +262,9 @@ public final class AppDrawer extends LinearLayout {
 
         @Override public View getView(int position, View convertView, ViewGroup parent) {
             AppEntry app = getItem(position);
-            AppTile tile = convertView instanceof AppTile ? (AppTile) convertView : new AppTile(getContext(), icons, app, 52);
+            AppTile tile = convertView instanceof AppTile ? (AppTile) convertView : new AppTile(getContext(), icons, app);
             if (tile.entry != app) tile.bind(app);
-            tile.label.setTextColor(Ui.color(getContext(), isFavorite.test(app) ? R.color.nl_accent : R.color.nl_text));
+            tile.inDock(isFavorite.test(app));
             return tile;
         }
     }

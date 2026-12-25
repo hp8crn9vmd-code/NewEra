@@ -25,11 +25,13 @@ What the review was measured against:
 | Names were 16 sp in boxes with outlines, icons came in every shape and size | No boxes. Icons share one outline and size; a bare symbol gets a plate. Names are 18 to 22 sp and icons up to 96 dp, as far as the page allows |
 | The last row was cut off and the space below it wasted | The page always holds whole rows. When all apps fit, they grow to fill it. Scrolling settles on a whole row, and a thin bar shows that there are more |
 | Alphabetical order put the calculator before the map | Navigation, phone, music and messages come first, by what Android and the apps declare. Everything keeps a fixed place, so the hand learns it |
-| Free places in the dock were empty | Up to three suggested apps below a thin line: the last one used, then those usually opened at this time of day. An app that stays keeps its place |
+| Free places in the dock were empty | While an app is open, up to three suggested apps below a thin line: the last one used, then those usually opened at this time of day. An app that stays keeps its place |
 | Pausing music meant leaving the map | A music button in the dock with the album cover: one tap pauses or plays. It appears only while a player is active and there is room |
 | Nothing showed which app is open, or whether a tap was received | A bar marks the open app, or Home on the app page. The tapped app stays lit while it opens. Back is dimmed where it has nothing to do |
 | Errors and "Opening" moved the page or covered the map's instructions at the top | One message at the bottom, over the page |
 | The dock menu had small rows and could not be used with the head unit's knob | A dialog with 64 dp rows that the knob can operate |
+
+The suggested apps first stood in the dock on the app page too, where the same apps were already in the grid. They now appear only while an app is open, which is when they save a step. No app is shown twice.
 
 Names stay below Google's 24 dp on most screens. At 24 dp, a 1280x720 screen would lose a row or most names would take two lines.
 

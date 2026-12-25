@@ -11,7 +11,7 @@ public class ClockTextTest {
     private static final ZoneId UTC = ZoneId.of("UTC");
 
     @Test public void twelveHourClockHandlesMidnightAndNoon() {
-        assertEquals(new ClockText.Value("12:05", "Friday, 11 December"),
+        assertEquals(new ClockText.Value("12:05", "Fri, 11 Dec"),
                 ClockText.format(Instant.parse("2026-12-11T00:05:00Z"), UTC, false));
         assertEquals("12:05",
                 ClockText.format(Instant.parse("2026-12-11T12:05:00Z"), UTC, false).time());
@@ -27,7 +27,7 @@ public class ClockTextTest {
     }
 
     @Test public void localZoneChangesBothDateAndTime() {
-        assertEquals(new ClockText.Value("1:15", "Saturday, 12 December"),
+        assertEquals(new ClockText.Value("1:15", "Sat, 12 Dec"),
                 ClockText.format(Instant.parse("2026-12-11T22:15:00Z"), ZoneId.of("Asia/Amman"), false));
     }
 
@@ -35,7 +35,7 @@ public class ClockTextTest {
         Locale previous = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("ar-JO-u-nu-arab"));
-            assertEquals(new ClockText.Value("09:07", "Friday, 11 December"),
+            assertEquals(new ClockText.Value("09:07", "Fri, 11 Dec"),
                     ClockText.format(Instant.parse("2026-12-11T09:07:00Z"), UTC, true));
         } finally {
             Locale.setDefault(previous);

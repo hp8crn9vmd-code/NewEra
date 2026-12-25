@@ -1,7 +1,9 @@
 package com.newera.launcher.ui;
 
 import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageButton;
@@ -16,40 +18,38 @@ import com.newera.launcher.apps.AppCatalog;
 import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.apps.IconCache;
 import com.newera.launcher.core.Favorites;
+import com.newera.launcher.core.Palette;
 import com.newera.launcher.settings.Prefs;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** Settings shared by the car screen and the phone. Every change is written to {@link Prefs} at once. */
+/**
+ * Settings on the car screen. Every row says what is set now, and every change is written to
+ * {@link Prefs} at once. The phone offers the same settings with its own views.
+ */
 public final class SettingsPanel extends ScrollView {
     public interface Hooks {
-        /** Null on the phone: only the car screen can ask the host to switch the phone display. */
-        Runnable phoneScreen();
-        /** Called when weather is switched on. The phone screen asks for the town there. */
-        void weatherEnabled(Consumer<Boolean> granted);
-        /** Phone only: choose another town for the weather. */
-        default void changeWeatherPlace(Runnable changed) {}
-        /** Phone only: native widget flow, or null where binding is not offered. */
-        default com.newera.launcher.settings.NativeWidgetFlow nativeWidgets() { return null; }
+        /** Asks the host to switch the display of the phone. */
+        void phoneScreen();
+        /** Called when weather is switched on; false when no town is known yet. */
+        boolean weatherReady();
+        void arrangeHome();
+        void chooseLayout();
     }
+
+    private static final int TWO_COLUMNS_DP = 880;
 
     private final Prefs prefs;
     private final IconCache icons;
     private final Supplier<List<AppEntry>> apps;
     private final Hooks hooks;
     private final LinearLayout content;
-    private final boolean phoneMode;
-    public SettingsPanel(Context context, Prefs prefs, IconCache icons, Supplier<List<AppEntry>> apps, Hooks hooks) {
-        this(context, prefs, icons, apps, hooks, false);
-    }
+    private int columns;
 
-    public SettingsPanel(Context context, Prefs prefs, IconCache icons, Supplier<List<AppEntry>> apps,
-                         Hooks hooks, boolean phoneMode) {
+    public SettingsPanel(Context context, Prefs prefs, IconCache icons, Supplier<List<AppEntry>> apps, Hooks hooks) {
         super(context);
-        this.phoneMode = phoneMode;
         this.prefs = prefs;
         this.icons = icons;
         this.apps = apps;
@@ -57,371 +57,232 @@ public final class SettingsPanel extends ScrollView {
         setBackground(Ui.workspaceBackdrop(context));
         setFillViewport(true);
         content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(context, 20);
+        int pad = Ui.dp(context, 12);
         content.setPadding(pad, pad, pad, pad);
+        content.setBaselineAligned(false);
         addView(content, new LayoutParams(-1, -2));
-        rebuild();
     }
 
-    /** Redraws from the stored values, e.g. after the app list loaded or another screen changed them. */
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        int next = w >= Ui.dp(getContext(), TWO_COLUMNS_DP) ? 2 : 1;
+        if (next != columns) { columns = next; post(this::rebuild); }
+    }
+
+    /** Redraws from the stored values, e.g. after the app list loaded or the phone changed them. */
     public void rebuild() {
-        Context context = getContext();
-        final int previousScroll = getScrollY();
+        if (columns == 0) return;
+        final int scroll = getScrollY();
         content.removeAllViews();
-        sections.clear();
-        TextView title = Ui.text(context, context.getString(R.string.nl_settings_title), 26, true, R.color.nl_text);
-        title.setPadding(0, 0, 0, Ui.dp(context, 12));
-        content.addView(title);
-        if (phoneMode) {
-            LinearLayout intro = group();
-            TextView message = Ui.text(context, context.getString(R.string.nl_phone_intro), 14, false, R.color.nl_text_muted);
-            message.setLineSpacing(Ui.dp(context, 3), 1f);
-            intro.addView(message, new LinearLayout.LayoutParams(-1, -2));
-            if (checklistShown()) setupChecklist(context);
-        }
+        LinearLayout first = column(), second = columns == 2 ? column() : first;
 
-        section(R.string.nl_settings_display_group);
-        LinearLayout display = group();
-        Switch music = toggle(display, R.string.nl_settings_music_panel, prefs.musicVisible(), prefs::setMusicVisible);
-        Switch right = toggle(display, R.string.nl_settings_music_right, prefs.musicOnRight(), prefs::setMusicOnRight);
-        right.setEnabled(music.isChecked());
-        music.setOnCheckedChangeListener((button, checked) -> {
-            prefs.setMusicVisible(checked);
-            right.setEnabled(checked);
-        });
-        toggle(display, R.string.nl_settings_clock_24h, prefs.clock24h(), prefs::setClock24h);
-        toggle(display, R.string.nl_settings_reduce_motion, prefs.reduceMotion(), prefs::setReduceMotion);
-        TextView theme = Ui.pill(context, context.getString(R.string.nl_settings_theme, themeLabel(context, prefs.palette())));
-        theme.setOnClickListener(v -> chooseTheme(context));
-        LinearLayout.LayoutParams themeParams = new LinearLayout.LayoutParams(-2, -2);
-        themeParams.topMargin = Ui.dp(context, 8);
-        display.addView(theme, themeParams);
+        LinearLayout chosen = card(first, R.string.nl_settings_apps);
+        appRow(chosen, R.string.nl_role_map, R.drawable.nl_map, prefs.navigationApp(), prefs::setNavigationApp);
+        appRow(chosen, R.string.nl_role_phone, R.drawable.nl_phone, prefs.phoneApp(), prefs::setPhoneApp);
+        appRow(chosen, R.string.nl_role_voice, R.drawable.nl_mic, prefs.voiceApp(), prefs::setVoiceApp);
+        toggle(chosen, R.string.nl_settings_auto_map, 0, prefs.autoMap(), prefs::setAutoMap);
 
-        section(R.string.nl_settings_connection_group);
-        LinearLayout connection = group();
-        toggle(connection, R.string.nl_settings_auto_map, prefs.autoMap(), prefs::setAutoMap);
-        toggle(connection, R.string.nl_settings_weather, prefs.weather(), on -> {
-            if (!on) { prefs.setWeather(false); if (checklistShown()) rebuild(); return; }
-            hooks.weatherEnabled(granted -> { prefs.setWeather(granted); rebuild(); });
-        });
-        var town = prefs.weatherPlace();
-        if (phoneMode && prefs.weather() && town != null) {
-            TextView place = Ui.pill(context, context.getString(R.string.nl_settings_weather_town, town.name()));
-            place.setOnClickListener(v -> hooks.changeWeatherPlace(this::rebuild));
-            connection.addView(place, new LinearLayout.LayoutParams(-2, -2));
-        }
-
-        section(R.string.nl_settings_navigation_app);
-        AppEntry nav = AppCatalog.find(apps.get(), prefs.navigationApp() == null ? null : prefs.navigationApp().flattenToString());
-        LinearLayout navRow = row(nav, nav == null ? context.getString(R.string.nl_settings_none) : nav.label);
-        navRow.setOnClickListener(v -> pick(R.string.nl_settings_pick_navigation, true, choice -> {
-            prefs.setNavigationApp(choice == null ? null : choice.component);
-            rebuild();
-        }));
-        content.addView(navRow);
-
-        section(R.string.nl_settings_voice_app);
-        var voiceComponent = prefs.voiceApp();
-        AppEntry voice = AppCatalog.find(apps.get(), voiceComponent == null ? null : voiceComponent.flattenToString());
-        LinearLayout voiceRow = row(voice, voice == null ? context.getString(R.string.nl_settings_none) : voice.label, R.drawable.nl_mic);
-        voiceRow.setOnClickListener(v -> pick(R.string.nl_settings_pick_voice, true, choice -> {
-            prefs.setVoiceApp(choice == null ? null : choice.component);
-            rebuild();
-        }));
-        content.addView(voiceRow);
-        TextView voiceHint = Ui.text(context,context.getString(R.string.nl_settings_voice_hint),13,false,R.color.nl_text_muted);
-        content.addView(voiceHint);
-
-        section(R.string.nl_settings_phone_app);
-        var phoneComponent = prefs.phoneApp();
-        AppEntry phoneApp = AppCatalog.find(apps.get(), phoneComponent == null ? null : phoneComponent.flattenToString());
-        LinearLayout phoneRow = row(phoneApp, phoneApp == null ? context.getString(R.string.nl_settings_none) : phoneApp.label, R.drawable.nl_phone);
-        phoneRow.setOnClickListener(v -> pick(R.string.nl_settings_pick_phone, true, choice -> {
-            prefs.setPhoneApp(choice == null ? null : choice.component);
-            rebuild();
-        }));
-        content.addView(phoneRow);
-        content.addView(Ui.text(context,context.getString(R.string.nl_settings_phone_app_hint),13,false,R.color.nl_text_muted));
-
-        section(R.string.nl_settings_favorites);
-        TextView hint = Ui.text(context, context.getString(R.string.nl_settings_favorites_hint, Favorites.MAX), 14, false, R.color.nl_text_muted);
-        hint.setMaxLines(3);
-        hint.setPadding(0, 0, 0, Ui.dp(context, 8));
-        content.addView(hint);
-        Favorites favorites = prefs.favorites();
-        List<String> ordered = favorites.items();
+        LinearLayout dock = card(first, R.string.nl_settings_dock);
+        List<String> ordered = prefs.favorites().items();
         for (int i = 0; i < ordered.size(); i++) {
-            String key = ordered.get(i);
-            AppEntry app = AppCatalog.find(apps.get(), key);
-            if (app != null) content.addView(favoriteRow(app, i > 0, i + 1 < ordered.size()));
+            AppEntry app = AppCatalog.find(apps.get(), ordered.get(i));
+            if (app != null) dockRow(dock, app, i > 0, i + 1 < ordered.size());
         }
-        if (!favorites.isFull()) {
-            TextView add = Ui.pill(context, context.getString(R.string.nl_settings_add_favorite));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-            params.topMargin = Ui.dp(context, 8);
-            add.setOnClickListener(v -> pick(R.string.nl_settings_add_favorite, false, choice -> {
-                Favorites current = prefs.favorites();
-                if (choice != null && current.add(choice.key)) prefs.setFavorites(current);
-                rebuild();
-            }));
-            content.addView(add, params);
-        }
+        if (ordered.size() < Favorites.MAX) actionRow(dock, R.string.nl_settings_add_app, R.string.nl_settings_add_app_hint,
+                R.drawable.nl_plus, () -> choose(R.string.nl_settings_add_app, false, app -> change(all -> all.add(app.key))));
 
-        if (phoneMode) {
-            // The phone screen is outside the projected view, so editing needs no parked statement here.
-            section(R.string.nl_widget_edit_phone_section);
-            TextView editWidgets = Ui.pill(context, context.getString(R.string.nl_widget_edit));
-            editWidgets.setOnClickListener(v -> WidgetEditor.open(context, prefs.widgetLayout(), prefs.homeWidthDp(),
-                    prefs::setWidgetLayout, this::phonePreview));
-            content.addView(editWidgets, new LinearLayout.LayoutParams(-2, -2));
-            TextView preset = Ui.pill(context, context.getString(R.string.nl_widget_preset,
-                    context.getString(WidgetEditor.presetLabel(prefs.widgetPresets().active()))));
-            preset.setOnClickListener(v -> WidgetEditor.choosePreset(context, prefs, this::rebuild));
-            LinearLayout.LayoutParams presetParams = new LinearLayout.LayoutParams(-2, -2);
-            presetParams.topMargin = Ui.dp(context, 8);
-            content.addView(preset, presetParams);
+        LinearLayout home = card(second, R.string.nl_settings_home);
+        actionRow(home, R.string.nl_widget_edit, 0, 0, hooks::arrangeHome);
+        valueRow(home, R.string.nl_widget_preset, WidgetEditor.presetLabel(prefs.widgetPresets().active()), hooks::chooseLayout);
 
-            var flow = hooks.nativeWidgets();
-            if (flow != null && flow.available()) {
-                section(R.string.nl_native_widget_section);
-                TextView scope = Ui.text(context, context.getString(R.string.nl_native_widget_scope), 13, false, R.color.nl_text_muted);
-                content.addView(scope, new LinearLayout.LayoutParams(-1, -2));
-                List<String> hosted = flow.hostedLabels();
-                for (int i = 0; i < hosted.size(); i++) {
-                    final int index = i;
-                    TextView row = Ui.pill(context, context.getString(R.string.nl_native_widget_remove, hosted.get(i)));
-                    row.setOnClickListener(v -> flow.remove(index));
-                    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-2, -2);
-                    rp.topMargin = Ui.dp(context, 8);
-                    content.addView(row, rp);
-                }
-                TextView add = Ui.pill(context, context.getString(R.string.nl_native_widget_add));
-                add.setOnClickListener(v -> flow.choose());
-                LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
-                ap.topMargin = Ui.dp(context, 8);
-                content.addView(add, ap);
-            }
-        }
+        LinearLayout extras = card(second, R.string.nl_settings_music_weather);
+        toggle(extras, R.string.nl_settings_music_panel, 0, prefs.musicVisible(), on -> { prefs.setMusicVisible(on); rebuild(); });
+        if (prefs.musicVisible()) toggle(extras, R.string.nl_settings_music_right, 0, prefs.musicOnRight(), prefs::setMusicOnRight);
+        toggle(extras, R.string.nl_settings_weather, R.string.nl_settings_weather_source, prefs.weather(), on -> {
+            prefs.setWeather(on && hooks.weatherReady());
+            rebuild();
+        });
 
-        Runnable phone = hooks.phoneScreen();
-        if (phone != null) {
-            section(R.string.nl_settings_phone_screen);
-            TextView toggle = Ui.pill(context, context.getString(R.string.nl_settings_phone_toggle));
-            toggle.setOnClickListener(v -> phone.run());
-            content.addView(toggle, new LinearLayout.LayoutParams(-2, -2));
-        }
-
-        section(R.string.nl_settings_about);
-        TextView about = Ui.text(context, context.getString(R.string.nl_settings_about_text), 14, false, R.color.nl_text_muted);
-        LinearLayout aboutCard = group();
-        aboutCard.addView(about, new LinearLayout.LayoutParams(-1, -2));
-        if (previousScroll > 0) post(() -> scrollTo(0, previousScroll));
+        LinearLayout look = card(second, R.string.nl_settings_look);
+        valueRow(look, R.string.nl_settings_theme_title, themeLabel(prefs.palette()), this::chooseTheme);
+        toggle(look, R.string.nl_settings_clock_24h, 0, prefs.clock24h(), prefs::setClock24h);
+        toggle(look, R.string.nl_settings_reduce_motion, 0, prefs.reduceMotion(), prefs::setReduceMotion);
+        actionRow(look, R.string.nl_settings_phone_toggle, 0, R.drawable.nl_phone, hooks::phoneScreen);
+        if (scroll > 0) post(() -> scrollTo(0, scroll));
     }
 
-    /**
-     * Phone editor preview from sources the phone has: time, chosen apps and favorites.
-     * Weather, music and connection exist only while the car screen runs, so they show none.
-     */
-    private String phonePreview(com.newera.launcher.core.WidgetLayout.Kind kind) {
-        return switch (kind) {
-            case CLOCK -> {
-                var value = com.newera.launcher.core.ClockText.format(java.time.Instant.now(),
-                        java.time.ZoneId.systemDefault(), prefs.clock24h());
-                yield com.newera.launcher.core.WidgetPreviewText.join(value.time(), value.date());
-            }
-            case NAVIGATION -> appLabel(prefs.navigationApp());
-            case VOICE -> appLabel(prefs.voiceApp());
-            case PHONE -> appLabel(prefs.phoneApp());
-            case FAVORITES -> {
-                List<String> labels = new java.util.ArrayList<>();
-                for (String key : prefs.favorites().items()) {
-                    for (AppEntry app : apps.get()) if (app.key.equals(key)) { labels.add(app.label); break; }
-                }
-                yield com.newera.launcher.core.WidgetPreviewText.favorites(labels, 2);
-            }
-            default -> null;
-        };
+    private LinearLayout column() {
+        LinearLayout column = new LinearLayout(getContext());
+        column.setOrientation(LinearLayout.VERTICAL);
+        content.addView(column, new LinearLayout.LayoutParams(0, -2, 1));
+        return column;
     }
 
-    private String appLabel(android.content.ComponentName component) {
-        if (component == null) return null;
-        for (AppEntry app : apps.get()) if (app.component.equals(component)) return com.newera.launcher.core.WidgetPreviewText.clip(app.label);
-        return null;
-    }
-
-    private void section(int label) {
-        TextView view = Ui.text(getContext(), getContext().getString(label), 12, true, R.color.nl_accent);
-        view.setLetterSpacing(0.08f);
-        view.setPadding(0, Ui.dp(getContext(), 24), 0, Ui.dp(getContext(), 8));
-        view.setAccessibilityHeading(true);
-        sections.put(label, view);
-        content.addView(view);
-    }
-
-    private static String themeLabel(Context context, com.newera.launcher.core.Palette palette) {
-        return context.getString(palette == com.newera.launcher.core.Palette.NIGHT ? R.string.nl_theme_night : R.string.nl_theme_dark);
-    }
-
-    /** a fixed choice of palettes. The car screen redraws through the preference listener. */
-    private void chooseTheme(Context context) {
-        var all = com.newera.launcher.core.Palette.ALL;
-        String[] labels = new String[all.length];
-        int checked = 0;
-        for (int i = 0; i < all.length; i++) {
-            labels[i] = themeLabel(context, all[i]);
-            if (all[i] == prefs.palette()) checked = i;
-        }
-        new android.app.AlertDialog.Builder(context).setTitle(R.string.nl_settings_theme_title)
-                .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    d.dismiss();
-                    if (all[which] == prefs.palette()) return;
-                    prefs.setPalette(all[which]);
-                    if (phoneMode && context instanceof android.app.Activity activity) activity.recreate();
-                })
-                .setNegativeButton(R.string.nl_action_cancel, null).show();
-    }
-
-    private boolean checklistShown() {
-        return com.newera.launcher.core.SetupChecklist.show(phoneMode, prefs.setupHidden());
-    }
-
-    private final java.util.Map<Integer, View> sections = new java.util.HashMap<>();
-
-    /** first-run checklist: status of existing settings; a tap jumps to that setting. */
-    private void setupChecklist(Context context) {
-        var p = prefs;
-        var items = com.newera.launcher.core.SetupChecklist.items(p.navigationApp() != null, p.favorites().size(),
-                p.voiceApp() != null, p.phoneApp() != null, p.weather());
-        section(R.string.nl_setup_title);
-        LinearLayout card = group();
-        int remaining = com.newera.launcher.core.SetupChecklist.remaining(items);
-        card.addView(Ui.text(context, remaining == 0 ? context.getString(R.string.nl_setup_ready)
-                : context.getResources().getQuantityString(R.plurals.nl_setup_remaining, remaining, remaining),
-                14, false, R.color.nl_text_muted));
-        for (var item : items) {
-            final int label, target;
-            switch (item.step()) {
-                case NAVIGATION -> { label = R.string.nl_setup_navigation; target = R.string.nl_settings_navigation_app; }
-                case FAVORITES -> { label = R.string.nl_setup_favorites; target = R.string.nl_settings_favorites; }
-                case VOICE -> { label = R.string.nl_setup_voice; target = R.string.nl_settings_voice_app; }
-                case PHONE -> { label = R.string.nl_setup_phone; target = R.string.nl_settings_phone_app; }
-                default -> { label = R.string.nl_setup_weather; target = R.string.nl_settings_connection_group; }
-            }
-            String mark = switch (item.status()) {
-                case DONE -> context.getString(R.string.nl_setup_done);
-                case OPEN -> context.getString(item.optional() ? R.string.nl_setup_optional : R.string.nl_setup_todo);
-            };
-            TextView row = Ui.text(context, context.getString(R.string.nl_setup_item, context.getString(label), mark),
-                    15, false, item.status() == com.newera.launcher.core.SetupChecklist.Status.DONE ? R.color.nl_text_muted : R.color.nl_text);
-            row.setMinHeight(Ui.dp(context, Ui.MIN_TOUCH_DP));
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setBackground(Ui.pressable(context, 0, Ui.dp(context, 10)));
-            Ui.asButton(row, context.getString(R.string.nl_setup_go));
-            // Jump without animation: no scroll motion is added.
-            row.setOnClickListener(v -> { View header = sections.get(target); if (header != null) scrollTo(0, header.getTop()); });
-            card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        }
-        TextView hide = Ui.pill(context, context.getString(remaining == 0 ? R.string.nl_setup_finish : R.string.nl_setup_skip));
-        hide.setOnClickListener(v -> { prefs.setSetupHidden(true); rebuild(); });
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, -2);
-        hp.topMargin = Ui.dp(context, 8);
-        card.addView(hide, hp);
-    }
-
-    private LinearLayout group() {
+    private LinearLayout card(LinearLayout parent, int heading) {
         Context context = getContext();
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.glass(context, 18));
-        int pad = Ui.dp(context, 14);
-        card.setPadding(pad, pad, pad, pad);
-        content.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        card.setBackground(Ui.glass(context, Ui.CARD_RADIUS_DP));
+        card.setPadding(0, Ui.dp(context, 16), 0, Ui.dp(context, 6));
+        TextView title = Ui.text(context, context.getString(heading), 15, true, R.color.nl_accent);
+        title.setPadding(Ui.dp(context, 20), 0, Ui.dp(context, 20), Ui.dp(context, 4));
+        title.setAccessibilityHeading(true);
+        card.addView(title);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        int gap = Ui.dp(context, 6);
+        params.setMargins(gap, gap, gap, gap);
+        parent.addView(card, params);
         return card;
     }
 
-    private Switch toggle(LinearLayout parent, int label, boolean value, Consumer<Boolean> save) {
-        Switch view = new Switch(getContext());
-        view.setText(label);
-        view.setTextSize(16);
-        view.setMinHeight(Ui.dp(getContext(), 48));
-        view.setSwitchPadding(Ui.dp(getContext(), 12));
-        view.setTextColor(Ui.color(getContext(), R.color.nl_text));
-        view.setChecked(value);
-        int v = Ui.dp(getContext(), 8);
-        view.setPadding(0, v, 0, v);
-        view.setOnCheckedChangeListener((button, checked) -> save.accept(checked));
-        parent.addView(view, new LinearLayout.LayoutParams(-1, -2));
+    // ---------------------------------------------------------------- rows
+
+    private ImageView picture() {
+        ImageView view = new ImageView(getContext());
+        view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         return view;
     }
 
-    private LinearLayout row(AppEntry app, String text) { return row(app, text, R.drawable.nl_map); }
+    private void glyph(ImageView view, int icon) {
+        view.setImageResource(icon);
+        view.setImageTintList(ColorStateList.valueOf(Ui.color(getContext(), R.color.nl_text_muted)));
+        int pad = Ui.dp(getContext(), 6);
+        view.setPadding(pad, pad, pad, pad);
+    }
 
-    private LinearLayout row(AppEntry app, String text, int unset) {
+    /** Leading picture, a label and one quiet line below it. Null parts are left out. */
+    private LinearLayout row(LinearLayout card, ImageView leading, CharSequence label, CharSequence detail, Runnable tap) {
         Context context = getContext();
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = Ui.dp(context, 12);
-        row.setPadding(pad, pad, pad, pad);
-        row.setBackground(Ui.glassPressable(context, 16));
-        ImageView icon = new ImageView(context);
-        int size = Ui.dp(context, 36);
-        if (app != null) icons.into(icon, app.component);
-        else icon.setImageResource(unset);
-        row.addView(icon, new LinearLayout.LayoutParams(size, size));
-        TextView label = Ui.text(context, text, 17, false, R.color.nl_text);
-        label.setMaxLines(2);
-        label.setPadding(Ui.dp(context, 14), 0, 0, 0);
-        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = Ui.dp(context, 6);
-        row.setLayoutParams(params);
+        row.setMinimumHeight(Ui.dp(context, 68));
+        row.setPadding(Ui.dp(context, 20), Ui.dp(context, 10), Ui.dp(context, 20), Ui.dp(context, 10));
+        if (leading != null) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(Ui.dp(context, 40), Ui.dp(context, 40));
+            params.rightMargin = Ui.dp(context, 18);
+            row.addView(leading, params);
+        }
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView title = Ui.text(context, label, 18, false, R.color.nl_text);
+        title.setMaxLines(2);
+        texts.addView(title);
+        if (detail != null) {
+            TextView line = Ui.text(context, detail, 15, false, R.color.nl_text_muted);
+            line.setMaxLines(2);
+            line.setPadding(0, Ui.dp(context, 4), 0, 0);
+            texts.addView(line);
+        }
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        if (tap != null) {
+            row.setBackground(Ui.pressable(context, 0, Ui.dp(context, 12)));
+            row.setFocusable(true);
+            row.setOnClickListener(v -> tap.run());
+            Ui.asButton(row, null);
+        }
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return row;
     }
 
-    private View favoriteRow(AppEntry app, boolean canMoveUp, boolean canMoveDown) {
-        LinearLayout row = row(app, app.label);
-        ImageButton up = small(R.drawable.nl_up, R.string.nl_settings_move_up, () -> change(f -> f.move(app.key, -1)));
-        ImageButton down = small(R.drawable.nl_down, R.string.nl_settings_move_down, () -> change(f -> f.move(app.key, 1)));
-        up.setEnabled(canMoveUp);
-        down.setEnabled(canMoveDown);
-        up.setAlpha(canMoveUp ? 1f : .35f);
-        down.setAlpha(canMoveDown ? 1f : .35f);
-        row.addView(up);
-        row.addView(down);
-        row.addView(small(R.drawable.nl_close, R.string.nl_settings_remove, () -> change(f -> f.remove(app.key))));
-        return row;
+    private void appRow(LinearLayout card, int role, int unset, ComponentName current, Consumer<ComponentName> save) {
+        AppEntry app = current == null ? null : AppCatalog.find(apps.get(), current.flattenToString());
+        ImageView icon = picture();
+        if (app == null) glyph(icon, unset); else icons.into(icon, app.component);
+        String task = getContext().getString(role);
+        row(card, icon, task, app == null ? getContext().getString(R.string.nl_settings_none)
+                        : app.label.equalsIgnoreCase(task) ? null : app.label,
+                () -> choose(role, true, choice -> { save.accept(choice == null ? null : choice.component); rebuild(); }));
     }
 
-    private interface Edit { boolean apply(Favorites favorites); }
+    private void actionRow(LinearLayout card, int label, int detail, int icon, Runnable tap) {
+        ImageView picture = icon == 0 ? null : picture();
+        if (picture != null) glyph(picture, icon);
+        row(card, picture, getContext().getString(label), detail == 0 ? null : getContext().getString(detail), tap);
+    }
 
-    private void change(Edit edit) {
+    private void valueRow(LinearLayout card, int label, int value, Runnable tap) {
+        row(card, null, getContext().getString(label), getContext().getString(value), tap);
+    }
+
+    private void toggle(LinearLayout card, int label, int detail, boolean on, Consumer<Boolean> save) {
+        Switch control = new Switch(getContext());
+        control.setChecked(on);
+        control.setClickable(false);
+        control.setFocusable(false);
+        control.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        control.setScaleX(1.25f);
+        control.setScaleY(1.25f);
+        String name = getContext().getString(label);
+        // The whole row is the switch, not only the small control at its end.
+        LinearLayout row = row(card, null, name, detail == 0 ? null : getContext().getString(detail), () -> {
+            control.toggle();
+            save.accept(control.isChecked());
+        });
+        LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(-2, -2);
+        end.setMargins(Ui.dp(getContext(), 18), 0, Ui.dp(getContext(), 8), 0);
+        row.addView(control, end);
+        row.setContentDescription(name);
+        row.setAccessibilityDelegate(new AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Switch.class.getName());
+                info.setCheckable(true);
+                info.setChecked(control.isChecked());
+            }
+        });
+    }
+
+    private void dockRow(LinearLayout card, AppEntry app, boolean canMoveUp, boolean canMoveDown) {
+        ImageView icon = picture();
+        icons.into(icon, app.component);
+        LinearLayout row = row(card, icon, app.label, null, null);
+        control(row, R.drawable.nl_up, R.string.nl_settings_move_up, canMoveUp, () -> change(all -> all.move(app.key, -1)));
+        control(row, R.drawable.nl_down, R.string.nl_settings_move_down, canMoveDown, () -> change(all -> all.move(app.key, 1)));
+        control(row, R.drawable.nl_close, R.string.nl_settings_remove, true, () -> change(all -> all.remove(app.key)));
+    }
+
+    private void control(LinearLayout row, int icon, int label, boolean enabled, Runnable action) {
+        ImageButton button = Ui.iconButton(getContext(), icon, label);
+        button.setEnabled(enabled);
+        button.setAlpha(enabled ? 1f : .3f);
+        button.setOnClickListener(v -> action.run());
+        int size = Ui.dp(getContext(), 56);
+        row.addView(button, new LinearLayout.LayoutParams(size, size));
+    }
+
+    // ---------------------------------------------------------------- choices
+
+    /** Opened from Home, where the card of an app that is not chosen yet leads here. */
+    public void chooseMap() { choose(R.string.nl_role_map, true, app -> { prefs.setNavigationApp(app == null ? null : app.component); rebuild(); }); }
+    public void choosePhone() { choose(R.string.nl_role_phone, true, app -> { prefs.setPhoneApp(app == null ? null : app.component); rebuild(); }); }
+    public void chooseVoice() { choose(R.string.nl_role_voice, true, app -> { prefs.setVoiceApp(app == null ? null : app.component); rebuild(); }); }
+
+    private void choose(int title, boolean none, Consumer<AppEntry> chosen) {
+        AppChooser.show(getContext(), icons, title, List.copyOf(apps.get()), none, chosen);
+    }
+
+    private void change(java.util.function.Predicate<Favorites> edit) {
         Favorites favorites = prefs.favorites();
-        if (edit.apply(favorites)) prefs.setFavorites(favorites);
+        if (edit.test(favorites)) prefs.setFavorites(favorites);
         rebuild();
     }
 
-    private ImageButton small(int icon, int label, Runnable action) {
-        ImageButton button = Ui.iconButton(getContext(), icon, label);
-        button.setOnClickListener(v -> action.run());
-        int size = Ui.dp(getContext(), 48);
-        button.setLayoutParams(new LinearLayout.LayoutParams(size, size));
-        return button;
-    }
+    public static int themeLabel(Palette palette) { return palette == Palette.NIGHT ? R.string.nl_theme_night : R.string.nl_theme_dark; }
 
-    /** Simple app chooser. allowNone adds a "None" entry first. */
-    private void pick(int title, boolean allowNone, Consumer<AppEntry> chosen) {
-        List<AppEntry> list = new ArrayList<>(apps.get());
-        List<String> names = new ArrayList<>();
-        if (allowNone) names.add(getContext().getString(R.string.nl_settings_none));
-        for (AppEntry app : list) names.add(app.label);
-        new AlertDialog.Builder(getContext(), android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle(title)
-                .setItems(names.toArray(new CharSequence[0]), (dialog, which) -> {
-                    int index = allowNone ? which - 1 : which;
-                    chosen.accept(index < 0 ? null : list.get(index));
+    /** A fixed choice of palettes. The launcher redraws through the preference listener. */
+    private void chooseTheme() {
+        Palette[] all = Palette.ALL;
+        String[] labels = new String[all.length];
+        int checked = 0;
+        for (int i = 0; i < all.length; i++) {
+            labels[i] = getContext().getString(themeLabel(all[i]));
+            if (all[i] == prefs.palette()) checked = i;
+        }
+        new AlertDialog.Builder(getContext()).setTitle(R.string.nl_settings_theme_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (all[which] != prefs.palette()) prefs.setPalette(all[which]);
                 })
-                .setNegativeButton(R.string.nl_action_cancel, null)
-                .show();
+                .setNegativeButton(R.string.nl_action_cancel, null).show();
     }
 }

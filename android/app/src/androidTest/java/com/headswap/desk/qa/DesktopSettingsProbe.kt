@@ -48,7 +48,7 @@ internal object DesktopSettingsProbe {
             checkMapBuffers()
             result.putString("appBuffers", "screen 160 DPI; selected app buffer 320 DPI at 2x for create and resize")
             checkSettings(test)
-            result.putString("settings", "grouped settings with English labels, actual permission rows, video/audio/phone/HUD choices, Back/recreation and Reserve safety UI")
+            result.putString("settings", "grouped settings with English labels, actual permission rows, video/audio/phone/HUD choices and Back/recreation")
             result.putString("screenshots", "cache/newera-settings-index.png, cache/newera-settings-hud.png")
             test.finish(Activity.RESULT_OK, result)
         } catch (error: Throwable) {
@@ -122,39 +122,41 @@ internal object DesktopSettingsProbe {
         val config = Configuration(context.resources.configuration).apply { this.fontScale = fontScale }
         val ui = DesktopSetupViews(ContextThemeWrapper(context.createConfigurationContext(config), R.style.Theme_Headswap_Dex))
         val root = ui.column().apply { setPadding(ui.dp(16), 0, ui.dp(16), 0) }
-        val card = ui.section(root)
-        val longLabel = "Navigation hints on the instrument cluster and HUD"
-        val toggle = ui.toggle(card, longLabel, false) {}
-        val toggleHelp = ui.help(toggle.row, longLabel) { "Help about the hints" }
-        val first = ui.button(card, "Turn-off method: Dim the screen ▾") {}
-        val firstHelp = ui.help(first, "How the phone screen is turned off") { "Help about turning the screen off" }
-        val next = ui.button(card, "App notification settings") {}
-        val navigation = ui.navigation(card, "Instrument cluster and HUD", "Turns, distance and data about the music being played") {}
+        val rows = ui.card(root, "Instrument cluster", "Only cars whose instrument cluster asks for navigation show these.").rows
+        val longLabel = "Navigation prompts on the instrument cluster"
+        val toggle = ui.toggle(rows, longLabel, false, "The next turn and its distance") {}
+        val choice = ui.choice(rows, "How to turn the phone screen off") {}
+        choice.summary("A black page of NewEra, which has to stay open")
+        val navigation = ui.navigation(rows, "Notifications of your apps", "Opens Android's settings") {}
+        val next = ui.button(root, "Continue", DesktopSetupViews.Emphasis.PRIMARY) {}
         root.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(widthDp), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-        val label = toggle.row.getChildAt(0) as TextView
-        check(label.lineCount >= 2 && label.right <= toggle.control.left)
+        val copy = toggle.row.getChildAt(0)
+        check((copy as ViewGroup).getChildAt(0).let { (it as TextView).lineCount >= 2 } && copy.right <= toggle.control.left)
         check(toggle.control.width >= ui.dp(48) && toggle.control.height >= ui.dp(48))
-        check(toggle.control.right <= toggle.row.width && toggle.control.contentDescription == longLabel)
-        check(firstHelp.view.top > toggleHelp.view.bottom && next.top > firstHelp.view.bottom)
-        check(navigation.view.top > next.bottom && navigation.view.height >= ui.dp(64))
-        check(navigation.view.isClickable && navigation.view.isFocusable)
-        for (help in listOf(toggleHelp, firstHelp)) {
-            check(help.info.width >= ui.dp(48) && help.info.height >= ui.dp(48))
-            check(help.info.left >= help.view.getChildAt(0).right && help.info.right <= help.view.width)
-            check(help.info.isFocusable && help.info.isClickable && !help.info.contentDescription.isNullOrBlank())
-        }
-        for (text in listOf(label, first, next, toggleHelp.info, firstHelp.info) + navigation.view.nodes().filterIsInstance<TextView>().toList()) {
+        check(toggle.control.right <= toggle.row.width)
+        check(toggle.control.contentDescription == "$longLabel. The next turn and its distance")
+        for (row in listOf(toggle.row, choice.view, navigation.view)) check(row.height >= ui.dp(64))
+        for (row in listOf(choice.view, navigation.view)) check(row.isClickable && row.isFocusable)
+        check(choice.view.top >= toggle.row.bottom && navigation.view.top >= choice.view.bottom)
+        check(next.height >= ui.dp(48))
+        for (text in root.nodes().filterIsInstance<TextView>().filter { it !is Switch && it.isShownIn(root) }) {
             val layout = checkNotNull(text.layout)
-            check(layout.getLineEnd(layout.lineCount - 1) == text.text.length)
-            check(layout.getEllipsisCount(layout.lineCount - 1) == 0)
+            check(layout.getLineEnd(layout.lineCount - 1) == text.text.length) { text.text }
+            check(layout.getEllipsisCount(layout.lineCount - 1) == 0) { text.text }
         }
         toggle.row.performClick()
         check(toggle.control.isChecked)
         toggle.setEnabled(false)
-        first.isEnabled = false
-        check(toggleHelp.info.isEnabled && firstHelp.info.isEnabled)
+        toggle.row.performClick()
+        check(toggle.control.isChecked) { "A row that is not available must not change" }
+    }
+
+    private fun View.isShownIn(root: View): Boolean {
+        var view: View? = this
+        while (view != null && view !== root) { if (view.visibility != View.VISIBLE) return false; view = view.parent as? View }
+        return true
     }
 
     /** The removed component updater and inactive notification shade are not valid UI targets. */
@@ -196,47 +198,44 @@ internal object DesktopSettingsProbe {
             saveScreenshot(test, "newera-settings-index.png")
 
             onUi(test) {
-                root.navigation("Video and display").performClick()
-                for (prefix in listOf("Resolution:", "Interface size:", "Video bitrate:"))
-                    check(root.choice(prefix).isShown)
-                val help = root.navigation("Help: Video bitrate")
-                check(help.isEnabled)
-                help.performClick()
+                root.navigation("Picture").performClick()
+                for (name in listOf("Resolution", "Interface size", "Video quality"))
+                    check(!root.navigation(name).stateDescription.isNullOrBlank())
+                root.navigation("Video quality").performClick()
                 val dialog = android.view.inspector.WindowInspector.getGlobalWindowViews().last { view ->
-                    view.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Got it" }
+                    view.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Cancel" }
                 }
-                check(dialog.nodes().filterIsInstance<TextView>().any { it.text.toString().contains("upper limit") })
-                dialog.nodes().filterIsInstance<Button>().first { it.text == "Got it" }.performClick()
+                dialog.nodes().filterIsInstance<Button>().first { it.text == "Cancel" }.performClick()
             }
             test.waitForIdleSync()
             checkDpiPage(test, root, prefs)
             onUi(test) {
                 root.navigation("Back").performClick()
-                root.navigation("Audio").performClick()
-                val music = root.toggle("Automatically resume music on connection")
+                root.navigation("Sound").performClick()
+                val music = root.toggle("Resume music")
                 if (music.isEnabled) {
                     val before = prefs.autoMusicPlayback
                     music.performClick(); check(prefs.autoMusicPlayback != before)
                     music.performClick(); check(prefs.autoMusicPlayback == before)
                 }
-                val audio = root.toggle("Send audio over USB (CarLife)")
+                val audio = root.toggle("Play through CarLife")
                 if (audio.isEnabled) {
                     val before = prefs.usbPlaybackAudio
                     audio.performClick(); check(prefs.usbPlaybackAudio != before)
                     audio.performClick(); check(prefs.usbPlaybackAudio == before)
                 }
                 root.navigation("Back").performClick()
-                root.navigation("Phone screen control").performClick()
-                val panel = root.toggle("Phone display control")
+                root.navigation("Phone screen").performClick()
+                val panel = root.toggle("Turn off while connected")
                 if (panel.isEnabled && panel.isChecked) {
                     panel.performClick()
-                    check(!prefs.desktopPanelControl && !root.choice("Screen-off method:").isEnabled)
+                    check(!prefs.desktopPanelControl && root.nodes().none { it.isShown && it.contentDescription == "How" })
                     panel.performClick()
-                    check(prefs.desktopPanelControl)
+                    check(prefs.desktopPanelControl && root.navigation("How").isEnabled)
                 }
                 root.navigation("Back").performClick()
-                root.navigation("Instrument cluster and HUD").performClick()
-                val street = root.toggle("Show street name prompts")
+                root.navigation("Instrument cluster").performClick()
+                val street = root.toggle("Street names")
                 val before = AaPrefs(context).metaNaviStreetNames
                 street.performClick(); check(AaPrefs(context).metaNaviStreetNames != before)
                 street.performClick(); check(AaPrefs(context).metaNaviStreetNames == before)
@@ -245,7 +244,7 @@ internal object DesktopSettingsProbe {
             saveScreenshot(test, "newera-settings-hud.png")
             onUi(test) {
                 root.navigation("Back").performClick()
-                root.navigation("App permissions").performClick()
+                root.navigation("Permissions").performClick()
                 checkPermissions(root)
             }
             test.waitForIdleSync()
@@ -263,13 +262,13 @@ internal object DesktopSettingsProbe {
                 root.navigation("Back").performClick()
                 checkIndex(root)
                 root.navigation("Activation").performClick()
-                check(root.choice("Method:").isShown)
+                check(root.navigation("Method").isShown)
                 root.navigation("Back").performClick()
                 root.navigation("Updates").performClick()
-                check(root.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Check for updates" })
+                check(root.navigation("Check for updates").isShown)
                 root.navigation("Back").performClick()
-                root.navigation("Support and maintenance").performClick()
-                check(root.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Run initial setup again" })
+                root.navigation("Help").performClick()
+                check(root.navigation("Run setup again").isShown)
             }
             checkOnboarding(test, root)
             onUi(test) {
@@ -299,17 +298,17 @@ internal object DesktopSettingsProbe {
     private fun checkDpiPage(test: Instrumentation, root: View, prefs: DexPrefs) {
         val monitor = test.addMonitor(DpiCorrectionActivity::class.java.name, null, false)
         val page = try {
-            onUi(test) { root.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Fix app DPI" }.performClick() }
+            onUi(test) { root.navigation("App scaling").performClick() }
             checkNotNull(test.waitForMonitorWithTimeout(monitor, 5_000))
         } finally { test.removeMonitor(monitor) }
         try {
             awaitVisibleWindow(test, page.window.decorView)
             onUi(test) {
-                val toggle = page.window.decorView.toggle("Enable DPI fix")
+                val toggle = page.window.decorView.toggle("Correct app scaling")
                 val before = prefs.compactMapSymbols
                 toggle.performClick(); check(prefs.compactMapSymbols != before)
                 toggle.performClick(); check(prefs.compactMapSymbols == before)
-                check(page.window.decorView.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Add app" })
+                check(page.window.decorView.navigation("Add app").isShown)
             }
         } finally { onUi(test) { page.finish() }; awaitVisibleWindow(test, root) }
     }
@@ -318,32 +317,31 @@ internal object DesktopSettingsProbe {
         val wizardMonitor = test.addMonitor(DesktopOnboardingActivity::class.java.name, null, false)
         var wizard: Activity? = null
         try {
-            onUi(test) { root.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Run initial setup again" }.performClick() }
+            onUi(test) { root.navigation("Run setup again").performClick() }
             wizard = checkNotNull(test.waitForMonitorWithTimeout(wizardMonitor, 5_000))
             val view = checkNotNull(wizard).window.decorView
             awaitVisibleWindow(test, view)
             onUi(test) {
-                val next = view.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Continue to permissions" }
+                val next = view.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Continue" }
                 next.performClick()
                 check(view.navigation("NewEra notifications").isShown)
                 check(view.nodes().none { it.isShown && it.contentDescription == "Install updates" })
-                check(view.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Continue to activation" })
-                view.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Close setup" }.performClick()
+                check(view.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Continue" })
+                view.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Later" }.performClick()
             }
             awaitVisibleWindow(test, root)
         } finally { test.removeMonitor(wizardMonitor); onUi(test) { wizard?.finish() } }
     }
 
     private fun checkIndex(root: View) {
-        for (name in listOf("Activation", "App permissions", "Video and display", "Audio",
-            "Phone screen control", "Instrument cluster and HUD", "Updates", "Support and maintenance"))
+        for (name in listOf("Activation", "Permissions", "Picture", "Sound", "Phone screen", "Instrument cluster", "Updates", "Help"))
             check(root.navigation(name).isShown)
         check(root.nodes().filterIsInstance<Switch>().none { it.isShown })
         check(root.nodes().none { it.isShown && it.contentDescription == "Show notification shade" })
     }
 
     private fun checkPermissions(root: View) {
-        for (label in listOf("Desktop access", "NewEra notifications", "NewEra notification access", "Unrestricted battery usage")) {
+        for (label in listOf("Desktop access", "NewEra notifications", "Notification access", "Unrestricted battery")) {
             val row = root.navigation(label)
             val info = row.createAccessibilityNodeInfo()
             try {
@@ -388,10 +386,9 @@ internal object DesktopSettingsProbe {
         if (this@nodes is ViewGroup) for (i in 0 until childCount) yieldAll(getChildAt(i).nodes())
     }
     private fun View.navigation(label: String) = nodes().first { it.isShown && it.isClickable && it.contentDescription == label }
-    private fun View.choice(prefix: String) = nodes().filterIsInstance<Button>().first {
-        it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
+    private fun View.toggle(label: String) = nodes().filterIsInstance<Switch>().first {
+        it.isShown && it.contentDescription?.toString()?.let { spoken -> spoken == label || spoken.startsWith("$label. ") } == true
     }
-    private fun View.toggle(label: String) = nodes().filterIsInstance<Switch>().first { it.isShown && it.contentDescription == label }
     private fun onUi(test: Instrumentation, run: () -> Unit) {
         var failure: Throwable? = null
         test.runOnMainSync { failure = runCatching(run).exceptionOrNull() }

@@ -3,8 +3,8 @@ package com.headswap.desk.dex
 /** One next action derived from the actual connection and activation state. */
 internal object PhoneHomeActionPolicy {
     enum class Action(val label: String, val enabled: Boolean = true, val stopsSession: Boolean = false) {
-        CONNECT("Connect"), ACTIVATE("Activate NewEra"), FINISH_SETUP("Finish setup"),
-        ACTIVATING("Activating…", false), CANCEL("Cancel connection", true, true),
+        CONNECT("Connect"), ACTIVATE("Activate"), FINISH_SETUP("Continue setup"),
+        ACTIVATING("Activating…", false), CANCEL("Cancel", true, true),
         DISCONNECT("Disconnect", true, true)
     }
     fun action(connection: DesktopConnectionButtonPolicy.State, activating: Boolean,

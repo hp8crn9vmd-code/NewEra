@@ -64,9 +64,10 @@ internal object DesktopLayoutPolicy {
         return if (hidden * 2 < step) -hidden else step - hidden
     }
 
-    /** Free places in the dock below the pinned apps. */
-    fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int): Int =
-        if (itemHeight <= 0) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)
+    /** Free places in the dock below the pinned apps. They are for changing from one app to another:
+     * on the app page every app is already in sight, and no app is shown twice. */
+    fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int, appOpen: Boolean): Int =
+        if (itemHeight <= 0 || !appOpen) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)
 
     /** The music button must leave room for Back, Home and at least two apps. */
     fun railMusic(height: Int, itemHeight: Int, clockHeight: Int): Boolean = height - clockHeight >= itemHeight * 5

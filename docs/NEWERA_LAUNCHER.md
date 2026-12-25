@@ -1,17 +1,29 @@
 # NewEra Launcher
 
-NewEra Launcher is a second car screen inside the NewEra app. Choose it on the phone under **Profile → NewEra Launcher**. Nothing else needs to be installed, and it is updated together with NewEra.
+NewEra Launcher is a second car screen inside the NewEra app. Choose it on the phone under **Car screen**. Nothing else needs to be installed, and it is updated together with NewEra.
+
+![Home page with map, music, phone, weather and apps](ui/launcher-home.png)
 
 ## What it shows
 
-- **Home:** clock, map, music and favorite apps. Weather, a voice app, a phone app, the state of the connection and up to four Android widgets can be added. Four layouts (Day, Night, Trip, Commute) can be saved.
-- **Dock:** Home, Apps, favorite apps, more controls and the clock. It stays visible below the open app.
-- **Apps:** every app NewEra can open. The page has no title and no search field, so all of it is for the apps. The magnifier in the dock opens the search. A long press adds an app to the favorites or removes it.
-- **Music panel (optional):** a column with cover art beside the open app, on wide screens.
+- **Home:** cards for the map, the music with its cover and controls, the phone app, the weather if it is on, and the apps used last. The cards fill the page on every screen. Which cards appear, their order and their width (a third, two thirds or a whole row) can be changed, and four layouts (Day, Night, Trip, Commute) can be kept. A voice assistant, the state of the connection and up to four Android widgets can be added.
+- **Dock:** Home, Apps, up to six apps of your choice, and the time with the date. This is the only clock. At its right end the dock shows only what helps now: the settings on the pages of the launcher, the search on the app list, and the map, the music and Back while an app is open.
+- **Apps:** every app NewEra can open. The page has no title and no search field, so all of it is for the apps. Hold an app to add it to the dock, and hold it in the dock to remove it.
+- **Music beside the open app (optional):** a column with the cover on wide screens. The music card then leaves the Home page.
+
+Nothing is shown twice: apps in the dock are not repeated on the Apps page, where only the search finds them; apps with a card or a place in the dock do not appear among the apps used last; the map button is missing from the dock when the map is open or already in it.
 
 The map and phone apps that Android already uses are taken over the first time. **None** is a choice too and is kept.
 
-**NewEra Launcher settings** on the phone has the same settings as the car screen. Three things can only be done on the phone: adding Android widgets, because Android asks for consent, typing the town for the weather, and editing without confirming that the vehicle is parked.
+**Arrange this screen** on the phone has the same settings as the car screen. Two things can only be done on the phone: adding Android widgets, because Android asks for consent, and typing the town for the weather.
+
+## Size on the car screen
+
+Head units often have a low density: at 1280 × 720 and 128 DPI, the default of NewEra, 48 dp are only 38 pixels. The launcher draws itself larger there (`InterfaceScale`), up to the limit of 96 dp that the host sets for the dock. A dock button is 72 dp high, 64 dp on screens lower than 440 dp. The open app is not affected.
+
+## Data on the phone
+
+The launcher remembers the last 16 apps opened from it, by component name and without the time. The list stays in the private storage of NewEra, is excluded from backup and device transfer, and is never sent.
 
 ## English only
 
@@ -25,7 +37,7 @@ Weather is off until the user turns it on and names a town. The name goes to `ge
 
 - The module `android/launcher`, package `com.newera.launcher`. Names of its resources start with `nl_`.
 - It talks to NewEra only through the [desktop panel SDK](../sdk/desktop-panel-v1/README.md), like an independent profile. `DesktopComponents` names the Activity by its class. It is not exported, so no other app can open it or take its place, and it needs no certificate confirmation.
-- Its Activity runs in the process `:launcher`. A fault there does not end the connection to the car. Both of its screens run in that process, because they share one settings file.
+- Its Activity runs in the process `:launcher`. A fault there does not end the connection to the car. Its settings on the phone (`dex/LauncherSettingsActivity` in the app module) run in that process too, because both write one settings file.
 - It has a task of its own, so opening NewEra on the phone does not move the car screen.
 - It does not need its own consent for music: the notification access of NewEra decides.
 
@@ -35,4 +47,4 @@ Two apps side by side, the dock on another edge and the app list beside an open 
 
 ## Origin
 
-The code comes from [DriveBridge Launcher](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher) 0.2.4 by hp8crn9vmd-code and contributors, under the GNU GPL v3.0. It was written against the public HeadSwap Desktop profile API and contains no code or resources of DriveDeck. Its own updater and the location permission were removed.
+The code comes from [DriveBridge Launcher](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher) 0.2.4 by hp8crn9vmd-code and contributors, under the GNU GPL v3.0. It was written against the public HeadSwap Desktop profile API and contains no code or resources of DriveDeck. Its own updater, its settings screen for the phone, the setup checklist and the location permission were removed.

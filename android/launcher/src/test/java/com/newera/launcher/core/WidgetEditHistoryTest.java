@@ -8,7 +8,7 @@ public class WidgetEditHistoryTest {
     @Test public void draftAndUndoPreserveOriginalLayout() {
         var original = WidgetLayout.defaults();
         var history = new WidgetEditHistory(original);
-        assertTrue(history.apply(original.change(WEATHER, true, true)));
+        assertTrue(history.apply(original.change(WEATHER, true, 3)));
         assertEquals(original.widgets(), WidgetLayout.defaults().widgets());
         assertTrue(history.undo());
         assertEquals(original.widgets(), history.current().widgets());
@@ -25,18 +25,18 @@ public class WidgetEditHistoryTest {
     @Test public void staleDropAfterAnEditOrUndoIsRejected() {
         var history = new WidgetEditHistory(WidgetLayout.defaults());
         long start = history.revision();
-        assertTrue(history.apply(history.current().change(WEATHER, true, false)));
-        assertFalse(history.drop(start, CLOCK, FAVORITES, true));
+        assertTrue(history.apply(history.current().change(WEATHER, true, 2)));
+        assertFalse(history.drop(start, NAVIGATION, WEATHER, true));
         assertTrue(history.undo());
-        assertFalse(history.drop(start, CLOCK, FAVORITES, true));
-        assertTrue(history.drop(history.revision(), CLOCK, FAVORITES, true));
-        assertEquals(CLOCK, history.current().widgets().get(3).kind());
+        assertFalse(history.drop(start, NAVIGATION, WEATHER, true));
+        assertTrue(history.drop(history.revision(), NAVIGATION, WEATHER, true));
+        assertEquals(NAVIGATION, history.current().widgets().get(3).kind());
     }
 
     @Test public void undoHistoryIsBounded() {
         var history = new WidgetEditHistory(WidgetLayout.defaults());
         for (int i = 0; i < 25; i++) {
-            assertTrue(history.apply(history.current().change(CLOCK, true, i % 2 == 0)));
+            assertTrue(history.apply(history.current().change(PHONE, true, i % 2 + 2)));
         }
         int count = 0;
         while (history.undo()) count++;

@@ -1,184 +1,205 @@
 package com.newera.launcher.ui;
 
 import android.app.AlertDialog;
-import android.content.Context;
 import android.content.ClipData;
+import android.content.Context;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
 import com.newera.launcher.R;
-import com.newera.launcher.core.WidgetLayout;
 import com.newera.launcher.core.WidgetEditHistory;
+import com.newera.launcher.core.WidgetLayout;
+import com.newera.launcher.core.WidgetPresets;
+import com.newera.launcher.settings.Prefs;
+
 import java.util.function.Consumer;
 
-/** Explicit edit transaction. Cancel discards draft; Save writes once. */
+/**
+ * Arranges the cards of Home, on the phone and on the car screen. The picture at the top is the page
+ * itself: tap a card for another width, hold it to move it. The list below shows and hides cards and
+ * does the same without dragging. Nothing is saved before the user says so.
+ */
 public final class WidgetEditor {
-    private final WidgetEditHistory history;
-    private WidgetLayout draft() { return history.current(); }
+    /** Drags carry their editor and revision, so that a late drop cannot change another draft. */
+    private record DragToken(WidgetEditor owner, WidgetLayout.Kind kind, long revision) {}
+
     private final Context context;
+    private final int pageWidthDp;
     private final LinearLayout rows;
-    private final int previewWidthDp;
-    private final java.util.function.Function<WidgetLayout.Kind,String> preview;
-    private record DragToken(WidgetEditor owner,WidgetLayout.Kind kind,long revision){}
-    private WidgetEditor(Context context,WidgetLayout current,int previewWidthDp,java.util.function.Function<WidgetLayout.Kind,String> preview){
-        this.context=context;history=new WidgetEditHistory(current);this.previewWidthDp=Math.max(1,previewWidthDp);
-        this.preview=preview;
-        rows=new LinearLayout(context);rows.setOrientation(LinearLayout.VERTICAL);
-        int pad=Ui.dp(context,16);rows.setPadding(pad,pad,pad,pad);
+    private final WidgetEditHistory history;
+
+    private WidgetEditor(Context context, WidgetLayout current, int pageWidthDp) {
+        this.context = context;
+        this.pageWidthDp = pageWidthDp;
+        history = new WidgetEditHistory(current);
+        rows = new LinearLayout(context);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        int side = Ui.dp(context, 20);
+        rows.setPadding(side, Ui.dp(context, 4), side, 0);
         render();
     }
-    public static void open(Context context,WidgetLayout current,int previewWidthDp,Consumer<WidgetLayout> save){
-        open(context,current,previewWidthDp,save,null);
-    }
-    /** Preview gives each widget's live content; null where it is not available (the phone editor). */
-    public static void open(Context context,WidgetLayout current,int previewWidthDp,Consumer<WidgetLayout> save,
-                            java.util.function.Function<WidgetLayout.Kind,String> preview){
-        var editor=new WidgetEditor(context,current,previewWidthDp,preview);
-        ScrollView scroll=new ScrollView(context);scroll.addView(editor.rows);
-        AlertDialog dialog=new AlertDialog.Builder(context).setTitle(R.string.nl_widget_edit)
-            .setView(scroll).setNegativeButton(R.string.nl_action_cancel,null)
-            .setNeutralButton(R.string.nl_widget_reset,null)
-            .setPositiveButton(R.string.nl_widget_save,(d,which)->save.accept(editor.draft())).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
-            editor.apply(WidgetLayout.defaults());
-        }));
+
+    /** @param pageWidthDp width of Home on the car screen, which decides how many cards stand side by side */
+    public static void open(Context context, WidgetLayout current, int pageWidthDp, Consumer<WidgetLayout> save) {
+        WidgetEditor editor = new WidgetEditor(context, current, pageWidthDp);
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(editor.rows);
+        AlertDialog dialog = new AlertDialog.Builder(context).setTitle(R.string.nl_widget_edit).setView(scroll)
+                .setNegativeButton(R.string.nl_action_cancel, null)
+                .setNeutralButton(R.string.nl_widget_reset, null)
+                .setPositiveButton(R.string.nl_widget_save, (d, which) -> save.accept(editor.history.current())).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+                .setOnClickListener(v -> editor.apply(WidgetLayout.defaults())));
         dialog.show();
     }
-    private void apply(WidgetLayout next){
-        if(history.apply(next))render();
-    }
-    private void render(){
+
+    private void apply(WidgetLayout next) { if (history.apply(next)) render(); }
+
+    private void render() {
         rows.removeAllViews();
-        renderPreview();
-        int index=0;
-        for(var widget:draft().widgets()){
-            LinearLayout card=new LinearLayout(context);card.setOrientation(LinearLayout.VERTICAL);
-            int pad=Ui.dp(context,8);card.setPadding(pad,pad,pad,pad);
-            card.setBackground(Ui.glass(context,12));
-            CheckBox visible=new CheckBox(context);visible.setText(label(widget.kind()));visible.setChecked(widget.visible());
-            visible.setEnabled(!widget.visible()||draft().widgets().stream().filter(WidgetLayout.Widget::visible).count()>1);
-            visible.setOnCheckedChangeListener((button,on)->apply(draft().change(widget.kind(),on,widget.wide())));
-            card.addView(visible);
-            LinearLayout tools=new LinearLayout(context);
-            Button up=new Button(context);up.setText(R.string.nl_widget_up);up.setEnabled(index>0);
-            up.setOnClickListener(v->apply(draft().move(widget.kind(),-1)));
-            Button down=new Button(context);down.setText(R.string.nl_widget_down);down.setEnabled(index<draft().widgets().size()-1);
-            down.setOnClickListener(v->apply(draft().move(widget.kind(),1)));
-            Button size=new Button(context);size.setText(spanLabel(widget.span()));
-            size.setOnClickListener(v->apply(draft().change(widget.kind(),widget.visible(),
-                    WidgetLayout.nextSpan(widget.span(),WidgetLayout.columns(previewWidthDp)))));
-            for(Button b:new Button[]{up,down,size})tools.addView(b,new LinearLayout.LayoutParams(0,-2,1));
-            card.addView(tools);
-            installDragTarget(card,widget.kind(),false);
-            TextView grip=Ui.pill(context,context.getString(R.string.nl_widget_drag));
-            grip.setOnLongClickListener(v->beginDrag(v,widget.kind()));
-            card.addView(grip,new LinearLayout.LayoutParams(-2,-2));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=pad;rows.addView(card,p);
-            index++;
+        renderPage();
+        rows.addView(Ui.text(context, context.getString(R.string.nl_widget_hint), 14, false, R.color.nl_text_muted), wide(10));
+        WidgetLayout draft = history.current();
+        long visible = draft.widgets().stream().filter(WidgetLayout.Widget::visible).count();
+        for (int i = 0; i < draft.widgets().size(); i++) {
+            WidgetLayout.Widget widget = draft.widgets().get(i);
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            CheckBox shown = new CheckBox(context);
+            shown.setText(label(widget.kind()));
+            shown.setTextSize(16);
+            shown.setTextColor(Ui.color(context, R.color.nl_text));
+            shown.setMinHeight(Ui.dp(context, 52));
+            shown.setPadding(Ui.dp(context, 10), 0, 0, 0);
+            shown.setChecked(widget.visible());
+            // An empty Home would look like a fault, so the last card stays.
+            shown.setEnabled(!widget.visible() || visible > 1);
+            shown.setOnCheckedChangeListener((button, on) -> apply(draft.change(widget.kind(), on, widget.span())));
+            row.addView(shown, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(arrow(R.drawable.nl_up, R.string.nl_settings_move_up, i > 0, () -> apply(draft.move(widget.kind(), -1))));
+            row.addView(arrow(R.drawable.nl_down, R.string.nl_settings_move_down, i + 1 < draft.widgets().size(),
+                    () -> apply(draft.move(widget.kind(), 1))));
+            rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
-    }
-    private void renderPreview(){
-        TextView heading=Ui.text(context,context.getString(R.string.nl_widget_preview),18,true,R.color.nl_text);
-        rows.addView(heading);
-        TextView hint=Ui.text(context,context.getString(R.string.nl_widget_preview_hint),13,false,R.color.nl_text_muted);
-        rows.addView(hint);
-        int columns=WidgetLayout.columns(previewWidthDp);
-        LinearLayout row=null;int used=0,last=-1;
-        for(var cell:draft().cells(previewWidthDp)){
-            if(cell.row()!=last){
-                if(row!=null&&used<columns)row.addView(new View(context),new LinearLayout.LayoutParams(0,1,columns-used));
-                row=new LinearLayout(context);row.setOrientation(LinearLayout.HORIZONTAL);
-                rows.addView(row,new LinearLayout.LayoutParams(-1,-2));used=0;last=cell.row();
-            }
-            String name=context.getString(label(cell.kind()));
-            String live=preview==null?null:preview.apply(cell.kind());
-            TextView tile=Ui.text(context,name,14,true,R.color.nl_text);
-            if(live!=null){
-                // Live content from the widget itself, never sample data.
-                var text=new android.text.SpannableStringBuilder(name).append('\n');
-                int start=text.length();
-                text.append(live);
-                text.setSpan(new android.text.style.ForegroundColorSpan(Ui.color(context,R.color.nl_text_muted)),start,text.length(),0);
-                text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL),start,text.length(),0);
-                text.setSpan(new android.text.style.RelativeSizeSpan(.86f),start,text.length(),0);
-                tile.setText(text);
-                tile.setMaxLines(3);
-            }
-            tile.setGravity(Gravity.CENTER);tile.setBackground(Ui.glass(context,12));
-            int tilePad=Ui.dp(context,6);tile.setPadding(tilePad,tilePad,tilePad,tilePad);
-            tile.setContentDescription(live==null?context.getString(R.string.nl_widget_preview_tile,name)
-                    :context.getString(R.string.nl_widget_preview_tile_live,name,live));
-            tile.setOnLongClickListener(v->beginDrag(v,cell.kind()));
-            tile.setOnClickListener(v->{
-                for(var widget:draft().widgets())if(widget.kind()==cell.kind()){
-                    apply(draft().change(widget.kind(),widget.visible(),WidgetLayout.nextSpan(widget.span(),columns)));break;
-                }
-            });
-            installDragTarget(tile,cell.kind(),columns>1);
-            var p=new LinearLayout.LayoutParams(0,Ui.dp(context,preview==null?76:88),cell.span());int gap=Ui.dp(context,4);
-            p.setMargins(gap,gap,gap,gap);row.addView(tile,p);used+=cell.span();
-        }
-        if(row!=null&&used<columns)row.addView(new View(context),new LinearLayout.LayoutParams(0,1,columns-used));
-        Button undo=new Button(context);undo.setText(R.string.nl_widget_undo);undo.setEnabled(history.canUndo());
-        undo.setOnClickListener(v->{if(history.undo())render();});
-        rows.addView(undo,new LinearLayout.LayoutParams(-2,-2));
+        if (!history.canUndo()) return;
+        Button undo = new Button(context, null, android.R.attr.borderlessButtonStyle);
+        undo.setText(R.string.nl_widget_undo);
+        undo.setAllCaps(false);
+        undo.setOnClickListener(v -> { if (history.undo()) render(); });
+        rows.addView(undo, new LinearLayout.LayoutParams(-2, -2));
     }
 
-    private boolean beginDrag(View view,WidgetLayout.Kind kind){
-        return view.startDragAndDrop(ClipData.newPlainText("workspace-widget",""),new View.DragShadowBuilder(view),
-            new DragToken(this,kind,history.revision()),0);
+    private LinearLayout.LayoutParams wide(int topDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = params.bottomMargin = Ui.dp(context, topDp);
+        return params;
     }
-    private void installDragTarget(View view,WidgetLayout.Kind target,boolean horizontal){
-        view.setOnDragListener((v,event)->{
-            if(!(event.getLocalState() instanceof DragToken token)||token.owner()!=this)return false;
-            switch(event.getAction()){
-                case DragEvent.ACTION_DRAG_STARTED:return true;
-                case DragEvent.ACTION_DRAG_ENTERED:
-                    v.setAlpha(.65f);return true;
-                case DragEvent.ACTION_DRAG_EXITED:
-                case DragEvent.ACTION_DRAG_ENDED:
-                    v.setAlpha(1f);return true;
-                case DragEvent.ACTION_DROP:
-                    v.setAlpha(1f);
-                    boolean after=horizontal?event.getX()>=v.getWidth()/2f:event.getY()>=v.getHeight()/2f;
-                    // Rebuild only after Android finishes dispatching the drop.
-                    rows.post(()->{if(rows.isAttachedToWindow() && history.drop(token.revision(),token.kind(),target,after))render();});
-                    return true;
-                default:return true;
+
+    private ImageButton arrow(int icon, int label, boolean enabled, Runnable action) {
+        ImageButton button = Ui.iconButton(context, icon, label);
+        button.setEnabled(enabled);
+        button.setAlpha(enabled ? 1f : .3f);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    /** Home in small: the same rows and widths. */
+    private void renderPage() {
+        LinearLayout page = new LinearLayout(context);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackground(Ui.rounded(Ui.color(context, R.color.nl_bg), Ui.dp(context, 14)));
+        int frame = Ui.dp(context, 6), gap = Ui.dp(context, 3);
+        page.setPadding(frame, frame, frame, frame);
+        WidgetLayout draft = history.current();
+        WidgetLayout.RenderPlan plan = draft.renderPlan(pageWidthDp);
+        LinearLayout row = null;
+        int current = -1;
+        for (WidgetLayout.Cell cell : plan.cells()) {
+            if (cell.row() != current) {
+                current = cell.row();
+                row = new LinearLayout(context);
+                page.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
+            String name = context.getString(label(cell.kind()));
+            TextView tile = Ui.text(context, name, 14, true, R.color.nl_text);
+            tile.setGravity(Gravity.CENTER);
+            tile.setMaxLines(2);
+            tile.setBackground(Ui.glassPressable(context, 10));
+            tile.setPadding(frame, frame, frame, frame);
+            Ui.asButton(tile, context.getString(R.string.nl_widget_change_width));
+            tile.setOnLongClickListener(v -> v.startDragAndDrop(ClipData.newPlainText("home-card", ""),
+                    new View.DragShadowBuilder(v), new DragToken(this, cell.kind(), history.revision()), 0));
+            tile.setOnClickListener(v -> {
+                for (WidgetLayout.Widget widget : draft.widgets()) if (widget.kind() == cell.kind())
+                    apply(draft.change(widget.kind(), true, WidgetLayout.nextSpan(widget.span())));
+            });
+            acceptDrops(tile, cell.kind(), plan.columns() > 1);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, Ui.dp(context, 68), cell.span());
+            params.setMargins(gap, gap, gap, gap);
+            row.addView(tile, params);
+        }
+        rows.addView(page, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void acceptDrops(View view, WidgetLayout.Kind target, boolean sideBySide) {
+        view.setOnDragListener((v, event) -> {
+            if (!(event.getLocalState() instanceof DragToken token) || token.owner() != this) return false;
+            switch (event.getAction()) {
+                case DragEvent.ACTION_DRAG_ENTERED -> v.setAlpha(.6f);
+                case DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> v.setAlpha(1f);
+                case DragEvent.ACTION_DROP -> {
+                    v.setAlpha(1f);
+                    boolean after = sideBySide ? event.getX() >= v.getWidth() / 2f : event.getY() >= v.getHeight() / 2f;
+                    // Rebuild only after Android finishes dispatching the drop.
+                    rows.post(() -> { if (rows.isAttachedToWindow() && history.drop(token.revision(), token.kind(), target, after)) render(); });
+                }
+                default -> { }
+            }
+            return true;
         });
     }
 
-    private String spanLabel(int span){
-        return span>=WidgetLayout.FULL?context.getString(R.string.nl_widget_wide)
-                :span==1?context.getString(R.string.nl_widget_compact):context.getString(R.string.nl_widget_span,span);
+    // ---------------------------------------------------------------- saved arrangements
+
+    public static int presetLabel(WidgetPresets.Preset preset) {
+        return switch (preset) {
+            case DAY -> R.string.nl_preset_day;
+            case NIGHT -> R.string.nl_preset_night;
+            case TRIP -> R.string.nl_preset_trip;
+            case COMMUTE -> R.string.nl_preset_commute;
+        };
     }
 
-    public static int presetLabel(com.newera.launcher.core.WidgetPresets.Preset preset){
-        return switch(preset){case DAY->R.string.nl_preset_day;case NIGHT->R.string.nl_preset_night;
-            case TRIP->R.string.nl_preset_trip;case COMMUTE->R.string.nl_preset_commute;};
+    /** One tap switches between arrangements with fixed names, so nothing is typed on the car screen. */
+    public static void choosePreset(Context context, Prefs prefs, Runnable chosen) {
+        WidgetPresets.Preset[] presets = WidgetPresets.Preset.values();
+        String[] names = new String[presets.length];
+        for (int i = 0; i < presets.length; i++) names[i] = context.getString(presetLabel(presets[i]));
+        new AlertDialog.Builder(context).setTitle(R.string.nl_widget_preset)
+                .setSingleChoiceItems(names, prefs.widgetPresets().active().ordinal(), (dialog, which) -> {
+                    dialog.dismiss();
+                    prefs.switchWidgetPreset(presets[which]);
+                    chosen.run();
+                })
+                .setNegativeButton(R.string.nl_action_cancel, null).show();
     }
 
-    /** Named layout switcher: a one-tap choice from a fixed list, no editing and no typing. */
-    public static void choosePreset(Context context,com.newera.launcher.settings.Prefs prefs){choosePreset(context,prefs,null);}
-    public static void choosePreset(Context context,com.newera.launcher.settings.Prefs prefs,Runnable chosen){
-        var presets=com.newera.launcher.core.WidgetPresets.Preset.values();
-        String[] names=new String[presets.length];
-        int selected=0;
-        var active=prefs.widgetPresets().active();
-        for(int i=0;i<presets.length;i++){names[i]=context.getString(presetLabel(presets[i]));if(presets[i]==active)selected=i;}
-        new AlertDialog.Builder(context).setTitle(R.string.nl_widget_preset_choose)
-            .setSingleChoiceItems(names,selected,(d,which)->{d.dismiss();prefs.switchWidgetPreset(presets[which]);if(chosen!=null)chosen.run();})
-            .setNegativeButton(R.string.nl_action_cancel,null).show();
-    }
-
-    public static int label(WidgetLayout.Kind kind){
-        return switch(kind){case CLOCK->R.string.nl_widget_clock;case NAVIGATION->R.string.nl_home_navigation;
-            case FAVORITES->R.string.nl_home_favorites;case WEATHER->R.string.nl_widget_weather;case MUSIC->R.string.nl_widget_music;case VOICE->R.string.nl_widget_voice;case CONNECTION->R.string.nl_widget_connection;case PHONE->R.string.nl_widget_phone;};
+    public static int label(WidgetLayout.Kind kind) {
+        return switch (kind) {
+            case NAVIGATION -> R.string.nl_role_map;
+            case MUSIC -> R.string.nl_card_music;
+            case PHONE -> R.string.nl_role_phone;
+            case APPS -> R.string.nl_card_apps;
+            case WEATHER -> R.string.nl_card_weather;
+            case VOICE -> R.string.nl_role_voice;
+            case CONNECTION -> R.string.nl_card_connection;
+        };
     }
 }

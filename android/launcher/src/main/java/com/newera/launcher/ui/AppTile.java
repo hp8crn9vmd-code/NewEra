@@ -10,32 +10,33 @@ import com.newera.launcher.R;
 import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.apps.IconCache;
 
-/** Icon with a two-line label, sized for a fingertip on a car screen. */
+/** A large icon with its name. The whole tile is the target; only a touch draws a surface around it. */
 public final class AppTile extends LinearLayout {
+    public static final int ICON_DP = 64;
     public final ImageView icon;
     public final TextView label;
     public AppEntry entry;
     private final IconCache icons;
 
-    public AppTile(Context context, IconCache icons, AppEntry entry, int iconDp) {
+    public AppTile(Context context, IconCache icons, AppEntry entry) {
         super(context);
         this.icons = icons;
         setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER_HORIZONTAL);
-        int pad = Ui.dp(context, 10);
-        setPadding(pad, pad, pad, pad);
-        setBackground(Ui.glassPressable(context,16));
+        setGravity(Gravity.CENTER);
+        int side = Ui.dp(context, 6), pad = Ui.dp(context, 12);
+        setPadding(side, pad, side, pad);
+        setBackground(Ui.pressable(context, 0, Ui.dp(context, 18)));
         setFocusable(true);
-        setMinimumHeight(Ui.dp(context,48));
         icon = new ImageView(context);
-        int size = Ui.dp(context, iconDp);
-        addView(icon, new LayoutParams(size, size));
+        icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(icon, new LayoutParams(Ui.dp(context, ICON_DP), Ui.dp(context, ICON_DP)));
         Ui.iconFeedback(icon);
-        label = Ui.text(context, "", 14, false, R.color.nl_text);
+        label = Ui.text(context, "", 16, false, R.color.nl_text);
         label.setGravity(Gravity.CENTER_HORIZONTAL);
         label.setMaxLines(2);
-        label.setPadding(0, Ui.dp(context, 8), 0, 0);
+        label.setPadding(0, Ui.dp(context, 10), 0, 0);
         addView(label, new LayoutParams(-1, -2));
+        Ui.asButton(this, null);
         bind(entry);
     }
 
@@ -50,5 +51,11 @@ public final class AppTile extends LinearLayout {
         label.setText(app.label);
         setContentDescription(app.label);
         icons.into(icon, app.component);
+    }
+
+    /** Apps of the dock are marked among the results of a search, where a long press adds or removes them. */
+    public void inDock(boolean yes) {
+        label.setTextColor(Ui.color(getContext(), yes ? R.color.nl_accent : R.color.nl_text));
+        setStateDescription(yes ? getContext().getString(R.string.nl_apps_in_dock) : null);
     }
 }

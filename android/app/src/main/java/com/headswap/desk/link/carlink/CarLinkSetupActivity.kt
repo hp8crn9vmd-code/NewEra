@@ -18,25 +18,25 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import carlinkpro.sdk.AutoDiscovery
 import carlinkpro.sdk.DiscoveryListener
 import carlinkpro.sdk.Mode
 import carlinkpro.sdk.WirelessTarget
 import com.headswap.desk.CarLifeState
+import com.headswap.desk.R
 import com.headswap.desk.dex.DesktopSetupViews
 import com.headswap.desk.ui.Actions
 
 /** Finds a CarLink head unit, asks for its PIN and starts it. BridgeService owns the connection itself. */
 class CarLinkSetupActivity : Activity() {
     private lateinit var ui: DesktopSetupViews
-    private lateinit var status: TextView
+    private lateinit var status: DesktopSetupViews.Status
     private lateinit var connectUsb: Button
     private lateinit var search: Button
     private lateinit var stop: Button
-    private lateinit var forget: Button
-    private lateinit var found: LinearLayout
+    private lateinit var paired: DesktopSetupViews.Card
+    private lateinit var forget: DesktopSetupViews.Row
+    private lateinit var found: DesktopSetupViews.Card
     private val main = Handler(Looper.getMainLooper())
     private var discovery: AutoDiscovery? = null
     /** A local answer (a refusal, a search result) shown until the next connection changes the shared status. */
@@ -59,22 +59,23 @@ class CarLinkSetupActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         ui = DesktopSetupViews(this)
-        val content = ui.column().apply { setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
+        val content = ui.page()
         setContentView(ui.phoneScroll(this, content))
-        ui.pageHeader(content, "CarLink (experimental)") { finish() }
-        ui.text(content, "For head units with ICCOA CarLink. This has not been tested in a real car yet. CarLife keeps working as before.")
+        ui.pageHeader(content, "CarLink") { finish() }
 
-        val connection = ui.section(content, "Connection")
-        status = ui.text(connection, "", 16f, true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        val connection = ui.section(content)
+        status = ui.status(connection)
         connectUsb = ui.button(connection, "Connect over USB", DesktopSetupViews.Emphasis.PRIMARY) { connectUsb() }
         search = ui.button(connection, "Search over Wi-Fi") { withRadios(::search) }
-        found = ui.column().also { connection.addView(it, LinearLayout.LayoutParams(-1, -2)) }
-        stop = ui.button(connection, "Disconnect", DesktopSetupViews.Emphasis.QUIET) { note = null; Actions.stopBridge(this) }
-        ui.text(connection, "Open CarLink on the head unit first. It shows a PIN: over USB it is needed once, over Wi-Fi every time.", 13f)
+        stop = ui.button(connection, "Disconnect", DesktopSetupViews.Emphasis.PRIMARY) { note = null; Actions.stopBridge(this) }
+        with(ui) { stop.setEmphasis(DesktopSetupViews.Emphasis.PRIMARY, com.headswap.desk.dex.NewEraPalette.dangerFill) }
+        found = ui.card(content, "Found nearby")
+        found.visible(false)
 
-        val pairing = ui.section(content, "Pairing")
-        ui.text(pairing, "NewEra remembers one USB head unit. Forget it before pairing with another car.", 13f)
-        forget = ui.button(pairing, "Forget USB head unit", DesktopSetupViews.Emphasis.QUIET) { confirmForget("Forget the paired head unit?") }
+        paired = ui.card(content, "Paired over USB", "NewEra remembers one USB head unit. Forget it before you pair another car.")
+        forget = ui.action(paired.rows, "Forget this head unit") { confirmForget("Forget the paired head unit?") }
+        ui.text(content, "Experimental: CarLink has not been tested in a real car yet. CarLife is not affected.", 13f)
+            .setPadding(ui.dp(16), ui.dp(16), ui.dp(16), 0)
 
         registerReceiver(usbPermission, IntentFilter(USB_PERMISSION), Context.RECEIVER_NOT_EXPORTED)
     }
@@ -96,17 +97,24 @@ class CarLinkSetupActivity : Activity() {
 
     private fun render() {
         val connected = CarLifeState.running && CarLifeState.carLink
+        val busy = CarLifeState.running
         val message = when {
             connected -> CarLinkState.status
             note != null -> note.orEmpty()
-            CarLifeState.running -> "CarLife is connected"
-            else -> CarLinkState.status
+            busy -> "CarLife is connected. Disconnect it on the home screen first."
+            CarLinkState.status != CarLinkState.IDLE -> CarLinkState.status
+            else -> "Open CarLink on the head unit. It shows a PIN: over USB it is needed once, over Wi-Fi every time."
         }
-        if (status.text.toString() != message) status.text = message
-        connectUsb.isEnabled = !CarLifeState.running
-        search.isEnabled = !CarLifeState.running
+        status.show(if (connected) R.drawable.ic_check else R.drawable.ic_car,
+            if (connected) DesktopSetupViews.Tone.SUCCESS else DesktopSetupViews.Tone.PROGRESS,
+            if (connected) "Connected" else "ICCOA CarLink", message)
+        for (button in listOf(connectUsb, search)) button.visibility = if (connected) View.GONE else View.VISIBLE
+        connectUsb.isEnabled = !busy
+        search.isEnabled = !busy
         stop.visibility = if (connected) View.VISIBLE else View.GONE
-        forget.isEnabled = !CarLifeState.running
+        found.visible(!busy && found.rows.childCount > 0)
+        paired.visible(CarLinkPairing.usbPaired(this))
+        forget.enabled = !busy
         if (CarLinkState.repairNeeded && !CarLifeState.running) {
             CarLinkState.repairNeeded = false
             confirmForget("This head unit doesn't match the saved pairing. Forget the old pairing and pair again?")
@@ -145,11 +153,11 @@ class CarLinkSetupActivity : Activity() {
     private fun search() {
         CarLinkLauncher.blocker(this)?.let { say(it); return }
         stopSearch()
-        found.removeAllViews()
+        found.rows.removeAllViews()
         say("Searching for head units nearby…")
         val next = AutoDiscovery(this, object : DiscoveryListener {
             override fun onWireless(target: WirelessTarget) {
-                ui.button(found, target.name.ifBlank { "CarLink head unit" }) {
+                ui.navigation(found.rows, target.name.ifBlank { "CarLink head unit" }, icon = R.drawable.ic_car) {
                     askPin { pin -> launch { CarLinkLauncher.wifi(this@CarLinkSetupActivity, target, pin) } }
                 }
                 say("Choose your head unit")

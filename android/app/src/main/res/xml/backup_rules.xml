@@ -3,4 +3,5 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="car_wifi.xml" />
     <exclude domain="sharedpref" path="desktop_usage.xml" />
+    <exclude domain="sharedpref" path="launcher_usage.xml" />
 </full-backup-content>

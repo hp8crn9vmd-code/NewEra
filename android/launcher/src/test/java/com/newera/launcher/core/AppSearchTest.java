@@ -27,6 +27,11 @@ public class AppSearchTest {
         assertFalse(query.matchesIndexed(AppSearch.index("Maps", "org.example.maps")));
     }
 
+    @Test public void onlyWordsMakeASearch() {
+        for (String query : new String[]{null, "", "  "}) assertTrue(AppSearch.compile(query).isEmpty());
+        assertFalse(AppSearch.compile(" m ").isEmpty());
+    }
+
     @Test public void preparedIndexPreservesMatchingBehavior() {
         for (String label : new String[]{"Maps", "Música", null}) {
             for (String query : new String[]{null, "", "  ", "music", "MÚSICA", "google maps", "unknown"}) {
