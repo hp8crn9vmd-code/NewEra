@@ -160,7 +160,7 @@ class LogDiagTest {
 
     @Test
     fun titleComesFromTheRule() {
-        val top = LogDiag.top(runCase("aa_server_off.log", "0.0.43").causes).firstOrNull()
+        val top = LogDiag.top(runCase("aa_server_off.log", "0.0.44").causes).firstOrNull()
         assertNotNull(top)
         assertEquals("aa_server_off", top!!.id)
         assertEquals(rules.rules.first { it.id == "aa_server_off" }.title, top.title)
