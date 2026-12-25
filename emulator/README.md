@@ -7,7 +7,7 @@ An Android app that behaves like a car's head unit. Install it on a second phone
 | Baidu CarLife | USB or Wi-Fi | H.264 picture, sound, single and multi-touch, Home and Back, navigation and music information, microphone, text over USB. Protocol v1, Honda v2, and the authenticated profiles 2.1, 3.0, 3.1, 4.0 and 4.1 |
 | ICCOA CarLink | USB | Pairing with a PIN, reconnecting without it, H.264 picture, AAC or uncompressed sound, up to four fingers, Home and Back |
 
-**Status:** automated tests cover both systems. The CarLink part runs in tests against CarLinkPro, the library NewEra uses on the phone, over an imitation cable. Nobody has tried this app with two real devices yet.
+**Status:** automated tests cover both systems. The CarLink part runs in tests against CarLinkPro, the library NewEra uses on the phone, over an imitation cable. With two real devices, one user has seen NewEra's car desktop appear over CarLink and a USB cable. Sound, touch and CarLife have not been confirmed on real devices yet.
 
 ## Requirements
 

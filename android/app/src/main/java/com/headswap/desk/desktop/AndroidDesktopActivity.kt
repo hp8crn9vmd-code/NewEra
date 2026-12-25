@@ -62,8 +62,7 @@ import java.util.concurrent.Executors
 class AndroidDesktopActivity : Activity() {
     private lateinit var grid: GridView
     private lateinit var status: TextView
-    private lateinit var catalogTitle: TextView
-    private lateinit var catalogClock: TextClock
+    private lateinit var railClock: TextClock
     private lateinit var catalogEmpty: TextView
     private lateinit var launchFeedback: TextView
     private lateinit var catalogSpec: DesktopLayoutPolicy.Catalog
@@ -192,6 +191,8 @@ class AndroidDesktopActivity : Activity() {
     private var catalogDirty = false
     private var icons: Map<String, Drawable> = emptyMap()
     private var loading = false
+    /** The status line shows an error that a refreshed app list must not hide. */
+    private var lastingFailure = false
     @Volatile private var visible = false
     private var ownershipDeadline = 0L
     private val adapter = AppsAdapter()
@@ -274,7 +275,7 @@ class AndroidDesktopActivity : Activity() {
         if (!ownsDisplay()) {
             layout.visibility = View.INVISIBLE
             connectingPlaceholder.visibility = View.VISIBLE
-            status.text = "Connecting desktop…"
+            showStatus("Connecting desktop…")
         }
         window.insetsController?.apply {
             hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
@@ -349,6 +350,10 @@ class AndroidDesktopActivity : Activity() {
     private fun applyRailGeometry() {
         if (!::homeButton.isInitialized || !::rail.isInitialized) return
         val geometry = railGeometry()
+        val railHeight = if (layout.height > 0) layout.height - layout.paddingTop - layout.paddingBottom
+            else resources.displayMetrics.heightPixels
+        railClock.visibility = if (DesktopLayoutPolicy.railClock(railHeight, geometry.itemHeight, dp(RAIL_CLOCK_DP)))
+            View.VISIBLE else View.GONE
         if (appliedRail == geometry) return
         appliedRail = geometry
         sidebar.layoutParams = LinearLayout.LayoutParams(geometry.width, -1)
@@ -368,11 +373,8 @@ class AndroidDesktopActivity : Activity() {
         if (!force && catalogSpec == spec) return
         catalogSpec = spec
         menu.setPadding(dp(spec.edge), dp(spec.verticalEdge), dp(spec.edge), dp(spec.verticalEdge))
-        catalogTitle.textSize = spec.titleSp.toFloat()
-        catalogClock.textSize = spec.titleSp.toFloat()
-        catalogClock.visibility = if (spec.clock) View.VISIBLE else View.GONE
         status.textSize = spec.labelSp.toFloat()
-        status.setPadding(0, dp(5), 0, dp(spec.gap))
+        status.setPadding(0, 0, 0, dp(spec.gap))
         catalogEmpty.textSize = spec.labelSp.toFloat()
         grid.numColumns = spec.columns
         grid.columnWidth = dp(spec.columnWidth)
@@ -419,15 +421,28 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun showOpening(label: String) {
-        status.text = "Opening $label…"
-        status.setTextColor(InterfaceDesign.MUTED)
+        // Shown over the apps, so the grid does not move under a finger.
+        updateStatus()
         clearLaunchFeedback()
-        if (!menu.isShown) {
-            launchFeedback.text = status.text
-            launchFeedback.visibility = View.VISIBLE
-            main.postDelayed(hideFeedback, 3_500)
-        }
+        launchFeedback.text = "Opening $label…"
+        launchFeedback.visibility = View.VISIBLE
+        main.postDelayed(hideFeedback, if (menu.isShown) 10_000 else 3_500)
     }
+
+    /** One line above the apps, which takes no space when there is nothing to say. */
+    private fun showStatus(message: String?, failure: Boolean = false) {
+        lastingFailure = failure
+        status.text = message.orEmpty()
+        status.setTextColor(if (failure) NewEraPalette.danger else NewEraPalette.textSecondary)
+        status.visibility = if (message == null) View.GONE else View.VISIBLE
+    }
+
+    private fun updateStatus() = showStatus(when {
+        entries.isNotEmpty() -> if (pro) null else "Basic · Maps & Phone"
+        loading -> "Loading apps…"
+        pro -> "No apps found"
+        else -> "Install a supported Maps or Phone app"
+    })
 
     private fun updateCatalogEmpty() {
         if (!::catalogEmpty.isInitialized) return
@@ -478,6 +493,19 @@ class AndroidDesktopActivity : Activity() {
             }
         }
         railDrag = DesktopRailDrag(layout, rail, ::dropOnRail, ::showPinMenu)
+        railClock = object : TextClock(this) {
+            override fun setText(text: CharSequence?, type: BufferType?) =
+                super.setText(text?.let(DesktopLayoutPolicy::latinDigits), type)
+        }.apply {
+            format12Hour = "h:mm"
+            format24Hour = "HH:mm"
+            setTextColor(InterfaceDesign.ACCENT)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(10, 20, 1, android.util.TypedValue.COMPLEX_UNIT_DIP)
+            setPadding(dp(4), dp(4), dp(4), 0)
+        }
+        sidebar.addView(railClock, LinearLayout.LayoutParams(-1, dp(RAIL_CLOCK_DP)))
         sidebar.addView(rail, LinearLayout.LayoutParams(-1, 0, 1f))
         backButton = navButton("Back", com.headswap.desk.R.drawable.desktop_back) {
             if (ownsDisplay()) pane.back()
@@ -488,6 +516,7 @@ class AndroidDesktopActivity : Activity() {
         }
         sidebar.addView(homeButton, LinearLayout.LayoutParams(-1, buttonHeight))
         layout.addView(sidebar, LinearLayout.LayoutParams(railWidth, -1))
+        applyRailGeometry()
         workspace = FrameLayout(this)
         layout.addView(workspace, LinearLayout.LayoutParams(0, -1, 1f))
         musicPane = DesktopAppPane(this, onOpened = {
@@ -518,12 +547,7 @@ class AndroidDesktopActivity : Activity() {
             setChildInputFocus(dashboard && panelPlaced)
             menu.visibility = View.VISIBLE
             if (dashboard) targetGuidance.show(false)
-            status.setTextColor(NewEraPalette.textSecondary)
-            status.text = when {
-                entries.isNotEmpty() -> catalogHint()
-                loading -> "Loading apps…"
-                else -> "No apps found"
-            }
+            updateStatus()
             updateCatalogEmpty()
             // Keep the previous scroll position when returning from an app.
         }, onError = ::showError, guidanceVisibility = targetGuidance)
@@ -533,33 +557,10 @@ class AndroidDesktopActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = fill(0xff17222d.toInt(), 0xff0a1016.toInt())
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        catalogTitle = TextView(this).apply {
-            text = "Apps"
-            isAccessibilityHeading = true
-            setTextColor(InterfaceDesign.TEXT)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        header.addView(catalogTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        catalogClock = TextClock(this).apply {
-            format12Hour = "h:mm a"
-            format24Hour = "HH:mm"
-            setTextColor(InterfaceDesign.ACCENT)
-            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            maxLines = 1
-        }
-        header.addView(catalogClock, LinearLayout.LayoutParams(-2, -2))
-        body.addView(header, LinearLayout.LayoutParams(-1, -2))
         status = TextView(this).apply {
-            text = "Connecting desktop…"
-            setTextColor(InterfaceDesign.MUTED)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        showStatus("Connecting desktop…")
         body.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         panelButton = Button(this).apply {
             styleCatalogAction(this)
@@ -594,7 +595,7 @@ class AndroidDesktopActivity : Activity() {
         val catalogArea = FrameLayout(this)
         catalogArea.addView(grid, FrameLayout.LayoutParams(-1, -1))
         catalogEmpty = TextView(this).apply {
-            text = "Your apps are in the dock."
+            text = "Your apps are in the dock. Hold a dock icon to reorder or unpin when parked."
             gravity = Gravity.CENTER
             setTextColor(InterfaceDesign.MUTED)
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -696,10 +697,7 @@ class AndroidDesktopActivity : Activity() {
         catalogDirty = false
         loading = true
         catalogRetry.visibility = View.GONE
-        if (entries.isEmpty()) {
-            status.text = "Loading apps…"
-            status.setTextColor(NewEraPalette.textSecondary)
-        }
+        if (entries.isEmpty()) updateStatus()
         loader.execute {
             val result = runCatching {
                 val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -730,6 +728,7 @@ class AndroidDesktopActivity : Activity() {
                     updateVisibleIcons()
                 }, onFailure = {
                     showError("Couldn't load the app list. Reload when parked.")
+                    lastingFailure = false // The next successful load replaces it.
                     catalogRetry.visibility = View.VISIBLE
                     AppLog.i("Android Desktop catalog: ${it.javaClass.simpleName}", false)
                 })
@@ -742,10 +741,7 @@ class AndroidDesktopActivity : Activity() {
         refreshPins()
         updateCatalogEmpty()
         catalogRetry.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
-        if (status.text.toString() in setOf("Loading apps…", "Connecting desktop…", "Couldn't load the app list. Reload when parked.", "No apps found", "Install a supported Maps or Phone app", CATALOG_HINT, ALL_PINNED_HINT, DASHBOARD_HINT, "Basic · Maps & Phone")) {
-            status.text = if (entries.isEmpty() && !pro) "Install a supported Maps or Phone app" else if (entries.isEmpty()) "No apps found" else catalogHint()
-            status.setTextColor(NewEraPalette.textSecondary)
-        }
+        if (!lastingFailure) updateStatus()
     }
 
     private fun refreshPins() {
@@ -760,7 +756,6 @@ class AndroidDesktopActivity : Activity() {
             adapter.notifyDataSetChanged()
         }
         updateCatalogEmpty()
-        if (status.text.toString() in setOf(CATALOG_HINT, ALL_PINNED_HINT, DASHBOARD_HINT)) status.text = catalogHint()
         paintKnobFocus()
     }
 
@@ -891,7 +886,7 @@ class AndroidDesktopActivity : Activity() {
                 }
             }
             panelSession = session
-            if (!dashboard) status.text = "Opening ${entry.label}…"
+            if (!dashboard) showOpening(entry.label)
             providerPane.openComponent(entry, session::attach)
         } catch (e: Exception) {
             providerPane.home()
@@ -949,7 +944,7 @@ class AndroidDesktopActivity : Activity() {
         musicPane.view.visibility = View.VISIBLE
         panelButton.visibility = View.GONE
         layoutDashboard()
-        status.text = DASHBOARD_HINT
+        updateStatus()
     }
 
     private fun leaveDashboard() {
@@ -1031,13 +1026,6 @@ class AndroidDesktopActivity : Activity() {
                     }
                 }
             }.create())
-    }
-
-    private fun catalogHint() = when {
-        !pro -> "Basic · Maps & Phone"
-        dashboard -> DASHBOARD_HINT
-        entries.isNotEmpty() && gridEntries.isEmpty() -> ALL_PINNED_HINT
-        else -> CATALOG_HINT
     }
 
     private fun ownedHardwareDialog(): AlertDialog? {
@@ -1184,8 +1172,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun showError(message: String) {
         clearLaunchFeedback()
-        status.text = message
-        status.setTextColor(NewEraPalette.danger)
+        showStatus(message, failure = true)
         // The catalog's status is hidden while a previous app remains visible.
         // Report failure without stealing focus or replacing the current app.
         if (!menu.isShown) {
@@ -1266,8 +1253,6 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private companion object {
-        const val CATALOG_HINT = "Hold an app to pin it when parked."
-        const val ALL_PINNED_HINT = "Hold a dock icon to reorder or unpin when parked."
-        const val DASHBOARD_HINT = "Choose an app for the second window."
+        const val RAIL_CLOCK_DP = 34
     }
 }

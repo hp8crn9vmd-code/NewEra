@@ -1228,7 +1228,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
 
     private fun freqLabel(f: Int): String {
         if (f < 1000) return ctx.getString(R.string.eq_hz, f.toString())
-        val nf = NumberFormat.getInstance(ctx.resources.configuration.locales[0]).apply { maximumFractionDigits = 1 }
+        val nf = NumberFormat.getInstance(java.util.Locale.US).apply { maximumFractionDigits = 1 }
         return ctx.getString(R.string.eq_khz, nf.format(f / 1000.0))
     }
 

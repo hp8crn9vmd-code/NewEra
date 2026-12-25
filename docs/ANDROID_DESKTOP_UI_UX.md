@@ -9,6 +9,7 @@
 | Reordering after pinning depended on a duplicate grid item | Dock long-press exposes unpin and move up/down; grid drag still supported |
 | High-contrast but inconsistent green full-row selection and fixed surfaces | Restrained night-friendly gradient, native icons, matching press/hardware-focus states; no wallpaper, animated distractions or ads on the car UI |
 | Catalog reset to top on Home | Retain scroll position; provide opening feedback for dock app switches |
+| The "Apps" title, clock and pinning hint took the top of the page (changed after 0.0.40) | The app grid starts at the top. The clock sits above the dock when there is room, always with English digits. The status line appears only for loading, errors, an empty list and Basic mode |
 | App package changes primarily updated selected panel | Debounced catalog updates when apps are installed, changed, or removed |
 
 ## Boundaries

@@ -15,7 +15,7 @@ class DesktopLayoutPolicyTest {
                     assertTrue(p.columns * p.columnWidth + (p.columns - 1) * p.gap + 2 * p.edge <= width)
                     assertTrue(p.iconSize + 2 * p.cardPadding <= p.columnWidth)
                     assertTrue(p.cardHeight >= InterfaceDesign.CAR_TARGET_DP)
-                    if (height < 260 || width < 480 || scale > 1.3f) assertFalse(p.clock)
+                    assertTrue(p.cardPadding >= 0 && p.iconSize + 2 * p.cardPadding + p.labelGap <= p.cardHeight)
                 }
     }
 
@@ -29,6 +29,38 @@ class DesktopLayoutPolicyTest {
     @Test fun wideScreenUsesMoreColumnsWithoutOvercrowding() {
         assertTrue(DesktopLayoutPolicy.catalog(1000, 500, 1f).columns >
             DesktopLayoutPolicy.catalog(320, 900, 1f).columns)
+    }
+
+    @Test fun showsOneMoreRowWhenItNearlyFits() {
+        fun rows(height: Int) = DesktopLayoutPolicy.catalog(1024, height, 1f).let {
+            (height - 2 * it.verticalEdge + it.gap).toFloat() / (it.cardHeight + it.gap) to it
+        }
+        // 1280×720 at 200 dpi: the fourth row used to be cut off.
+        val (visible, tight) = rows(576)
+        assertTrue("$visible rows", visible >= 4f)
+        assertEquals(10, tight.cardPadding)
+        // With room for only half a row the cards keep their size.
+        val (_, normal) = rows(500)
+        assertEquals(12, normal.cardPadding)
+        assertTrue(normal.cardHeight > tight.cardHeight)
+        for (height in 200..1300) {
+            val spec = DesktopLayoutPolicy.catalog(1024, height, 1f)
+            assertTrue(spec.cardPadding >= 6)
+            assertTrue(spec.cardHeight >= spec.iconSize + 2 * spec.cardPadding + spec.labelGap + 2 * 1.4 * spec.labelSp - 1)
+        }
+    }
+
+    @Test fun clockNeverTakesTheDockFromTwoPinnedApps() {
+        assertTrue(DesktopLayoutPolicy.railClock(576, 76, 34))
+        assertTrue(DesktopLayoutPolicy.railClock(338, 76, 34))
+        assertFalse(DesktopLayoutPolicy.railClock(337, 76, 34))
+        assertFalse(DesktopLayoutPolicy.railClock(120, 40, 34))
+    }
+
+    @Test fun clockUsesEnglishDigitsOnAnArabicPhone() {
+        assertEquals("20:06", DesktopLayoutPolicy.latinDigits("\u0662\u0660:\u0660\u0666"))
+        assertEquals("9:41", DesktopLayoutPolicy.latinDigits("9:41"))
+        assertEquals("12:30", DesktopLayoutPolicy.latinDigits("\u06f1\u06f2:\u06f3\u06f0"))
     }
 
     @Test fun basicModePrioritizesTwoVisibleEssentialApps() {
