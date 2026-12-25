@@ -101,6 +101,7 @@ class ReserveTestAds(
         return buildString {
             append("NewEra ").append(com.headswap.desk.BuildConfig.VERSION_NAME)
             append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
+            append("\nDevice signals (local, read-only):").append(DeviceAdSignals.report(activity))
             append("\nInMobi SDK: ").append(InMobiRewardEngine.SDK_VERSION)
             append(if (InMobiRewardEngine.ENABLED) " · placement configured" else " · not configured")
             append("\nInMobi result: ").append(inMobiEvidence)
@@ -330,6 +331,7 @@ class ReserveTestAds(
         }
         stage = AdIntegrity.Stage.PREFLIGHT
         fillResults = null
+        DeviceAdSignals.refreshAdvertisingId(activity)
         busy = true
         val attempt = ++generation
         onStatus("Running ad fill test")
@@ -461,6 +463,7 @@ class ReserveTestAds(
             fail(AdIntegrity.Failure.NETWORK, AdIntegrity.Stage.PREFLIGHT)
             return
         }
+        DeviceAdSignals.refreshAdvertisingId(activity) // Consent is granted here; state only, never the ID.
         val id = UUID.randomUUID().toString()
         if (!ReserveAdLease.acquire(id)) {
             finish("A reward video is already in progress")
