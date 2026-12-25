@@ -1,0 +1,23 @@
+NewEra Emulator
+Copyright 2026 NewEra contributors
+
+The application as a whole is distributed under the GNU General Public License,
+version 3 (GPL-3.0). Files under app/src/main/java/com/newera/emulator/iccoa/ and
+their tests are licensed under GPL-3.0-or-later.
+
+The remaining files were moved from DriveBridge Emulator
+(https://github.com/hp8crn9vmd-code/DriveBridge-Emulator, commit b3fd13d) and
+changed for this project. They stay under the Apache License, Version 2.0, in
+LICENSE. Their original notice follows.
+
+  CarLife HeadUnit Emulator
+  Copyright 2026 CarLife HeadUnit Emulator contributors
+
+  Desktop application extracted and maintained from:
+  Baidu CarLife on Android Box (Carlife_on_box)
+  Copyright 2026 Carlife_on_box contributors
+
+  Project-owned source and documentation are licensed under the Apache License,
+  Version 2.0. See LICENSE and THIRD_PARTY_NOTICES.md.
+  No rights in proprietary firmware, OEM applications, third-party dependencies
+  or trademarks are granted by this notice.

@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application' version '8.9.3'
+    id 'com.chaquo.python' version '16.1.0'
+}
+android {
+    namespace 'com.newera.emulator'
+    compileSdk 35
+    packaging { jniLibs { useLegacyPackaging = true } }
+
+    defaultConfig {
+        applicationId 'com.newera.emulator'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+chaquopy {
+    defaultConfig {
+        version = '3.11'
+        pip { install 'cryptography==42.0.8' }
+    }
+}
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+    testImplementation 'junit:junit:4.13.2'
+    // The CarLink tests use the same phone library as NewEra. It is not part of the emulator's APK.
+    testImplementation zipTree('../../android/app/libs/carlinkpro-0.1.1.aar').matching { include 'libs/carlinkpro.jar' }
+    testImplementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.10'
+}
+
+def noticesDir = layout.buildDirectory.dir('generated/legalAssets')
+def stageNotices = tasks.register('stageNotices', Sync) {
+    into noticesDir
+    from(rootProject.files('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')) {
+        into 'licenses'
+    }
+    from(rootProject.file('../LICENSE')) {
+        into 'licenses'
+        rename { 'GPL-3.0.txt' }
+    }
+}
+android.sourceSets.main.assets.srcDir(noticesDir)
+tasks.named('preBuild').configure { dependsOn stageNotices }

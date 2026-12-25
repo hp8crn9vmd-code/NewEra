@@ -46,8 +46,13 @@ The PIN stays in memory and is never logged. The phone's keys are created in And
 identity is stored encrypted in the app's no-backup storage; **Forget USB head unit** removes it. The Bluetooth search
 runs only after a tap on **Search over Wi-Fi**.
 
+## Testing without a car
+
+The [emulator](../emulator/README.md) in this repository acts as an ICCOA CarLink head unit over USB on a second Android
+device. Its unit tests connect it to the same CarLinkPro file, so run them after updating the library.
+
 ## Updating the library
 
 The library is `android/app/libs/carlinkpro-<version>.aar`, the self-contained file of a CarLinkPro release, unchanged.
 Replace it, then update `carLinkProFile` and the SHA-256 in `android/app/build.gradle.kts` from the release's checksum
-file. The build stops when the file and the digest don't match.
+file. The build stops when the file and the digest don't match. Update the file name in `emulator/app/build.gradle` too.

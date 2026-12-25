@@ -89,6 +89,10 @@ CI runs the unit tests and builds a debug APK on every push and pull request. Wh
 
 To sign a release locally, put `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `~/.android-keys/headswap-release.properties`. More in [BUILDING.md](BUILDING.md).
 
+## Trying it without a car
+
+[`emulator/`](emulator/README.md) is a separate Android app that acts as a head unit on a second phone or tablet: Baidu CarLife over USB or Wi-Fi, and ICCOA CarLink over USB.
+
 ## For component developers
 
 Independent launchers appear in the **Profile** list on the home screen. They run on the Android Desktop engine, while the parent display, system navigation, input and CarLife stay with NewEra. Authors build and sign their own APKs.
