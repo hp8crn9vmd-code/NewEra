@@ -23,13 +23,15 @@ def adb(*args, timeout=20):
 
 
 def button(label, wait=40, click=True):
-    deadline = time.monotonic() + wait
+    # Android reports a dialog's buttons in capitals.
+    deadline, seen = time.monotonic() + wait, []
     while time.monotonic() < deadline:
         try:
             adb("shell", "uiautomator", "dump", "/sdcard/newera-emulator-ui.xml", timeout=14)
             root = ElementTree.fromstring(adb("shell", "cat", "/sdcard/newera-emulator-ui.xml"))
+            seen = [node.get("text") for node in root.iter("node") if node.get("text")]
             for node in root.iter("node"):
-                if label == node.get("text") or label == node.get("class"):
+                if label.lower() in (node.get("text", "").lower(), node.get("class", "").lower()):
                     bounds = tuple(map(int, re.findall(r"\d+", node.get("bounds", ""))))
                     if click and len(bounds) == 4:
                         adb("shell", "input", "tap", str((bounds[0] + bounds[2]) // 2),
@@ -38,7 +40,7 @@ def button(label, wait=40, click=True):
         except (subprocess.SubprocessError, ElementTree.ParseError):
             pass
         time.sleep(.5)
-    raise AssertionError(f"Missing Android UI element: {label}")
+    raise AssertionError(f"Missing Android UI element: {label}. On the screen: {seen}")
 
 
 def access_units():
