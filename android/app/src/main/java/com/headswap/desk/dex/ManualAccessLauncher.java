@@ -141,14 +141,15 @@ public final class ManualAccessLauncher {
                 check(output.failure == null, output.failure);
             }
             check(output.pid != null, "No PID for our own launch process: termination not allowed.");
-            long beforeKill = SystemClock.elapsedRealtime();
             stopOwnedLauncher(output.pid, token, options);
             launcherStopped = true;
             launcher.waitFor(3, TimeUnit.SECONDS);
+            // Only a heartbeat written after the launcher is gone proves that access outlives it.
+            long verifyAfter = SystemClock.elapsedRealtime();
             System.out.println("Checking access after our own ADB launch finished…");
             long heartbeatDeadline = SystemClock.elapsedRealtime() + 12_000;
             while (SystemClock.elapsedRealtime() < heartbeatDeadline) {
-                JSONObject status = heartbeat(uid, beforeKill);
+                JSONObject status = heartbeat(uid, verifyAfter);
                 if (status != null) {
                     status = ensureKeyboard(uid, status);
                     requireCapabilities(status, options);

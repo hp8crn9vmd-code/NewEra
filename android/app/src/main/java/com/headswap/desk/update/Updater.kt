@@ -122,6 +122,7 @@ object Updater {
                 val apk = SelfUpdate.download(app, rel) { mb ->
                     main.post { if (dialog.isShowing) dialog.setMessage(act.getString(R.string.upd_downloading, mb)) }
                 }
+                check(!Thread.currentThread().isInterrupted) { "Download cancelled." }
                 AppLog.i("NewEra update ${rel.version} downloaded and verified")
                 main.post {
                     runCatching { dialog.dismiss() }

@@ -4,10 +4,13 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+internal class ReserveKeyMissing : IllegalStateException("Reserve key missing")
 
 /** Local authenticated encryption. Does not prevent replay of an older valid ciphertext. */
 internal object ReserveCipher {
@@ -19,7 +22,7 @@ internal object ReserveCipher {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existing = store.getKey(ALIAS, null)
         if (existing != null) return existing as SecretKey
-        check(create) { "Reserve key missing" }
+        if (!create) throw ReserveKeyMissing()
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder(ALIAS,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -30,6 +33,13 @@ internal object ReserveCipher {
                 .build())
         }.generateKey()
     }
+
+    /**
+     * The ledger can never be opened again: its key is gone (phone transfer, cleared keystore) or its bytes are damaged.
+     * Any other keystore error may pass, so it must not cost the user the saved balance.
+     */
+    fun lostForGood(error: Throwable): Boolean =
+        error is ReserveKeyMissing || error is AEADBadTagException || error is IllegalArgumentException
 
     fun seal(plain: ByteArray): String {
         require(plain.size <= 1_048_576)

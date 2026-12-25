@@ -244,7 +244,7 @@ class ReserveTestAds(
         if (!busy || closed) return
         dialog?.dismiss()
         dialog = null
-        finish(if (receipt?.credited == true) "Reserve recharged · all apps unlocked" else "Recharge cancelled", closeAd = true)
+        finish("Recharge cancelled", closeAd = true)
     }
     fun privacyOptionsRequired() = true
 
@@ -264,6 +264,8 @@ class ReserveTestAds(
         inMobiAd = null // InMobi has no close call; stale callbacks are ignored by identity.
         generation++
         busy = false
+        // The reward is already saved: a late timeout or a plugged-in cable must not report it as lost.
+        val outcome = if (receipt?.credited == true) RECHARGED else status
         receipt?.cancel()
         receipt = null
         val ad = currentAd
@@ -278,7 +280,7 @@ class ReserveTestAds(
             Log.i(TAG, "DNS compatibility: $dnsEvidence") // Local, count-only connection evidence.
         lease?.let { ReserveAdLease.release(it) }
         lease = null
-        if (!closed) onStatus(status)
+        if (!closed) onStatus(outcome)
     }
 
     fun close() {
@@ -671,7 +673,7 @@ class ReserveTestAds(
                 main.postDelayed({
                     val done = receipt
                     if (current(attempt) && adMobAd === ad) finish(when {
-                        done?.credited == true -> "Reserve recharged · all apps unlocked"
+                        done?.credited == true -> RECHARGED
                         done?.attempted == true -> "Reward storage failed (LEDGER)"
                         else -> "Video closed · no reward recorded"
                     })
@@ -686,7 +688,7 @@ class ReserveTestAds(
                         reward.complete { credit(id) }
                         if (reward.credited) {
                             adMobEvidence = "Video completed · reward recorded"
-                            onStatus("Reserve recharged · all apps unlocked")
+                            onStatus(RECHARGED)
                         }
                     }
                 }
@@ -814,7 +816,7 @@ class ReserveTestAds(
                     reward.complete { credit(id) }
                     if (reward.credited) {
                         inMobiEvidence = "Video completed · reward recorded"
-                        onStatus("Reserve recharged · all apps unlocked")
+                        onStatus(RECHARGED)
                     }
                 }
             }
@@ -824,7 +826,7 @@ class ReserveTestAds(
             main.postDelayed({
                 val reward = receipt
                 if (current(attempt) && inMobiAd === ad) finish(when {
-                    reward?.credited == true -> "Reserve recharged · all apps unlocked"
+                    reward?.credited == true -> RECHARGED
                     reward?.attempted == true -> "Reward storage failed (LEDGER)"
                     else -> "Video closed · no reward recorded"
                 })
@@ -1003,7 +1005,7 @@ class ReserveTestAds(
                 main.post {
                     if (current(attempt) && allowed() && transportSafe()) {
                         reward.complete { credit(id) }
-                        if (reward.credited) onStatus("Reserve recharged · all apps unlocked")
+                        if (reward.credited) onStatus(RECHARGED)
                     }
                 }
             }
@@ -1022,7 +1024,7 @@ class ReserveTestAds(
                     // completion event for this exact attempt, then invalidates all callbacks.
                     main.postDelayed({
                         if (current(attempt)) finish(when {
-                            reward.credited -> "Reserve recharged · all apps unlocked"
+                            reward.credited -> RECHARGED
                             reward.attempted -> "Reward storage failed (LEDGER)"
                             else -> "Video closed · no reward recorded"
                         })
@@ -1044,6 +1046,7 @@ class ReserveTestAds(
         // 4: Google AdMob added as a reward video provider; earlier choices are asked again.
         private const val CONSENT_VERSION = 4
         private const val NOT_ATTEMPTED = "Not attempted"
+        private const val RECHARGED = "Reserve recharged · all apps unlocked"
         private const val ADMOB_START_MS = 10_000L
         private const val ADMOB_LOAD_MS = 20_000L
         private const val INMOBI_INIT_MS = 15_000L
