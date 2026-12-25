@@ -24,8 +24,8 @@ jobs:
       BUILD_COMMIT: 3c96055e9cb47895292b600e6ce0b6d5501d47a9
       SOURCE_TREE: b208c2e184ca184aa66ed0ed7653fa34f02d26c0
       BUILD_RUN: '51787468201'
-      ARTIFACT_ID: 'pending'
-      ARTIFACT_SHA256: pending
+      ARTIFACT_ID: '17848819198'
+      ARTIFACT_SHA256: f352a004925223fe5bc9269f268685d42dc88d98e4c12949225f3a180b1b8323
       APK_NAME: NewEra-0.0.38-com.newera.app.apk
     steps:
       - uses: actions/checkout@v4
