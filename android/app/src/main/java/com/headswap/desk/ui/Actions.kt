@@ -32,8 +32,8 @@ import com.headswap.desk.link.car.CarLifeConnectionMode
 import com.headswap.desk.link.car.WirelessPrefs
 
 /**
- * Действия, которые раньше жили прямо в MainActivity (кнопки UI и команды intent):
- * сканирование USB, старт/стоп сервиса моста, запуск сервера ГУ, диагностика.
+ * Actions that used to live directly in MainActivity (UI buttons and intent commands):
+ * USB scan, bridge service start/stop, HU server start, diagnostics.
  */
 object Actions {
     private const val AA_PACKAGE = "com.google.android.projection.gearhead"
@@ -259,7 +259,7 @@ object Actions {
         if (serviceRequested) ctx.startForegroundService(Intent(ctx, BridgeService::class.java).setAction(BridgeService.ACTION_STOP))
     }
 
-    /** Самопроверка сертификатов AA и TLS без сети: результат в лог и AaState.selftest. */
+    /** Offline self-check of the AA certificates and TLS: the result goes to the log and AaState.selftest. */
     fun aaSelftest(ctx: Context) {
         val app = ctx.applicationContext
         Thread({ AaCreds.selfTest(app) }, "aa-selftest").start()
@@ -267,7 +267,7 @@ object Actions {
 
     fun transcodeTest(ctx: Context, opts: String) = TranscodeSelfCheck.run(ctx, opts)
 
-    /** Настройки Android Auto (сервер ГУ): HyperOS прячет их из системных настроек. */
+    /** Android Auto settings (head unit server): HyperOS hides them from the system settings. */
     fun openAaSettings(ctx: Context) {
         try {
             ctx.startActivity(
@@ -282,8 +282,8 @@ object Actions {
     }
 
     /**
-     * Кнопка «Открыть Android Auto» на главном экране и в онбординге: сервер ГУ включает пользователь сам
-     * (⋮ → «Вкл. сервер головного устр-ва»), поэтому только снимаем «Машина отключена» и открываем настройки AA.
+     * The "Open Android Auto" button on the home screen and in onboarding: the user turns the head unit server on (⋮ →
+     * "Start head unit server"), so only clear "Car disconnected" and open the AA settings.
      */
     fun startServerFromUi(ctx: Context) {
         HeadswapStatus.markServerRequested()
@@ -291,8 +291,9 @@ object Actions {
     }
 
     /**
-     * Ручная проба сервера ГУ («Для разработчиков»): одна попытка полным рукопожатием, итог тостом и строками SRVCHECK в лог.
-     * Только без моста и USB: проба сбивает Android Auto. На состояние главного экрана не влияет.
+     * A manual check of the head unit server ("For developers"): one attempt with a full handshake, the result as a
+     * toast and SRVCHECK lines in the log. Only without the bridge and USB: the check disturbs Android Auto. It does
+     * not affect the home screen state.
      */
     fun checkServer(ctx: Context) {
         val app = ctx.applicationContext

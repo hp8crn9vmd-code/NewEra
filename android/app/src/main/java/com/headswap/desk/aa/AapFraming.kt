@@ -3,9 +3,8 @@ package com.headswap.desk.aa
 import java.io.ByteArrayOutputStream
 
 /**
- * Кадры AAP (порт pc-headunit/aap/framing.py):
- *   [chan][flags][len BE16] ; FIRST без LAST: ещё [total BE32] ; тело = TLS-record (после handshake)
- *   или [type BE16][data] (до него). Чистая JVM-логика.
+ * AAP frames (a port of pc-headunit/aap/framing.py): [chan][flags][len BE16] ; FIRST without LAST: also [total BE32] ;
+ * body = a TLS record (after the handshake) or [type BE16][data] (before it). Pure JVM logic.
  */
 object AapFraming {
     const val FLAG_FIRST = 0x01
@@ -22,11 +21,11 @@ object AapFraming {
 
     const val CHANNEL_CONTROL = 0
 
-    /** Один TLS-record несёт до 16384 байт plaintext; сообщение больше режется на кадры такого размера. */
+    /** One TLS record carries up to 16384 bytes of plaintext; a larger message is cut into frames of that size. */
     const val MAX_FRAGMENT = 0x4000
     const val MAX_BODY = 0xFFFF
 
-    /** FIRST-кадр, который не LAST, несёт 4-байтный total. */
+    /** A FIRST frame that is not LAST carries a 4-byte total. */
     fun hasTotalSize(flags: Int) = (flags and (FLAG_FIRST or FLAG_LAST)) == FLAG_FIRST
 
     fun buildFrame(chan: Int, flags: Int, body: ByteArray, total: Int? = null): ByteArray {
@@ -47,7 +46,7 @@ object AapFraming {
         return out.toByteArray()
     }
 
-    /** Нешифрованное сообщение: [chan][flags][len = 2 + data][type BE16][data]. */
+    /** An unencrypted message: [chan][flags][len = 2 + data][type BE16][data]. */
     fun buildPlain(chan: Int, msgType: Int, data: ByteArray = ByteArray(0), flags: Int = FLAGS_PLAIN_BULK): ByteArray =
         buildFrame(chan, flags, typed(msgType, data))
 
@@ -59,7 +58,7 @@ object AapFraming {
         return b
     }
 
-    /** headunit-revived AapMessage.flags(): control-типы 1..26 на не-control канале получают 0x04. */
+    /** headunit-revived AapMessage.flags(): control types 1..26 on a non-control channel get 0x04. */
     fun controlFlagNeeded(chan: Int, msgType: Int) = chan != CHANNEL_CONTROL && msgType in 1..26
 
     fun messageFlags(chan: Int, msgType: Int) =
@@ -68,8 +67,8 @@ object AapFraming {
     class Fragment(val flags: Int, val chunk: ByteArray, val total: Int?)
 
     /**
-     * Кадры одного сообщения. Влезает - один bulk-кадр (total null). Иначе FIRST (0x09, с total),
-     * MIDDLE (0x08)* и LAST (0x0a). Каждый chunk шифруется отдельно, по порядку.
+     * The frames of one message. If it fits - one bulk frame (total null). Otherwise FIRST (0x09, with total), MIDDLE
+     * (0x08)* and LAST (0x0a). Each chunk is encrypted separately, in order.
      */
     fun splitMessage(plaintext: ByteArray, chan: Int, msgType: Int, maxFragment: Int = MAX_FRAGMENT): List<Fragment> {
         if (plaintext.size <= maxFragment) return listOf(Fragment(messageFlags(chan, msgType), plaintext, null))
@@ -95,7 +94,7 @@ object AapFraming {
         val encrypted get() = (flags and FLAG_ENCRYPTED) != 0
     }
 
-    /** Поток байт -> кадры. TCP границ не даёт, feed() принимает любые куски. */
+    /** Byte stream -> frames. TCP gives no boundaries, feed() accepts chunks of any size. */
     class Parser {
         private var buf = ByteArray(0)
         private var len = 0
@@ -131,10 +130,9 @@ object AapFraming {
     }
 
     /**
-     * Склейка расшифрованных тел FIRST/MIDDLE/LAST в целые сообщения, по каналам. push() возвращает
-     * целый plaintext ([type BE16][payload]) или null, пока серия открыта. Нарушения порядка идут в warn:
-     * одинокий MIDDLE/LAST отбрасывается, FIRST поверх открытой серии заменяет её, несовпадение
-     * размера с total возвращается как есть.
+     * Joins the decrypted bodies of FIRST/MIDDLE/LAST into whole messages, per channel. push() returns the whole
+     * plaintext ([type BE16][payload]) or null while a series is open. Order violations go to warn: a lone MIDDLE/LAST
+     * is dropped, a FIRST on top of an open series replaces it, a size that does not match total is returned as is.
      */
     class Reassembler(private val warn: (String) -> Unit = {}) {
         private val runs = HashMap<Int, ByteArrayOutputStream>()

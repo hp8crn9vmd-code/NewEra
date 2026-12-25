@@ -17,9 +17,11 @@ import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.CarPreset
 
 /**
- * Онбординг (Onboarding.dc.html) и чеклист готовности. Шаги из Readiness.STEPS; при первом запуске уже выполненные
- * (определяются автоматически или отмечены вручную) пропускаются, при повторном прохождении показываются все.
- * В конце - чеклист со статусом каждого пункта; тот же чеклист открывается из Настроек.
+ * Onboarding (Onboarding.dc.html) and the readiness checklist. The first step is mode selection, then the path depends
+ * on it (OnboardingPath): Android Auto - the old ten steps from Readiness.STEPS, own launcher - developer mode,
+ * activation and the common steps. On the first launch already completed steps (detected automatically or marked
+ * manually) are skipped, on a repeat run all are shown. At the end - a checklist with the status of each item; the same
+ * checklist opens from Settings.
  */
 class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAtChecklist: Boolean, startAt: StepId? = null) : Screen(host) {
     private val root = ctx.vbox()
@@ -29,11 +31,11 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
     private var pos = 0
     private var checklist = false
 
-    /** Шаг открыт из чеклиста: после него возвращаемся в чеклист. */
+    /** The step was opened from the checklist: return to the checklist after it. */
     private var single: StepInfo? = null
     private var shownDone = false
 
-    /** Машина, отмеченная на шаге выбора, но ещё не применённая. */
+    /** The car marked on the selection step but not yet applied. */
     private var carChoice: CarPreset? = null
 
     init {
@@ -44,7 +46,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
     }
 
     override fun onShow() {
-        // вернулись из системных настроек: статус мог измениться
+        // returned from system settings: the status may have changed
         if (checklist) render() else if (current() != null && Readiness.isDone(ctx, current()!!.id) != shownDone) render()
     }
 
@@ -58,7 +60,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
             checklist -> { ui.onboardingDone = true; return false }
             single != null -> { single = null; checklist = true; render() }
             pos > 0 -> { pos--; render() }
-            else -> { ui.onboardingDone = true; return false }      // вышли из онбординга сами: больше не навязываем
+            else -> { ui.onboardingDone = true; return false }      // the user left onboarding themselves: no longer forced
         }
         return true
     }
@@ -88,7 +90,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
         }
     }
 
-    /** Полоса «Шаг n из N» с точками. */
+    /** "Step n of N" bar with dots. */
     private fun renderProgress(s: StepInfo) {
         val c = ctx
         val all = Readiness.STEPS
@@ -114,12 +116,13 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
         renderProgress(s)
         renderTitle(s)
 
-        // прокручивается только картинка и текст, заголовок остаётся на месте
+        // only the picture and text scroll, the title stays in place
         val body = c.vbox().apply {
             addView(
                 FrameLayout(c).apply {
                     background = c.shape(c.clr(R.color.surf2), 28)
-                    // с подсказкой и на шагах с окном Android Auto макет компактнее: текст целиком виден без прокрутки
+                    // with a hint and on the steps with an Android Auto window the mock-up is more compact: the whole
+                    // text is visible without scrolling
                     val compact = s.hint != null || s.id == StepId.AA_DEV || s.id == StepId.AA_UNKNOWN
                     minimumHeight = c.dp(if (compact) 0 else 190)
                     pad(c, 20, 20, 20, 20)
@@ -127,7 +130,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
                 },
                 lp(MATCH, WRAP).margins(c, 0, 4, 0, 0),
             )
-            val text = c.vbox(10).apply { pad(c, 0, 18, 0, 36) }     // нижний отступ больше затемнения края: конец текста не тонет в fade
+            val text = c.vbox(10).apply { pad(c, 0, 18, 0, 36) }     // bottom padding larger than the edge fade: the end of the text does not drown in the fade
             if (done) text.addView(doneChip(), lp(WRAP, WRAP))
             text.addView(numberedList(s.listItems(c)), lp(MATCH, WRAP))
             s.hint?.let {
@@ -157,8 +160,8 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
     }
 
     /**
-     * Последний шаг: какая у вас машина. Выпадашка только показывает настройки машины, «Применить» пишет их (AaPrefs.applyCar),
-     * «Пропустить» (для опытных) ничего не трогает и ставит ручную отметку шага.
+     * Last step: which car you have. The dropdown only shows the car's settings, "Apply" writes them
+     * (AaPrefs.applyCar), "Skip" (for experienced users) touches nothing and sets a manual step mark.
      */
     private fun renderCar(s: StepInfo) {
         val c = ctx
@@ -203,17 +206,17 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
         root.addView(buttons, lp(MATCH, WRAP))
     }
 
-    /** Прокрутка с затемнением края: видно, что текст продолжается. */
+    /** Scrolling with an edge fade: it shows that the text continues. */
     private fun fadingScroll(content: View) = ScrollView(ctx).apply {
         overScrollMode = View.OVER_SCROLL_NEVER
         isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(ctx.dp(24))
         isVerticalScrollBarEnabled = true
-        isScrollbarFadingEnabled = true     // постоянная полоса ложится на правый край карточки-иллюстрации; хвост текста и так виден по затемнению
+        isScrollbarFadingEnabled = true     // the persistent bar lies on the right edge of the illustration card; the text tail is visible from the fade anyway
         addView(content)
     }
 
-    /** Заголовок шага под строкой «Шаг n из N»: вне прокрутки. */
+    /** Step title under the "Step n of N" line: outside the scroll. */
     private fun renderTitle(s: StepInfo) {
         val c = ctx
         root.addView(
@@ -222,7 +225,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
         )
     }
 
-    /** Пронумерованный список: кружок pri с цифрой и текст шага. */
+    /** Numbered list: a pri circle with a number and the step text. */
     private fun numberedList(items: List<String>): View {
         val c = ctx
         return c.vbox(12).apply {
@@ -267,7 +270,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
             StepId.BLUETOOTH -> Readiness.openBluetoothSettings(c)
             StepId.LOCATION -> Readiness.openLocationSettings(c)
             StepId.FIRST -> { ui.setManualDone(s.id.key, true); next() }
-            StepId.CAR -> next()      // свои кнопки в renderCar
+            StepId.CAR -> next()      // own buttons in renderCar
         }
     }
 
@@ -303,7 +306,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
             host.requestPermissions(arrayOf(p), 1)
             return
         }
-        // системный диалог уже был (или SDK < 33): включаем в настройках уведомлений приложения
+        // the system dialog has already been shown (or SDK < 33): enable in the app's notification settings
         c.startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
@@ -312,7 +315,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
     private fun requestMic() {
         val c = ctx
         if (!firstAsk(Manifest.permission.RECORD_AUDIO) && !host.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
-            Readiness.appDetails(c)     // отказано насовсем: разрешить можно только в карточке приложения
+            Readiness.appDetails(c)     // denied permanently: it can only be allowed in the app info
             return
         }
         markAsked(Manifest.permission.RECORD_AUDIO)
@@ -323,7 +326,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
 
     private fun markAsked(p: String) = ui.setManualDone("asked_$p", true)
 
-    // --- чеклист ---
+    // --- checklist ---
 
     private fun renderChecklist() {
         val c = ctx

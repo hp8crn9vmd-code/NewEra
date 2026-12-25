@@ -18,13 +18,13 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.R
 
 /**
- * Одноразовое окно «Отказ от спецвозможностей» для тех, кто обновился до 2.6.0: службы спецвозможностей больше нет,
- * сервер ГУ включают вручную. Новички узнают это из онбординга, им окно не нужно.
+ * One-time "Accessibility removal" window for those who updated to 2.6.0: the accessibility service is gone,
+ * the HU server is enabled manually. Newcomers learn this from onboarding, they do not need the window.
  */
 object UpgradeNotice {
     enum class Launch { NONE, ONBOARDING, NOTICE }
 
-    /** Обычное открытие приложения: что показать. Флаг «показано» ставится в обоих случаях (см. MainActivity). */
+    /** A normal opening of the app: what to show. The "shown" flag is set in both cases (see MainActivity). */
     fun onLaunch(onboardingDone: Boolean, noticeShown: Boolean): Launch = when {
         !onboardingDone -> Launch.ONBOARDING
         !noticeShown -> Launch.NOTICE
@@ -44,7 +44,10 @@ object UpgradeNotice {
         dialog.show()
     }
 
-    /** Поля вокруг панели: по бокам 16 dp, сверху и снизу 24 dp, чтобы на коротком экране панель не липла к краям. */
+    /**
+     * Margins around the panel: 16 dp on the sides, 24 dp top and bottom, so the panel does not stick to the edges on a
+     * short screen.
+     */
     private fun content(c: Context, dialog: Dialog): View {
         val panel = object : LinearLayout(c) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -80,7 +83,7 @@ object UpgradeNotice {
             lp(MATCH, WRAP),
         )
 
-        // Прокручивается всё содержимое, кнопка «Понятно» остаётся внизу панели, вне прокрутки.
+        // All content scrolls, the "Got it" button stays at the bottom of the panel, outside the scroll.
         val scroll = ScrollView(c).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -109,7 +112,7 @@ object UpgradeNotice {
         )
     }
 
-    /** Блок «Плюсы» / «Минусы»; withNotif = под последним пунктом картинка-карточка уведомления. */
+    /** "Pros" / "Cons" block; withNotif = a notification card picture under the last item. */
     private fun section(c: Context, head: Int, fg: Int, bg: Int, icon: Int, items: List<Int>, withNotif: Boolean): View {
         val box = c.vbox(6)
         box.addView(
@@ -142,7 +145,7 @@ object UpgradeNotice {
         }
     }
 
-    /** Картинка: карточка уведомления «Android Auto Developer» в шторке. Только для вида, нажатий нет. */
+    /** Picture: the "Android Auto Developer" notification card in the shade. For show only, no taps. */
     private fun notifCard(c: Context): View {
         val night = c.isNight
         val title = if (night) Color.WHITE else Color.parseColor("#1B1B1B")
@@ -166,7 +169,7 @@ object UpgradeNotice {
                 lp(0, WRAP, 1f),
             )
         }
-        // Запас под тень: иначе её обрежет прокрутка.
+        // Room for the shadow: otherwise the scroll clips it.
         return FrameLayout(c).apply {
             clipChildren = false
             pad(c, 3, 2, 3, 6)

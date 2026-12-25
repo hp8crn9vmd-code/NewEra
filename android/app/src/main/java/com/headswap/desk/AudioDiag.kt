@@ -11,9 +11,9 @@ import android.os.Handler
 import android.os.Looper
 
 /**
- * Диагностика звука телефона в логе (префикс AUDIO): выходные устройства (A2DP/SCO/USB...) и активные плееры.
- * Без разрешений: BLUETOOTH_CONNECT не нужен, видны только аудио-маршруты. Нужна, чтобы понять, кто и куда играет
- * при автоплее по BT (Mazda CX-5).
+ * Phone audio diagnostics in the log (prefix AUDIO): output devices (A2DP/SCO/USB...) and active players.
+ * No permissions: BLUETOOTH_CONNECT is not needed, only audio routes are visible. Needed to understand who plays where
+ * during BT autoplay (Mazda CX-5).
  */
 class AudioDiag {
     private var am: AudioManager? = null

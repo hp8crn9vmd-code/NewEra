@@ -15,7 +15,10 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.R
 import com.headswap.desk.aa.AaPrefs
 
-/** Всё, что надо включить перед поездкой: порядок, тексты, автоопределение «уже сделано». Общее для онбординга и чеклиста. */
+/**
+ * Everything to enable before a trip: order, texts, "already done" autodetection. Shared by onboarding and the
+ * checklist.
+ */
 enum class StepId(val key: String) {
     AA_DEV("aa_dev"),
     AA_UNKNOWN("aa_unknown"),
@@ -27,13 +30,14 @@ enum class StepId(val key: String) {
     LOCATION("location"),
     FIRST("first"),
 
-    /** Выбор машины: проверенные сообществом настройки (CarPreset). Последний шаг; опытные пропускают. */
+    /** Car selection: community-verified settings (CarPreset). The last step; experienced users skip it. */
     CAR("car"),
 }
 
 /**
- * Тексты шага - id ресурсов (hint/extra могут отсутствовать). Тело шага - либо пронумерованный список (string-array [list]),
- * либо абзац ([body], шаг выбора машины). В строки превращает UI: ctx.getString, список - через [listItems].
+ * Step texts - resource ids (hint/extra may be missing). The step body is either a numbered list (string-array [list]),
+ * or a paragraph ([body], car selection step). Turned into strings by the UI: ctx.getString, the list - via
+ * [listItems].
  */
 class StepInfo(
     val id: StepId,
@@ -44,10 +48,10 @@ class StepInfo(
     val primary: Int,
     val extra: Int?,
     val skip: Int,
-    /** Короткое название для чеклиста. */
+    /** Short name for the checklist. */
     val short: Int,
 ) {
-    /** Пункты списка; на шаге фона пункты про «Автозапуск» (3-4) есть только на Xiaomi. */
+    /** List items; on the background step the "Autostart" items (3-4) exist only on Xiaomi. */
     fun listItems(ctx: Context, xiaomi: Boolean = Readiness.isXiaomi()): List<String> {
         val all = list?.let { ctx.resources.getStringArray(it).toList() } ?: return emptyList()
         return if (id == StepId.BACKGROUND && !xiaomi) all.take(2) else all
@@ -105,13 +109,13 @@ object Readiness {
         return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")
     }
 
-    /** true/false - определено автоматически; null - определить нельзя (только ручная отметка «Уже сделано»). */
+    /** true/false - detected automatically; null - cannot be detected (only a manual "Already done" mark). */
     fun auto(ctx: Context, id: StepId): Boolean? = when (id) {
         StepId.NOTIF -> ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         StepId.MIC -> ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         StepId.BACKGROUND -> batteryOk(ctx)
-        StepId.CAR -> if (AaPrefs(ctx).carPreset != null) true else null      // пропуск - ручная отметка
+        StepId.CAR -> if (AaPrefs(ctx).carPreset != null) true else null      // skip - manual mark
         StepId.LOCATION -> try {
             ctx.getSystemService(LocationManager::class.java).isLocationEnabled
         } catch (_: Exception) {
@@ -123,14 +127,17 @@ object Readiness {
     fun batteryOk(ctx: Context): Boolean =
         ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
 
-    /** Выполнено: автоопределение, а где его нет - ручная отметка. Фон на Xiaomi требует ещё и ручной отметки. */
+    /**
+     * Completed: autodetection, and where there is none - a manual mark. Background on Xiaomi also requires a manual
+     * mark.
+     */
     fun isDone(ctx: Context, id: StepId): Boolean {
         val ui = UiPrefs(ctx)
         if (id == StepId.BACKGROUND) return batteryOk(ctx) && (!isXiaomi() || ui.isManualDone(id.key))
         return auto(ctx, id) ?: ui.isManualDone(id.key)
     }
 
-    // --- действия кнопок ---
+    // --- button actions ---
 
     fun appDetails(ctx: Context) {
         ctx.startActivity(
@@ -139,7 +146,7 @@ object Readiness {
         )
     }
 
-    /** Автозапуск Xiaomi (Безопасность); не вышло - карточка приложения. */
+    /** Xiaomi Autostart (Security); failing that - the app info. */
     fun openXiaomiAutostart(ctx: Context) {
         try {
             ctx.startActivity(

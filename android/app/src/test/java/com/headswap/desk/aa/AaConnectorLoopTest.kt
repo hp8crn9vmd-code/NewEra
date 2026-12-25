@@ -8,7 +8,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Цикл коннектора: повтор при недоступном сервере ГУ и растущие паузы после голых EOF (h224). */
+/** The connector loop: retry when the head unit server is unavailable, and growing pauses after bare EOFs (h224). */
 class AaConnectorLoopTest {
     private val events = CopyOnWriteArrayList<String>()
     private val logs = CopyOnWriteArrayList<String>()
@@ -65,7 +65,8 @@ class AaConnectorLoopTest {
 
     @Test
     fun bareEofKeepsReconnectingWithGrowingPauses() {
-        // «сервер» принимает и сразу закрывает: connect+EOF без сессии (h224). Счётчик растёт, переподключение идёт.
+        // The "server" accepts and closes at once: connect+EOF without a session (h224). The counter grows,
+        // reconnecting continues.
         val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
         server.use {
             Thread {

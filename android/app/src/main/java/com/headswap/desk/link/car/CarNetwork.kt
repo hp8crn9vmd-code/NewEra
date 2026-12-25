@@ -13,7 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import com.headswap.desk.link.diag.WLog
 
-/** Состояние запроса сети машины (в отчёте как [label]). */
+/** The state of the car network request (in the report as [label]). */
 enum class CarNetState(val label: String) {
     IDLE("idle"),
     REQUESTING("requesting"),
@@ -22,13 +22,12 @@ enum class CarNetState(val label: String) {
 }
 
 /**
- * Вход телефона в Wi-Fi машины через WifiNetworkSpecifier: локальная сеть без интернета, интернет остаётся на основной
- * сети (bindProcessToNetwork не используем). Колбэки приходят на главной нити. Запрос держится, пока не вызван [release]
- * (или сеть не пропала: тогда [state] сбрасывается в IDLE и вызывающий решает, просить ли заново).
- * Первая попытка WPA2, при отказе с паролем - одна повторная WPA3; без пароля сеть открытая.
- * SSID и пароль в WL не попадают, из исключений в лог идёт только имя класса.
- *
- * [onState] - зеркало состояния для отчёта: пишет только экземпляр сервиса, проверка из настроек его не передаёт.
+ * The phone joins the car's Wi-Fi through WifiNetworkSpecifier: a local network without internet, the internet stays on
+ * the main network (bindProcessToNetwork is not used). Callbacks arrive on the main thread. The request is held until
+ * [release] is called (or the network is lost: then [state] resets to IDLE and the caller decides whether to ask
+ * again). The first attempt is WPA2, on a refusal with a password one more with WPA3; without a password the network is
+ * open. SSID and password do not reach WL, only the class name of an exception goes to the log. [onState] mirrors the
+ * state for the report: only the service's instance writes it, the check from settings does not pass it.
  */
 class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) {
     private val app = ctx.applicationContext
@@ -41,11 +40,14 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
             onState(v)
         }
 
-    /** Сеть машины, пока [state] == AVAILABLE. */
+    /** The car network while [state] == AVAILABLE. */
     @Volatile var current: Network? = null
         private set
 
-    /** Интерфейс сети машины (wlan0/wlan1): по нему отбираем адреса для маяка. Известен вместе с [current]. */
+    /**
+     * The car network interface (wlan0/wlan1): addresses for the beacon are picked by it. Known together with
+     * [current].
+     */
     @Volatile var ifaceName: String? = null
         private set
 
@@ -63,8 +65,9 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
     )
 
     /**
-     * Запросить сеть. Уже просим или получили - ничего не делаем. [onAvailable] зовётся, когда известны и сеть, и имя
-     * интерфейса; [onUnavailable] - сеть не нашлась, отказ в диалоге или ошибка запроса (reason - короткий код).
+     * Request the network. Already asking or got it - do nothing. [onAvailable] is called when both the network and the
+     * interface name are known; [onUnavailable] - the network was not found, refused in the dialog or the request
+     * failed (reason - a short code).
      */
     fun request(
         ssid: String,
@@ -80,10 +83,10 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
         start(Params(ssid, pass, timeoutMs, onAvailable, onUnavailable, onLost), Sec.entries.first { it.label == first })
     }
 
-    /** Удачная защита из [CarWifi], если просим именно сохранённую сеть машины. */
+    /** The working security from [CarWifi], if we request the saved car network specifically. */
     private fun rememberedSec(ssid: String): String? = CarWifi(app).let { if (it.ssid == ssid) it.sec else null }
 
-    /** Снять запрос (и сеть, если её держал только он). Можно звать сколько угодно раз. */
+    /** Drop the request (and the network, if only it held it). Can be called any number of times. */
     fun release(why: String) {
         val c = cb
         cb = null
@@ -110,7 +113,7 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .setNetworkSpecifier(spec)
                 .build()
-        } catch (e: Exception) {      // длина SSID, короткий пароль: message может содержать SSID, в лог только класс
+        } catch (e: Exception) {      // SSID length, short password: the message may contain the SSID, only the class goes to the log
             cb = null
             fail(p, sec, e.javaClass.simpleName)
             return
@@ -139,7 +142,7 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
         private var net: Network? = null
         private var ready = false
 
-        /** Колбэк прошлой попытки или уже снятый запрос. */
+        /** A callback of a previous attempt or an already dropped request. */
         private fun stale() = cb !== this
 
         fun unregister() {
@@ -147,7 +150,7 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
             registered = false
             try {
                 cm.unregisterNetworkCallback(this)
-            } catch (_: IllegalArgumentException) {      // таймаут: система регистрацию уже сняла
+            } catch (_: IllegalArgumentException) {      // timeout: the system has already removed the registration
             }
         }
 
@@ -155,7 +158,7 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
             if (!stale()) net = network
         }
 
-        /** Имя интерфейса берём отсюда: в onAvailable LinkProperties ещё нет. */
+        /** The interface name is taken from here: LinkProperties are not there yet in onAvailable. */
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
             if (stale() || ready || network != net) return
             val name = linkProperties.interfaceName ?: return
@@ -174,7 +177,7 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
             unregister()
             WLog.ev(NET, "car-unavailable", "sec" to sec.label)
             if (CarSecPolicy.retryWpa3(rememberedSec(p.ssid), sec.label, p.pass.isNotEmpty())) {
-                start(p, Sec.WPA3)      // сеть могла быть WPA3: одна повторная попытка
+                start(p, Sec.WPA3)      // the network may have been WPA3: one retry
                 return
             }
             cb = null

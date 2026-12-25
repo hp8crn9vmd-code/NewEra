@@ -28,15 +28,15 @@ class HomeLogicTest {
 
     @Test
     fun checkingWhileAutoProbeRuns() {
-        // проба при открытии идёт, итога ещё нет: не «Проверьте», а «Проверяю», без кнопок
+        // the check on opening is running, no result yet: not "Check" but "Checking", without buttons
         val s = HomeLogic.compute(inp(checking = true))
         assertEquals(UiText.res(R.string.home_title_checking), s.title)
         assertEquals(StageState.ACTIVE to UiText.res(R.string.home_stage_checking), s.stages[0].second)
         assertEquals(null, s.primary)
-        // прошлый итог пробы важнее: пока идёт повторная, экран не мигает
+        // the previous check result matters more: while a repeated one runs, the screen does not flicker
         assertEquals(UiText.res(R.string.home_title_ready), HomeLogic.compute(inp(checking = true, serverRunning = true)).title)
         assertEquals(Phase.OFF, HomeLogic.compute(inp(checking = true, serverRunning = false)).phase)
-        // мост важнее пробы
+        // the bridge matters more than the check
         assertEquals(Phase.WAITING, HomeLogic.compute(inp(checking = true, running = true, status = "bridge: waiting for cable")).phase)
     }
 
@@ -51,12 +51,13 @@ class HomeLogicTest {
 
     @Test
     fun offWhenNothingStarted() {
-        // проба получила отказ: точно не запущен
+        // the check got a refusal: definitely not running
         val s = HomeLogic.compute(inp(serverRunning = false))
         assertEquals(Phase.OFF, s.phase)
         assertEquals(PrimaryAction.START_SERVER, s.primary)
         assertEquals(StageState.TODO, s.stages[0].second.first)
-        // сервер ГУ включает пользователь: янтарный тон (не warn), заголовок-призыв и блок из трёх пунктов
+        // the user turns the head unit server on: an amber tone (not warn), a call-to-action title and a block of three
+        // points
         assertEquals(Tone.PRI, s.tone)
         assertEquals(UiText.res(R.string.home_title_off), s.title)
         assertEquals(UiText.res(R.string.home_sub_start_chain), s.sub)
@@ -73,7 +74,7 @@ class HomeLogicTest {
 
     @Test
     fun unknownWhenProbeGaveNoAnswer() {
-        // проба не дала ответа (сбой или ещё не было): не утверждаем ни «запущен», ни «не запущен»
+        // the check gave no answer (a failure or none yet): claim neither "running" nor "not running"
         val s = HomeLogic.compute(inp(serverRunning = null))
         assertEquals(Phase.OFF, s.phase)
         assertEquals(Tone.PRI, s.tone)
@@ -89,17 +90,17 @@ class HomeLogicTest {
 
     @Test
     fun parkedTextDependsOnServerProbe() {
-        // проба после поездки подтверждает сервер: прежний текст про фон
+        // a check after the trip confirms the server: the previous text about the background
         val up = HomeLogic.compute(inp(ended = true, serverRunning = true))
         assertEquals(Phase.PARKED, up.phase)
         assertEquals(UiText.res(R.string.home_sub_parked), up.sub)
         assertEquals(UiText.res(R.string.notif_parked), up.notifText)
-        // проба не дала ответа: нейтральный текст
+        // the check gave no answer: a neutral text
         val unknown = HomeLogic.compute(inp(ended = true, serverRunning = null))
         assertEquals(Phase.PARKED, unknown.phase)
         assertEquals(UiText.res(R.string.home_sub_parked_unknown), unknown.sub)
         assertEquals(UiText.res(R.string.notif_parked_unknown), unknown.notifText)
-        // сервер остановили: «Запустите сервер ГУ»
+        // the server was stopped: "Start the head unit server"
         val down = HomeLogic.compute(inp(ended = true, serverRunning = false))
         assertEquals(Phase.OFF, down.phase)
         assertEquals(UiText.res(R.string.home_title_off), down.title)
@@ -111,7 +112,7 @@ class HomeLogicTest {
         val up = HomeLogic.compute(inp(running = true, status = status, protocol = true, serverRunning = true))
         assertEquals(Phase.WAITING, up.phase)
         assertEquals(UiText.res(R.string.home_title_connecting), up.title)
-        // без итога пробы прежнее «Запустите сервер ГУ»
+        // without a check result the previous "Start the head unit server"
         val unknown = HomeLogic.compute(inp(running = true, status = status, protocol = true, serverRunning = null))
         assertEquals(Phase.OFF, unknown.phase)
         assertEquals(UiText.res(R.string.home_title_off), unknown.title)
@@ -120,20 +121,21 @@ class HomeLogicTest {
     @Test
     fun freshRefusalOnWorkedServerIsStartServerImmediately() {
         val status = "bridge: waiting for head unit server in AA"
-        // свежий старт моста: отказ не в окне после закрытия своей сессии - сервер не запущен, ждать нечего
+        // a fresh start of the bridge: the refusal is outside the window after our session closed - the server is not
+        // running, there is nothing to wait for
         val fresh = HomeLogic.compute(inp(running = true, status = status, protocol = true, worked = true, refusedFresh = true, refusedMs = 500))
         assertEquals(Phase.OFF, fresh.phase)
         assertEquals(UiText.res(R.string.home_title_off), fresh.title)
         assertEquals(PrimaryAction.START_SERVER, fresh.primary)
-        // сразу после закрытия своей сессии отказ норма: «Подключаюсь»
+        // right after our own session closed a refusal is normal: "Connecting"
         val afterBye = HomeLogic.compute(inp(running = true, status = status, protocol = true, worked = true, refusedFresh = false, refusedMs = 500))
         assertEquals(Phase.WAITING, afterBye.phase)
         assertEquals(UiText.res(R.string.home_title_connecting), afterBye.title)
-        // проба сказала «отказ»: просим запустить, даже внутри окна
+        // the check said "refused": ask to start it, even within the window
         val stopped = HomeLogic.compute(inp(running = true, status = status, protocol = true, worked = true, serverRunning = false, refusedFresh = false, refusedMs = 500))
         assertEquals(Phase.OFF, stopped.phase)
         assertEquals(UiText.res(R.string.home_title_off), stopped.title)
-        // проба сказала «запущен»: свежесть отказа не важна
+        // the check said "running": the freshness of the refusal does not matter
         val running = HomeLogic.compute(inp(running = true, status = status, protocol = true, worked = true, serverRunning = true, refusedFresh = true))
         assertEquals(Phase.WAITING, running.phase)
     }
@@ -176,7 +178,8 @@ class HomeLogicTest {
 
     @Test
     fun parkedAfterSessionEnded() {
-        // мост сам штатно закрыл установленную сессию: «Машина отключена», сервер ГУ в фоне «работает», без «проверяю» и кнопок
+        // the bridge itself properly closed an established session: "Car disconnected", the head unit server "is
+        // running" in the background, without "checking" and buttons
         val s = HomeLogic.compute(inp(ended = true, serverRunning = true))
         assertEquals(Phase.PARKED, s.phase)
         assertEquals(Tone.PRI, s.tone)
@@ -190,7 +193,7 @@ class HomeLogicTest {
         assertEquals(StageState.PEND, s.stages[1].second.first)
         assertEquals(UiText.res(R.string.home_stage_hu_parked), s.stages[1].second.second)
         assertEquals(UiText.res(R.string.notif_parked), s.notifText)
-        // отказы и зависания прошлых подключений PARKED не меняют: SERVER_DOWN только при живом мосте
+        // refusals and hangs of past connections do not change PARKED: SERVER_DOWN only with a live bridge
         val stale = HomeLogic.compute(inp(ended = true, serverRunning = true, refusedMs = 60_000, hangs = 3, worked = true))
         assertEquals(Phase.PARKED, stale.phase)
     }
@@ -209,7 +212,8 @@ class HomeLogicTest {
         assertEquals(true, s.logLink)
         assertEquals(UiText.res(R.string.home_title_server_down), s.notifTitle)
         assertEquals(UiText.res(R.string.notif_server_down), s.notifText)
-        // короткий отказ (~6 с после ByeBye) норма: обычное «Подключаюсь», без красного и без «Запустите сервер ГУ»
+        // a short refusal (~6 s after ByeBye) is normal: the usual "Connecting", no red and no "Start the head unit
+        // server"
         val short = HomeLogic.compute(inp(running = true, status = status, protocol = true, refusedMs = HomeLogic.REFUSED_DOWN_MS - 1, worked = true))
         assertEquals(Phase.WAITING, short.phase)
         assertEquals(false, short.showChain)
@@ -222,7 +226,7 @@ class HomeLogicTest {
         assertEquals(Phase.ERROR, s.phase)
         assertEquals(UiText.res(R.string.home_title_server_down), s.title)
         assertEquals(UiText.res(R.string.notif_server_down), s.notifText)
-        // одно зависание ещё не вывод: обычное «Подключаюсь»
+        // a single hang is not a conclusion yet: the usual "Connecting"
         val one = HomeLogic.compute(inp(running = true, status = status, protocol = true, hangs = 1, worked = true))
         assertEquals(Phase.WAITING, one.phase)
         assertEquals(UiText.res(R.string.home_title_connecting), one.title)
@@ -230,7 +234,8 @@ class HomeLogicTest {
 
     @Test
     fun serverDownNeedsEvidenceThatItWasUp() {
-        // новичок: сервер ни разу не работал, длинный отказ и зависания не дают красного - прежнее «Запустите сервер ГУ»
+        // a newcomer: the server has never worked, a long refusal and hangs do not turn it red - the previous "Start
+        // the head unit server"
         val fresh = HomeLogic.compute(inp(running = true, status = "bridge: waiting for head unit server in AA", refusedMs = 60_000))
         assertEquals(Phase.OFF, fresh.phase)
         assertEquals(UiText.res(R.string.home_title_off), fresh.title)
@@ -240,12 +245,12 @@ class HomeLogicTest {
 
     @Test
     fun serverDownOnlyWhileBridgeAttemptsAndNotOnceConnected() {
-        // моста нет (кабеля нет): прошлые отказы ничего не значат
+        // no bridge (no cable): past refusals mean nothing
         assertEquals(Phase.OFF, HomeLogic.compute(inp(serverRunning = false, refusedMs = 60_000, hangs = 3, worked = true)).phase)
-        // сессия идёт: обычное «Всё работает», даже если счётчики ещё не обнулились
+        // a session is running: the usual "Everything works", even if the counters have not been reset yet
         val connected = HomeLogic.compute(inp(running = true, status = "bridge: AA -> CarLife", refusedMs = 60_000, hangs = 3, worked = true))
         assertEquals(Phase.CONNECTED, connected.phase)
-        // обрыв USB: grace держит сессию, отказов нет
+        // USB drop: grace keeps the session, there are no refusals
         val grace = HomeLogic.compute(inp(running = true, status = "bridge: USB lost, AA kept alive for 8 s", refusedMs = 60_000, worked = true))
         assertEquals(Phase.RECONNECTING, grace.phase)
     }

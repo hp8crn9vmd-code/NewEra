@@ -8,9 +8,9 @@ import android.os.LocaleList
 import java.util.Locale
 
 /**
- * Язык интерфейса приложения: «system» (по умолчанию), «en» или «ru».
- * Android 13+: системный per-app язык (LocaleManager, виден и в системных настройках, см. res/xml/locales_config.xml).
- * Android 10–12: выбор хранится в prefs, контексты activity/сервисов оборачиваются через [wrap] в attachBaseContext.
+ * App interface language: "system" (default), "en" or "ru". Android 13+: the system per-app language (LocaleManager,
+ * also visible in system settings, see res/xml/locales_config.xml). Android 10–12: the choice is stored in prefs,
+ * activity/service contexts are wrapped with [wrap] in attachBaseContext.
  */
 object AppLocale {
     const val SYSTEM = "system"
@@ -19,7 +19,10 @@ object AppLocale {
     private const val PREFS = "app_locale"
     private const val KEY = "tag"
 
-    /** Текущий выбор: на 33+ из LocaleManager (его могли сменить в системных настройках), ниже из prefs. */
+    /**
+     * The current choice: on 33+ from LocaleManager (it may have been changed in system settings), below that from
+     * prefs.
+     */
     fun get(ctx: Context): String {
         if (Build.VERSION.SDK_INT >= 33) {
             val list = ctx.getSystemService(LocaleManager::class.java).applicationLocales
@@ -29,7 +32,7 @@ object AppLocale {
         return stored(ctx)
     }
 
-    /** Сменить язык. На 33+ система сама пересоздаёт activity; ниже вызывающий делает recreate(). */
+    /** Change the language. On 33+ the system recreates the activity itself; below that the caller calls recreate(). */
     fun set(ctx: Context, tag: String) {
         val t = if (tag in TAGS) tag else SYSTEM
         if (Build.VERSION.SDK_INT >= 33) {
@@ -39,15 +42,15 @@ object AppLocale {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, t).apply()
     }
 
-    /** Нужен ли ручной recreate() после [set]. */
+    /** Whether a manual recreate() is needed after [set]. */
     val needsRecreate: Boolean get() = Build.VERSION.SDK_INT < 33
 
     private fun stored(ctx: Context): String =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, SYSTEM) ?: SYSTEM
 
     /**
-     * Контекст с выбранным языком для Android 10–12 (на 33+ система уже подставила per-app язык, возвращается как есть).
-     * Использовать в attachBaseContext и там, где строки берутся из applicationContext.
+     * A context with the chosen language for Android 10–12 (on 33+ the system has already applied the per-app language,
+     * returned as is). Use in attachBaseContext and wherever strings come from applicationContext.
      */
     fun wrap(base: Context): Context {
         if (Build.VERSION.SDK_INT >= 33) return base

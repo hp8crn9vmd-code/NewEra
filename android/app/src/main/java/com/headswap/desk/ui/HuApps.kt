@@ -10,33 +10,39 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.R
 
 /**
- * Чужие приложения, которые Android Auto показывает на «dev-ГУ» (Headswap представляется как Desktop Head Unit,
- * в AA включены «Неизвестные источники»). Установленные находим сами (HuApps.detect), каталог - только рекомендации
- * со ссылкой на релизы. Ничего не скачиваем и не ставим сами.
- * Пакет каталога должен быть и в `<queries>` манифеста, иначе на API 30+ его не видно (остальные находит `<intent>` там же).
+ * Third-party apps that Android Auto shows on a "developer HU" (Headswap presents itself as Desktop Head Unit, AA has
+ * "Unknown sources" on). Installed ones are found automatically (HuApps.detect), the catalog is only recommendations
+ * with a link to the releases. Nothing is downloaded or installed by us. A catalog package must also be in the manifest
+ * `<queries>`, otherwise it is not visible on API 30+ (the `<intent>` there finds the rest).
  */
 class HuApp(
     val name: String,
     val pkg: String,
     val url: String,
     val descRes: Int,
-    /** Строка-требование («Нужен Android 15+») или null. */
+    /** The requirement line ("Needs Android 15+") or null. */
     val reqRes: Int? = null,
-    /** Минимальный SDK_INT телефона; 0 - без ограничения. */
+    /** The phone's minimum SDK_INT; 0 - no restriction. */
     val minSdk: Int = 0,
 )
 
-/** Что показать про приложение: стоит ли оно и пойдёт ли на этом телефоне. */
+/** What to show about an app: whether it is installed and whether it will run on this phone. */
 data class HuAppStatus(val installed: Boolean, val unsupported: Boolean)
 
-/** Кандидат из запросов к PackageManager: пакет, системный ли он и кто его поставил (null - adb, браузер, пакетный установщик). */
+/**
+ * A candidate from the PackageManager queries: the package, whether it is a system one and who installed it (null -
+ * adb, a browser, the package installer).
+ */
 data class AppCandidate(val pkg: String, val isSystem: Boolean, val installer: String?)
 
-/** Итог отбора: пакеты для «Установлено на телефоне» (порядок обнаружения) и записи каталога для «Рекомендуем». */
+/**
+ * The selection result: packages for "Installed on the phone" (in order of discovery) and catalog entries for
+ * "Recommended".
+ */
 class AppsSelection(val installed: List<String>, val recommended: List<HuApp>)
 
 object HuApps {
-    /** Приложения из Play Android Auto показывает и так, их не перечисляем. */
+    /** Android Auto shows apps from Play anyway, so they are not listed. */
     const val PLAY_INSTALLER = "com.android.vending"
 
     private const val CATEGORY_PROJECTION = "com.google.android.gms.car.category.CATEGORY_PROJECTION"
@@ -59,13 +65,14 @@ object HuApps {
         ),
     )
 
-    /** Чистая логика статуса: проверка установки и SDK_INT приходят снаружи (в тестах - фейки). */
+    /** Pure status logic: the installation check and SDK_INT come from outside (fakes in tests). */
     fun status(app: HuApp, isInstalled: (String) -> Boolean, sdkInt: Int): HuAppStatus =
         HuAppStatus(isInstalled(app.pkg), sdkInt < app.minSdk)
 
     /**
-     * Чистая логика отбора, без Android. В «Установлено» попадает кандидат, который не мы сами, не системный и не из Play;
-     * плюс всё из каталога, что стоит на телефоне (даже если запросы его не нашли). В «Рекомендуем» - каталожное, чего нет.
+     * Pure selection logic, without Android. "Installed" gets a candidate that is not ourselves, not a system app and
+     * not from Play, plus everything from the catalog that is on the phone (even if the queries did not find it).
+     * "Recommended" gets the catalog apps that are missing.
      */
     fun select(
         candidates: List<AppCandidate>,
@@ -82,7 +89,9 @@ object HuApps {
         return AppsSelection(installed.toList(), catalog.filter { it.pkg !in installed })
     }
 
-    /** Ищем приложения для AA на телефоне: сервисы-плееры (CATEGORY_PROJECTION) и полноэкранные activity (CAR_LAUNCHER). */
+    /**
+     * Looks for AA apps on the phone: player services (CATEGORY_PROJECTION) and full-screen activities (CAR_LAUNCHER).
+     */
     fun detect(ctx: Context): AppsSelection =
         select(scan(ctx.packageManager), ctx.packageName, CATALOG) { isInstalled(ctx, it) }
 
@@ -131,7 +140,7 @@ object HuApps {
 
     fun status(ctx: Context, app: HuApp): HuAppStatus = status(app, { isInstalled(ctx, it) }, Build.VERSION.SDK_INT)
 
-    /** Intent запуска или null: у приложения может не быть своей иконки (тогда кнопку «Открыть» не показываем). */
+    /** The launch Intent or null: an app may have no icon of its own (then the "Open" button is not shown). */
     fun launchIntent(ctx: Context, pkg: String): Intent? =
         ctx.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 

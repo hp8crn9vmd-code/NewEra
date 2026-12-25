@@ -17,12 +17,12 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * AA H.264 -> MediaCodec без Surface -> YUV в память. Кадры идут в декодер в исходном виде (до правки frame_num).
- * Потерянный кадр (очередь полна, ошибка кодека) ломает опорную картинку, поэтому после потери до следующего IDR от AA
- * ничего не подаётся и не отдаётся. Картинка нужна кодированного размера: строки за кропом SPS тоже опорные, а декодер
- * (Qualcomm, AA 1920x1080 = 1088 строк с кропом 8) отдаёт только видимые. Поэтому декодер получает SPS без кропа, и в
- * CODEC_CONFIG, и внутри IDR от AA. Не вышло скопировать кадр целиком - вставка невозможна: мосту один раз
- * [RefPictureSink.onRefUnavailable], декодер останавливается.
+ * AA H.264 -> MediaCodec without a Surface -> YUV into memory. Frames go to the decoder in their original form (before
+ * frame_num is edited). A lost frame (full queue, codec error) breaks the reference picture, so after a loss nothing is
+ * fed or delivered until the next IDR from AA. The picture must have the coded size: the rows beyond the SPS crop are
+ * reference rows too, but a decoder (Qualcomm, AA 1920x1080 = 1088 rows with a crop of 8) gives only the visible ones.
+ * So the decoder gets an SPS without crop, both in CODEC_CONFIG and inside an IDR from AA. If the whole frame could not
+ * be copied, splicing is impossible: the bridge gets [RefPictureSink.onRefUnavailable] once and the decoder stops.
  */
 class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> Unit) : RefPictureDecoder {
     private sealed class Item {
@@ -34,7 +34,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
     private val queue = LinkedBlockingQueue<Item>(QUEUE)
     @Volatile private var running = true
 
-    // только нить декодера
+    // decoder thread only
     private var codec: MediaCodec? = null
     private var codecCfg: ByteArray? = null
     private var sps: ByteArray? = null
@@ -47,7 +47,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
     private var formatLogged = false
 
     init {
-        Thread({ loop() }, "aa-ref-dec").start()      // после полей: нить читает их сразу
+        Thread({ loop() }, "aa-ref-dec").start()      // after the fields: the thread reads them at once
     }
 
     override fun feedConfig(annexB: ByteArray) {
@@ -65,7 +65,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         queue.offer(Item.Stop)
     }
 
-    /** С чужой нити: очередь чистится, нить декодера увидит Lost и будет ждать IDR. */
+    /** From another thread: the queue is cleared, the decoder thread will see Lost and wait for an IDR. */
     private fun lose(why: String) {
         queue.clear()
         queue.offer(Item.Frame(LOST, -1))
@@ -117,8 +117,9 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             needIdr = false
         }
         val c = codec ?: return
-        // Декодер иногда замирает на десятки-сотни мс (realme h588). Сброс до IDR от AA - это до минуты без своего IDR,
-        // поэтому ждём буфер, разгружая выход; кадры AA тем временем копятся в очереди
+        // The decoder sometimes freezes for tens to hundreds of ms (realme h588). A reset until an IDR from AA means up
+        // to a minute without an own IDR, so wait for a buffer while draining the output; meanwhile AA frames
+        // accumulate in the queue
         val t0 = System.nanoTime()
         var idx = c.dequeueInputBuffer(INPUT_WAIT_US)
         while (idx < 0 && running && System.nanoTime() - t0 < INPUT_GIVEUP_NS) {
@@ -144,7 +145,10 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         c.queueInputBuffer(idx, 0, data.size, f.seq, 0)
     }
 
-    /** SPS в кадре или конфиге - без кропа (P-кадры AA SPS не несут). Не разобрался - как есть: копия кадра тогда не выйдет. */
+    /**
+     * The SPS in a frame or config - without crop (AA P-frames carry no SPS). If it could not be parsed - as is: then
+     * the frame copy will not work.
+     */
     private fun uncropped(au: ByteArray): ByteArray = SpsCrop.mapSps(AnnexB.normalize(au)) { sps ->
         try {
             SpsCrop.uncrop(sps)
@@ -172,8 +176,8 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1024 * 1024)
             if (Build.VERSION.SDK_INT >= 30) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-            // Qualcomm без них держит последний кадр до следующего входа (realme h588): на статичном экране AA молчит, картинки нет.
-            // Чужой декодер незнакомые ключи пропускает
+            // Without them Qualcomm holds the last frame until the next input (realme h588): on a static screen AA is
+            // silent and there is no picture. Another vendor's decoder ignores unknown keys
             for (k in QTI_LOW_LATENCY) f.setInteger(k, 1)
             val c = MediaCodec.createDecoderByType(MIME)
             try {
@@ -223,7 +227,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         }
     }
 
-    /** Image YUV_420_888 -> I420 кодированного размера; null - в буфере меньше строк, чем в кодированном кадре. */
+    /** Image YUV_420_888 -> I420 of the coded size; null - the buffer has fewer rows than the coded frame. */
     private fun copy(img: Image): IdrSplice.Picture? {
         val p = pic?.takeIf { it.width == codedW && it.height == codedH }
             ?: IdrSplice.Picture(codedW, codedH, ByteArray(codedW * codedH), ByteArray(codedW * codedH / 4), ByteArray(codedW * codedH / 4)).also { pic = it }
@@ -233,7 +237,8 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             copyPlane(pl[1], codedW / 2, codedH / 2, p.u) &&
             copyPlane(pl[2], codedW / 2, codedH / 2, p.v)
         if (!ok) {
-            // вставка до конца AA-сессии невозможна: мост перестаёт ждать картинки, декодер больше не нужен
+            // splicing is impossible until the end of the AA session: the bridge stops waiting for pictures, the
+            // decoder is no longer needed
             failed = true
             running = false
             sink.onRefUnavailable("вывод декодера ${img.width}x${img.height} (format ${img.format}) не покрывает кодированный кадр ${codedW}x$codedH")
@@ -281,7 +286,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         private val QTI_LOW_LATENCY = listOf("vendor.qti-ext-dec-low-latency.enable", "vendor.qti-ext-dec-picture-order.enable")
         private const val QUEUE = 120
         private const val INPUT_WAIT_US = 50_000L
-        private const val INPUT_GIVEUP_NS = 2_000_000_000L   // дольше - очередь (120 кадров, ~4 с) всё равно переполнится
+        private const val INPUT_GIVEUP_NS = 2_000_000_000L   // any longer and the queue (120 frames, ~4 s) would overflow anyway
         private const val INPUT_SLOW_LOG_MS = 200L
         private val LOST = ByteArray(0)
     }

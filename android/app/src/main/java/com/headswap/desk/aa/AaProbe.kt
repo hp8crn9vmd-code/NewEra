@@ -7,10 +7,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Отладочная проба `--es cmd aa_probe`: настоящая AA-сессия (AapSession, как в мосте) к 127.0.0.1:5277 без CarLife и USB.
- * Видео считается и отбрасывается (ack шлёт сама сессия). Через PROBE_MS сессия закрывается штатно (ByeBye, EOF, close):
- * сервер 5277 одноразовый. Нужна для проверки доступа к loopback при targetSdk 37 (Local Network Permission).
- * Не запускать при работающем мосте: сервер примет только одно соединение.
+ * Debug check `--es cmd aa_probe`: a real AA session (AapSession, as in the bridge) to 127.0.0.1:5277 without CarLife
+ * and USB. Video is counted and discarded (the session itself sends the acks). After PROBE_MS the session is closed
+ * properly (ByeBye, EOF, close): server 5277 is single-use. Needed to check loopback access with targetSdk 37 (Local
+ * Network Permission). Do not run it while the bridge is running: the server accepts only one connection.
  */
 object AaProbe {
     private const val TAG = "AAPROBE"
@@ -67,7 +67,7 @@ object AaProbe {
         }
         val sink = CountingSink()
         val ended = CountDownLatch(1)
-        // пишет нить сессии, читаем после ended.await (latch даёт happens-before)
+        // written by the session thread, read after ended.await (the latch gives happens-before)
         var endReason = "-"
         var endOk = false
         var discovery = false

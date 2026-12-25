@@ -27,16 +27,16 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Один байтовый поток с внешним заголовком [chan u32][len u32]: USB AOA и debug-TCP.
- * Код чтения и записи перенесён из CarLifeSession без изменений поведения: одна FIFO-очередь на все каналы,
- * единственный писатель, заголовок отдельным write и тело кусками <= 16384 (Wire.writeSequence), flush на сообщение.
+ * One byte stream with the outer header [chan u32][len u32]: USB AOA and debug TCP. The read and write code was moved
+ * from CarLifeSession without behavior changes: one FIFO queue for all channels, a single writer, the header in a
+ * separate write and the body in chunks <= 16384 (Wire.writeSequence), a flush per message.
  */
 class StreamTransport(
     private val input: InputStream,
     private val output: OutputStream,
     override val caps: TransportCaps,
     override val label: String,
-    /** Закрыть исходный дескриптор (pfd.close); зовётся первым в close(), как раньше в сессии. */
+    /** Close the source descriptor (pfd.close); called first in close(), as previously in the session. */
     private val closeFd: () -> Unit = {},
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
 ) : CarTransport {
@@ -176,7 +176,8 @@ class StreamTransport(
                     continue
                 }
                 if (video) videoWriteStartedMs = clock()
-                // заголовок отдельным write, тело следом кусками <= 16384 (спека §1.4); Mobis CCNC - тело одним write, как Baidu
+                // the header in a separate write, the body after it in chunks <= 16384 (spec §1.4); Mobis CCNC - the
+                // body in one write, as Baidu
                 val t0 = System.nanoTime()
                 val parts = if (wholeWrites) Wire.writeWhole(o.chan, o.inner) else Wire.writeSequence(o.chan, o.inner)
                 try {
@@ -214,7 +215,7 @@ class StreamTransport(
     }
 
     companion object {
-        /** USB-аксессуар (AOA) или debug-TCP, открытый как ParcelFileDescriptor. */
+        /** A USB accessory (AOA) or debug TCP opened as a ParcelFileDescriptor. */
         fun fromPfd(pfd: ParcelFileDescriptor, caps: TransportCaps, label: String) = StreamTransport(
             FileInputStream(pfd.fileDescriptor), FileOutputStream(pfd.fileDescriptor), caps, label,
             closeFd = { pfd.close() },

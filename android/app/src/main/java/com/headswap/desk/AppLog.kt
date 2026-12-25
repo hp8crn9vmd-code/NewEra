@@ -11,8 +11,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Лог в три места: logcat (тег NewEra), файл NewEra-<timestamp>.log в getExternalFilesDir(null)
- * и кольцо последних строк для экрана. Подробности (hexdump) идут только в logcat и файл.
+ * Logging to three places: logcat (tag NewEra), the file NewEra-<timestamp>.log in getExternalFilesDir(null) and a ring
+ * of recent lines for the screen. Details (hexdump) go only to logcat and the file.
  */
 object AppLog {
     const val TAG = "NewEra"
@@ -43,7 +43,7 @@ object AppLog {
         CrashLog.install(ctx)
     }
 
-    /** Строка для всех приёмников (экран тоже, если ui=true). */
+    /** A line for all sinks (the screen too, if ui=true). */
     @Synchronized
     fun i(line: String, ui: Boolean = true) {
         Log.i(TAG, line)
@@ -54,7 +54,7 @@ object AppLog {
         }
     }
 
-    /** Подробности: только logcat и файл. */
+    /** Details: logcat and the file only. */
     @Synchronized
     fun detail(text: String) {
         for (l in text.split('\n')) Log.d(TAG, l)
@@ -73,7 +73,7 @@ object AppLog {
     @Synchronized
     fun lastLines(): List<String> = ring.toList()
 
-    /** Очистить строки на экране (файл лога не трогаем). */
+    /** Clear the on-screen lines (the log file is left alone). */
     @Synchronized
     fun clearRing() = ring.clear()
 
