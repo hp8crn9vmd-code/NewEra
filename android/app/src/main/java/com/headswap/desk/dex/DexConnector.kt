@@ -286,15 +286,8 @@ class DexConnector(context: Context, private val core: AaBridgeCore, private val
             } else { hardwareBack.reset(); false }
         }
         if (home || keycode == android.view.KeyEvent.KEYCODE_HOME) { showDesktop(); return }
-        if (keycode == android.view.KeyEvent.KEYCODE_SEARCH || keycode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST) {
-            val requestedDisplay = displayId
-            main.post {
-                DesktopAssistant.launch(context, requestedDisplay, setOf(requestedDisplay)) {
-                    !stopping.get() && controlReady && streaming && displayId == requestedDisplay
-                }
-            }
-            return
-        }
+        // No voice assistant is offered on the car screen: its button must not reach an app as a search key.
+        if (keycode == android.view.KeyEvent.KEYCODE_SEARCH || keycode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST) return
         enqueue(ScrcpyProtocol.key(0, keycode))
         enqueue(ScrcpyProtocol.key(1, keycode))
     }

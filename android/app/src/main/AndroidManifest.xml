@@ -42,10 +42,6 @@
         <intent><action android:name="android.intent.action.DIAL" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MAPS" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent>
-        <intent><action android:name="android.intent.action.ASSIST" /></intent>
-        <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>
-        <package android:name="com.yandex.searchapp" />
-        <package android:name="ru.yandex.searchplugin" />
         <intent>
             <action android:name="com.headswap.desk.action.DESKTOP_COMPONENT" />
             <category android:name="android.intent.category.DEFAULT" />

@@ -131,7 +131,7 @@ On first launch, the defaults are **1280 × 720, 128 DPI and a maximum bitrate o
 
 To adjust scaling, stop the session and open **Settings → Picture → Interface size** in NewEra. Choose a DPI or **Automatic**. The value applies on the next connection and affects the car screen only. Automatic follows the height of the picture.
 
-Open **Settings → Picture → App scaling**. Yandex Maps and Yandex Navigator are already in the list. Tap **Add app** and choose it. The cross next to an app takes it off the list. The switch on this screen pauses correction while keeping the list. Changes apply the next time Android Desktop connects.
+Open **Settings → Picture → App scaling**. The list starts empty. Tap **Add app** and choose the app that looks too large. The cross next to an app takes it off the list. The switch on this screen pauses correction while keeping the list. Changes apply the next time Android Desktop connects.
 
 For the selected apps, NewEra increases the resolution and DPI of the internal buffer by the same factor, then renders the image at the window's original size. Elements drawn in fixed pixels become smaller, while buttons sized in dp keep their size. If Maps opened a route in a separate Navigator in the same window, NewEra keeps Navigator when the panel is restored.
 
@@ -154,7 +154,7 @@ For the selected apps, NewEra increases the resolution and DPI of the internal b
 - **Music.** With Wi-Fi or computer activation, a switch automatically resumes the selected paused local media session once the connection is ready. Open the player and start a track first: a player is never cold-started without a session. Auto-resume isn't available with Shizuku activation yet. If the connection of an activated NewEra drops, playback is paused. Available bitmap cover art is sent together with the title; whether it's shown depends on the instrument cluster.
 - **Notification shade.** Temporarily disabled while its interface is redesigned. This does not affect pairing-code entry in the phone notification or navigation prompts on the instrument cluster.
 - **Head unit buttons.** A single Back closes the keyboard or goes back inside the app. Two quick presses return to the selected desktop. In Android Desktop's own catalog, the rotary knob moves through apps and buttons in order, shows a focus frame and scrolls the list; OK opens the selected item. In third-party apps, standard directions and OK are used, and the app must support DPAD.
-- **Voice button.** NewEra looks for the standard voice entry point of the installed Navigator, Maps or "Yandex with Alice" app. If the app doesn't declare one, use the Alice button inside the app. The car's microphone is not passed to third-party apps this way.
+- **Voice button.** NewEra has no voice assistant, so the voice button of the car does nothing. In NewEra Launcher you can place the voice app of your choice on the Home page.
 - **Lock screen.** After connecting, NewEra shows whether the firmware keeps the head unit display independent from the phone's lock screen. On Android 17, a separate virtual device is created for Android Desktop and components; this has been tested with a PIN lock and on Samsung with the side button. Android 13–16 use an independent display group check. If isolation isn't available, the app does not present a regular panel power-off as an independent lock. The phone's password stays in place. Samsung DeX remains a separate mode.
 
 [Changes in 0.6.13](docs/CHANGES-0.6.13.md) · [0.6.13 test results and sync measurements](docs/TESTING-0.6.13.md)

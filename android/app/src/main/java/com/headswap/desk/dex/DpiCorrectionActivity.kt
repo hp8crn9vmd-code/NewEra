@@ -9,7 +9,7 @@ import com.headswap.desk.desktop.DesktopAppCatalog
 import com.newera.launcher.apps.EnglishLabels
 import java.util.concurrent.Executors
 
-/** Apps that look too large on the car screen. The chosen packages are independent of what is installed now. */
+/** Apps that look too large on the car screen. The list starts empty and shows installed apps only. */
 class DpiCorrectionActivity : Activity() {
     private lateinit var prefs: DexPrefs
     private lateinit var ui: DesktopSetupViews
@@ -29,7 +29,7 @@ class DpiCorrectionActivity : Activity() {
         val page = ui.page()
         setContentView(ui.phoneScroll(this, page))
         ui.pageHeader(page, "App scaling") { finish() }
-        val main = ui.card(page, footer = "Some apps, mostly maps, draw their symbols too large on a car screen. The apps below are drawn finer. Changes apply from the next connection.")
+        val main = ui.card(page, footer = "Some apps, mostly maps, draw their symbols too large on a car screen. Add them here and they are drawn finer from the next connection.")
         correction = ui.toggle(main.rows, "Correct app scaling", prefs.compactMapSymbols) { prefs.compactMapSymbols = it; render() }
         apps = ui.card(page, "Apps")
         apps.block.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -68,22 +68,17 @@ class DpiCorrectionActivity : Activity() {
 
     override fun onDestroy() { loader.shutdownNow(); super.onDestroy() }
 
-    private fun label(pkg: String): String = installed[pkg] ?: when (pkg) {
-        "ru.yandex.yandexmaps" -> "Yandex Maps"
-        "ru.yandex.yandexnavi" -> "Yandex Navigator"
-        else -> pkg
-    }
+    private fun label(pkg: String): String = installed[pkg] ?: pkg
 
     private fun icon(pkg: String) = runCatching { packageManager.getApplicationIcon(pkg) }.getOrDefault(packageManager.defaultActivityIcon)
 
     private fun render() {
-        val selected = prefs.dpiCorrectionPackages
+        // An app that was removed from the phone keeps its choice for a reinstall, but there is nothing to show for it.
+        val selected = prefs.dpiCorrectionPackages.filter { it in installed }
         apps.visible(prefs.compactMapSymbols)
         apps.rows.removeAllViews()
         for (pkg in selected.sortedBy { label(it).lowercase() }) {
-            // Named apps that are not on this phone stay in the list and say so.
-            val missing = inventory == Inventory.READY && pkg !in installed
-            val row = ui.app(apps.rows, label(pkg), if (missing) "Not installed" else "", icon(pkg))
+            val row = ui.app(apps.rows, label(pkg), "", icon(pkg))
             ui.control(row, R.drawable.ic_close, "Remove ${label(pkg)}") {
                 prefs.dpiCorrectionPackages = prefs.dpiCorrectionPackages - pkg
                 render()

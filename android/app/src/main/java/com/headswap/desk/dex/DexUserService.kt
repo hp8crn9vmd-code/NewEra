@@ -292,20 +292,6 @@ class DexUserService private constructor(private val context: Context, private v
         serialized(INPUT_TIMEOUT_MS) { requireSession().hardwareBack.reset() }
     }
 
-    override fun focusHardwareDisplay(displayId: Int) {
-        enforceClient()
-        serialized(INPUT_TIMEOUT_MS) {
-            val active = requireSession()
-            val parent = checkNotNull(active.display).display.displayId
-            val token = if (displayId == parent) active.token else active.children.values.firstOrNull {
-                it.display?.display?.let { display -> display.isValid && display.displayId == displayId } == true
-            }?.token
-            // The assistant's launch and this callback are separated by a Binder queue. A child
-            // closed in between must neither steal another target nor tear down the session.
-            if (token != null) active.hardwareTarget = token
-        }
-    }
-
     override fun routeHostBack(parentDisplayId: Int, modal: Boolean): Boolean {
         enforceClient()
         return serialized(INPUT_TIMEOUT_MS) {

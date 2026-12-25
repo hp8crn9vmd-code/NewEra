@@ -42,18 +42,3 @@ internal object DesktopInputTarget {
         return if (selected == parent) parentId else children[selected] ?: parentId
     }
 }
-
-/** A partially visible task list cannot prove that an assistant is absent from the phone. */
-internal object DesktopAssistantLaunchPolicy {
-    data class Plan(val displayId: Int, val newTask: Boolean)
-
-    fun plan(launchMode: Int, fullTaskVisibility: Boolean, foreignTask: Boolean,
-        ownedTaskDisplay: Int?, parentId: Int): Plan? {
-        require(parentId > 0 && (ownedTaskDisplay == null || ownedTaskDisplay > 0))
-        if (launchMode !in 0..4) return null
-        val verifiedReuse = fullTaskVisibility && !foreignTask && ownedTaskDisplay != null
-        // Only STANDARD guarantees a separate task with NEW_TASK | MULTIPLE_TASK.
-        if (launchMode != 0 && !verifiedReuse) return null
-        return Plan(ownedTaskDisplay ?: parentId, newTask = !verifiedReuse)
-    }
-}
