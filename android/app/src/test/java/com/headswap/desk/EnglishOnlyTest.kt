@@ -47,4 +47,13 @@ class EnglishOnlyTest {
         assertEquals("files with text that is not English", emptySet<String>(), found - allowed)
         assertEquals("exceptions that are no longer needed", emptySet<String>(), allowed - found)
     }
+
+    /** Without a locale an Arabic phone writes these numbers in Arabic digits, also in the logs LogDiag reads. */
+    @Test
+    fun numbersAreWrittenTheSameOnEveryPhone() {
+        val number = Regex("""%(\d+\$)?[-+0, ]*\d*(\.\d+)?[df][^\n]*"\)*\s*\.format\((?!\s*Locale\.)""")
+        val found = File(root, "android/app/src/main/java").walk().filter { it.extension == "kt" }
+            .flatMap { f -> number.findAll(f.readText()).map { "${f.name}: ${it.value.take(80)}" } }.toList()
+        assertEquals("numbers formatted in the language of the phone", emptyList<String>(), found)
+    }
 }

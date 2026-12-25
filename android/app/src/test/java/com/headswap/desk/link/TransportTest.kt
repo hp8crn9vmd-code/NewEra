@@ -309,7 +309,7 @@ class TransportTest {
                     clockMs.addAndGet(20)
                     timeline.pcm(Ch.MEDIA, Wire.dataInner(0x30006, 0, byteArrayOf(it.toByte())), clockMs.get() * 1000L)
                 }
-                assertTrue(samples.none { it > 1 })
+                if (!wireless) assertTrue("the shared USB writer is blocked", samples.isEmpty())
                 release.countDown()
                 val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
                 while (link.queuedVideoFrames != 0 && System.nanoTime() < end) Thread.sleep(1)
@@ -317,7 +317,11 @@ class TransportTest {
                 assertNull(timeline.frame(clockMs.get() * 1000L, false, 30))
                 frame(4, true); assertTrue(recovered.await(3, TimeUnit.SECONDS))
                 assertEquals(listOf(1, 2, 4), pictures.toList())
-                assertTrue(samples.none { it in 2..65 })
+                if (wireless) {
+                    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                    while (74 !in samples && System.nanoTime() < until) Thread.sleep(1)
+                    assertTrue("sound has its own socket and does not wait for the picture", 74 in samples)
+                } else assertTrue("the USB queue drops expired sound", samples.none { it in 2..65 })
             } finally { release.countDown(); timeline.close(); link.close() }
         }
     }

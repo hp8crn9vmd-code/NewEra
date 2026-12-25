@@ -1091,7 +1091,7 @@ class BridgeService : Service() {
                             cancelHint()
                             stopCarNet(CarNetEvent.AUTO_OFF, "gave-up")      // waiting is over: the car network is no longer needed
                             btProbe.stop("timed out waiting")
-                            CarLifeState.wireless = getString(R.string.wl_state_gave_up, (WIFI_B_WAIT_MS / 60_000).toInt())
+                            CarLifeState.wireless = getString(R.string.wl_state_gave_up, (WIFI_B_WAIT_MS / 60_000).toString())
                         }
                         // waiting cancelled by the cable: the status already belongs to the USB session, do not
                         // overwrite it

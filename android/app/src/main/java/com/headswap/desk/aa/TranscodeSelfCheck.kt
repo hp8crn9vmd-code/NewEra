@@ -11,6 +11,7 @@ import android.os.SystemClock
 import carlife.phone.video.AnnexB
 import com.headswap.desk.AppLog
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -26,17 +27,17 @@ import java.util.concurrent.atomic.AtomicLong
  * feeding P-frames and feeds the nearest IDR from the file with SPS/PPS. Running it (log in AppLog, `adb logcat -s
  * NewEra` or the app's log file; look for `transcode_test`):
  * ```
- * adb shell am start -n com.headswap.desk/.MainActivity --es cmd transcode_test
+ * adb shell am start -n com.newera.app/com.headswap.desk.MainActivity --es cmd transcode_test
  * # slow drain to the HU / a busy bridge monitor: onEncoderFrame sleeps 20 ms (the encoder -> GL -> decoder -> input loop).
  * # Expected: no stop, output frames keep coming (less often), there are losses and IDR requests
- * adb shell am start -n com.headswap.desk/.MainActivity --es cmd transcode_test --es opts "slowout=20"
- * adb shell am start -n com.headswap.desk/.MainActivity --es cmd transcode_test --es opts "slowout=80"
+ * adb shell am start -n com.newera.app/com.headswap.desk.MainActivity --es cmd transcode_test --es opts "slowout=20"
+ * adb shell am start -n com.newera.app/com.headswap.desk.MainActivity --es cmd transcode_test --es opts "slowout=80"
  * # resetDecoder() from another thread every 700 ms (like START after PAUSE). Expected: the decoder is recreated on the next IDR, output resumes
- * adb shell am start -n com.headswap.desk/.MainActivity --es cmd transcode_test --es opts "resetevery=700"
+ * adb shell am start -n com.newera.app/com.headswap.desk.MainActivity --es cmd transcode_test --es opts "resetevery=700"
  * # bursts: 10 frames without a delay, a 330 ms pause (overflow of the feed queue). Expected: losses and recovery on an IDR, no hang
- * adb shell am start -n com.headswap.desk/.MainActivity --es cmd transcode_test --es opts "burst"
+ * adb shell am start -n com.newera.app/com.headswap.desk.MainActivity --es cmd transcode_test --es opts "burst"
  * # everything together
- * adb shell am start -n com.headswap.desk/.MainActivity --es cmd transcode_test --es opts "slowout=30 resetevery=900 burst"
+ * adb shell am start -n com.newera.app/com.headswap.desk.MainActivity --es cmd transcode_test --es opts "slowout=30 resetevery=900 burst"
  * ```
  * Watchdog: the encoder output is silent for > 3 s outside the planned pause -> `!!!!!! encoder output silent for N s`.
  * At the end there is SUMMARY2 and a check of the `aa-trans-*` / `aa-gl-relay` threads 2 s after stop().
@@ -234,7 +235,7 @@ object TranscodeSelfCheck {
                 pauseEndMs.set(pauseEnd)
                 inPause.set(false)
                 out.pauseEndFrames = out.frames.get()
-                AppLog.i("transcode_test: the pause is over: in ${(pauseEnd - pauseStartMs) / 1000.0} s the encoder produced ${out.pauseEndFrames - out.pauseStartFrames} frames = %.1f fps".format((out.pauseEndFrames - out.pauseStartFrames) * 1000.0 / (pauseEnd - pauseStartMs)))
+                AppLog.i("transcode_test: the pause is over: in ${(pauseEnd - pauseStartMs) / 1000.0} s the encoder produced ${out.pauseEndFrames - out.pauseStartFrames} frames = %.1f fps".format(Locale.ROOT, (out.pauseEndFrames - out.pauseStartFrames) * 1000.0 / (pauseEnd - pauseStartMs)))
             }
             val gen = resetGen.get()
             if (gen != seenGen) {                       // there was a reset: no P until the nearest IDR from the file
@@ -277,7 +278,7 @@ object TranscodeSelfCheck {
         AppLog.i("transcode_test: ${stats()}")
         val frames = out.frames.get()
         AppLog.i(
-            "transcode_test SUMMARY: AA input=$fed frames, encoder output=$frames frames (key ${out.keys.get()}), %.1f fps in %.1f s, ".format(frames * 1000.0 / totalMs, totalMs / 1000.0) +
+            "transcode_test SUMMARY: AA input=$fed frames, encoder output=$frames frames (key ${out.keys.get()}), %.1f fps in %.1f s, ".format(Locale.ROOT, frames * 1000.0 / totalMs, totalMs / 1000.0) +
                 "decoded=${t.totalDecoded.get()}, first output NALs (SPS+PPS joined with the first frame)=${out.firstNals}, errors=${out.errors}, encoder=${t.encoderName}"
         )
         active.set(false)

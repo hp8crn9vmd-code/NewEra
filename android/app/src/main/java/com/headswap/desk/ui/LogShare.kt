@@ -288,6 +288,6 @@ object LogShare {
     fun sizeText(ctx: Context, f: File?): String {
         val b = f?.length() ?: return "—"
         return if (b >= 1024 * 1024) ctx.getString(R.string.share_size_mib, "%.1f".format(Locale.US, b / 1048576.0))
-        else ctx.getString(R.string.share_size_kib, b / 1024)
+        else ctx.getString(R.string.share_size_kib, (b / 1024).toString())
     }
 }

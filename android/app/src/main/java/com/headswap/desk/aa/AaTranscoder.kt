@@ -16,6 +16,7 @@ import android.view.Surface
 import carlife.phone.video.AnnexB
 import com.headswap.desk.AppLog
 import java.nio.ByteBuffer
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -613,10 +614,10 @@ class AaTranscoder(
         lastGated = gatedNow
         val queueNote = if (threaded) ", feed queue max ${queue.resetMaxPending()}" else ""
         if (directSurface) return "Surface: single encode in %.1f s, encoder output %d (%.1f fps), GL repeats %d, held by the fps gate %d, lost %d; frame age at the output %.1f ms"
-            .format(sec, outN, outN / sec, repeats, gatedWin, drop, encMs) +
+            .format(Locale.ROOT, sec, outN, outN / sec, repeats, gatedWin, drop, encMs) +
             "; sourcePTS fallback=${r?.sourceTimeFallbacks ?: 0} rejected=${r?.sourceTimeRejected ?: 0} monotonic=${r?.sourceTimeClamps ?: 0}"
         return ("transcode in %.1f s: AA input %d, decoded %d, encoder output %d (%.1f fps), repeats (GL redraws) %d, held by the fps gate %d, lost %d; latency decoder %.1f ms + encoder %.1f ms = %.1f ms"
-            .format(sec, inN, dec, outN, outN / sec, repeats, gatedWin, drop, decMs, encMs, decMs + encMs)) + queueNote
+            .format(Locale.ROOT, sec, inN, dec, outN, outN / sec, repeats, gatedWin, drop, decMs, encMs, decMs + encMs)) + queueNote
     }
 
     @Synchronized

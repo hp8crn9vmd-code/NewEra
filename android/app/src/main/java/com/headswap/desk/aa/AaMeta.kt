@@ -12,7 +12,7 @@ import carlife.phone.protocol.PbReader
 /**
  * AA metadata (ch9 MEDIA_PLAYBACK, ch10 NAVIGATION) -> CarLife (MEDIA_INFO, MEDIA_PROGRESS_BAR, NAVI_NEXT_TURN_INFO).
  * Pure JVM logic: parsing, maneuver mapping, deciding what to send and when. Images (PNG -> JPEG, arrows) are made by
- * the CarLife side. Recon: docs/cluster-metadata-recon.md.
+ * the CarLife side.
  */
 
 /** ch9 0x8001 MediaPlaybackStatus. state: 1 STOPPED, 2 PLAYING, 3 PAUSED. */

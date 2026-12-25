@@ -43,6 +43,7 @@ import com.headswap.desk.aa.TranscodeOutput
 import com.headswap.desk.aa.VideoGeometry
 import com.headswap.desk.aa.VideoQueueLimit
 import com.headswap.desk.aa.VideoTranscoder
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -78,7 +79,7 @@ class SessionConfig(
  * One session with the HU over a transport (USB stream or 6 sockets): answers as the MD, hands video/audio/touch to the
  * bridge, logs everything. Threads: transport read and write (sink and onWritten are serialized), enc-drain/render
  * (stub VideoSource), scheduler (statistics, silence watchdog, delayed MODULE_STATUS). CarLife 2.0 protocol following
- * the behavior of the Baidu CarLife 8.6.7 MD, see docs/carlife-v2-handshake.md.
+ * the behavior of the Baidu CarLife 8.6.7 MD.
  */
 class CarLifeSession(
     private val transport: CarTransport,
@@ -1734,7 +1735,7 @@ class CarLifeSession(
             "capKbps" to if (cap == Int.MAX_VALUE) 0 else bitratePolicy.thermalCapBps / 1000)
     }
 
-    private fun headroomText(): String = if (thermalHeadroom.isNaN()) "n/a" else "%.2f".format(thermalHeadroom)
+    private fun headroomText(): String = if (thermalHeadroom.isNaN()) "n/a" else "%.2f".format(Locale.ROOT, thermalHeadroom)
 
     private fun thermalName(status: Int): String = THERMAL_NAMES.getOrElse(status) { "$status" }
 

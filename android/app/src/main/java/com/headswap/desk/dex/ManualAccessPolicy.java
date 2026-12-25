@@ -144,6 +144,9 @@ public final class ManualAccessPolicy {
         java.util.Set<Throwable> seen = Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable, Boolean>());
         for (int depth = 0; current != null && depth < 4 && seen.add(current); depth++) {
             String message = current.getMessage();
+            if (message != null && message.contains("delegate permissions only to one instrumentation"))
+                return "Android has already given this access to another app, for example HeadSwap or an older NewEra. "
+                    + "End access in that app, then activate NewEra again.";
             String part = current.getClass().getSimpleName() + (message == null || message.trim().isEmpty() ? "" : ": " + message);
             if (text.length() > 0) text.append("; reason: ");
             text.append(part);

@@ -177,6 +177,13 @@ public final class ManualAccessPolicyTest {
         assertEquals("Turn on screen control in the app", out.failure);
     }
 
+    @Test public void activationConflictExplainsWhereToEndTheOtherSession() {
+        String message = ManualAccessPolicy.conciseFailure(new SecurityException(
+                "Shell can delegate permissions only to one instrumentation at a time"));
+        assertTrue(message, message.contains("another app") && message.contains("End access in that app"));
+        assertFalse(message, message.contains("SecurityException"));
+    }
+
     @Test public void exceptionDetailsAreBoundedSingleLineAndKeepRootCause() {
         Throwable cause = new NoSuchMethodException("SurfaceControl.method");
         String result = ManualAccessPolicy.conciseFailure(new IllegalStateException("The panel is not supported\n\tby the firmware", cause));

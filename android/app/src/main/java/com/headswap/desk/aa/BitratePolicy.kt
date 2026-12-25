@@ -1,5 +1,6 @@
 package com.headswap.desk.aa
 
+import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -106,7 +107,7 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
             if (profile.downStep < 1.0) target = min(target, (current * profile.downStep).toInt())
             target = max(floorBps, target)
             if (target < current) {
-                lastReason = "backlog %.0f ms (smoothed) > %d ms, drain %.0f KiB/s".format(smoothedMs, DOWN_BACKLOG_MS, drainBytesPerSec / 1024)
+                lastReason = "backlog %.0f ms (smoothed) > %d ms, drain %.0f KiB/s".format(Locale.ROOT, smoothedMs, DOWN_BACKLOG_MS, drainBytesPerSec / 1024)
                 current = target
                 lastDownMs = nowMs
                 cleanSinceMs = nowMs
@@ -123,7 +124,7 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
             val cap = if (nowMs - cleanSinceMs >= profile.aboveStartAfterMs) limit else min(startBps, limit)
             if (current >= cap) return null
             val target = min(cap, max(current + 1, (current * profile.upFactor).toInt()))
-            lastReason = "backlog < %d ms for %d s already".format(UP_BACKLOG_MS, (nowMs - calmSinceMs) / 1000)
+            lastReason = "backlog < %d ms for %d s already".format(Locale.ROOT, UP_BACKLOG_MS, (nowMs - calmSinceMs) / 1000)
             current = target
             upNotBeforeMs = nowMs + profile.upIntervalMs
             ups++
@@ -143,7 +144,7 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
         ceilingBps = c
         if (current > c) {
             current = c
-            lastReason = "ceiling lowered to %d kbit/s".format(c / 1000)
+            lastReason = "ceiling lowered to %d kbit/s".format(Locale.ROOT, c / 1000)
             if (c < minBps) minBps = c
         }
         return true
@@ -158,7 +159,7 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
         thermalCapBps = if (capBps == Int.MAX_VALUE) capBps else max(floorBps, capBps)
         if (current <= thermalCapBps) return false
         current = thermalCapBps
-        lastReason = "heat, ceiling %d kbit/s".format(thermalCapBps / 1000)
+        lastReason = "heat, ceiling %d kbit/s".format(Locale.ROOT, thermalCapBps / 1000)
         if (current < minBps) minBps = current
         return true
     }

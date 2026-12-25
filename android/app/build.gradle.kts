@@ -46,6 +46,11 @@ android {
         aidl = true
     }
 
+    // The app is in English only: leave out the translations that libraries bring along.
+    androidResources {
+        localeFilters += "en"
+    }
+
     // Both APKs use the same pixels-to-dp calculation for their application windows.
     sourceSets.getByName("main").java.srcDir(rootProject.file("../tools/drivedeck-companion/shared"))
 

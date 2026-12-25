@@ -114,13 +114,13 @@ object Updater {
         val app = act.applicationContext
         val dialog = AlertDialog.Builder(act)
             .setTitle(act.getString(R.string.upd_status_available, rel.version))
-            .setMessage(act.getString(R.string.upd_downloading, 0))
+            .setMessage(act.getString(R.string.upd_downloading, "0"))
             .setCancelable(false)
             .create()
         val worker = Thread({
             try {
                 val apk = SelfUpdate.download(app, rel) { mb ->
-                    main.post { if (dialog.isShowing) dialog.setMessage(act.getString(R.string.upd_downloading, mb)) }
+                    main.post { if (dialog.isShowing) dialog.setMessage(act.getString(R.string.upd_downloading, mb.toString())) }
                 }
                 check(!Thread.currentThread().isInterrupted) { "Download cancelled." }
                 AppLog.i("NewEra update ${rel.version} downloaded and verified")

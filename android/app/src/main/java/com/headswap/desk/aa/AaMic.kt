@@ -1,6 +1,7 @@
 package com.headswap.desk.aa
 
 import java.util.ArrayDeque
+import java.util.Locale
 
 /** Where to take audio for the AA microphone from. */
 enum class MicMode(val key: String, val label: String) {
@@ -338,7 +339,7 @@ class AaMicRouter(
             val t = nowMs()
             if (t - huLastLogAt >= 1000) {
                 val dt = (t - huLastLogAt) / 1000.0
-                log("MIC: from the HU ${huBytes} B (+%.0f B/s, expecting ${AaMicFormat.BYTES_PER_SEC}), packets $huPackets, the last one ${pcm.size} B".format((huBytes - huLastLogBytes) / dt), true)
+                log("MIC: from the HU ${huBytes} B (+%.0f B/s, expecting ${AaMicFormat.BYTES_PER_SEC}), packets $huPackets, the last one ${pcm.size} B".format(Locale.ROOT, (huBytes - huLastLogBytes) / dt), true)
                 huLastLogAt = t
                 huLastLogBytes = huBytes
             }
