@@ -17,7 +17,7 @@ import org.json.JSONObject
  */
 internal object InMobiRewardEngine {
     const val SDK_VERSION = "11.6.0"
-    const val ACCOUNT_ID = ""
+    const val ACCOUNT_ID = "32bf86e77de9411ca2648b95c3d77449"
     const val PLACEMENT_ID = 10000947115L
     // Test or live ads are chosen in the InMobi dashboard (placement Test Mode), not in this code.
     val ENABLED = ACCOUNT_ID.length == 32
