@@ -132,7 +132,7 @@ class LogDiagTest {
             "low_memory" to ("EXIT past exit 2026-10-29 10:47:00.295: LOW_MEMORY status=0" to "EXIT past exit "),
             "codec_fail" to ("transcoder: configure of level 0 failed: IllegalStateException: x" to "transcoder: configure of level "),
             "hu_closed_sock" to ("tcp6 VIDEO(8240): EOF (the HU closed the socket)" to "EOF (the HU closed the socket)"),
-            "stream_desync" to ("STREAM OUT OF SYNC: bad header" to "STREAM OUT OF SYNC: "),
+            "stream_desync" to ("STREAM OUT OF SYNC: looking for the next frame" to "STREAM OUT OF SYNC: "),
         )
         val sources = File(toolsDir.parentFile, "android/app/src/main/java").walk()
             .filter { it.extension == "kt" && it.name != "LogDiag.kt" }.joinToString("\n") { it.readText(Charsets.UTF_8) }

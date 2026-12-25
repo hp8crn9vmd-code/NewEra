@@ -12,7 +12,6 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.Ch
 import carlife.phone.protocol.FrameParser
 import carlife.phone.protocol.InnerAssembler
-import com.headswap.desk.ProtocolDesync
 import carlife.phone.protocol.Wire
 import com.headswap.desk.aa.DrainMeter
 import java.io.FileInputStream
@@ -50,12 +49,18 @@ class StreamTransport(
     override val audioExpiredPackets: Long get() = audioExpired.get()
     @Volatile private var videoWriteStartedMs = -1L
     private val drain = DrainMeter()
-    private val parser = FrameParser()
     private val assembler = InnerAssembler()
+    /** The parser finds the next frame by itself; a message begun before the gap must not be completed with bytes after it. */
+    private val parser = FrameParser(
+        onDesync = {
+            assembler.reset()
+            AppLog.e("STREAM OUT OF SYNC: looking for the next frame")
+        },
+        onResync = { skipped -> AppLog.i("stream in sync again, skipped $skipped bytes") },
+    )
     private val closed = AtomicBoolean(false)
     private var reader: Thread? = null
     private var writer: Thread? = null
-    @Volatile private var desync = false
     @Volatile private var wholeWrites = false
     @Volatile override var usbEndpointLost = false
         private set
@@ -145,13 +150,7 @@ class StreamTransport(
                 rx += n
                 // A raw read can start in the middle of PCM; never dump an unclassified buffer.
                 AppLog.detail("RAW rx read=$n bytes")
-                if (desync) continue
-                try {
-                    parser.feed(buf, 0, n) { chan, inner -> assembler.feed(chan, inner, sink) }
-                } catch (e: ProtocolDesync) {
-                    desync = true
-                    AppLog.e("STREAM OUT OF SYNC: ${e.message}; from now on only the read bytes are counted")
-                }
+                parser.feed(buf, 0, n) { chan, inner -> assembler.feed(chan, inner, sink) }
             }
         } catch (e: Exception) {
             if (!closed.get()) {

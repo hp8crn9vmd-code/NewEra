@@ -100,6 +100,29 @@ class TransportTest {
         t.close()
     }
 
+    /** After noise on the cable the message begun before it is dropped, the ones after it arrive whole, and the log says so. */
+    @Test
+    fun noiseOnTheStreamIsReportedAndSkipped() {
+        val whole = Wire.cmdInner(Msg.MD_INFO, ByteArray(40) { 1 })
+        val cut = Wire.cmdInner(Msg.MD_INFO, ByteArray(300) { 2 }).copyOf(8)   // some head units send the header alone
+        val after = (1..3).map { n -> Wire.cmdInner(Msg.MODULE_STATUS, ByteArray(20 + n) { n.toByte() }) }
+        fun outer(inner: ByteArray) = Wire.writeSequence(Ch.CMD, inner).fold(ByteArray(0)) { a, b -> a + b }
+        val stream = outer(whole) + outer(cut) + ByteArray(64) { 0xEE.toByte() } + after.fold(ByteArray(0)) { a, b -> a + outer(b) }
+        val received = Collections.synchronizedList(ArrayList<ByteArray>())
+        val ended = CountDownLatch(1)
+        com.headswap.desk.AppLog.clearRing()
+        val transport = StreamTransport(ByteArrayInputStream(stream), RecordingOut(), TransportCaps.USB_AOA, "noise", clock = clock)
+        transport.start({ _, inner -> received += inner }, { _, _ -> }, { ended.countDown() })
+        assertTrue(ended.await(5, TimeUnit.SECONDS))
+        transport.close()
+        val expected = listOf(whole) + after
+        assertEquals("number of messages", expected.size, received.size)
+        for (i in expected.indices) assertArrayEquals("message #$i", expected[i], received[i])
+        val log = com.headswap.desk.AppLog.lastLines()
+        assertTrue(log.any { "STREAM OUT OF SYNC: " in it })
+        assertTrue(log.any { "stream in sync again" in it })
+    }
+
     @Test
     fun blockedVideoWriteRemainsVisibleToBackpressureUntilFlush() {
         val entered = CountDownLatch(1)

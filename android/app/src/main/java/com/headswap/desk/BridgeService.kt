@@ -271,11 +271,12 @@ class BridgeService : Service() {
         AppLog.init(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.notif_channel_bridge), NotificationManager.IMPORTANCE_LOW))
+        // System broadcasts and our own permission PendingIntent only: no other app may send these.
         registerReceiver(detachReceiver, IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
             addAction(UsbManager.ACTION_USB_ACCESSORY_ATTACHED)
             addAction(MainActivity.ACTION_PERMISSION)
-        }, Context.RECEIVER_EXPORTED)
+        }, Context.RECEIVER_NOT_EXPORTED)
         audioDiag.start(this)
         notificationShade = com.headswap.desk.notify.HuNotificationShade(this).also { it.start() }
         unobserveWirelessEnabled = WirelessPrefs(this).observeEnabled { enabled ->
@@ -1066,7 +1067,7 @@ class BridgeService : Service() {
                     // after a pause
                     restarting && beacon != null && wifiBMode && !stopRequested && session == null -> {
                         main.postDelayed({
-                            if (wifiBMode && !stopRequested && session == null && !linkWaiting && com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) startWifiB()
+                            if (wifiBMode && !stopRequested && session == null && !linkWaiting) startWifiB()
                         }, WIFI_B_REARM_MS)
                     }
                     else -> {
@@ -1203,11 +1204,11 @@ class BridgeService : Service() {
         h.core.transcodeEnabled = true
         h.core.spliceMs = 0L
         h.core.carVwId = aaPrefs.carPreset == CarPreset.VW_ID_UNYX
-        if (wakeLock == null) {
-            wakeLock = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headswap:session")
-                .apply { acquire(4 * 60 * 60 * 1000L) }
-        }
+        // Every session renews the time limit: the service outlives a session, and an expired lock would let the phone doze.
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headswap:session")
+            .apply { setReferenceCounted(false) }.also { wakeLock = it }
+        lock.acquire(WAKE_LOCK_LIMIT_MS)
         CarLifeState.running = true
         stopRequested = false
 
@@ -1541,14 +1542,15 @@ class BridgeService : Service() {
             cancelDesktopRecovery()
             stopCarNet(CarNetEvent.STOP, "finish")
             CarLifeState.running = false
-            try {
-                wakeLock?.let { if (it.isHeld) it.release() }
-            } catch (_: Exception) {
-            }
-            wakeLock = null
+            releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
         if (!stopped) AppLog.i("service: stop postponed, Android accepted a newer start", false)
+    }
+
+    private fun releaseWakeLock() {
+        runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
+        wakeLock = null
     }
 
     override fun onDestroy() {
@@ -1582,6 +1584,10 @@ class BridgeService : Service() {
         com.headswap.desk.dex.DesktopMusicPlayback.serviceDestroyed(this, physicalUsbDetached)
         session?.close("service destroyed")
         host?.shutdown("service destroyed")
+        // Android can destroy the service without finish(): nothing of this instance may outlive it.
+        main.removeCallbacks(usbToAirTick)
+        scheduler.shutdown()
+        releaseWakeLock()
         super.onDestroy()
     }
 
@@ -1601,6 +1607,8 @@ class BridgeService : Service() {
         /** The connection the CarLink screen left in CarLinkLauncher. */
         const val ACTION_CARLINK = "com.headswap.desk.CARLINK"
         private const val CHANNEL = "bridge"
+        /** A drive longer than this without a reconnection is unlikely; the limit stops a leaked lock from draining the phone. */
+        private const val WAKE_LOCK_LIMIT_MS = 4 * 60 * 60 * 1000L
         private const val NOTIF_ID = 1
         private const val HINT_NOTIF_ID = 2
         private const val USB_TO_AIR_NOTIF_ID = 5

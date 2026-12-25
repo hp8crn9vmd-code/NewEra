@@ -206,7 +206,8 @@ class CarLifeSession(
     private var touchCount = 0
     private var maxFingers = 0
     private var lastMoveFingers = 0
-    private val rxByType = java.util.TreeMap<Int, Int>()
+    /** Written by the read thread, listed by close() on any thread. */
+    private val rxByType = java.util.concurrent.ConcurrentSkipListMap<Int, Int>()
     private var huInfo: String? = null
     private var huStatistic: String? = null
     private var huFeature: String? = null
@@ -254,14 +255,11 @@ class CarLifeSession(
                 "ceilingKbps" to bitratePolicy.ceilingBps / 1000, "mode" to mode.label, "transcode" to bridge.transcodeEnabled)
         }
         CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
-        transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
-        sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
-        sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({ adaptBitrate() }, 1000, BITRATE_POLL_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({ mobisKeepalive() }, MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({
-            if (navigationEnabled) bridge.refreshDesktopNavigation(this)
-        }, 1, 1, TimeUnit.SECONDS)
+        every("statistics", 1000, 1000) { tick() }
+        every("PAUSE heartbeat", PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS) { pauseHeartbeat() }
+        every("bitrate", 1000, BITRATE_POLL_MS) { adaptBitrate() }
+        every("Mobis keepalive", MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS) { mobisKeepalive() }
+        every("navigation refresh", 1000, 1000) { if (navigationEnabled) bridge.refreshDesktopNavigation(this) }
         val callsOn = calls.start { state ->
             try {
                 sched.execute { onCallState(state) }
@@ -269,6 +267,20 @@ class CarLifeSession(
             }
         }
         AppLog.i("calls: ${if (callsOn) "watching (VW CNS2 Delphi: the HU gets MODULE_STATUS PHONE + TELE_STATE)" else "not watching (the switch is off or READ_PHONE_STATE is missing)"}")
+        // Last: a cable that is already gone closes the session from the reader thread at once, and close() must find
+        // everything it retires (timers, call listener) already installed.
+        transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
+    }
+
+    /** A periodic task on cl-sched. The executor silently drops a task for good once it throws, so nothing may escape. */
+    private fun every(name: String, delayMs: Long, periodMs: Long, task: () -> Unit) {
+        sched.scheduleWithFixedDelay({
+            try {
+                task()
+            } catch (e: Exception) {
+                AppLog.e("session: $name", e)
+            }
+        }, delayMs, periodMs, TimeUnit.MILLISECONDS)
     }
 
     /** Only the active link may update the shared core (it survives a short USB reconnect). */
@@ -946,10 +958,11 @@ class CarLifeSession(
         synchronized(videoLock) {
             val data = withFixedSps(payload)
             if (!admitDesktopFrame(data) || videoOverflow()) return false
+            lastVideoTx = SystemClock.elapsedRealtime()
+            if (!sendVideoData(data, presentationUs)) return false   // refused: the placeholder stays until a frame is accepted
             // under the same lock as the stub's onFrame: after an AA IDR none of its frames will go out
             acceptEncoder = false
-            lastVideoTx = SystemClock.elapsedRealtime()
-            return sendVideoData(data, presentationUs)
+            return true
         }
     }
 
