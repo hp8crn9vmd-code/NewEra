@@ -28,5 +28,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "headswap"
-include(":app", ":desktop-panel-sdk")
+include(":app", ":desktop-panel-sdk", ":launcher")
 project(":desktop-panel-sdk").projectDir = file("../sdk/desktop-panel-v1")

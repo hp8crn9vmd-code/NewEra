@@ -6,14 +6,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Settings are a single scroll of blocks; activation and permission details use nested pages. */
+/** Settings are a short list of pages in named groups; each page builds its own cards. */
 internal class DesktopSettingsNavigator(
     private val ui: DesktopSetupViews,
     private val scroll: ScrollView,
     container: LinearLayout,
     private val exit: () -> Unit,
 ) {
-    private data class Page(val title: String, val body: LinearLayout, val summary: DesktopSetupViews.NavigationRow)
+    private data class Page(val title: String, val body: LinearLayout, val summary: DesktopSetupViews.Row)
     private val pages = linkedMapOf<String, Page>()
     private val positions = mutableMapOf<String, Int>()
     private val history = mutableListOf<String?>()
@@ -32,28 +32,20 @@ internal class DesktopSettingsNavigator(
         content = ui.group(container)
     }
 
-    fun block(title: String): LinearLayout = ui.section(index, title)
+    /** Pages added next belong to this group. */
+    fun section(title: String) { rows = ui.card(index, title).rows }
+    private var rows: LinearLayout = index
 
-    fun subpage(id: String, title: String, summary: String, icon: Int? = null): LinearLayout {
+    fun subpage(id: String, title: String, summary: String, icon: Int): LinearLayout {
         check(id.isNotEmpty() && id !in pages)
-        val detail = ui.navigation(index, title, summary, icon) { open(id) }
-        (detail.view.layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(12)
+        val row = ui.navigation(rows, title, summary, icon) { open(id) }
         val body = ui.group(content).apply { visibility = View.GONE }
-        pages[id] = Page(title, body, detail)
-        return ui.section(body)
-    }
-
-    /** Puts these pages first, in this order: what to set up before what to tune. */
-    fun pinFirst(vararg ids: String) {
-        ids.reversed().forEach { id ->
-            val row = checkNotNull(pages[id]).summary.view
-            index.removeView(row)
-            index.addView(row, 0)
-        }
+        pages[id] = Page(title, body, row)
+        return body
     }
 
     fun summary(id: String, text: String) {
-        pages[id]?.summary?.updateSummary(text)
+        pages[id]?.summary?.summary(text)
     }
     fun open(id: String?) {
         require(id == null || id in pages)

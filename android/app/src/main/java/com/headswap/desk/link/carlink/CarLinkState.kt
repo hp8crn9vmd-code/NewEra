@@ -4,7 +4,8 @@ import carlinkpro.sdk.Reason
 
 /** What the CarLink screen shows; written by the session and the service, read by the activity (one process). */
 internal object CarLinkState {
-    @Volatile var status: String = "Not connected"
+    const val IDLE = "Not connected"
+    @Volatile var status: String = IDLE
     /** The stored pairing no longer matches this head unit: ask before forgetting it. */
     @Volatile var repairNeeded: Boolean = false
 }

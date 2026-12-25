@@ -74,6 +74,17 @@ internal class PanelLaunchSession(
         return submit({ !entry.profileChrome || chromeVisible() }, onCatalog)
     }
 
+    // Two apps side by side, the dock on another edge and the app list beside an app are optional in the
+    // contract. This host does not announce them, so a launcher hides them and a stray request is refused.
+    override fun setSplitLayout(enabled: Boolean, dividerPermille: Int, dockHeightPx: Int): Boolean = false
+    override fun requestLaunchInPane(pane: Int, packageName: String?, activityName: String?): Boolean = false
+    override fun getSplitStatus(): Bundle? = null
+    override fun requestWorkspace(edge: Int, dockThicknessPx: Int, targetVisible: Boolean, split: Boolean,
+        dividerPermille: Int, revision: Long): Boolean = false
+    override fun getWorkspaceStatus(): Bundle? = null
+    override fun requestCatalogWorkspace(edge: Int, dockThicknessPx: Int, appRatioPermille: Int,
+        catalogFirst: Boolean, revision: Long): Boolean = false
+
     override fun getNowPlaying(): Bundle? = mediaCall(read = true) {
         val snapshot = media.snapshot()
         snapshot?.takeIf { mediaScope() }

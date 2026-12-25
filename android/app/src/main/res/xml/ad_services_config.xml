@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Matches the official Start.io demo. Only the ad SDKs use ad services, after consent. -->
-<ad-services-config>
-    <topics allowAllToAccess="true" />
-</ad-services-config>

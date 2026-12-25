@@ -1,0 +1,321 @@
+package com.newera.launcher.ui;
+
+import android.content.Context;
+import android.content.ComponentName;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.newera.launcher.R;
+import com.newera.launcher.apps.AppEntry;
+import com.newera.launcher.apps.IconCache;
+import com.newera.launcher.core.DockPresentation.Control;
+
+import java.util.EnumSet;
+import java.util.List;
+
+/**
+ * The bar that never leaves the screen. Home, the app list and the apps of the user keep their place at
+ * the start; the controls of the current screen and the only clock of the launcher are at the end.
+ */
+public final class DockBar extends LinearLayout {
+    public interface Actions {
+        void home();
+        void back();
+        void apps();
+        void map();
+        void toggleMusic();
+        void toggleSplit();
+        void configureSplit();
+        void chooseDockEdge();
+        void toggleCatalog();
+        void saveWorkspace();
+        void chooseWorkspace();
+        void notifications();
+        void settings();
+        void searchApps();
+        void open(AppEntry app);
+        void holdDockApp(AppEntry app);
+    }
+
+    private static final int CELL_DP = 72, GLYPH_DP = 30, APP_DP = 46;
+
+    public final ImageButton home, apps, settings;
+    private final ImageButton search, map, music, back, split, more;
+    private final View separator;
+    private final LinearLayout favorites, clock;
+    private final HorizontalScrollView horizontalScroll;
+    private final ScrollView verticalScroll;
+    private final TextView time, date, hint;
+    private final IconCache icons;
+    private final Actions actions;
+    private boolean vertical, edgeAvailable, edgeMode, catalogAvailable, catalogActive, workspacesAvailable;
+    private boolean notificationsAvailable;
+    private int notificationCount;
+    private List<AppEntry> shown = List.of();
+    private ComponentName openApp;
+
+    public DockBar(Context context, IconCache icons, Actions actions) {
+        super(context);
+        this.icons = icons;
+        this.actions = actions;
+        home = control(R.drawable.nl_home, R.string.nl_dock_home, v -> actions.home());
+        apps = control(R.drawable.nl_apps, R.string.nl_dock_apps, v -> actions.apps());
+        separator = new View(context);
+        separator.setBackgroundColor(Ui.color(context, R.color.nl_outline));
+        favorites = new LinearLayout(context);
+        favorites.setGravity(Gravity.CENTER_VERTICAL);
+        hint = Ui.text(context, context.getString(R.string.nl_dock_empty), 15, false, R.color.nl_text_muted);
+        hint.setMaxLines(2);
+        horizontalScroll = new HorizontalScrollView(context);
+        horizontalScroll.setHorizontalScrollBarEnabled(false);
+        horizontalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        verticalScroll = new ScrollView(context);
+        verticalScroll.setVerticalScrollBarEnabled(false);
+        verticalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        search = control(R.drawable.nl_search, R.string.nl_apps_search, v -> actions.searchApps());
+        map = control(R.drawable.nl_map, R.string.nl_dock_map, v -> actions.map());
+        music = control(R.drawable.nl_music, R.string.nl_dock_music, v -> actions.toggleMusic());
+        back = control(R.drawable.nl_back, R.string.nl_dock_back, v -> actions.back());
+        split = control(R.drawable.nl_split, R.string.nl_dock_split, v -> actions.toggleSplit());
+        split.setOnLongClickListener(v -> { actions.configureSplit(); return true; });
+        more = control(R.drawable.nl_more, R.string.nl_dock_more, this::openMenu);
+        settings = control(R.drawable.nl_settings, R.string.nl_dock_settings, v -> actions.settings());
+
+        clock = new LinearLayout(context);
+        clock.setOrientation(VERTICAL);
+        clock.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        clock.setPadding(Ui.dp(context, 10), 0, Ui.dp(context, 14), 0);
+        time = Ui.text(context, "", 25, true, R.color.nl_text);
+        time.setFontFeatureSettings("tnum");
+        time.setSingleLine();
+        date = Ui.text(context, "", 13, false, R.color.nl_text_muted);
+        date.setSingleLine();
+        date.setPadding(0, Ui.dp(context, 3), 0, 0);
+        clock.addView(time, new LayoutParams(-2, -2));
+        clock.addView(date, new LayoutParams(-2, -2));
+        assemble();
+        show(EnumSet.of(Control.SETTINGS));
+    }
+
+    private void assemble() {
+        removeAllViews();
+        horizontalScroll.removeAllViews();
+        verticalScroll.removeAllViews();
+        setBackground(Ui.dockGlass(getContext(), vertical));
+        setOrientation(vertical ? VERTICAL : HORIZONTAL);
+        setGravity(vertical ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
+        int pad = Ui.dp(getContext(), 6);
+        setPadding(vertical ? 0 : pad, vertical ? pad : 0, vertical ? 0 : pad, vertical ? pad : 0);
+        favorites.setOrientation(vertical ? VERTICAL : HORIZONTAL);
+        for (int i = 0; i < favorites.getChildCount(); i++) favorites.getChildAt(i).setLayoutParams(cell());
+        addView(home, cell());
+        addView(apps, cell());
+        int line = Math.max(1, Ui.dp(getContext(), 1)), length = Ui.dp(getContext(), 32), gap = Ui.dp(getContext(), 6);
+        LayoutParams mark = vertical ? new LayoutParams(length, line) : new LayoutParams(line, length);
+        mark.setMargins(vertical ? 0 : gap, vertical ? gap : 0, vertical ? 0 : gap, vertical ? gap : 0);
+        addView(separator, mark);
+        if (vertical) {
+            verticalScroll.addView(favorites, new FrameLayout.LayoutParams(-1, -2));
+            addView(verticalScroll, new LayoutParams(-1, 0, 1));
+        } else {
+            horizontalScroll.addView(favorites, new FrameLayout.LayoutParams(-2, -1));
+            addView(horizontalScroll, new LayoutParams(0, -1, 1));
+        }
+        for (View view : new View[]{search, map, music, back, split, more, settings}) addView(view, cell());
+        // A column at the side is too narrow for the time beside its icons.
+        if (!vertical) addView(clock, new LayoutParams(-2, -1));
+        refreshHint();
+    }
+
+    private void openMenu(View anchor) {
+        PopupMenu popup = new PopupMenu(getContext(), anchor);
+        var menu = popup.getMenu();
+        if (notificationsAvailable) {
+            String label = getContext().getString(R.string.nl_dock_notifications);
+            menu.add(0, 1, 0, notificationCount > 0 ? label + " (" + notificationCount + ")" : label);
+        }
+        if (edgeAvailable) menu.add(0, 2, 1, R.string.nl_dock_placement);
+        if (catalogAvailable) menu.add(0, 3, 2, R.string.nl_catalog_workspace).setCheckable(true).setChecked(catalogActive);
+        if (workspacesAvailable) {
+            menu.add(0, 4, 3, R.string.nl_dock_workspaces);
+            menu.add(0, 5, 4, R.string.nl_dock_workspace_save);
+        }
+        popup.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1: actions.notifications(); return true;
+                case 2: actions.chooseDockEdge(); return true;
+                case 3: actions.toggleCatalog(); return true;
+                case 4: actions.chooseWorkspace(); return true;
+                case 5: actions.saveWorkspace(); return true;
+                default: return false;
+            }
+        });
+        popup.show();
+    }
+
+    private ImageButton control(int icon, int label, OnClickListener click) {
+        ImageButton button = Ui.iconButton(getContext(), icon, label);
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setBackground(Ui.dockControl(getContext()));
+        button.setFocusable(true);
+        button.setOnClickListener(click);
+        pad(button, GLYPH_DP);
+        return button;
+    }
+
+    /** The cell is the target of the finger. The picture inside keeps its size whatever the bar measures. */
+    private void pad(ImageView view, int pictureDp) {
+        view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int picture = Ui.dp(getContext(), pictureDp);
+            int x = Math.max(0, (r - l - picture) / 2), y = Math.max(0, (b - t - picture) / 2);
+            if (v.getPaddingLeft() != x || v.getPaddingTop() != y) v.post(() -> v.setPadding(x, y, x, y));
+        });
+        int first = Ui.dp(getContext(), (CELL_DP - pictureDp) / 2f);
+        view.setPadding(first, first, first, first);
+    }
+
+    private LayoutParams cell() {
+        int size = Ui.dp(getContext(), CELL_DP);
+        return vertical ? new LayoutParams(-1, size) : new LayoutParams(size, -1);
+    }
+
+    public void setCatalogAvailable(boolean available, boolean active) { catalogAvailable = available; catalogActive = active; }
+
+    public void setEdgeAvailable(boolean available, boolean active) { edgeAvailable = available; edgeMode = active; }
+
+    public void setWorkspacesAvailable(boolean available) { workspacesAvailable = available; }
+
+    /** Something for the menu: optional abilities that the host announced. */
+    public boolean hasExtras() { return notificationsAvailable || edgeAvailable || catalogAvailable || workspacesAvailable; }
+    public boolean onEdge() { return edgeMode; }
+
+    public void setVertical(boolean value) {
+        if (vertical == value) return;
+        vertical = value;
+        assemble();
+    }
+
+    public void show(EnumSet<Control> controls) {
+        Ui.visible(search, controls.contains(Control.SEARCH));
+        Ui.visible(map, controls.contains(Control.MAP));
+        Ui.visible(music, controls.contains(Control.MUSIC));
+        Ui.visible(back, controls.contains(Control.BACK));
+        Ui.visible(split, controls.contains(Control.SPLIT));
+        Ui.visible(more, controls.contains(Control.MORE));
+        Ui.visible(settings, controls.contains(Control.SETTINGS));
+    }
+
+    public void setFavorites(List<AppEntry> entries) {
+        if (sameEntries(entries)) return;
+        shown = List.copyOf(entries);
+        favorites.removeAllViews();
+        for (AppEntry entry : shown) {
+            ImageView button = new ImageView(getContext());
+            pad(button, APP_DP);
+            button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            button.setBackground(Ui.dockControl(getContext()));
+            button.setFocusable(true);
+            button.setContentDescription(entry.label);
+            button.setTooltipText(entry.label);
+            Ui.asButton(button, null);
+            button.setOnClickListener(v -> actions.open(entry));
+            button.setOnLongClickListener(v -> { actions.holdDockApp(entry); return true; });
+            icons.into(button, entry.component);
+            favorites.addView(button, cell());
+        }
+        refreshHint();
+        markOpenApp();
+    }
+
+    private boolean sameEntries(List<AppEntry> entries) {
+        if (shown.size() != entries.size()) return false;
+        for (int i = 0; i < shown.size(); i++)
+            if (!shown.get(i).component.equals(entries.get(i).component)
+                    || !shown.get(i).label.equals(entries.get(i).label)) return false;
+        return true;
+    }
+
+    private void refreshHint() {
+        boolean wanted = shown.isEmpty() && !vertical;
+        if (wanted && hint.getParent() == null) favorites.addView(hint, new LayoutParams(-2, -2));
+        if (!wanted && hint.getParent() instanceof ViewGroup parent) parent.removeView(hint);
+        int side = Ui.dp(getContext(), 10);
+        hint.setPadding(side, 0, side, 0);
+    }
+
+    /** Marks the app that covers the launcher; null while the launcher itself is in front. */
+    public void setOpenApp(ComponentName component) {
+        if (java.util.Objects.equals(openApp, component)) return;
+        openApp = component;
+        markOpenApp();
+    }
+
+    private void markOpenApp() {
+        for (int i = 0; i < shown.size(); i++) {
+            View button = favorites.getChildAt(i);
+            boolean open = shown.get(i).component.equals(openApp);
+            button.setForeground(open ? new OpenMark(getContext()) : null);
+            button.setStateDescription(open ? getContext().getString(R.string.nl_dock_open_now) : null);
+        }
+    }
+
+    public void setSplitState(boolean active, boolean pending) {
+        split.setEnabled(!pending);
+        Ui.setActive(split, active);
+    }
+
+    public void setSearching(boolean active) { Ui.setActive(search, active); }
+    public void setMusicActive(boolean active) { Ui.setActive(music, active); }
+
+    public void setClock(CharSequence now, CharSequence day) {
+        if (!TextUtils.equals(time.getText(), now)) time.setText(now);
+        if (!TextUtils.equals(date.getText(), day)) date.setText(day);
+        clock.setContentDescription(now + ", " + day);
+    }
+
+    /** Returns true if the menu may have appeared or gone. */
+    public boolean setNotifications(boolean available, int count) {
+        int normalized = available ? Math.max(0, Math.min(999, count)) : 0;
+        if (notificationsAvailable == available && notificationCount == normalized) return false;
+        notificationsAvailable = available;
+        notificationCount = normalized;
+        more.setContentDescription(getContext().getString(R.string.nl_dock_more)
+                + (normalized > 0 ? ", " + normalized + " " + getContext().getString(R.string.nl_dock_notifications) : ""));
+        return true;
+    }
+
+    /** A short bar below the icon of the open app. */
+    private static final class OpenMark extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int width, height, bottom;
+        OpenMark(Context context) {
+            paint.setColor(Ui.color(context, R.color.nl_accent));
+            width = Ui.dp(context, 22);
+            height = Ui.dp(context, 4);
+            bottom = Ui.dp(context, 4);
+        }
+        @Override public void draw(Canvas canvas) {
+            float left = getBounds().exactCenterX() - width / 2f, top = getBounds().bottom - bottom - height;
+            canvas.drawRoundRect(left, top, left + width, top + height, height / 2f, height / 2f, paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
+        @Override @SuppressWarnings("deprecation") public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+}

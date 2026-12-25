@@ -46,7 +46,7 @@ public final class ProfileSession {
     /** Only one implemented SDK capability may be requested. An advertised unknown, reserved or composite bit is insufficient. */
     public boolean supports(int capability) {
         boolean implemented = capability == ProfileContract.CAP_LAUNCH_APP || capability == ProfileContract.CAP_OPEN_CATALOG ||
-                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS;
+                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT || capability == ProfileContract.CAP_SPLIT_STATUS || capability == ProfileContract.CAP_EDGE_WORKSPACE || capability == ProfileContract.CAP_CATALOG_WORKSPACE;
         return implemented && (capabilities & capability) != 0;
     }
 
@@ -67,6 +67,63 @@ public final class ProfileSession {
     }
     public boolean canUseMedia() { return supports(ProfileContract.CAP_MEDIA); }
     public boolean canUseProfileChrome() { return supports(ProfileContract.CAP_PROFILE_CHROME); }
+
+    public boolean canUseSplit() { return canUseProfileChrome() && canLaunchApps() && supports(ProfileContract.CAP_SPLIT); }
+
+    public boolean canReadSplitStatus() { return canUseSplit() && supports(ProfileContract.CAP_SPLIT_STATUS); }
+
+    /** Edge layout uses the same verified split/launch authority, not a new privilege. */
+    public boolean canUseEdgeWorkspace() {
+        return canReadSplitStatus() && supports(ProfileContract.CAP_EDGE_WORKSPACE);
+    }
+
+    /** A true response means queued. Wait for matching revision and observed geometry before adopting it. */
+    public boolean requestWorkspace(int edge, int dockThicknessPx, boolean targetVisible,
+                                    boolean split, int dividerPermille, long revision) {
+        if (!canUseEdgeWorkspace() || !ProfileContract.validWorkspace(edge, dockThicknessPx, split, dividerPermille, revision)) return false;
+        try { return remote.requestWorkspace(edge, dockThicknessPx, targetVisible, split, dividerPermille, revision); }
+        catch (RemoteException | RuntimeException unavailable) { return false; }
+    }
+
+    public boolean canUseCatalogWorkspace() {
+        return canUseEdgeWorkspace() && supports(ProfileContract.CAP_CATALOG_WORKSPACE);
+    }
+
+    public boolean requestCatalogWorkspace(int edge, int dockThicknessPx, int appRatioPermille,
+                                           boolean catalogFirst, long revision) {
+        if (!canUseCatalogWorkspace() ||
+                !ProfileContract.validWorkspace(edge, dockThicknessPx, false, appRatioPermille, revision)) return false;
+        try { return remote.requestCatalogWorkspace(edge, dockThicknessPx, appRatioPermille, catalogFirst, revision); }
+        catch (RemoteException | RuntimeException unavailable) { return false; }
+    }
+
+    public Bundle getWorkspaceStatus() {
+        if (!canUseEdgeWorkspace()) return null;
+        try { return remote.getWorkspaceStatus(); }
+        catch (RemoteException | RuntimeException unavailable) { return null; }
+    }
+
+    /** Null means unavailable; a component is reported only when its task was observed in its owned window. */
+    public Bundle getSplitStatus() {
+        if (!canReadSplitStatus()) return null;
+        try { return remote.getSplitStatus(); }
+        catch (RemoteException | RuntimeException unavailable) { return null; }
+    }
+
+    /** Acceptance is not proof that a window was allocated. Call on a worker. */
+    public boolean setSplitLayout(boolean enabled, int dividerPermille, int dockHeightPx) {
+        if (!canUseSplit() || !ProfileContract.validSplitLayout(dividerPermille, dockHeightPx)) return false;
+        try { return remote.setSplitLayout(enabled, dividerPermille, dockHeightPx); }
+        catch (RemoteException | RuntimeException unavailable) { return false; }
+    }
+
+    /** Only explicit public launcher activities may be requested; the host revalidates the target. */
+    public boolean requestLaunchInPane(int pane, String packageName, String activityName) {
+        if (!canUseSplit() || !ProfileContract.validPane(pane) || packageName == null || packageName.trim().isEmpty() ||
+                activityName == null || activityName.trim().isEmpty() || packageName.length() > 255 || activityName.length() > 512) return false;
+        try { return remote.requestLaunchInPane(pane, packageName, activityName); }
+        catch (RemoteException | RuntimeException unavailable) { return false; }
+    }
 
     /** Reports this profile's full layout. Hiding the target reveals the profile without ending the target task.
      * Dock height is measured in this Activity's display pixels; 0 is allowed for auto-hide. Call on a worker. */

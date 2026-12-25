@@ -23,7 +23,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 ## Highlights
 
-- **A real desktop on the head unit.** Android Desktop gives you a pinnable app sidebar with Back and Home.
+- **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, a home page with map, music and calls and a dock at the bottom.
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless CarLife head unit.
 - **CarLink, experimental.** Head units with ICCOA CarLink can be connected over USB or Wi-Fi from a separate screen. It has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **Audio over CarLife.** Music and navigation prompts play through the car's speakers, with automatic audio/video sync and an optional manual offset.
@@ -31,37 +31,40 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 - **Instrument cluster and HUD.** Current track info, the next maneuver and the street name are sent to compatible clusters and HUDs.
 - **Resume where you left off.** Playback pauses when USB disconnects and can resume once video and audio are back.
 - **Per-app DPI correction** keeps maps and navigation readable on the head unit without changing the phone's own scaling.
-- **Phone screen control.** NewEra can dim the phone screen or turn its panel off while projecting. Double-tap to wake it.
+- **Phone screen.** NewEra can dim the phone screen or turn its panel off while projecting. Double-tap to wake it.
 - **Signed release builds in CI.** The head-unit authentication key is injected at build time and never stored in the source.
 
 ## Screenshots
 
-| Android Desktop home screen | Pinning an app to the sidebar |
+| Android Desktop home screen | Pinning an app to the dock |
 | --- | --- |
 | [![App list on the head unit](docs/screenshots/08-hu-sidebar.png)](docs/screenshots/08-hu-sidebar.png) | [![Pinning an app](docs/screenshots/09-hu-pin.png)](docs/screenshots/09-hu-pin.png) |
 
 [All phone and head unit screenshots](docs/screenshots)
 
-## Desktop profiles
+## Car screens
 
-| Profile | What appears on the head unit | What to install on the phone |
+| Car screen | What appears on the head unit | What to install on the phone |
 | --- | --- | --- |
-| **Android Desktop** | A desktop with a persistent app sidebar and navigation on the left | NewEra |
+| **Android Desktop** | All apps in a grid, and a dock with your apps, music, Back and Home on the left | NewEra |
+| **NewEra Launcher** | A home page with map, music, calls, weather and the apps used last, and a dock with your apps and the clock at the bottom that stays below the open app | NewEra |
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 
-New installs use the built-in **Android Desktop** profile at **1280 × 720** and **128 DPI**. Updates keep your profile and settings.
+Every car screen is included. There are no ads and no time limits. More about the launcher: [NewEra Launcher](docs/NEWERA_LAUNCHER.md).
+
+New installs use **Android Desktop** at **1280 × 720** and **128 DPI**. Updates keep your car screen and settings.
 
 For Android Desktop, components and DeX via Shizuku, you choose the maximum bitrate (8 Mbps by default). The frame rate then adapts to the head unit and the link. The DeX fallback over built-in ADB uses the legacy video stream.
 
 ## Getting started
 
 1. **Install.** Install the NewEra APK on an Android 13+ phone.
-2. **Set up.** On first launch, a short wizard walks you through **Desktop → Permissions → Activation**.
+2. **Set up.** On first launch, a short setup walks you through **Car screen → Permissions → Activation**.
 3. **Activate.** Grant desktop access once over **Wi-Fi** (wireless debugging pairing code), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing.
 4. **Connect.** Open CarLife on the head unit, plug in the USB cable or use wireless CarLife, then tap **Connect**. CarLife only starts when you tap it.
 
-The home screen shows the connection, the active profile and the connection type (USB, Wi-Fi or Automatic). The green button connects, and the red button disconnects or stops waiting.
+The home screen shows one state with one button, the car screen and how NewEra connects (USB, Wi-Fi or Automatic). Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
 
 Full setup guide: [INSTALL.md](INSTALL.md)
 
@@ -107,6 +110,8 @@ NewEra stands on the work of these projects and authors:
 - **[HeadSwap Desktop](https://github.com/SadykovIV/headswap_desk)** by [SadykovIV](https://github.com/SadykovIV): the Android desktop, the DriveDeck profile and CarLife output without Android Auto. NewEra is based on its 0.6.13 release.
 - **[DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates)** by [RotkivKiv](https://github.com/RotkivKiv): the car launcher, patched to run on a separate display.
 - **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)**: the CarLife protocol engine.
+- **[DriveBridge Launcher](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher)** (GPL-3.0): the source of NewEra Launcher. It contains no code or resources of DriveDeck.
+- **[Open-Meteo](https://open-meteo.com/)**: weather data for NewEra Launcher, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **[CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro)** (GPL-3.0-or-later): the experimental CarLink (ICCOA) phone side.
 
 ## License

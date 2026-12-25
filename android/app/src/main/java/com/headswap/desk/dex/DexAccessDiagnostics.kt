@@ -64,7 +64,7 @@ internal object DexAccessDiagnostics {
         DexAccessReason.SHELL_REJECTED -> "pairing didn't grant shell access. Check the main port and the list of paired devices"
         DexAccessReason.IO_FAILURE -> "error communicating with the phone. Save the log with the failure stage"
         DexAccessReason.LOCAL_ADB_CONFIGURATION -> "couldn't enable restoration without Wi-Fi. NewEra's own pairing and a standard debugging configuration are required; another app's existing configuration won't be replaced. Send the log, or turn this option off and repeat activation"
-        DexAccessReason.LOCAL_ADB_RESTORE_REQUIRED -> "standard debugging mode not confirmed. Turn on Wi-Fi and choose “Activation → Fix activation setup”. If debugging is unavailable, run adb usb on a computer"
+        DexAccessReason.LOCAL_ADB_RESTORE_REQUIRED -> "standard debugging mode not confirmed. Turn on Wi-Fi and tap “Fix it” under Settings → Activation. If debugging is unavailable, run adb usb on a computer"
         DexAccessReason.USB_DEBUGGING_DISABLED -> DesktopUsbDebugging.MISSING
         DexAccessReason.INTERNAL -> "internal error preparing the connection. Save the log"
         }

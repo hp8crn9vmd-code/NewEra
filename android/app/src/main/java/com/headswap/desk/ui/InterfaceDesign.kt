@@ -53,8 +53,4 @@ internal object InterfaceDesign {
         return minOf(target, (width - 2 * edge).coerceAtLeast(1),
             ((height - 2 * edge - gap) / 2).coerceAtLeast(1))
     }
-
-    /** Native scalable labels are used instead of fixed-pixel dial text on compact layouts. */
-    fun accessibleReserveLayout(fontScale: Float, widthDp: Int): Boolean =
-        fontScale > 1.15f || widthDp in 1..339
 }

@@ -1,55 +1,39 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.Gravity
 import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ListView
+import com.headswap.desk.R
 import com.headswap.desk.desktop.DesktopAppCatalog
+import com.newera.launcher.apps.EnglishLabels
 import java.util.concurrent.Executors
 
-/** The selected packages are independent of the phone's installed-app inventory. */
+/** Apps that look too large on the car screen. The chosen packages are independent of what is installed now. */
 class DpiCorrectionActivity : Activity() {
     private lateinit var prefs: DexPrefs
     private lateinit var ui: DesktopSetupViews
-    private lateinit var rows: LinearLayout
-    private lateinit var add: Button
+    private lateinit var apps: DesktopSetupViews.Card
+    private lateinit var correction: DesktopSetupViews.Toggle
     private val loader = Executors.newSingleThreadExecutor()
-    private lateinit var inventoryStatus: android.widget.TextView
     private var inventoryGeneration = 0L
+    private var inventory = Inventory.LOADING
     private var installed: Map<String, String> = emptyMap()
+
+    private enum class Inventory { LOADING, READY, FAILED }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         prefs = DexPrefs(this)
         ui = DesktopSetupViews(this)
-        val page = ui.column().apply {
-            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24))
-        }
+        val page = ui.page()
         setContentView(ui.phoneScroll(this, page))
-        ui.pageHeader(page, "Fix app DPI") { finish() }
-        val settings = ui.section(page)
-        val correction = ui.toggle(settings, "Enable DPI fix", prefs.compactMapSymbols) { prefs.compactMapSymbols = it }
-        ui.help(correction.row, "Enable DPI fix") {
-            "For apps in the list, NewEra increases the internal resolution and renders the image at the original size of the head unit window. The choice applies the next time Android Desktop connects."
-        }
-        val apps = ui.section(page, "Apps")
-        rows = ui.group(apps)
-        add = ui.button(apps, "Add app") { chooseApp() }
-        add.isEnabled = false
-        inventoryStatus = ui.text(apps, "Loading installed apps…", 13f).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        renderRows()
+        ui.pageHeader(page, "App scaling") { finish() }
+        val main = ui.card(page, footer = "Some apps, mostly maps, draw their symbols too large on a car screen. The apps below are drawn finer. Changes apply from the next connection.")
+        correction = ui.toggle(main.rows, "Correct app scaling", prefs.compactMapSymbols) { prefs.compactMapSymbols = it; render() }
+        apps = ui.card(page, "Apps")
+        apps.block.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        render()
     }
 
     override fun onResume() {
@@ -59,15 +43,15 @@ class DpiCorrectionActivity : Activity() {
 
     private fun loadInventory() {
         val generation = ++inventoryGeneration
-        add.isEnabled = false
-        inventoryStatus.visibility = View.VISIBLE
-        inventoryStatus.text = "Loading installed apps…"
+        inventory = Inventory.LOADING
+        render()
         loader.execute {
             val result = runCatching {
                 val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val names = EnglishLabels(this)
                 val candidates = packageManager.queryIntentActivities(query, 0).mapNotNull { result ->
                     val info = result.activityInfo ?: return@mapNotNull null
-                    DesktopAppCatalog.Entry(info.packageName, info.name, runCatching { result.loadLabel(packageManager).toString() }.getOrDefault(info.packageName),
+                    DesktopAppCatalog.Entry(info.packageName, info.name, runCatching { names.of(result) }.getOrDefault(info.packageName),
                         info.enabled && info.applicationInfo.enabled, info.exported)
                 }
                 DesktopAppCatalog.select(candidates, packageName).distinctBy { it.packageName }
@@ -75,21 +59,9 @@ class DpiCorrectionActivity : Activity() {
             }
             runOnUiThread {
                 if (isFinishing || isDestroyed || generation != inventoryGeneration) return@runOnUiThread
-                result.fold(onSuccess = { inventory ->
-                    installed = inventory
-                    add.text = "Add app"
-                    add.setOnClickListener { chooseApp() }
-                    add.isEnabled = true
-                    inventoryStatus.text = ""
-                    inventoryStatus.visibility = View.GONE
-                    renderRows()
-                }, onFailure = {
-                    inventoryStatus.visibility = View.VISIBLE
-                    inventoryStatus.text = "Could not load installed apps. Try again."
-                    add.text = "Retry"
-                    add.isEnabled = true
-                    add.setOnClickListener { loadInventory() }
-                })
+                result.onSuccess { installed = it }
+                inventory = if (result.isSuccess) Inventory.READY else Inventory.FAILED
+                render()
             }
         }
     }
@@ -102,62 +74,32 @@ class DpiCorrectionActivity : Activity() {
         else -> pkg
     }
 
-    private fun renderRows() {
-        rows.removeAllViews()
+    private fun icon(pkg: String) = runCatching { packageManager.getApplicationIcon(pkg) }.getOrDefault(packageManager.defaultActivityIcon)
+
+    private fun render() {
         val selected = prefs.dpiCorrectionPackages
-        if (selected.isEmpty()) ui.text(rows, "The list is empty. Add an app for DPI correction.")
-        for (pkg in selected.sortedBy(::label)) {
-            val row = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = ui.dp(58)
-            }
-            rows.addView(row)
-            val icon = ImageView(this)
-            icon.setImageDrawable(runCatching { packageManager.getApplicationIcon(pkg) }.getOrDefault(packageManager.defaultActivityIcon))
-            row.addView(icon, LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)))
-            val labels = ui.column().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
-            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            ui.text(labels, label(pkg), 16f, true)
-            ui.text(labels, pkg, 12f)
-            ui.iconButton(row, com.headswap.desk.R.drawable.ic_close, "Remove ${label(pkg)} from the list", framed = false) {
+        apps.visible(prefs.compactMapSymbols)
+        apps.rows.removeAllViews()
+        for (pkg in selected.sortedBy { label(it).lowercase() }) {
+            // Named apps that are not on this phone stay in the list and say so.
+            val missing = inventory == Inventory.READY && pkg !in installed
+            val row = ui.app(apps.rows, label(pkg), if (missing) "Not installed" else "", icon(pkg))
+            ui.control(row, R.drawable.ic_close, "Remove ${label(pkg)}") {
                 prefs.dpiCorrectionPackages = prefs.dpiCorrectionPackages - pkg
-                renderRows()
+                render()
             }
+        }
+        when (inventory) {
+            Inventory.FAILED -> ui.action(apps.rows, "Couldn't read the installed apps", "Tap to try again", R.drawable.ic_refresh) { loadInventory() }
+            else -> ui.action(apps.rows, "Add app", icon = R.drawable.ic_plus) { chooseApp() }.enabled = inventory == Inventory.READY
         }
     }
 
     private fun chooseApp() {
-        val available = installed.keys.filterNot(prefs.dpiCorrectionPackages::contains)
-        val content = ui.column().apply { setPadding(ui.dp(16), 0, ui.dp(16), 0) }
-        val search = EditText(this).apply { hint = "Search by name or package"; setSingleLine(true) }
-        val list = ListView(this)
-        val empty = android.widget.TextView(this).apply { text = "No apps found"; gravity = Gravity.CENTER }
-        content.addView(search)
-        content.addView(list, LinearLayout.LayoutParams(-1, ui.dp(280)))
-        content.addView(empty)
-        val adapter = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
-        list.adapter = adapter
-        var visible: List<String> = emptyList()
-        fun filter(query: String) {
-            visible = available.filter { label(it).contains(query, true) || it.contains(query, true) }
-            adapter.clear()
-            adapter.addAll(visible.map { "${label(it)}\n$it" })
-            list.visibility = if (visible.isEmpty()) View.GONE else View.VISIBLE
-            empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+        val choices = installed.filterKeys { it !in prefs.dpiCorrectionPackages }.entries.sortedBy { it.value.lowercase() }
+            .map { (pkg, name) -> AppPicker.App(pkg, name) { icon(pkg) } }
+        AppPicker.show(this, ui, "Add app", choices) { app ->
+            if (app != null) { prefs.dpiCorrectionPackages = prefs.dpiCorrectionPackages + app.key; render() }
         }
-        filter("")
-        search.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(text: Editable?) = filter(text?.toString().orEmpty())
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-        })
-        val dialog = AlertDialog.Builder(this).setTitle("Add app").setView(content)
-            .setNegativeButton("Cancel", null).create()
-        list.setOnItemClickListener { _, _, position, _ ->
-            prefs.dpiCorrectionPackages = prefs.dpiCorrectionPackages + visible[position]
-            renderRows()
-            dialog.dismiss()
-        }
-        dialog.show()
     }
 }

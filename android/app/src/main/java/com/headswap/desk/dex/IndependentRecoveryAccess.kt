@@ -247,7 +247,7 @@ internal object IndependentRecoveryAccess {
                         if (selection.startListener) write(context, checkNotNull(read(context)).copy(phase = IndependentRecoveryPolicy.Phase.RESTORE_REQUIRED))
                         AppLog.i("Local ADB preparation failed: ${failure?.javaClass?.simpleName ?: "deadline"}", false)
                         error(if (selection.startListener)
-                            "Network debugging mode requested, but access wasn't confirmed. Open “Activation → Fix activation setup” with Wi-Fi on; if debugging is unavailable, use a computer: adb usb."
+                            "Network debugging mode requested, but access wasn't confirmed. Turn on Wi-Fi and tap “Fix it” under Settings → Activation; if debugging is unavailable, use a computer: adb usb."
                             else "Couldn't use the already configured network debugging. Check NewEra pairing; the other configuration was not changed.")
                     }
                     ensureActive()

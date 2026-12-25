@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="NlTheme.NewEraLauncher" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nl_bg</item>
+        <item name="android:colorBackground">@color/nl_bg</item>
+        <item name="android:colorAccent">@color/nl_accent</item>
+        <item name="android:colorPrimary">@color/nl_surface</item>
+        <item name="android:statusBarColor">@color/nl_bg</item>
+        <item name="android:navigationBarColor">@color/nl_bg</item>
+        <item name="android:textColorPrimary">@color/nl_text</item>
+        <item name="android:textColorSecondary">@color/nl_text_muted</item>
+    </style>
+</resources>

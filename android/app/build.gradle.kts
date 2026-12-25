@@ -25,15 +25,6 @@ android {
         versionName = "0.0.40"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
-        buildConfigField("boolean", "RESERVE_PRODUCTION_ADS", (project.findProperty("newera.reserve.productionAds") == "true").toString())
-        val demoAds = project.findProperty("newera.reserve.demoAds") == "true"
-        require(!demoAds || project.findProperty("newera.reserve.productionAds") != "true") { "Demo ads cannot be used in production" }
-        buildConfigField("boolean", "RESERVE_DEMO_ADS", demoAds.toString())
-        // Same scoped compatibility path for test and live SDK traffic; opt-out for diagnosis.
-        val dnsCompat = project.findProperty("newera.reserve.dnsCompat") != "false"
-        buildConfigField("boolean", "RESERVE_DNS_COMPAT", dnsCompat.toString())
-        // Disable legacy remote ads in all Drive Reserve development builds.
-        buildConfigField("String", "ADS_CONFIG_URL", "\"\"")
         // Head-unit RSA key for CarLife authentication: never committed. CI passes the repository secret MY as
         // CARLIFE_HU_AUTH_KEY; HeadUnitKey installs it with HuAuth.configure before the first session.
         val huAuthKey = System.getenv("CARLIFE_HU_AUTH_KEY")?.trim().orEmpty()
@@ -82,8 +73,7 @@ android {
     buildTypes {
         release {
             // Activation reaches its private files through ShellBridgeProvider (shell UID only),
-            // so the release no longer needs run-as. Ad SDKs report the debuggable flag with
-            // every request (Start.io: "isddbg"), and paid demand skips debuggable apps.
+            // so the release does not need run-as.
             isDebuggable = false
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
@@ -155,15 +145,9 @@ val verifyCarLinkPro = tasks.register<VerifyDigest>("verifyCarLinkPro") {
 tasks.named("preBuild") { dependsOn(verifyCarLinkPro) }
 
 dependencies {
-    // Direct reward video integrations, no mediation: AdMob first, then InMobi, then Start.io.
-    implementation("com.google.android.gms:play-services-ads:25.6.0")
-    // Google's consent form; AdMob is asked for a video only when it allows ad requests.
-    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
-    implementation("com.inmobi.monetization:inmobi-ads-kotlin:11.6.0")
-    // Same version InMobi uses; only to show whether the advertising ID is usable in Ad diagnostics.
-    implementation("com.google.android.gms:play-services-ads-identifier:18.0.1")
-    implementation("com.startapp:inapp-sdk:5.5.2")
     implementation(project(":desktop-panel-sdk"))
+    // NewEra Launcher, the second built-in car screen.
+    implementation(project(":launcher"))
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs
     implementation("androidx.annotation:annotation:1.8.1")
     implementation("dev.rikka.shizuku:api:13.1.5")

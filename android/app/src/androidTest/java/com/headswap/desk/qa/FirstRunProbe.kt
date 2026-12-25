@@ -53,24 +53,23 @@ internal object FirstRunProbe {
             onUi(test) {
                 val root = wizard.window.decorView
                 check(root.hasText("Set up NewEra"))
-                check(root.nodes().any { it.isShown && it.contentDescription?.toString() == "Desktop: Android Desktop" })
-                check(root.button("Continue to permissions").isEnabled)
+                check(root.nodes().any { it.isShown && it.isSelected && it.contentDescription?.toString() == "Android Desktop" })
+                check(root.button("Continue").isEnabled)
             }
             result.putString("firstLaunch", "Actual launcher automatically opens setup; clean default is built-in Android Desktop")
 
             val listenersBefore = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
             val activationMonitor = monitor(DesktopWizardActivationActivity::class.java)
             onUi(test) {
-                wizard.window.decorView.button("Continue to permissions").performClick()
+                wizard.window.decorView.button("Continue").performClick()
                 val page = wizard.window.decorView
                 check(page.hasText("Permissions"))
-                check(page.hasText("Wireless debugging (Wi-Fi)") && page.hasText("USB debugging"))
+                check(page.hasText("Wireless debugging") && page.hasText("USB debugging"))
                 check(page.hasText("NewEra notifications"))
-                check(page.hasText("Other feature permissions can be managed later in Settings."))
-                check(!page.hasText("NewEra notification access") && !page.hasText("Install updates"))
-                check(!page.hasText("Existing overlay access"))
+                check(page.hasText("Everything else can be allowed later in Settings."))
+                check(!page.hasText("Notification access") && !page.hasText("Install updates"))
                 check(page.button("Back").isEnabled)
-                page.button("Continue to activation").performClick()
+                page.button("Continue").performClick()
             }
             check(Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") == listenersBefore) {
                 "Viewing setup permissions must not grant notification listener access"
@@ -81,15 +80,15 @@ internal object FirstRunProbe {
             val backMonitor = monitor(DesktopOnboardingActivity::class.java)
             onUi(test) {
                 val page = activation.window.decorView
-                check(page.hasText("Initial setup · 3 of 3") && page.hasText("Activation"))
+                check(page.nodes().any { it.isShown && it.contentDescription?.toString() == "Step 3 of 3: Activation" })
                 check(!page.button("Finish setup").isEnabled)
-                check(page.button("Close setup").isShown)
+                check(page.button("Later").isShown)
                 page.nodes().first { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
             }
             wizard = opened(backMonitor)
             check(prefs.initialSetupStep == 1 && !prefs.initialSetupCompleted)
             val again = monitor(DesktopWizardActivationActivity::class.java)
-            onUi(test) { wizard.window.decorView.button("Continue to activation").performClick() }
+            onUi(test) { wizard.window.decorView.button("Continue").performClick() }
             activation = opened(again)
             check(prefs.initialSetupStep == 2 && prefs.initialSetupReviewed && prefs.initialSetupInProgress)
             result.putString("flow", "Required permissions, activation finish gate and Back to permissions")
@@ -100,7 +99,7 @@ internal object FirstRunProbe {
             activation = opened(resumed)
             onUi(test) {
                 check(!activation.window.decorView.button("Finish setup").isEnabled)
-                activation.window.decorView.button("Close setup").performClick()
+                activation.window.decorView.button("Later").performClick()
             }
             check(!prefs.initialSetupInProgress && !prefs.initialSetupCompleted)
             result.putString("resume", "Activation step survives Activity replacement; explicit close does not claim completion")

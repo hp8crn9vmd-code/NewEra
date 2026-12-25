@@ -30,13 +30,7 @@ jobs:
           # Head-unit key for CarLife RSA authentication, from the repository secret MY.
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
         run: |
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -Pnewera.reserve.demoAds=true --continue
-          config="$(find app/build/generated -type f -name BuildConfig.java -path '*/debug/*' -print -quit)"
-          test -n "$config"
-          grep -Eq 'RESERVE_PRODUCTION_ADS = false;' "$config"
-          grep -Eq 'RESERVE_DEMO_ADS = true;' "$config"
-          grep -Eq 'RESERVE_DNS_COMPAT = true;' "$config"
-          echo "Verified test ads and DNS compatibility in debug BuildConfig"
+          ./gradlew --no-daemon :app:testDebugUnitTest :launcher:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleDebug --continue
       - name: Signed release APK
         env:
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
@@ -52,15 +46,10 @@ jobs:
           export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
           echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
           trap 'rm -f "$SIGNING_STORE_FILE"' EXIT
-          ./gradlew --no-daemon :app:assembleRelease -Pnewera.reserve.productionAds=true
-          config="$(find app/build/generated -type f -name BuildConfig.java -path '*/release/*' -print -quit)"
-          test -n "$config"
-          grep -Eq 'RESERVE_PRODUCTION_ADS = true;' "$config"
-          grep -Eq 'RESERVE_DEMO_ADS = false;' "$config"
-          grep -Eq 'RESERVE_DNS_COMPAT = true;' "$config"
+          ./gradlew --no-daemon :app:assembleRelease
           test -s app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
-          echo "Verified production ads, DNS compatibility and release APK signature"
+          echo "Verified release APK signature"
       - uses: actions/upload-artifact@v4
         with:
           name: NewEra-test-apk

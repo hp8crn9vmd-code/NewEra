@@ -17,8 +17,6 @@ import com.headswap.desk.CarLifeState
 import com.headswap.desk.dex.DesktopAccess
 import com.headswap.desk.dex.DexPrefs
 import com.headswap.desk.dex.PhonePairingService
-import com.headswap.desk.reserve.ReserveAdLease
-import com.headswap.desk.reserve.ReserveTierAccess
 import com.headswap.desk.ui.Actions
 import java.util.concurrent.atomic.AtomicReference
 
@@ -57,12 +55,11 @@ internal object CarLinkLauncher {
     /** Why a connection can't start now, or null. */
     fun blocker(context: Context): String? = when {
         CarLifeState.running -> "Disconnect the current head unit first"
-        ReserveAdLease.inUse() -> "Finish or cancel the reward video first"
         PhonePairingService.blocksProjectionForCommittedActivation(context) -> "Finishing desktop activation check…"
         // The legacy ADB desktop has a fixed picture size and can't follow the head unit's.
         !DexPrefs(context).useDesktopService -> "CarLink needs computer activation or Shizuku. Choose one on the NewEra home screen"
         !DesktopAccess.isReadyForProjection(context) -> "First finish desktop access on the NewEra home screen"
-        else -> ReserveTierAccess.profileBlock(context)
+        else -> null
     }
 
     /** The user must already have granted Android's access to [accessory]. */
