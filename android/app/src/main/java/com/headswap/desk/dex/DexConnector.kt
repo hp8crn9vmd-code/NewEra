@@ -184,7 +184,7 @@ class DexConnector(context: Context, private val core: AaBridgeCore, private val
                                 streaming = true
                                 DexState.running = true
                                 DexState.displayId = displayId
-                                setStatus("DeX → CarLife · ${mode.aaW}×${mode.aaH} · audio via Bluetooth", placeholder = false)
+                                setStatus("DeX · ${mode.aaW}×${mode.aaH} · audio via Bluetooth", placeholder = false)
                             }
                         }
                     }
@@ -207,7 +207,7 @@ class DexConnector(context: Context, private val core: AaBridgeCore, private val
             DexState.displayId = -1
             DexState.independentPhoneLock = null
             DexState.error = failure
-            setStatus(failure?.let { "DeX: $it. Tap “Stop DeX”, wait for it to stop and reconnect USB CarLife." } ?: "DeX stopped")
+            setStatus(failure?.let { "DeX: $it. Tap “Stop DeX”, wait for it to stop and reconnect the cable." } ?: "DeX stopped")
             finished.countDown()
             // The connector is one-shot: its host must be retired, or the next connection would reuse a dead source.
             if (failure != null) onFailed()

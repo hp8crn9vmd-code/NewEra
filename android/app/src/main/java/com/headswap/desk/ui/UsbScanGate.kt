@@ -90,11 +90,28 @@ internal class UsbScanGate(private val nowMs: () -> Long) {
     }
 }
 
+/** What the head unit on the cable speaks. NewEra finds it out by itself; the user is never asked to choose. */
+enum class HeadUnitKind { CARLIFE, CARLINK }
+
 internal object UsbAccessoryPolicy {
-    /** Mirrors accessory_filter.xml, including the user's Mac CarLife test head unit. */
-    fun accepts(manufacturer: String?, model: String?): Boolean =
-        (manufacturer == "Baidu" && model == "CarLife") ||
-            (manufacturer == "Mac HU Lab" && model == "CarLife HU")
+    /**
+     * Every head unit names itself on the cable. Mirrors accessory_filter.xml, including the user's Mac CarLife test
+     * head unit. CarLinkPro takes exactly this CarLink version.
+     */
+    fun kind(manufacturer: String?, model: String?, version: String?): HeadUnitKind? = when {
+        manufacturer == "Baidu" && model == "CarLife" -> HeadUnitKind.CARLIFE
+        manufacturer == "Mac HU Lab" && model == "CarLife HU" -> HeadUnitKind.CARLIFE
+        manufacturer == "ICCOA" && model == "CarLink" && version == "1.0.0" -> HeadUnitKind.CARLINK
+        else -> null
+    }
+
+    /** What to do when the cable leads to something else. */
+    fun otherHint(manufacturer: String?, model: String?): String = when {
+        manufacturer == "Android" && model == "Android Auto" ->
+            "The head unit is in Android Auto. Open CarLife or CarLink on it instead."
+        manufacturer == "ICCOA" -> "This head unit uses a CarLink version that NewEra doesn't support yet."
+        else -> "The connected device is not a CarLife or CarLink head unit."
+    }
 
     /** Neither serial (permission protected) nor Binder/object identity participates. */
     fun key(manufacturer: String?, model: String?, description: String?, version: String?, uri: String?): String =

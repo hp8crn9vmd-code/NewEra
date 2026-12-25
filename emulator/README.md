@@ -24,7 +24,7 @@ Get `NewEra-Emulator-<version>.apk` from the [emulator releases](https://github.
 
 1. In the emulator, tap **USB → ICCOA CarLink**, choose the phone and allow access. Android may ask a second time after the phone changes its USB mode.
 2. The emulator shows an eight-digit PIN.
-3. On the phone, open **Connection options → CarLink (experimental)** in NewEra and tap **Connect over USB**. Enter the PIN the first time.
+3. NewEra recognises CarLink by itself. Enter the PIN on the phone the first time.
 
 The emulator remembers up to 16 phones. **Settings → Forget CarLink phones and change the PIN** turns it into a new car.
 

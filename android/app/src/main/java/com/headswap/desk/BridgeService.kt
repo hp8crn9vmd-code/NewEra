@@ -52,7 +52,9 @@ import com.headswap.desk.link.Tcp6Listener
 import com.headswap.desk.link.TransportCaps
 import com.headswap.desk.link.carlink.CarLinkKind
 import com.headswap.desk.link.carlink.CarLinkLauncher
+import com.headswap.desk.link.carlink.CarLinkPairing
 import com.headswap.desk.link.carlink.CarLinkRequest
+import com.headswap.desk.link.carlink.CarLinkRetry
 import com.headswap.desk.link.carlink.CarLinkSession
 import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.link.bt.CarBtState
@@ -226,8 +228,6 @@ class BridgeService : Service() {
                 AppLog.i("USB_ACCESSORY_DETACHED")
                 // A queued old broadcast must not stop a new accessory or a wireless session.
                 observePhysicalUsbDetach("USB accessory detached broadcast")
-                session?.takeIf { it.transportKind == CarLinkKind.USB && CarLinkLauncher.accessory(this@BridgeService) == null }
-                    ?.close("The cable was disconnected")
             }
         }
     }
@@ -235,7 +235,7 @@ class BridgeService : Service() {
     /** USB transport stops; the existing desktop grace and separate activation remain intact. */
     private fun observePhysicalUsbDetach(reason: String): Boolean {
         val present = runCatching {
-            getSystemService(UsbManager::class.java).accessoryList.orEmpty().any(Actions::isCompatibleAccessory)
+            getSystemService(UsbManager::class.java).accessoryList.orEmpty().any(Actions::isHeadUnit)
         }.getOrNull()
         if (!UsbDetachPolicy.confirmedDetached(lastSessionWasUsb, present)) return false
         if (physicalUsbDetached) return true
@@ -260,10 +260,12 @@ class BridgeService : Service() {
         btProbe.stop("USB disconnected")
         AppLog.i("DESKTOP USB detached: keep 8s desktop grace and activation ($reason)", false)
         val current = session
-        if (current?.transportKind == TransportCaps.USB_AOA.kind) current.close("USB physically disconnected")
+        if (current != null && overCable(current.transportKind)) current.close("USB physically disconnected")
         else if (host == null) finish() // Existing host grace/teardown owns its own deadline and ACK.
         return true
     }
+
+    private fun overCable(kind: String) = kind == TransportCaps.USB_AOA.kind || kind == CarLinkKind.USB
 
     override fun onCreate() {
         super.onCreate()
@@ -322,8 +324,8 @@ class BridgeService : Service() {
         }
         startForegroundTyped(n)
         command(intent)
-        // Refused or failed before a session existed: the CarLink screen shows why.
-        if (intent.action == ACTION_CARLINK && session == null) CarLinkState.status = CarLifeState.status
+        // Refused or failed before a session existed: the phone shows why.
+        if (intent.action == ACTION_CARLINK && session == null) CarLinkState.note = CarLifeState.status
         return stickiness()
     }
 
@@ -399,7 +401,7 @@ class BridgeService : Service() {
         val existing = session
         if (existing != null && intent?.action == null) {
             val usb = getSystemService(UsbManager::class.java)
-            val accessory = usb.accessoryList.orEmpty().firstOrNull(Actions::isCompatibleAccessory)
+            val accessory = usb.accessoryList.orEmpty().firstOrNull(Actions::isCarLife)
             if (WirelessConnectionPolicy.mayHandoffToUsb(WirelessPrefs(this).mode,
                     existing.transportKind == TransportCaps.TCP6.kind, accessory != null,
                     accessory?.let(usb::hasPermission) == true)) {
@@ -475,12 +477,12 @@ class BridgeService : Service() {
         }
 
         if (WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) {
-            CarLifeState.status = "CarLife over Wi-Fi selected"
+            CarLifeState.status = "Wi-Fi is selected"
             failStart()
             return
         }
         val usb = getSystemService(UsbManager::class.java)
-        val acc = usb.accessoryList?.firstOrNull(Actions::isCompatibleAccessory)
+        val acc = usb.accessoryList?.firstOrNull(Actions::isCarLife)
         if (acc == null) {
             AppLog.i("service: no accessory, stopping")
             CarLifeState.status = "no accessory"
@@ -959,7 +961,7 @@ class BridgeService : Service() {
             .setAutoCancel(true)
             .build()
         getSystemService(NotificationManager::class.java).notify(BT_HINT_NOTIF_ID, n)
-        CarLifeState.btProbe = "car connected via Bluetooth, but CarLife did not open: reconnect Bluetooth"
+        CarLifeState.btProbe = "car connected via Bluetooth, but its screen did not answer: reconnect Bluetooth"
         WLog.ev(WLog.TRIGGER, "bt-hint", "carBt" to carBt, "mode" to mode.name)
     }
 
@@ -993,7 +995,7 @@ class BridgeService : Service() {
     /** Opting out must cancel pending connections immediately without stopping an active USB link. */
     private fun onWirelessDisabled() {
         AppLog.i("WIRELESS disabled: cancelling wireless output and startup", false)
-        if (session?.transportKind == TransportCaps.TCP6.kind) {
+        if (session?.transportKind.let { it == TransportCaps.TCP6.kind || it == CarLinkKind.WIFI }) {
             command(Intent(this, BridgeService::class.java).setAction(ACTION_STOP))
         } else {
             cancelWirelessWaiting("wireless connection is off")
@@ -1114,11 +1116,11 @@ class BridgeService : Service() {
                 onDesktopOutputLost = lost, onClosed = closed).also { created = it }
         }
 
-    /** CarLink (ICCOA), experimental: only the head-unit side differs, the desktop and its lifecycle are shared. */
+    /** CarLink (ICCOA): only the head-unit side differs, the desktop and its lifecycle are shared. */
     private fun startCarLink(request: CarLinkRequest) {
         val prefs = DexPrefs(this)
         if (!prefs.useDesktopService) { // The legacy desktop has a fixed size; the screen refuses this earlier.
-            CarLifeState.status = "CarLink needs computer activation or Shizuku"
+            CarLifeState.status = "This head unit needs activation by computer or Shizuku"
             failStart()
             return
         }
@@ -1126,7 +1128,7 @@ class BridgeService : Service() {
         val selection = prefs.desktopVideoSelection()
         startSession(request.kind, request.label, abort = {}) { core, cfg, lost, closed ->
             CarLinkSession(request.kind, request.label, request.endpoint, core, selection::densityFor, cfg.desktopBitrateBps,
-                request.onPicture, request.onEnded, PhoneThermal(this), BrandArtwork.bitmap(resources),
+                request.onPicture, PhoneThermal(this), BrandArtwork.bitmap(resources),
                 onDesktopOutputLost = lost, onClosed = closed)
         }
     }
@@ -1141,7 +1143,7 @@ class BridgeService : Service() {
             failStart()
             return
         }
-        lastSessionWasUsb = kind == TransportCaps.USB_AOA.kind
+        lastSessionWasUsb = overCable(kind)
         physicalUsbDetached = false
         main.removeCallbacks(usbToAirTick)
         usbToAirPending = false
@@ -1238,7 +1240,7 @@ class BridgeService : Service() {
             h.shutdown("source exited during connection")
             return
         }
-        if (kind == TransportCaps.USB_AOA.kind) Actions.onUsbSessionStarted()
+        if (overCable(kind)) Actions.onUsbSessionStarted()
     }
 
     private fun startClusterSources(owner: CarLifeSession, config: SessionConfig, clusterTransport: Boolean, prefs: AaPrefs) {
@@ -1373,7 +1375,7 @@ class BridgeService : Service() {
                 usbAutoStartStopped = Actions.isUsbAutoStartStopped(),
                 permittedAccessoryPresent = current.transportKind == TransportCaps.USB_AOA.kind &&
                     getSystemService(UsbManager::class.java).let { usb ->
-                        usb.accessoryList.orEmpty().any { Actions.isCompatibleAccessory(it) && usb.hasPermission(it) }
+                        usb.accessoryList.orEmpty().any { Actions.isCarLife(it) && usb.hasPermission(it) }
                     })
     }.getOrDefault(false)
 
@@ -1418,7 +1420,7 @@ class BridgeService : Service() {
         if (host != null || session !== recovery.session || !recovery.owner.isTornDown) return
         // Stop, detach and revoked access cancel even isolated recovery. Phone lock does not.
         if (!canRecoverDesktop(recovery.session, recovery.isolatedSession)) {
-            DexState.error = "Recovery stopped. Check the CarLife connection and desktop access" +
+            DexState.error = "Recovery stopped. Check the connection to the head unit and desktop access" +
                 if (recovery.isolatedSession) "" else "; the phone must be unlocked"
             AppLog.i("DESKTOP recovery cancelled: current session/access no longer eligible", false)
             return
@@ -1454,11 +1456,16 @@ class BridgeService : Service() {
         if (h == null) finish()
     }
 
+    /** The head unit is still on the cable after a loss. Every gate of a new connection applies again. */
+    private val carLinkAgain = Runnable {
+        if (alive && !stopRequested && session == null) Actions.scan(this, "CarLink lost")
+    }
+
     private fun onSessionClosed(s: HeadUnitSession, reason: String) {
         AppLog.i("service: session ended ($reason)")
         if (session !== s) return
         stopClusterSources()
-        if (!stopRequested && s.transportKind == TransportCaps.USB_AOA.kind) {
+        if (!stopRequested && overCable(s.transportKind)) {
             observePhysicalUsbDetach("USB session closed and accessory absent")
         }
         powerDiagnostics?.stop()
@@ -1472,7 +1479,12 @@ class BridgeService : Service() {
         session = null
         CarLifeState.running = false
         Actions.clearManualConnectionRequest()
-        if (s.transportKind == TransportCaps.USB_AOA.kind || CarLinkKind.owns(s.transportKind)) Actions.onUsbSessionClosed()
+        val end = (s as? CarLinkSession)?.end?.takeIf { !stopRequested }
+        if (end?.reason?.let(CarLinkRetry::asksPin) == true) CarLinkPairing.rememberUsb(this, false)
+        when {
+            s.transportKind == CarLinkKind.WIFI -> { CarLinkState.note = end?.text; Actions.onUsbSessionClosed() }
+            overCable(s.transportKind) -> if (Actions.onUsbSessionClosed(end)) main.postDelayed(carLinkAgain, CARLINK_AGAIN_MS)
+        }
         markCarSeen()
         CarLifeState.wirelessSession = false
         CarLifeState.carLink = false
@@ -1501,7 +1513,7 @@ class BridgeService : Service() {
             // The user chose to retain the existing 8-second desktop grace on physical detach.
             // Only explicit Stop tears it down immediately; reconnect can reuse the warm host.
             h.onUsbSessionClosed(immediate = stopRequested)
-            if (!stopRequested && s.transportKind == TransportCaps.USB_AOA.kind) {
+            if (!stopRequested && overCable(s.transportKind)) {
                 // Some firmware updates accessoryList shortly after reporting the read error.
                 for (delay in longArrayOf(250, 1000)) main.postDelayed({
                     if (!stopRequested && session == null && host === h) observePhysicalUsbDetach("post-close USB absence check")
@@ -1579,6 +1591,7 @@ class BridgeService : Service() {
         host?.shutdown("service destroyed")
         // Android can destroy the service without finish(): nothing of this instance may outlive it.
         main.removeCallbacks(usbToAirTick)
+        main.removeCallbacks(carLinkAgain)
         scheduler.shutdown()
         releaseWakeLock()
         super.onDestroy()
@@ -1597,7 +1610,7 @@ class BridgeService : Service() {
         const val ACTION_WIFI_B_AUTO = "com.headswap.desk.WIFI_B_AUTO"
         /** The car disconnected over Bluetooth (ACL_DISCONNECTED): stop waiting after a debounce. */
         const val ACTION_WIFI_B_AUTO_OFF = "com.headswap.desk.WIFI_B_AUTO_OFF"
-        /** The connection the CarLink screen left in CarLinkLauncher. */
+        /** The connection waiting in CarLinkLauncher. */
         const val ACTION_CARLINK = "com.headswap.desk.CARLINK"
         private const val CHANNEL = "bridge"
         /** A drive longer than this without a reconnection is unlikely; the limit stops a leaked lock from draining the phone. */
@@ -1625,6 +1638,7 @@ class BridgeService : Service() {
         private const val WIFI_B_WAIT_MS = 10 * 60_000L
         /** Pause before a new wait after a wireless session drop. */
         private const val WIFI_B_REARM_MS = 1_500L
+        private const val CARLINK_AGAIN_MS = 1_500L
         /** Auto mode: how long to wait for a new ACL_CONNECTED after ACL_DISCONNECTED before stopping the wait. */
         private const val AUTO_OFF_DEBOUNCE_MS = 10_000L
         /** Auto mode: after how much waiting without 6/6 to show the Wi-Fi hint. */

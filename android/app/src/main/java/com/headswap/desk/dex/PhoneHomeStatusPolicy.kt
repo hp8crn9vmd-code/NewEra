@@ -46,7 +46,7 @@ internal object PhoneHomeStatusPolicy {
     private fun howToConnect(mode: CarLifeConnectionMode, automatic: Boolean): String = when (mode) {
         CarLifeConnectionMode.USB ->
             if (automatic) "Plug the phone into the car. It connects by itself." else "Plug the phone into the car, then tap Connect."
-        CarLifeConnectionMode.WIFI -> "Open CarLife on the head unit, then tap Connect."
+        CarLifeConnectionMode.WIFI -> "Open CarLife or CarLink on the head unit, then tap Connect."
         CarLifeConnectionMode.AUTO ->
             if (automatic) "Plug the phone into the car, or tap Connect for Wi-Fi."
             else "Tap Connect. The cable is used when it is plugged in, otherwise Wi-Fi."

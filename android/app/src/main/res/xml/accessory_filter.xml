@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Every head unit NewEra can speak to over the cable. Mirrors UsbAccessoryPolicy.kind. -->
 <resources>
-    <!-- version is left out on purpose: do not depend on the HU version string -->
+    <!-- CarLife: version is left out on purpose: do not depend on the HU version string -->
     <usb-accessory
         manufacturer="Baidu"
         model="CarLife" />
     <usb-accessory
         manufacturer="Mac HU Lab"
         model="CarLife HU" />
+    <!-- CarLink (ICCOA): CarLinkPro takes this version only -->
+    <usb-accessory
+        manufacturer="ICCOA"
+        model="CarLink"
+        version="1.0.0" />
 </resources>

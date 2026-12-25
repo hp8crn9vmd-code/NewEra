@@ -4,7 +4,7 @@ Get a signed NewEra APK from this repository's [Releases](https://github.com/hp8
 
 Builds with Android package `com.newera.app` install alongside 0.0.27 and earlier builds that use `com.headswap.desk`. Complete setup in the new app. Settings and activation state are stored per installation. Activate access again after an update to the same package.
 
-Android 13 or newer is required. **Wi-Fi** activation needs a Wi-Fi network for a short time. **From computer** activation uses USB debugging. To connect to the head unit, use USB CarLife, or wireless CarLife if your head unit supports it.
+Android 13 or newer is required. **Wi-Fi** activation needs a Wi-Fi network for a short time. **From computer** activation uses USB debugging. To connect to the head unit, use a USB cable, or Wi-Fi if your head unit supports a wireless connection.
 
 ## 1. Install the apps
 
@@ -61,7 +61,7 @@ The `HEADSWAP_READY` response confirms that permissions were granted and that th
 
 ## 3. Connect your car
 
-Unlock the phone, open **Baidu CarLife** on the head unit and connect the cable. On the first connection, confirm NewEra's access to the USB accessory on the phone. If the session is stopped, tap **Connect**. When the desktop appears, open an app by tapping it on the head unit.
+Unlock the phone, open **Baidu CarLife** or **CarLink** on the head unit and connect the cable. NewEra recognises by itself which one it is. On the first connection, confirm NewEra's access to the USB accessory on the phone. A CarLink head unit shows a PIN: enter it on the phone once. Tap **Connect**, or turn on **Connection options → Connect automatically**. When the desktop appears, open an app by tapping it on the head unit.
 
 On **Android Desktop**, the dock is on the left. To add an app, press and hold it in the grid, drag it onto the dock and release. You can also hold it, release it in place and choose **Pin to dock**. To remove it, hold it in the dock and choose **Unpin from dock**. The app itself stays on the phone and returns to the grid. While an app is open, free places in the dock show up to three suggested apps. Your choices are kept when USB disconnects and when NewEra restarts.
 
@@ -149,7 +149,7 @@ For the selected apps, NewEra increases the resolution and DPI of the internal b
 
 ## Features in 0.6.13
 
-- **Connection type.** **Connect with** on the home screen offers **USB**, **Wi-Fi** and **Automatic**. Automatic prefers a connected USB cable and otherwise uses the configured wireless head unit. To set up Wi-Fi, choose Wi-Fi and open the wireless head unit setup. Select your car from the paired Bluetooth devices and grant the permissions Android asks for. Follow the hint for the matching CarLife mode. A USB-only head unit does not become wireless by changing this setting. Activation over wireless debugging and wireless CarLife are separate connections.
+- **Connection type.** **Connect with** on the home screen offers **Automatic**, **USB** and **Wi-Fi**. Automatic, the default, prefers a connected USB cable and otherwise uses the configured wireless head unit. Without one, it uses only the cable. To set up Wi-Fi, choose Wi-Fi and open **Wireless head unit**. If your car appears under **Found nearby**, tap it and enter the PIN shown on the car screen; CarLink asks for it on every wireless connection. For CarLife, select your car from the paired Bluetooth devices. Grant the permissions Android asks for. A USB-only head unit does not become wireless by changing this setting. Activation over wireless debugging and the wireless connection to the car are separate.
 - **Video bitrate.** Under **Settings → Picture → Video quality**, choose the maximum bitrate in Mbps. In Android Desktop, components and DeX via Shizuku, the frame rate adapts automatically to the head unit's request, the send queue and device temperature. This setting is unavailable for the DeX fallback over built-in ADB. Resolution and DPI are chosen separately. Each list ends with a choice for your own value, which is checked against the allowed range.
 - **Music.** With Wi-Fi or computer activation, a switch automatically resumes the selected paused local media session once the connection is ready. Open the player and start a track first: a player is never cold-started without a session. Auto-resume isn't available with Shizuku activation yet. If the connection of an activated NewEra drops, playback is paused. Available bitmap cover art is sent together with the title; whether it's shown depends on the instrument cluster.
 - **Notification shade.** Temporarily disabled while its interface is redesigned. This does not affect pairing-code entry in the phone notification or navigation prompts on the instrument cluster.

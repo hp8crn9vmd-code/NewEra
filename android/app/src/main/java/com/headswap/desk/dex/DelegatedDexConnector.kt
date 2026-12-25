@@ -204,7 +204,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
                 val repair = VdmHostRecovery.create(context) { !stopping.get() && this.generation == generation }
                 vdmRecovery = repair
                 if (!repair.ensureReady(18_000)) throw VdmRecoveryException(
-                    repair.failure ?: "Independent display service unavailable. Reconnect to CarLife.",
+                    repair.failure ?: "Independent display service unavailable. Reconnect to the car.",
                     repair.failureReason)
             }
             val lifetime = Binder()
@@ -293,7 +293,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
         retiringGeneration = 0
         forgetNativeProducer()
         displayId = -1
-        if (!stopping.get()) status("Waiting for USB CarLife to reconnect…")
+        if (!stopping.get()) status("Waiting for the head unit to reconnect…")
     }
 
     override fun onFirstFrame(generation: Long) {
@@ -302,7 +302,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
         established = true
         DexState.running = true
         DexState.displayId = displayId
-        status("${DesktopModePolicy.label(desktopMode)} → CarLife · ${core.videoMode.outLabel}", false)
+        status("${DesktopModePolicy.label(desktopMode)} · ${core.videoMode.outLabel}", false)
     }
 
     override fun sendTouch(action: Int, actionIndex: Int, points: List<TouchPoint>) {

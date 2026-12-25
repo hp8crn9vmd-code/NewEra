@@ -12,6 +12,7 @@ import com.headswap.desk.BridgeService
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.dex.DesktopAccess
+import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.ui.Actions
 
 enum class CarLifeConnectionMode { USB, WIFI, AUTO }
@@ -46,7 +47,7 @@ class WirelessPrefs(context: Context) {
 
 object WirelessCarLife {
     fun hasCompatibleUsb(context: Context): Boolean = runCatching {
-        context.getSystemService(UsbManager::class.java).accessoryList.orEmpty().any(Actions::isCompatibleAccessory)
+        context.getSystemService(UsbManager::class.java).accessoryList.orEmpty().any(Actions::isHeadUnit)
     }.getOrDefault(false)
 
     fun selectedTransport(context: Context): CarLifeConnectionMode =
@@ -64,7 +65,7 @@ object WirelessCarLife {
 
     /** No sockets, Bluetooth listeners or activation are started before this check. */
     fun unavailableReason(context: Context): String? = when {
-        !BuildConfig.WIRELESS_BETA || !WirelessPrefs(context).enabled -> "Select CarLife over Wi-Fi"
+        !BuildConfig.WIRELESS_BETA || !WirelessPrefs(context).enabled -> "Choose Wi-Fi or Automatic under Connect with"
         WirelessPrefs(context).mode == CarLifeConnectionMode.AUTO && !hasConfiguredCar(context) ->
             "Set up a wireless head unit to connect automatically without USB"
         missingPermissions(context).isNotEmpty() -> "Allow access to nearby devices and the local network"
@@ -95,6 +96,7 @@ object WirelessCarLife {
             // This method is an explicit UI continuation. A prior Stop must not leave
             // the main screen saying "stopped" while the settings button starts Wi-Fi.
             Actions.resumeUsbAutoStart(explicit)
+            CarLinkState.note = null
             context.startForegroundService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B))
             true
         } catch (error: RuntimeException) {

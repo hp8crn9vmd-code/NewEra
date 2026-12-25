@@ -244,7 +244,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         this.generation = 0
         retiringGeneration = 0
         displayId = -1
-        if (!stopping.get()) status("Waiting for USB CarLife to reconnect…")
+        if (!stopping.get()) status("Waiting for the head unit to reconnect…")
     }
 
     override fun onFirstFrame(generation: Long) {
@@ -253,7 +253,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         established = true
         DexState.running = true
         DexState.displayId = displayId
-        status("${DesktopModePolicy.label(desktopMode)} → CarLife · ${core.videoMode.outLabel}", false)
+        status("${DesktopModePolicy.label(desktopMode)} · ${core.videoMode.outLabel}", false)
     }
 
     override fun sendTouch(action: Int, actionIndex: Int, points: List<TouchPoint>) {

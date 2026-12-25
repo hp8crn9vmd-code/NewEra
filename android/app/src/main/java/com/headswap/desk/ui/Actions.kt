@@ -29,6 +29,11 @@ import com.headswap.desk.dex.DesktopAccess
 import com.headswap.desk.dex.DexAutoConnectPolicy
 import com.headswap.desk.link.car.CarLifeConnectionMode
 import com.headswap.desk.link.car.WirelessPrefs
+import com.headswap.desk.link.carlink.CarLinkEnd
+import com.headswap.desk.link.carlink.CarLinkLauncher
+import com.headswap.desk.link.carlink.CarLinkPairing
+import com.headswap.desk.link.carlink.CarLinkRetry
+import com.headswap.desk.link.carlink.CarLinkState
 
 /**
  * Actions that used to live directly in MainActivity (UI buttons and intent commands):
@@ -38,11 +43,17 @@ object Actions {
     private const val AA_PACKAGE = "com.google.android.projection.gearhead"
     private const val AA_SETTINGS_ACTIVITY = "com.google.android.projection.gearhead.companion.settings.DefaultSettingsActivity"
 
-    enum class UsbScanState { DETACHED, WAITING_FOR_ACCESSORY, PERMISSION_REQUESTED, STARTING, ALREADY_RUNNING, FAILED }
-    data class UsbScanResult(val state: UsbScanState, val detail: String? = null)
-    @Volatile var lastUsbResult = UsbScanResult(UsbScanState.WAITING_FOR_ACCESSORY, "Phone ready. Waiting for USB CarLife")
+    enum class UsbScanState { DETACHED, WAITING_FOR_ACCESSORY, PERMISSION_REQUESTED, PIN_REQUIRED, STARTING, ALREADY_RUNNING, FAILED }
+
+    /** [detail] goes to the log; [hint] tells the user what to do when the state alone doesn't. */
+    data class UsbScanResult(val state: UsbScanState, val detail: String? = null, val hint: String? = null)
+    private const val WAITING = "Phone ready. Waiting for the head unit"
+    @Volatile var lastUsbResult = UsbScanResult(UsbScanState.WAITING_FOR_ACCESSORY, WAITING)
         private set
     private val usbGate = UsbScanGate { SystemClock.elapsedRealtime() }
+    private val carLinkRetry = CarLinkRetry()
+    /** Why the last connection over the cable ended: shown until Connect, a new cable or a new start. */
+    private var held: String? = null
     private val autoConnect = DexAutoConnectPolicy()
     private val detachedIdle = UsbDetachedIdle()
     private var observingUsb = false
@@ -56,7 +67,11 @@ object Actions {
 
     private const val USB_PERMISSION_TOKEN = "headswap.usb.permission.token"
 
-    fun isCompatibleAccessory(accessory: UsbAccessory): Boolean = UsbAccessoryPolicy.accepts(accessory.manufacturer, accessory.model)
+    /** Null when the cable leads to something that is not a head unit NewEra speaks to. */
+    fun headUnit(accessory: UsbAccessory): HeadUnitKind? =
+        UsbAccessoryPolicy.kind(accessory.manufacturer, accessory.model, accessory.version)
+    fun isHeadUnit(accessory: UsbAccessory): Boolean = headUnit(accessory) != null
+    fun isCarLife(accessory: UsbAccessory): Boolean = headUnit(accessory) == HeadUnitKind.CARLIFE
     private fun accessoryKey(accessory: UsbAccessory): String = UsbAccessoryPolicy.key(
         accessory.manufacturer, accessory.model, accessory.description, accessory.version, accessory.uri)
 
@@ -96,28 +111,47 @@ object Actions {
         // A failed query is not evidence that the physical accessory was detached.
         runCatching {
             ctx.getSystemService(UsbManager::class.java).accessoryList.orEmpty()
-                .firstOrNull(::isCompatibleAccessory)?.let(::accessoryKey)
+                .firstOrNull(::isHeadUnit)?.let(::accessoryKey)
         }.onSuccess { key ->
-            if (observedAccessory != null && key == null) manualRequest = false
+            if (observedAccessory != null && key == null) {
+                manualRequest = false
+                forgetHold()
+                // A question or a refusal belongs to the cable that is gone.
+                if (lastUsbResult.state == UsbScanState.PIN_REQUIRED || lastUsbResult.state == UsbScanState.FAILED) {
+                    usbGate.reset()
+                    publish(UsbScanState.WAITING_FOR_ACCESSORY, WAITING, "head unit removed")
+                }
+            }
             observedAccessory = key
             val reconnected = detachedIdle.idle && key != null
             autoConnect.observeAccessory(key)
             detachedIdle.observeCompatibleAccessory(key != null)
             if (reconnected) publish(UsbScanState.WAITING_FOR_ACCESSORY,
-                "USB CarLife detected. The connection can be restored", "new accessory after detach")
+                "Head unit detected. The connection can be restored", "new accessory after detach")
         }
     }
 
-    /** Repeated refresh/attach events reuse a pending request. Explicit Connect may retry a denial. */
-    @Synchronized fun scan(ctx: Context, reason: String, retryPermission: Boolean = false): UsbScanResult {
+    private fun forgetHold() { held = null; carLinkRetry.reset() }
+
+    /** The PIN from the head unit's screen. It goes to this one connection in memory and nowhere else. */
+    @Synchronized fun connectWithPin(ctx: Context, pin: String): UsbScanResult {
+        resumeUsbAutoStart(explicit = true)
+        return scan(ctx, "PIN entered", retryPermission = true, pin = pin)
+    }
+
+    /**
+     * Finds the head unit on the cable and starts it in the way it speaks, CarLife or CarLink.
+     * Repeated refresh/attach events reuse a pending request. Explicit Connect may retry a denial.
+     */
+    @Synchronized fun scan(ctx: Context, reason: String, retryPermission: Boolean = false, pin: String? = null): UsbScanResult {
         try {
             observeUsbConnection(ctx)
             // A running CarLink connection is not this scan's: leave its status alone.
             if (CarLifeState.running && CarLifeState.carLink)
-                return publish(UsbScanState.ALREADY_RUNNING, "CarLink connected", reason)
+                return publish(UsbScanState.ALREADY_RUNNING, "Head unit connected", reason)
             if (WirelessPrefs(ctx).mode == CarLifeConnectionMode.WIFI) {
                 usbGate.reset()
-                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "CarLife over Wi-Fi selected", reason)
+                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Wi-Fi selected", reason)
             }
             if (!CarLifeState.running) {
                 if (!mayStart(ctx)) return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Tap Connect to start", reason)
@@ -127,7 +161,7 @@ object Actions {
             }
             if (autoConnect.stopped) {
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY,
-                    if (autoConnect.manual) "Tap “Connect” to start CarLife" else "Connection stopped", reason)
+                    if (autoConnect.manual) "Tap “Connect” to start" else "Connection stopped", reason)
             }
             if (com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(ctx)) {
                 usbGate.reset()
@@ -139,23 +173,37 @@ object Actions {
             }
             val usb = ctx.getSystemService(UsbManager::class.java)
             val list = usb.accessoryList.orEmpty()
-            val acc = list.firstOrNull(::isCompatibleAccessory)
+            val acc = list.firstOrNull(::isHeadUnit)
+            val carLink = acc != null && headUnit(acc) == HeadUnitKind.CARLINK
+            val granted = acc?.let(usb::hasPermission) == true
+            // A CarLink cable never takes over from a running wireless connection.
+            if (carLink && CarLifeState.running) return publish(UsbScanState.ALREADY_RUNNING, "Head unit connected", reason)
+            if (retryPermission) forgetHold()
+            if (carLink && granted && !usbGate.isStarting) {
+                held?.let { return publish(UsbScanState.FAILED, it, reason, hint = it) }
+                CarLinkLauncher.blocker(ctx)?.let { return publish(UsbScanState.FAILED, it, reason, hint = it) }
+                // CarLink shows a PIN on the car screen. It is asked for once and remembered as a pairing, not as a PIN.
+                if (pin == null && !CarLinkPairing.usbPaired(ctx)) {
+                    val known = lastUsbResult.takeIf { it.state == UsbScanState.PIN_REQUIRED }?.hint
+                    return publish(UsbScanState.PIN_REQUIRED, "Head unit PIN needed", reason, hint = known ?: CarLinkRetry.FIRST_PIN)
+                }
+            }
             val active = BridgeService.alive && CarLifeState.running && !CarLifeState.wirelessSession
-            val step = usbGate.decide(acc?.let(::accessoryKey), acc?.let(usb::hasPermission) == true, active, retryPermission)
+            val step = usbGate.decide(acc?.let(::accessoryKey), granted, active, retryPermission)
             if (acc != null) CarLifeState.accessory = MainActivity.describe(acc)
             return when (step) {
                 UsbScanGate.Step.WAITING -> {
                     CarLifeState.accessory = "not found"
-                    val detail = if (list.isEmpty()) "Phone ready. Waiting for USB CarLife" else "A USB accessory that doesn't support CarLife is connected"
-                    CarLifeState.status = detail
-                    publish(UsbScanState.WAITING_FOR_ACCESSORY, detail, reason)
+                    val other = list.firstOrNull()?.let { UsbAccessoryPolicy.otherHint(it.manufacturer, it.model) }
+                    CarLifeState.status = other ?: WAITING
+                    publish(UsbScanState.WAITING_FOR_ACCESSORY, other ?: WAITING, reason, hint = other)
                 }
-                UsbScanGate.Step.ACTIVE -> publish(UsbScanState.ALREADY_RUNNING, "USB CarLife connected", reason)
-                UsbScanGate.Step.STARTING -> publish(UsbScanState.STARTING, "Starting USB CarLife…", reason)
+                UsbScanGate.Step.ACTIVE -> publish(UsbScanState.ALREADY_RUNNING, "Head unit connected", reason)
+                UsbScanGate.Step.STARTING -> publish(UsbScanState.STARTING, "Starting…", reason)
                 UsbScanGate.Step.PERMISSION_PENDING -> publish(UsbScanState.PERMISSION_REQUESTED, "Allow USB access in the system dialog", reason)
                 UsbScanGate.Step.DENIED -> publish(UsbScanState.FAILED, "USB access was not granted. Tap “Connect” to try again", reason)
                 UsbScanGate.Step.PERMISSION_TIMEOUT -> publish(UsbScanState.FAILED, "No response to the USB request. Close the system dialog and tap “Connect”", reason)
-                UsbScanGate.Step.START_FAILED -> publish(UsbScanState.FAILED, "USB CarLife didn't start. Check the cable and CarLife on the head unit, then tap “Connect”", reason)
+                UsbScanGate.Step.START_FAILED -> publish(UsbScanState.FAILED, "The head unit didn't start. Check the cable, then tap “Connect”", reason)
                 UsbScanGate.Step.REQUEST_PERMISSION -> {
                     val token = usbGate.pendingToken!!
                     val pi = PendingIntent.getBroadcast(ctx, token.toInt(),
@@ -165,14 +213,20 @@ object Actions {
                     publish(UsbScanState.PERMISSION_REQUESTED, "Allow USB access in the system dialog", reason)
                 }
                 UsbScanGate.Step.START -> {
-                    ctx.startForegroundService(Intent(ctx, BridgeService::class.java))
-                    publish(UsbScanState.STARTING, "Starting USB CarLife…", reason)
+                    held = null
+                    CarLinkState.note = null
+                    if (!carLink) ctx.startForegroundService(Intent(ctx, BridgeService::class.java))
+                    else if (!CarLinkLauncher.usb(ctx, acc!!, pin)) {
+                        usbGate.failed()
+                        return publish(UsbScanState.FAILED, "CarLink not started", reason, hint = CarLinkState.note)
+                    }
+                    publish(UsbScanState.STARTING, if (carLink) "Starting CarLink…" else "Starting CarLife…", reason)
                 }
             }
         } catch (e: Exception) {
             usbGate.failed()
             AppLog.i("USB scan failed: ${e.javaClass.simpleName}")
-            return publish(UsbScanState.FAILED, "Couldn't open USB CarLife (${e.javaClass.simpleName}). Check the connection and USB permission", reason)
+            return publish(UsbScanState.FAILED, "Couldn't open the head unit (${e.javaClass.simpleName}). Check the connection and USB permission", reason)
         }
     }
 
@@ -186,7 +240,7 @@ object Actions {
                 intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY)
             if (acc == null) return null
-            if (!isCompatibleAccessory(acc)) return null
+            if (!isHeadUnit(acc)) return null
             val usb = ctx.getSystemService(UsbManager::class.java)
             // UsbAccessory.equals() reads protected serials and throws after permission denial;
             // toString() contains a Binder proxy identity that changes between parcels.
@@ -207,7 +261,7 @@ object Actions {
     @Synchronized fun onUsbSessionStarted() {
         detachedIdle.observeCompatibleAccessory(true)
         usbGate.started()
-        publish(UsbScanState.ALREADY_RUNNING, "USB CarLife connected", "session started")
+        publish(UsbScanState.ALREADY_RUNNING, "Head unit connected", "session started")
     }
 
     @Synchronized fun onUsbStartFailed(detail: String) {
@@ -216,11 +270,39 @@ object Actions {
         publish(UsbScanState.FAILED, detail, "service not running")
     }
 
-    @Synchronized fun onUsbSessionClosed() {
+    /**
+     * [end] is set when a CarLink connection over the cable ended by itself. True asks the caller to try again: nothing
+     * else would, because the head unit is still on the cable.
+     */
+    @Synchronized internal fun onUsbSessionClosed(end: CarLinkEnd? = null): Boolean {
         manualRequest = false
-        usbGate.reset()
-        if (detachedIdle.idle) publish(UsbScanState.DETACHED, "USB disconnected. Waiting to reconnect; access retained", "session closed after USB detach")
-        else publish(UsbScanState.WAITING_FOR_ACCESSORY, "Phone ready. Waiting for USB CarLife", "session closed")
+        if (detachedIdle.idle) {
+            usbGate.reset()
+            publish(UsbScanState.DETACHED, "USB disconnected. Waiting to reconnect; access retained", "session closed after USB detach")
+            return false
+        }
+        when (end?.let(carLinkRetry::next)) {
+            CarLinkRetry.Next.PIN -> {
+                usbGate.reset()
+                publish(UsbScanState.PIN_REQUIRED, end.text, "session closed", hint = CarLinkRetry.pinText(end.reason))
+            }
+            CarLinkRetry.Next.HOLD -> {
+                // Trying again would only repeat the answer: wait for Connect or for a new cable.
+                held = end.text
+                usbGate.failed()
+                publish(UsbScanState.FAILED, end.text, "session closed", hint = end.text)
+            }
+            CarLinkRetry.Next.AGAIN -> {
+                usbGate.reset()
+                publish(UsbScanState.WAITING_FOR_ACCESSORY, end.text, "session closed")
+                return true
+            }
+            null -> {
+                usbGate.reset()
+                publish(UsbScanState.WAITING_FOR_ACCESSORY, WAITING, "session closed")
+            }
+        }
+        return false
     }
 
     /** Only BridgeService calls this after confirming physical accessory absence. No privilege teardown. */
@@ -228,12 +310,13 @@ object Actions {
         manualRequest = false
         detachedIdle.detached()
         autoConnect.observeAccessory(null)
+        forgetHold()
         usbGate.reset() // Late USB grants cannot restart an absent accessory.
         publish(UsbScanState.DETACHED, "USB disconnected. Waiting to reconnect; access retained", "USB physically disconnected")
     }
 
-    private fun publish(state: UsbScanState, detail: String, reason: String): UsbScanResult {
-        val result = UsbScanResult(state, detail)
+    private fun publish(state: UsbScanState, detail: String, reason: String, hint: String? = null): UsbScanResult {
+        val result = UsbScanResult(state, detail, hint)
         if (result != lastUsbResult) AppLog.i("USB state=$state ($reason): $detail")
         lastUsbResult = result
         return result

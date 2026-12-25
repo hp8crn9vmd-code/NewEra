@@ -1,6 +1,9 @@
 [
   {"log": "no_accessory.log", "version": "0.0.41", "top": "aoa_not_started",
    "facts": {"n_sessions": 0, "m.attached": 0}},
+  {"log": "android_auto_cable.log", "version": "0.0.41", "top": "accessory_not_carlife", "not": ["aoa_not_started"]},
+  {"log": "carlink_pin.log", "version": "0.0.41", "not": ["aoa_not_started", "accessory_not_carlife", "carlink_version_unsupported"]},
+  {"log": "carlink_version.log", "version": "0.0.41", "top": "carlink_version_unsupported", "not": ["aoa_not_started"]},
   {"log": "aa_server_off.log", "version": "0.0.41", "top": "aa_server_off",
    "facts": {"n_sessions": 1, "m.aa_refused": 5, "channel": "20832125"}},
   {"log": "auth_v2.log", "version": "0.0.0", "has": ["auth_v2_old_version"], "notes": ["old_version"]},

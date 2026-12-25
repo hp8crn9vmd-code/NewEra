@@ -17,15 +17,15 @@
 
 ---
 
-NewEra projects a full Android desktop from your phone onto a factory head unit that supports **Baidu CarLife**. The head unit gets its own desktop. Touches on the car screen go back to the phone. The phone keeps its own home screen. It works over USB and, with compatible head units, over Wi-Fi.
+NewEra projects a full Android desktop from your phone onto a factory head unit that supports **Baidu CarLife** or **ICCOA CarLink**, and recognises by itself which one it is. The head unit gets its own desktop. Touches on the car screen go back to the phone. The phone keeps its own home screen. It works over USB and, with compatible head units, over Wi-Fi.
 
 NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages, framing, protobuf, handshake and head-unit authentication) comes from **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)** `carlife-engine` v1.1.0.
 
 ## Highlights
 
 - **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, a home page with map, music and calls and a dock at the bottom.
-- **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless CarLife head unit.
-- **CarLink, experimental.** Head units with ICCOA CarLink can be connected over USB or Wi-Fi from a separate screen. It has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
+- **One way to connect.** Plug in the cable and tap **Connect**: NewEra recognises CarLife and CarLink by itself. CarLink asks once for the PIN on the car screen. CarLink has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
+- **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless head unit.
 - **Audio over CarLife.** Music and navigation prompts play through the car's speakers, with automatic audio/video sync and an optional manual offset.
 - **Keyboard on the head unit.** The system keyboard opens inside the app window on the car screen, even with the phone's panel off.
 - **Instrument cluster and HUD.** Current track info, the next maneuver and the street name are sent to compatible clusters and HUDs.
@@ -62,7 +62,7 @@ For Android Desktop, components and DeX via Shizuku, you choose the maximum bitr
 1. **Install.** Install the NewEra APK on an Android 13+ phone.
 2. **Set up.** On first launch, a short setup walks you through **Car screen → Permissions → Activation**.
 3. **Activate.** Grant desktop access once over **Wi-Fi** (wireless debugging pairing code), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing.
-4. **Connect.** Open CarLife on the head unit, plug in the USB cable or use wireless CarLife, then tap **Connect**. CarLife only starts when you tap it.
+4. **Connect.** Open CarLife or CarLink on the head unit, plug in the USB cable and tap **Connect**. Turn on **Connection options → Connect automatically** to leave out the tap.
 
 The home screen shows one state with one button, the car screen and how NewEra connects (USB, Wi-Fi or Automatic). Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
 
@@ -112,7 +112,7 @@ NewEra stands on the work of these projects and authors:
 - **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)**: the CarLife protocol engine.
 - **[DriveBridge Launcher](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher)** (GPL-3.0): the source of NewEra Launcher. It contains no code or resources of DriveDeck.
 - **[Open-Meteo](https://open-meteo.com/)**: weather data for NewEra Launcher, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- **[CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro)** (GPL-3.0-or-later): the experimental CarLink (ICCOA) phone side.
+- **[CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro)** (GPL-3.0-or-later): the CarLink (ICCOA) phone side.
 
 ## License
 

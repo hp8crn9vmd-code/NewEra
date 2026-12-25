@@ -123,17 +123,6 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <activity android:name=".dex.DesktopOnboardingActivity" android:exported="false" />
         <activity android:name=".link.car.WirelessSetupActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
-        <!-- Exported for the USB attach intent only; it never connects without a tap. -->
-        <activity android:name=".link.carlink.CarLinkSetupActivity" android:exported="true" android:launchMode="singleTop"
-            android:label="NewEra CarLink" android:theme="@style/Theme.Headswap.Dex"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
-            <intent-filter>
-                <action android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"
-                android:resource="@xml/carlink_accessory_filter" />
-        </activity>
         <service android:name=".dex.PhonePairingService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <receiver android:name=".link.car.CarAclReceiver" android:exported="true" android:enabled="false">
             <intent-filter>

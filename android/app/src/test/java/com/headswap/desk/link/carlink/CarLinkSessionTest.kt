@@ -47,13 +47,12 @@ class CarLinkSessionTest {
     private val silent = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
     private val core = AaBridgeCore(log = { _, _ -> })
     private val closed = LinkedBlockingQueue<String>()
-    private val ended = LinkedBlockingQueue<Reason>()
     private val lost = LinkedBlockingQueue<Boolean>()
     private val picture = CountDownLatch(1)
 
     private fun session(port: Int = silent.localPort) = CarLinkSession(CarLinkKind.USB, "test",
         Routes({ undecided.await(30, TimeUnit.SECONDS); null }).debug(Mode.USB_DEBUGGING, port), core, { 160 }, 8_000_000,
-        onPicture = picture::countDown, onEnded = ended::add, drawPlaceholder = false,
+        onPicture = picture::countDown, drawPlaceholder = false,
         onDesktopOutputLost = { _, hadPicture -> lost.add(hadPicture) }, onClosed = closed::add)
 
     @After fun release() {
@@ -63,9 +62,10 @@ class CarLinkSessionTest {
 
     @Test fun aRefusedPairingEndsTheSessionWithoutBeingALoss() {
         undecided.countDown()
-        session().start()
+        val session = session()
+        session.start()
         assertEquals(CarLinkText.end(Reason.DENIED), closed.poll(10, TimeUnit.SECONDS))
-        assertEquals(Reason.DENIED, ended.poll(5, TimeUnit.SECONDS))
+        assertEquals(CarLinkEnd(Reason.DENIED, CarLinkText.end(Reason.DENIED), steady = false), session.end)
         assertNull(lost.poll())
     }
 
@@ -95,6 +95,7 @@ class CarLinkSessionTest {
         assertFalse(session.outputConnected)
         assertFalse(session.sendVideo(key))
         assertNull("the user's own stop is not a loss", lost.poll())
+        assertNull("and nothing to answer with a new attempt", session.end)
     }
 
     @Test fun placeholderFramesStopOnceTheDesktopTookOver() {
@@ -146,15 +147,17 @@ class CarLinkSessionTest {
         val reason = closed.poll(5, TimeUnit.SECONDS)
         assertNotNull(reason)
         assertTrue(reason!!, reason.contains("100 × 60"))
+        assertEquals("trying again would only repeat it", Reason.INVALID, session.end?.reason)
         assertFalse(session.outputConnected)
     }
 
     @Test fun anUnreachableHeadUnitIsReportedAsALossExactlyOnce() {
         val port = silent.localPort
         silent.close()
-        session(port).start()
+        val session = session(port)
+        session.start()
         assertEquals(CarLinkText.end(Reason.LOST), closed.poll(10, TimeUnit.SECONDS))
-        assertEquals(Reason.LOST, ended.poll(5, TimeUnit.SECONDS))
+        assertEquals(Reason.LOST, session.end?.reason)
         assertEquals(false, lost.poll(5, TimeUnit.SECONDS))
         assertNull(closed.poll(200, TimeUnit.MILLISECONDS))
     }

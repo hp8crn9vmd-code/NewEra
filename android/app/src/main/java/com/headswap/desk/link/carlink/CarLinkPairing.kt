@@ -26,6 +26,8 @@ internal class CarLinkPairing(context: Context, private val receiverId: String, 
     /** Called by CarLinkPro once per connection. Null means "not approved": the session ends as DENIED. */
     fun authorize(route: Route): Grant? {
         createKeys()
+        // Over the cable a PIN is only asked for when there is no pairing or the old one no longer fits.
+        if (receiverId == USB_RECEIVER && !pin.isNullOrEmpty()) AndroidTrust(context, RECORDS).forget(receiverId, TransportKind.USB)
         return AndroidTrust(context, RECORDS).authorize(receiverId, route, SIGNING) { request, key ->
             // A stored USB pairing resumes without a PIN; the first pairing and every Wi-Fi session need it.
             val needed = request.authorization != Authorization.RESUME_USB
