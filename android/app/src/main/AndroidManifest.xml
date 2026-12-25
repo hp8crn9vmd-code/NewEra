@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Only the CarLink screen searches, and only when the user taps Search. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
     <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
@@ -142,6 +144,17 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <activity android:name=".dex.DesktopOnboardingActivity" android:exported="false" />
         <activity android:name=".link.car.WirelessSetupActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
+        <!-- Exported for the USB attach intent only; it never connects without a tap. -->
+        <activity android:name=".link.carlink.CarLinkSetupActivity" android:exported="true" android:launchMode="singleTop"
+            android:label="NewEra CarLink" android:theme="@style/Theme.Headswap.Dex"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"
+                android:resource="@xml/carlink_accessory_filter" />
+        </activity>
         <service android:name=".dex.PhonePairingService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <receiver android:name=".link.car.CarAclReceiver" android:exported="true" android:enabled="false">
             <intent-filter>

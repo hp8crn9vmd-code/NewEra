@@ -22,6 +22,9 @@ object CarLifeState {
     /** Текущая сессия идёт по Wi-Fi (TCP), а не по кабелю; false - сессии нет или она по USB. */
     @Volatile var wirelessSession: Boolean = false
 
+    /** The current session speaks CarLink (experimental), not CarLife. */
+    @Volatile var carLink: Boolean = false
+
     /** Беспровод (бета, ветка B): что сейчас происходит, для экрана; null - режим не включён. */
     @Volatile var wireless: String? = null
 

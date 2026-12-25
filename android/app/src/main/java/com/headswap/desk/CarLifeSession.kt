@@ -94,15 +94,15 @@ class CarLifeSession(
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
     private val brandArtwork: android.graphics.Bitmap? = null,
     private val onClosed: (String) -> Unit,
-) : VideoSource.Listener, CarlifeLink {
+) : com.headswap.desk.link.HeadUnitSession, VideoSource.Listener, CarlifeLink {
 
     /** Видео-режим хоста, снятый при подключении: одинаков для INIT_DONE, энкодера и тача в течение всей сессии. */
     @Volatile private var mode: VideoGeometry = bridge.videoMode
 
     /** Транспорт сессии: usb-aoa, tcp-debug или tcp6. */
-    val transportKind: String get() = transport.caps.kind
+    override val transportKind: String get() = transport.caps.kind
     /** A source restart must never revive a closed session or a failed channel. */
-    val outputConnected: Boolean get() = !closed.get() && !transport.outputEndpointLost
+    override val outputConnected: Boolean get() = !closed.get() && !transport.outputEndpointLost
 
     /** Воздух (6 сокетов): своя лесенка битрейта, PAUSE-keepalive чаще, WL-строки видео. USB и tcp-debug - как было. */
     private val air = transport.caps == TransportCaps.TCP6
@@ -150,11 +150,12 @@ class CarLifeSession(
     private val desktopVideoDelivery = DesktopVideoDelivery()
 
     /** No enqueue/capture counter can substitute for successful transport writes. */
-    fun canCaptureDesktopAudio(): Boolean = !closed.get() &&
+    override val acceptsAudio: Boolean get() = true
+    override fun isWritingOutput(): Boolean = !closed.get() &&
         desktopAudioOutputLease.canCapture(SystemClock.elapsedRealtime())
-    fun healthyDesktopForIdleTimer(): Boolean = !closed.get() && desktopVideoDelivery.hasPicture() &&
+    override fun healthyDesktopForIdleTimer(): Boolean = !closed.get() && desktopVideoDelivery.hasPicture() &&
         canCaptureDesktopAudio()
-    fun hasFreshDesktopVideo(): Boolean = !closed.get() &&
+    override fun hasFreshDesktopVideo(): Boolean = !closed.get() &&
         desktopVideoDelivery.isFlowing(SystemClock.elapsedRealtime())
 
     // протокол
@@ -230,7 +231,7 @@ class CarLifeSession(
     @Volatile private var carlifeStarted = false
     private val vrReassembler = DataReassembler()  // h425: Delphi режет VR MIC_DATA на кадры по 256 Б
 
-    fun start() {
+    override fun start() {
         HeadUnitKey.install()
         DesktopConnectionState.attach(desktopVideoDelivery)
         bridge.attach(this)
@@ -388,7 +389,7 @@ class CarLifeSession(
         }
     }
 
-    fun close(reason: String) = close(reason, transportLost = false)
+    override fun close(reason: String) = close(reason, transportLost = false)
 
     private fun close(reason: String, transportLost: Boolean) {
         if (!closed.compareAndSet(false, true)) return

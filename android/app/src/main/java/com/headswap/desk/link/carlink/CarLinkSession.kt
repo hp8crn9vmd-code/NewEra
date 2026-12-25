@@ -1,0 +1,448 @@
+package com.headswap.desk.link.carlink
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import carlife.phone.video.AnnexB
+import carlinkpro.sdk.Audio
+import carlinkpro.sdk.Endpoint
+import carlinkpro.sdk.Event
+import carlinkpro.sdk.Listener
+import carlinkpro.sdk.Output
+import carlinkpro.sdk.Phase
+import carlinkpro.sdk.ProjectionSession
+import carlinkpro.sdk.Reason
+import carlinkpro.sdk.Touch
+import com.headswap.desk.AppLog
+import com.headswap.desk.CarLifeState
+import com.headswap.desk.VideoSource
+import com.headswap.desk.aa.AaBridgeCore
+import com.headswap.desk.aa.AaTranscoder
+import com.headswap.desk.aa.BitratePolicy
+import com.headswap.desk.aa.BitrateProfile
+import com.headswap.desk.aa.CarlifeAudio
+import com.headswap.desk.aa.CarlifeLink
+import com.headswap.desk.aa.DesktopFrameRatePolicy
+import com.headswap.desk.aa.DesktopGeometryPolicy
+import com.headswap.desk.aa.DesktopVideoQuality
+import com.headswap.desk.aa.IdrThrottle
+import com.headswap.desk.aa.LinkVideoStats
+import com.headswap.desk.aa.NativeDesktopGeometry
+import com.headswap.desk.aa.ThermalLevel
+import com.headswap.desk.aa.ThermalSource
+import com.headswap.desk.aa.ThermalThrottle
+import com.headswap.desk.aa.TranscodeOutput
+import com.headswap.desk.aa.VideoGeometry
+import com.headswap.desk.aa.VideoQueueLimit
+import com.headswap.desk.aa.VideoTranscoder
+import com.headswap.desk.dex.DesktopAudioOutputLease
+import com.headswap.desk.dex.DesktopConnectionState
+import com.headswap.desk.dex.DesktopVideoDelivery
+import com.headswap.desk.link.HeadUnitSession
+import com.headswap.desk.Ch
+import com.headswap.desk.Msg
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * One connection to a CarLink (ICCOA) head unit. CarLinkPro pairs and negotiates; this class puts NewEra's desktop on
+ * the agreed stream. To [AaBridgeCore] it is the same kind of link as a CarLife session, so the desktop, its encoder,
+ * audio capture, touch and recovery are shared and CarLife's own code path is not involved.
+ *
+ * A session carries exactly one stream and is never retried on its own: after a loss the user connects again, because
+ * a Wi-Fi session needs the head unit's current PIN each time. BridgeService keeps the desktop warm meanwhile.
+ *
+ * Threads: library callbacks only hand work to [sched]; [writer] is the only thread that writes to the head unit.
+ */
+internal class CarLinkSession(
+    override val transportKind: String,
+    private val label: String,
+    private val endpoint: Endpoint,
+    private val bridge: AaBridgeCore,
+    private val densityFor: (VideoGeometry) -> Int,
+    private val bitrateCeilingBps: Int,
+    private val onPicture: () -> Unit = {},
+    private val onEnded: (Reason) -> Unit = {},
+    private val thermal: ThermalSource = ThermalSource.NONE,
+    private val brandArtwork: Bitmap? = null,
+    /** Off in unit tests only: drawing the placeholder needs Android's graphics. */
+    private val drawPlaceholder: Boolean = true,
+    private val onDesktopOutputLost: (owner: HeadUnitSession, hadPicture: Boolean) -> Unit = { _, _ -> },
+    private val onClosed: (reason: String) -> Unit,
+) : HeadUnitSession, CarlifeLink, Listener, VideoSource.Listener {
+
+    private val closed = AtomicBoolean()
+    private val t0 = SystemClock.elapsedRealtime()
+    private val sched: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "carlink-sched").also { it.isDaemon = true } }
+    private val queue = CarLinkSendQueue(SystemClock::elapsedRealtime)
+    private val outputLease = DesktopAudioOutputLease(t0)
+    private val delivery = DesktopVideoDelivery()
+    private val touches = CarLinkTouchMapper()
+
+    @Volatile private var session: ProjectionSession? = null
+    @Volatile private var port: CarLinkPort? = null
+    @Volatile private var geometry: NativeDesktopGeometry? = null
+    @Volatile private var audioFailed = false
+
+    private var pictureReported = false // writer thread only
+
+    private val profile = if (transportKind == CarLinkKind.WIFI) BitrateProfile.WIFI else BitrateProfile.USB
+    @Volatile private var bitratePolicy: BitratePolicy = DesktopVideoQuality.bitratePolicy(profile, bitrateCeilingBps)
+    private val frameRate = DesktopFrameRatePolicy()
+    private val throttle = ThermalThrottle()
+
+    // The placeholder (NewEra picture with a status line) until the desktop's first key frame replaces it.
+    private val videoLock = Any()
+    private val sourceLock = Any()
+    private var source: VideoSource? = null
+    private var placeholderCsd: ByteArray? = null
+    private var placeholderNeedsKey = true
+    private val placeholderIdr = IdrThrottle()
+    @Volatile private var acceptPlaceholder = true
+    @Volatile private var bannerText: String? = null
+
+    @Volatile private var framesSent = 0L
+    @Volatile private var audioSent = 0L
+    private var statsAt = 0L
+    private var statsFrames = 0L
+    private var headroom = Float.NaN
+    private var headroomAt = t0 - HEADROOM_MS
+
+    private val writer = Thread(::writeLoop, "carlink-writer").also { it.isDaemon = true }
+
+    override val outputConnected: Boolean get() = !closed.get() && port?.active == true
+    override val acceptsAudio: Boolean get() = !audioFailed && port?.audio.let { it != null && it != Audio.NONE }
+    override fun isWritingOutput(): Boolean = !closed.get() && outputLease.canCapture(SystemClock.elapsedRealtime())
+    override fun healthyDesktopForIdleTimer(): Boolean = !closed.get() && delivery.hasPicture() && isWritingOutput()
+    override fun hasFreshDesktopVideo(): Boolean = !closed.get() && delivery.isFlowing(SystemClock.elapsedRealtime())
+
+    override fun start() {
+        DesktopConnectionState.attach(delivery)
+        bridge.attach(this)
+        CarLifeState.resetSession()
+        CarLifeState.videoMode = null
+        CarLifeState.protocol = "CarLink (experimental)"
+        AppLog.i("CARLINK session start transport=$transportKind ($label)")
+        report("Connecting to the head unit…")
+        writer.start()
+        sched.scheduleWithFixedDelay(::adaptVideo, 1000, 100, TimeUnit.MILLISECONDS)
+        sched.scheduleWithFixedDelay(::tick, 1, 1, TimeUnit.SECONDS)
+        // Assigned before start: the first callback may already need it to close the session.
+        val created = ProjectionSession(endpoint, this, retries = 0)
+        session = created
+        if (closed.get()) created.close() else created.start()
+    }
+
+    private fun report(status: String) {
+        CarLifeState.status = "CarLink: $status"
+        CarLinkState.status = status
+    }
+
+    override fun close(reason: String) = close(reason, lost = false)
+
+    private fun close(reason: String, lost: Boolean) {
+        if (!closed.compareAndSet(false, true)) return
+        // As for CarLife: tell the player before the audio route falls back to the phone speaker.
+        if (lost) onDesktopOutputLost(this, delivery.hasPicture())
+        outputLease.close()
+        delivery.close()
+        DesktopConnectionState.detach(delivery)
+        queue.close()
+        session?.close()
+        bridge.onCarlifeClosed(this)
+        sched.shutdownNow()
+        stopPlaceholder()
+        AppLog.i("CARLINK session closed ($reason) after ${(SystemClock.elapsedRealtime() - t0) / 1000} s: frames=$framesSent " +
+            "audioPackets=$audioSent overflows=${queue.overflows} audioDropped=${queue.audioDropped}")
+        report(reason)
+        onClosed(reason)
+    }
+
+    // ---------------- CarLinkPro callbacks (library I/O threads: return promptly) ----------------
+
+    private fun later(block: () -> Unit) {
+        try {
+            sched.execute {
+                try { if (!closed.get()) block() }
+                catch (e: Exception) {
+                    AppLog.e("CARLINK session", e)
+                    close("The CarLink session failed (${e.javaClass.simpleName})")
+                }
+            }
+        } catch (_: RejectedExecutionException) { /* already closing */ }
+    }
+
+    override fun onEvent(event: Event) {
+        AppLog.i("CARLINK ${event.phase} ${event.reason ?: ""} +${event.elapsedMs} ms")
+        when (event.phase) {
+            Phase.NEGOTIATING -> later { CarLifeState.auth = "paired"; report("Paired. Preparing the picture…") }
+            Phase.CONNECTED -> later { report("Connected. Preparing the picture…") }
+            Phase.CLOSED -> {
+                val reason = event.reason ?: Reason.ERROR
+                if (!closed.get()) onEnded(reason)
+                close(CarLinkText.end(reason), lost = reason == Reason.LOST || reason == Reason.TIMEOUT)
+            }
+            else -> Unit
+        }
+    }
+
+    override fun onStream(output: Output) = later { begin(SdkCarLinkPort(output)) }
+
+    override fun onKeyFrameRequest() = later {
+        bridge.onCarlifeKeyFrameRequest()
+        synchronized(sourceLock) { source }?.requestKeyFrame()
+    }
+
+    override fun onTouch(touch: Touch) {
+        val target = geometry ?: return
+        val finger = touches.map(touch, target.outW, target.outH) ?: return
+        if (!closed.get()) bridge.onCarlifeTouch(finger.action, finger.x, finger.y, finger.x2, finger.y2)
+    }
+
+    override fun onKey(code: Int, action: Int?, modifiers: Int) {
+        if (!closed.get() && CarLinkKeys.accept(code, action)) bridge.peer?.sendKey(code)
+    }
+
+    /** Runs on [sched]; tests hand in their own port. */
+    internal fun begin(next: CarLinkPort) {
+        if (port != null || !next.active) return
+        CarLifeState.video = "head unit asks for ${next.width}x${next.height} at ${next.fps} fps, audio ${next.audio}"
+        AppLog.i("CARLINK stream ${next.width}x${next.height} fps=${next.fps} bitrate=${next.bitrate} audio=${next.audio}")
+        if (!DesktopGeometryPolicy.accepts(next.width, next.height)) {
+            close("The head unit asked for ${next.width} × ${next.height}, which the desktop doesn't support")
+            return
+        }
+        val mode = NativeDesktopGeometry(next.width, next.height)
+        val density = densityFor(mode)
+        bridge.configureDesktopVideo(this, mode, density)
+        CarLifeState.videoMode = mode
+        CarLifeState.densityOverride = density
+        bitratePolicy = DesktopVideoQuality.bitratePolicy(profile, minOf(bitrateCeilingBps, next.bitrate))
+        capBitrateForHeat()
+        frameRate.reset(next.fps)
+        geometry = mode
+        port = next
+        delivery.start(SystemClock.elapsedRealtime())
+        report("Connected. Starting the desktop…")
+        bridge.onCarlifeStart()
+        if (bannerText != null) startPlaceholder()
+    }
+
+    // ---------------- writer ----------------
+
+    private fun writeLoop() {
+        var config: ByteArray? = null
+        var configured = false
+        var aac: CarLinkAac? = null
+        try {
+            while (true) {
+                val packet = queue.take() ?: break
+                val started = System.nanoTime()
+                val target = port
+                var sent = false
+                try {
+                    if (target != null && target.active) {
+                        if (packet.video) {
+                            val parts = CarLinkH264.split(packet.bytes)
+                            if (parts.config.isNotEmpty() && !parts.config.contentEquals(config)) {
+                                config = parts.config
+                                configured = false
+                            }
+                            if (!configured && config != null) configured = target.configure(config)
+                            sent = configured && parts.frame.isNotEmpty() && target.video(parts.frame, packet.ptsUs, packet.key)
+                            if (sent) framesSent++
+                        } else if (!audioFailed) {
+                            if (target.audio == Audio.AAC_ADTS) {
+                                val encoder = aac ?: CarLinkAac { bytes, pts -> if (target.audio(bytes, pts)) audioSent++ }.also { aac = it }
+                                encoder.write(packet.bytes, packet.ptsUs)
+                            } else if (target.audio(packet.bytes, packet.ptsUs)) audioSent++
+                        }
+                    }
+                } catch (e: Exception) {
+                    if (!closed.get() && target?.active == true) {
+                        AppLog.e("CARLINK ${if (packet.video) "video" else "audio"} write", e)
+                        // Without audio the drive goes on, and the sound returns to the phone.
+                        if (packet.video) later { close("Couldn't send video to the head unit") } else audioFailed = true
+                    }
+                } finally { queue.written(packet, System.nanoTime() - started) }
+                if (sent) {
+                    val now = SystemClock.elapsedRealtime()
+                    outputLease.writeCompleted(now)
+                    delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, packet.bytes.size, now)
+                    if (!pictureReported) {
+                        pictureReported = true
+                        onPicture()
+                    }
+                }
+            }
+        } catch (_: InterruptedException) {
+        } finally { runCatching { aac?.close() } }
+    }
+
+    // ---------------- link of the desktop core ----------------
+
+    private fun writable() = !closed.get() && port?.active == true
+
+    override fun sendVideo(payload: ByteArray): Boolean = sendVideoAt(payload, null)
+
+    override fun sendVideoAt(payload: ByteArray, presentationUs: Long?): Boolean = synchronized(videoLock) {
+        writable() && queue.offerVideo(payload, presentationUs ?: nowUs(), 5 in AnnexB.nalTypes(payload))
+    }
+
+    /** The desktop's first key frame: after it no placeholder frame may follow, or the picture would break up. */
+    override fun sendVideoTakeoverAt(payload: ByteArray, presentationUs: Long?): Boolean = synchronized(videoLock) {
+        if (!sendVideoAt(payload, presentationUs)) return false
+        acceptPlaceholder = false
+        true
+    }
+
+    override fun sendVideoTakeover(payload: ByteArray): Boolean = sendVideoTakeoverAt(payload, null)
+
+    override val isAir: Boolean get() = transportKind == CarLinkKind.WIFI
+
+    /** CarLink has one audio stream and no start or stop messages; only PCM is passed on. */
+    override fun sendAudio(channel: Int, type: Int, payload: ByteArray): Boolean = when {
+        channel != CarlifeAudio.CH_MEDIA || !writable() || !acceptsAudio -> false
+        type == CarlifeAudio.MEDIA_DATA -> queue.offerAudio(payload, nowUs())
+        else -> true
+    }
+
+    override fun sendAudioAt(channel: Int, type: Int, payload: ByteArray, capturedAtUs: Long): Boolean =
+        if (channel == CarlifeAudio.CH_MEDIA && type == CarlifeAudio.MEDIA_DATA)
+            writable() && acceptsAudio && queue.offerAudio(payload, capturedAtUs)
+        else sendAudio(channel, type, payload)
+
+    override fun sendModuleStatus(module: Int, status: Int): Boolean = false
+
+    override fun createSurfaceEncoder(out: TranscodeOutput): VideoTranscoder? {
+        val target = port ?: return null
+        val mode = geometry ?: return null
+        return try {
+            AaTranscoder(mode.outW, mode.outH, effectiveFps(), bitratePolicy.current, out, { AppLog.i(it, false) },
+                directSurface = true, capabilityFps = target.fps).also { it.start() }
+        } catch (e: Exception) {
+            AppLog.e("CARLINK desktop encoder", e)
+            null
+        }
+    }
+
+    override fun videoStats() = LinkVideoStats(queue.drainBytesPerSec,
+        VideoQueueLimit.backlogMs(queue.videoBytes, queue.drainBytesPerSec), queue.videoFrames, queue.videoBytes)
+
+    // ---------------- placeholder ----------------
+
+    override fun showPlaceholder(text: String) {
+        bannerText = text
+        synchronized(videoLock) {
+            acceptPlaceholder = true
+            placeholderNeedsKey = true
+        }
+        if (port != null && !closed.get()) later(::startPlaceholder)
+    }
+
+    /** Runs on [sched]. */
+    private fun startPlaceholder() {
+        if (!drawPlaceholder) return
+        val text = bannerText ?: return
+        val mode = geometry ?: return
+        val target = port ?: return
+        synchronized(sourceLock) {
+            source?.let { it.banner = text; it.requestKeyFrame(); return }
+            val created = VideoSource(mode.outW, mode.outH, minOf(target.fps, 30), bitratePolicy.current, this, brandArtwork = brandArtwork)
+            created.banner = text
+            try {
+                created.start()
+                source = created
+            } catch (e: Exception) {
+                AppLog.e("CARLINK placeholder encoder", e)
+                created.stop()
+            }
+        }
+        // hidePlaceholder may have run while the encoder was starting.
+        if (bannerText == null || closed.get()) stopPlaceholder()
+    }
+
+    override fun placeholderSnapshot(): Bitmap? = runCatching { synchronized(sourceLock) { source }?.snapshot() }.getOrNull()
+
+    override fun hidePlaceholder() {
+        synchronized(videoLock) { acceptPlaceholder = false }
+        bannerText = null
+        report("Connected")
+        stopPlaceholder()
+    }
+
+    private fun stopPlaceholder() {
+        val old = synchronized(sourceLock) { source.also { source = null } } ?: return
+        Thread({ old.stop() }, "carlink-placeholder-stop").start()
+    }
+
+    override fun onConfig(csd: ByteArray) { synchronized(videoLock) { placeholderCsd = csd } }
+
+    override fun onFrame(data: ByteArray, key: Boolean): Unit = synchronized(videoLock) {
+        if (!acceptPlaceholder || !writable() || (!key && placeholderNeedsKey)) return
+        val csd = placeholderCsd
+        val payload = if (key && csd != null && !AnnexB.startsWithSps(data)) AnnexB.glue(csd, data) else data
+        if (queue.offerVideo(payload, nowUs(), key)) {
+            if (key) placeholderNeedsKey = false
+        } else {
+            placeholderNeedsKey = true
+            if (placeholderIdr.tryRequest(SystemClock.elapsedRealtime())) source?.requestKeyFrame()
+        }
+    }
+
+    override fun onError(msg: String, t: Throwable?) = AppLog.e("CARLINK $msg", t)
+
+    // ---------------- quality ----------------
+
+    private fun effectiveFps(): Int = throttle.capFps(minOf(port?.fps ?: 30, frameRate.current))
+
+    private fun capBitrateForHeat() = bitratePolicy.setThermalCap(
+        if (throttle.level == ThermalLevel.NORMAL) Int.MAX_VALUE else throttle.capBitrate(bitratePolicy.ceilingBps))
+
+    private fun applyVideo() { bridge.applyVideoTuning(this, bitrate = { bitratePolicy.current }, fps = ::effectiveFps) }
+
+    private fun adaptVideo() {
+        try {
+            val target = port ?: return
+            if (closed.get() || !bridge.isTranscoding) return
+            val now = SystemClock.elapsedRealtime()
+            val sinceOverflow = queue.lastOverflowMs?.let { now - it } ?: -1L
+            val backlog = VideoQueueLimit.policyBacklogMs(queue.backlogMs(), sinceOverflow)
+            val fps = frameRate.update(now, backlog, throttle.capFps(target.fps), sinceOverflow in 0..200)
+            val bitrate = bitratePolicy.update(now, backlog, queue.drainBytesPerSec)
+            if (fps == null && bitrate == null) return
+            applyVideo()
+            AppLog.i("CARLINK video tuned: fps=${effectiveFps()} bitrate=${bitratePolicy.current} backlog=${backlog.toInt()} ms", false)
+        } catch (e: Exception) { AppLog.e("CARLINK video tuning", e) }
+    }
+
+    private fun tick() {
+        try {
+            if (closed.get()) return
+            bridge.tick()
+            val now = SystemClock.elapsedRealtime()
+            // Android answers NaN when asked for the forecast too often.
+            if (now - headroomAt >= HEADROOM_MS) { headroomAt = now; headroom = thermal.headroom() }
+            val level = throttle.update(now, thermal.status(), headroom)
+            if (level != null) {
+                capBitrateForHeat()
+                applyVideo()
+                AppLog.i("CARLINK phone temperature level ${level.name}: fps=${effectiveFps()} bitrate=${bitratePolicy.current}")
+            }
+            if (now - statsAt < STATS_MS || port == null) return
+            AppLog.i("CARLINK frames=$framesSent (+${framesSent - statsFrames}) audioPackets=$audioSent queued=${queue.videoFrames} " +
+                "backlog=${queue.backlogMs()} ms overflows=${queue.overflows} audioDropped=${queue.audioDropped}", false)
+            statsAt = now
+            statsFrames = framesSent
+        } catch (e: Exception) { AppLog.e("CARLINK tick", e) }
+    }
+
+    private fun nowUs() = System.nanoTime() / 1000
+
+    private companion object {
+        const val STATS_MS = 10_000L
+        const val HEADROOM_MS = 10_000L
+    }
+}

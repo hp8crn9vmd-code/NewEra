@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.Properties
 
@@ -122,6 +123,32 @@ androidComponents {
     }
 }
 
+val carLinkProFile = layout.projectDirectory.file("libs/carlinkpro-0.1.1.aar")
+
+/** The library is a binary in this repository: only the exact file of the published release may be built in. */
+abstract class VerifyDigest : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val file: RegularFileProperty
+
+    @get:Input
+    abstract val sha256: Property<String>
+
+    @TaskAction
+    fun verify() {
+        val target = file.get().asFile
+        val actual = MessageDigest.getInstance("SHA-256").digest(target.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        if (actual != sha256.get()) throw GradleException("${target.name}: SHA-256 is $actual, expected ${sha256.get()}")
+    }
+}
+
+val verifyCarLinkPro = tasks.register<VerifyDigest>("verifyCarLinkPro") {
+    file.set(carLinkProFile)
+    sha256.set("9412f7fad7b0c2835ec4abcfcc0aa3261a6e8243e81638481dcf24e61555450d")
+}
+tasks.named("preBuild") { dependsOn(verifyCarLinkPro) }
+
 dependencies {
     // Direct reward video integrations, no mediation: AdMob first, then InMobi, then Start.io.
     implementation("com.google.android.gms:play-services-ads:25.6.0")
@@ -141,6 +168,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // CarLife protocol: framing, messages, handshake, head-unit authentication, encryption and transports.
     implementation("com.github.hp8crn9vmd-code.CarLifeProtocolSDK:carlife-engine:v1.1.0")
+    // CarLink (ICCOA) phone side, experimental: the self-contained file of the CarLinkPro 0.1.1 release, engine
+    // included. verifyCarLinkPro checks its digest before every build; docs/CARLINK.md explains how to update it.
+    implementation(files(carLinkProFile))
     testImplementation("junit:junit:4.13.2")
     // В unit-тестах android.jar — заглушки (isReturnDefaultValues), настоящий org.json нужен LogDiag
     testImplementation("org.json:json:20240303")
