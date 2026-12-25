@@ -30,6 +30,12 @@ internal class CarLinkRequest(val kind: String, val label: String, val endpoint:
 internal object CarLinkLauncher {
     private val pending = AtomicReference<CarLinkRequest?>()
 
+    /**
+     * Since Android 10 an ordinary app gets the placeholder 02:00:00:00:00:00 instead of the phone's own Wi-Fi Direct
+     * address. CarLinkPro sends it to the head unit only when told to, and otherwise ends every Wi-Fi connection here.
+     */
+    const val SEND_HIDDEN_ADDRESS = true
+
     /** BridgeService only: a request is never started twice. */
     fun take(): CarLinkRequest? = pending.getAndSet(null)
 
@@ -76,7 +82,8 @@ internal object CarLinkLauncher {
     fun wifi(context: Context, target: WirelessTarget, pin: String): Boolean {
         val app = context.applicationContext
         val pairing = CarLinkPairing(app, CarLinkPairing.wifiReceiver(target.device.address), pin)
-        val endpoint = Routes(pairing::authorize).wireless(app, target, bootstrap = pairing::bootstrap)
+        val endpoint = Routes(pairing::authorize).wireless(app, target, consentToAnonymized = SEND_HIDDEN_ADDRESS,
+            bootstrap = pairing::bootstrap)
         return start(app, CarLinkRequest(CarLinkKind.WIFI, "CarLink over Wi-Fi", endpoint))
     }
 

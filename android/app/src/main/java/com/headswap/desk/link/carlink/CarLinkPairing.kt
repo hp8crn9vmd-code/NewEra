@@ -48,7 +48,7 @@ internal class CarLinkPairing(context: Context, private val receiverId: String, 
         private const val PROVIDER = "AndroidKeyStore"
         private const val RECORDS = "newera-carlink-records"
         private const val SIGNING = "newera-carlink-signing"
-        private const val CLIENT_ID = "newera" // The Bluetooth step takes exactly six ASCII letters or digits.
+        const val CLIENT_ID = "newera" // The Bluetooth step takes exactly six ASCII letters or digits.
         private const val APPROVAL_MS = 60_000L
         private val lock = Any()
 

@@ -34,11 +34,14 @@ NewEra never connects to CarLink without a tap, and it doesn't reconnect by itse
   thread touches the connection. A full queue refuses video until the next key frame.
 - The desktop takes the picture size the head unit agreed to. A size the desktop doesn't support ends the connection.
 - CarLink has its own USB filter (`xml/carlink_accessory_filter.xml`), so a CarLife cable never opens this screen.
+- Android doesn't tell ordinary apps the phone's own Wi-Fi Direct address. Over Wi-Fi the head unit gets Android's
+  placeholder, `02:00:00:00:00:00`, and the phone joins the network the head unit names.
 
 ## Not supported
 
 Phone calls and the head unit's microphone, a separate channel for navigation prompts (they are mixed with music),
-cluster navigation and track information, and automatic reconnection.
+cluster navigation and track information, and automatic reconnection. Over Wi-Fi, NewEra connects only to head units that
+use Wi-Fi Direct, not to those that open an ordinary access point.
 
 ## Privacy
 
