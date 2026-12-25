@@ -7,6 +7,7 @@ import android.os.Looper
 import com.inmobi.ads.InMobiInterstitial
 import com.inmobi.ads.listeners.InterstitialAdEventListener
 import com.inmobi.sdk.InMobiSdk
+import com.inmobi.sdk.SdkInitializationListener
 import org.json.JSONObject
 
 /**
@@ -44,9 +45,12 @@ internal object InMobiRewardEngine {
         try {
             // Only reached after explicit opt-in. GDPR applicability is left to InMobi (not claimed either way).
             val consent = JSONObject().put(InMobiSdk.IM_GDPR_CONSENT_AVAILABLE, true)
-            InMobiSdk.init(context.applicationContext, ACCOUNT_ID, consent) { error ->
-                main.post { settle(error?.let { describe(it) }) }
-            }
+            // A Kotlin interface, not a fun interface: no SAM lambda.
+            InMobiSdk.init(context.applicationContext, ACCOUNT_ID, consent, object : SdkInitializationListener {
+                override fun onInitializationComplete(error: Error?) {
+                    main.post { settle(error?.let { describe(it) }) }
+                }
+            })
         } catch (error: RuntimeException) {
             settle(error.javaClass.simpleName)
         }

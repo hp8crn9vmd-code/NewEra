@@ -609,7 +609,7 @@ class ReserveTestAds(
             return
         }
         val reward = receipt ?: return finish("Reward unavailable")
-        if (!ad.isReady) {
+        if (!ad.isReady()) {
             fallbackToStartIo(attempt, id, "Video expired before display")
             return
         }
