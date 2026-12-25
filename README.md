@@ -91,7 +91,7 @@ To sign a release locally, put `storeFile`, `storePassword`, `keyAlias` and `key
 
 ## Trying it without a car
 
-[`emulator/`](emulator/README.md) is a separate Android app that acts as a head unit on a second phone or tablet: Baidu CarLife over USB or Wi-Fi, and ICCOA CarLink over USB.
+[`emulator/`](emulator/README.md) is a separate Android app that acts as a head unit on a second phone or tablet: Baidu CarLife over USB or Wi-Fi, and ICCOA CarLink over USB. Get it from the [emulator releases](https://github.com/hp8crn9vmd-code/NewEra/releases?q=emulator&expanded=true).
 
 ## For component developers
 

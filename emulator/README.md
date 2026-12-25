@@ -14,6 +14,10 @@ An Android app that behaves like a car's head unit. Install it on a second phone
 - Android 8 or newer on arm64 or x86-64.
 - For USB: a device that can act as the USB host, with an OTG adapter if needed, and a data cable. The emulator is the host; the phone being tested is the accessory.
 
+## Installing
+
+Get `NewEra-Emulator-<version>.apk` from the [emulator releases](https://github.com/hp8crn9vmd-code/NewEra/releases?q=emulator&expanded=true) and install it on the device that plays the car. It is signed with the NewEra key. Uninstall a development build first, because its key is different. The app does not update itself, and NewEra never offers it as an update.
+
 ## Connecting NewEra
 
 ### CarLink over USB
@@ -67,6 +71,8 @@ PYTHONPATH=app/src/main/python python3.11 -B -m unittest discover -s tests -v
 ```
 
 The APK is `app/build/outputs/apk/debug/app-debug.apk`, signed with a development key. The workflow `.github/workflows/emulator.yml` runs the same checks, then starts the app on an Android 15 emulator and streams a CarLife picture to it.
+
+To publish a version, raise `versionCode` and `versionName` in `app/build.gradle` and add `release-notes/<version>.md`. Once that is on main, the workflow publishes the signed APK it has just tested as `emulator-v<version>`.
 
 ## License
 
