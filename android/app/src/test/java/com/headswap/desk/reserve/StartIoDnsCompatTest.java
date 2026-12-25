@@ -8,7 +8,9 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.Assert.*;
 
 public class StartIoDnsCompatTest {
-    @Test public void onlyExactHttpsExchangeHost() {
+    @Test public void onlyHttpsStartIoServiceHosts() {
+        for (String host : new String[] {"imp", "infoevent", "req", "adsmetadata", "IMP"})
+            assertTrue(host, StartIoDnsCompat.matches(URI.create("https://" + host + ".startappservice.com/tracking")));
         assertTrue(StartIoDnsCompat.matches(URI.create("https://sdk-exchange.startappservice.com/a")));
         assertTrue(StartIoDnsCompat.matches(URI.create("https://sdk-exchange.startappservice.com:443/a")));
         for (String url : new String[] {
@@ -17,6 +19,10 @@ public class StartIoDnsCompatTest {
                 "https://sdk-exchange.startappservice.com.example.com",
                 "https://example.com@ sdk-exchange.startappservice.com".replace(" ", ""),
                 "https://example.com",
+                "https://startappservice.com",
+                "https://a.b.startappservice.com",
+                "https://evilstartappservice.com",
+                "https://imp.startappservice.com.example.com",
                 "https://sdk-exchange.startappelb.com"
         }) assertFalse(url, StartIoDnsCompat.matches(URI.create(url)));
     }
@@ -30,14 +36,18 @@ public class StartIoDnsCompatTest {
         assertTrue(StartIoDnsCompat.publicAddress(InetAddress.getByName("2606:4700::1111")));
     }
 
-    private static boolean request(String value) throws Exception {
-        return StartIoDnsCompat.validConnect(new ByteArrayInputStream(value.getBytes(StandardCharsets.US_ASCII)));
+    private static String request(String value) throws Exception {
+        return StartIoDnsCompat.connectHost(new ByteArrayInputStream(value.getBytes(StandardCharsets.US_ASCII)));
     }
     @Test public void acceptsOnlyAllowlistedConnectAndBoundedHeaders() throws Exception {
-        assertTrue(request("CONNECT sdk-exchange.startappservice.com:443 HTTP/1.1\r\nHost: sdk-exchange.startappservice.com\r\n\r\n"));
-        assertFalse(request("CONNECT example.com:443 HTTP/1.1\r\n\r\n"));
-        assertFalse(request("CONNECT sdk-exchange.startappservice.com:80 HTTP/1.1\r\n\r\n"));
-        assertFalse(request("GET https://sdk-exchange.startappservice.com HTTP/1.1\r\n\r\n"));
-        assertFalse(request("CONNECT sdk-exchange.startappservice.com:443 HTTP/1.1\r\nX: " + "x".repeat(8192) + "\r\n\r\n"));
+        assertEquals("sdk-exchange.startappservice.com",
+                request("CONNECT sdk-exchange.startappservice.com:443 HTTP/1.1\r\nHost: sdk-exchange.startappservice.com\r\n\r\n"));
+        assertEquals("imp.startappservice.com", request("CONNECT imp.startappservice.com:443 HTTP/1.1\r\n\r\n"));
+        assertNull(request("CONNECT a.b.startappservice.com:443 HTTP/1.1\r\n\r\n"));
+        assertNull(request("CONNECT 127.0.0.1:443 HTTP/1.1\r\n\r\n"));
+        assertNull(request("CONNECT example.com:443 HTTP/1.1\r\n\r\n"));
+        assertNull(request("CONNECT sdk-exchange.startappservice.com:80 HTTP/1.1\r\n\r\n"));
+        assertNull(request("GET https://sdk-exchange.startappservice.com HTTP/1.1\r\n\r\n"));
+        assertNull(request("CONNECT sdk-exchange.startappservice.com:443 HTTP/1.1\r\nX: " + "x".repeat(8192) + "\r\n\r\n"));
     }
 }

@@ -15,23 +15,29 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Scoped compatibility tunnel for the Start.io exchange hostname. Android's native
- * hostname resolver can reject a leading underscore in a CNAME, even though its DNS
- * query API returns addresses. Never use a different DNS provider, alter system DNS,
+ * Scoped compatibility tunnel for Start.io's own service hostnames. The exchange answers ad
+ * requests; sibling hosts under the same domain (imp, infoevent, req, adsmetadata) record
+ * impressions and events, so covering only the exchange could show an ad that is never counted.
+ * Android's native hostname resolver can reject a leading underscore in a CNAME, even though its
+ * DNS query API returns addresses. Never use a different DNS provider, alter system DNS,
  * override user proxies/VPNs, inspect TLS, or disable certificate checks.
  */
 public final class StartIoDnsCompat implements AutoCloseable {
     static final String HOST = "sdk-exchange.startappservice.com";
-    private static final String AUTHORITY = HOST + ":443";
+    private static final String DOMAIN = ".startappservice.com";
+    private static final int MAX_TUNNELS = 16;
     private final ConnectivityManager manager;
     private final Network network;
-    private final List<InetAddress> addresses;
+    /** Addresses per hostname; only the exchange is resolved before activation. */
+    private final Map<String, List<InetAddress>> addresses = new ConcurrentHashMap<>();
     private final ProxySelector previous;
     private final ServerSocket server;
     private final Set<Socket> sockets = ConcurrentHashMap.newKeySet();
     private final AtomicInteger selected = new AtomicInteger();
     private final AtomicInteger connected = new AtomicInteger();
-    private final ExecutorService workers = new ThreadPoolExecutor(4, 4, 0,
+    /** Hostname label to connected tunnels, for the local diagnostic. */
+    private final Map<String, AtomicInteger> perHost = new ConcurrentSkipListMap<>();
+    private final ExecutorService workers = new ThreadPoolExecutor(MAX_TUNNELS, MAX_TUNNELS, 0,
             TimeUnit.SECONDS, new SynchronousQueue<>(), r -> daemon(r, "startio-dns-tunnel"));
     private volatile boolean closed;
     private ProxySelector selector;
@@ -63,25 +69,8 @@ public final class StartIoDnsCompat implements AutoCloseable {
                 if (net.getAllByName(HOST).length > 0) return unavailable("System DNS works; no tunnel needed");
             } catch (UnknownHostException expected) { /* Only repair an actual resolver failure. */ }
 
-            // Public Android DNS API on the same active network. No Google/Cloudflare override.
-            CountDownLatch done = new CountDownLatch(1);
-            CancellationSignal cancel = new CancellationSignal();
-            List<InetAddress> resolved = new CopyOnWriteArrayList<>();
-            DnsResolver.getInstance().query(net, HOST, DnsResolver.FLAG_EMPTY, Runnable::run,
-                    cancel, new DnsResolver.Callback<List<InetAddress>>() {
-                        @Override public void onAnswer(List<InetAddress> answer, int rcode) {
-                            if (rcode == 0) {
-                                for (InetAddress a : answer)
-                                    if (publicAddress(a) && !resolved.contains(a) && resolved.size() < 8)
-                                        resolved.add(a);
-                            }
-                            done.countDown();
-                        }
-                        @Override public void onError(DnsResolver.DnsException error) { done.countDown(); }
-                    });
-            try {
-                if (!done.await(8, TimeUnit.SECONDS)) return unavailable("DNS query timed out");
-            } finally { cancel.cancel(); }
+            List<InetAddress> resolved = queryConfiguredDns(net, HOST);
+            if (resolved == null) return unavailable("DNS query timed out");
             if (resolved.isEmpty()) return unavailable("No public address from configured DNS");
             if (!canUse(cm, net) || ProxySelector.getDefault() != original)
                 return unavailable("Network or proxy changed");
@@ -95,11 +84,52 @@ public final class StartIoDnsCompat implements AutoCloseable {
         }
     }
 
+    /**
+     * Public Android DNS API on the same active network. No Google/Cloudflare override.
+     * Returns null on timeout, otherwise the public addresses (possibly none).
+     */
+    private static List<InetAddress> queryConfiguredDns(Network net, String host) throws InterruptedException {
+        CountDownLatch done = new CountDownLatch(1);
+        CancellationSignal cancel = new CancellationSignal();
+        List<InetAddress> resolved = new CopyOnWriteArrayList<>();
+        DnsResolver.getInstance().query(net, host, DnsResolver.FLAG_EMPTY, Runnable::run,
+                cancel, new DnsResolver.Callback<List<InetAddress>>() {
+                    @Override public void onAnswer(List<InetAddress> answer, int rcode) {
+                        if (rcode == 0) {
+                            for (InetAddress a : answer)
+                                if (publicAddress(a) && !resolved.contains(a) && resolved.size() < 8)
+                                    resolved.add(a);
+                        }
+                        done.countDown();
+                    }
+                    @Override public void onError(DnsResolver.DnsException error) { done.countDown(); }
+                });
+        try {
+            return done.await(8, TimeUnit.SECONDS) ? resolved : null;
+        } finally { cancel.cancel(); }
+    }
+
+    /** System resolver first, then the configured DNS. Runs on a tunnel worker, never the UI thread. */
+    private List<InetAddress> resolve(String host) throws InterruptedException {
+        List<InetAddress> known = addresses.get(host);
+        if (known != null) return known;
+        List<InetAddress> found = new ArrayList<>();
+        try {
+            for (InetAddress a : network.getAllByName(host)) if (publicAddress(a)) found.add(a);
+        } catch (UnknownHostException expected) { /* Same resolver failure as the exchange host. */ }
+        if (found.isEmpty()) {
+            List<InetAddress> queried = queryConfiguredDns(network, host);
+            if (queried != null) found.addAll(queried);
+        }
+        if (!found.isEmpty()) addresses.put(host, found);
+        return found;
+    }
+
     private StartIoDnsCompat(ConnectivityManager manager, Network network,
-                             List<InetAddress> addresses, ProxySelector previous) throws IOException {
+                             List<InetAddress> exchange, ProxySelector previous) throws IOException {
         this.manager = manager;
         this.network = network;
-        this.addresses = addresses;
+        this.addresses.put(HOST, exchange);
         this.previous = previous;
         // Bind to loopback only, ephemeral port, never a LAN interface.
         server = new ServerSocket(0, 4, InetAddress.getByAddress(new byte[]{127,0,0,1}));
@@ -112,9 +142,18 @@ public final class StartIoDnsCompat implements AutoCloseable {
                 && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
     }
 
+    /** One label directly under Start.io's service domain, lower-cased; otherwise null. */
+    static String serviceHost(String host) {
+        if (host == null) return null;
+        String name = host.toLowerCase(Locale.ROOT);
+        if (!name.endsWith(DOMAIN)) return null;
+        String label = name.substring(0, name.length() - DOMAIN.length());
+        return label.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?") ? name : null;
+    }
+
     static boolean matches(URI uri) {
         return uri != null && "https".equalsIgnoreCase(uri.getScheme())
-                && HOST.equalsIgnoreCase(uri.getHost()) && uri.getUserInfo() == null
+                && serviceHost(uri.getHost()) != null && uri.getUserInfo() == null
                 && (uri.getPort() == -1 || uri.getPort() == 443);
     }
 
@@ -182,30 +221,37 @@ public final class StartIoDnsCompat implements AutoCloseable {
         }
     }
 
-    /** Bounded HTTP CONNECT headers. Absolutely no requests to arbitrary destinations. */
-    static boolean validConnect(InputStream in) throws IOException {
+    /**
+     * Bounded HTTP CONNECT headers. Absolutely no requests to arbitrary destinations.
+     * Returns the Start.io service hostname, or null when the request is not allowed.
+     */
+    static String connectHost(InputStream in) throws IOException {
         ByteArrayOutputStream data = new ByteArrayOutputStream();
         int tail = 0;
         for (int i = 0; i < 8192; i++) {
             int b = in.read();
-            if (b < 0 || b > 127) return false;
+            if (b < 0 || b > 127) return null;
             data.write(b);
             tail = (tail << 8) | b;
             if (tail == 0x0d0a0d0a) {
                 String first = data.toString(StandardCharsets.US_ASCII.name()).split("\\r\\n", 2)[0];
-                return first.equalsIgnoreCase("CONNECT " + AUTHORITY + " HTTP/1.1")
-                        || first.equalsIgnoreCase("CONNECT " + AUTHORITY + " HTTP/1.0");
+                String[] parts = first.split(" ", -1);
+                if (parts.length != 3 || !parts[0].equalsIgnoreCase("CONNECT") || !parts[1].endsWith(":443")
+                        || !(parts[2].equalsIgnoreCase("HTTP/1.1") || parts[2].equalsIgnoreCase("HTTP/1.0")))
+                    return null;
+                return serviceHost(parts[1].substring(0, parts[1].length() - 4));
             }
         }
-        return false;
+        return null;
     }
 
     private void tunnel(Socket client) {
         Socket remote = null;
         try {
             client.setSoTimeout(35_000);
-            if (!validConnect(client.getInputStream()) || closed || !canUse(manager, network)) return;
-            for (InetAddress address : addresses) {
+            String host = connectHost(client.getInputStream());
+            if (host == null || closed || !canUse(manager, network)) return;
+            for (InetAddress address : resolve(host)) {
                 if (closed || !canUse(manager, network)) return;
                 Socket candidate = network.getSocketFactory().createSocket();
                 try {
@@ -221,6 +267,8 @@ public final class StartIoDnsCompat implements AutoCloseable {
                     .getBytes(StandardCharsets.US_ASCII));
             client.getOutputStream().flush();
             connected.incrementAndGet();
+            perHost.computeIfAbsent(host.substring(0, host.length() - DOMAIN.length()),
+                    key -> new AtomicInteger()).incrementAndGet();
             // The SDK starts its original HTTPS session through this byte tunnel. Its
             // hostname/SNI and platform trust manager remain unchanged.
             final Socket upstream = remote;
@@ -231,6 +279,8 @@ public final class StartIoDnsCompat implements AutoCloseable {
             }, "startio-dns-upload");
             outbound.start();
             pump(upstream, client);
+        } catch (InterruptedException ended) {
+            Thread.currentThread().interrupt(); // The attempt ended while resolving.
         } catch (IOException | RuntimeException ignored) {
             // Diagnostics record counts, not identifiers, URLs, payloads, or addresses.
         } finally { drop(client); drop(remote); }
@@ -265,7 +315,8 @@ public final class StartIoDnsCompat implements AutoCloseable {
     }
 
     public String evidence() {
-        return "SDK proxy selections=" + selected.get() + "; TCP tunnels=" + connected.get();
+        return "SDK proxy selections=" + selected.get() + "; TCP tunnels=" + connected.get()
+                + (perHost.isEmpty() ? "" : " " + perHost);
     }
 
     @Override public void close() {
