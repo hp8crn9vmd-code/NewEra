@@ -1,13 +1,8 @@
 name: Emulator
 
+# Runs once for each pushed commit that touches the emulator, on every branch. A pull request shows the same result.
 on:
   push:
-    branches: [main]
-    paths:
-      - 'emulator/**'
-      - 'android/app/libs/carlinkpro-*.aar'
-      - '.github/workflows/emulator.yml'
-  pull_request:
     paths:
       - 'emulator/**'
       - 'android/app/libs/carlinkpro-*.aar'
