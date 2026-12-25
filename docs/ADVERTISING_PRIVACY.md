@@ -1,6 +1,6 @@
 # NewEra · Advertising privacy
 
-NewEra integrates the Android SDKs of InMobi and Start.io to offer optional rewarded videos on the phone. NewEra asks InMobi for a reward video first and asks Start.io only when InMobi has none. The user can receive 12 hours of Drive Reserve access by completing a video. Basic manual Maps and Phone remain available without ads. Neither clicking an ad nor closing it early earns a reward.
+NewEra integrates the Android SDKs of InMobi and Start.io to offer optional rewarded videos on the phone. NewEra asks InMobi for a reward video first and asks Start.io only when InMobi has none. The user can receive 12 hours of Drive Reserve access by completing a video. Basic manual Maps and Phone remain available without ads. Neither clicking an ad nor closing it early earns a reward. When both networks answer that they have no video, NewEra adds the same 12 hours without one, at most once every 24 hours; the time of the last such grant is kept in the same local encrypted ledger and is not sent anywhere.
 
 NewEra asks permission before initializing either SDK. The SDKs may collect or process device identifiers (including advertising identifiers when available), IP address, approximate location, device and app information, and ad interaction data. NewEra itself does not request the Android location permission and does not pass location to either SDK. InMobi, Start.io and their partners process this information under their own notices:
 

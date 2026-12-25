@@ -57,6 +57,9 @@ class ReserveTestAds(
     private var inMobiPhase = false
     private var inMobiTimer: Runnable? = null
     private var inMobiEvidence = NOT_ATTEMPTED
+    /** True only when InMobi itself answered that it has no ad; not for timeouts or errors. */
+    private var inMobiNoFill = false
+    private var freeEvidence: String? = null
     private val timeout = Runnable {
         if (busy && !closed) {
             val waiting = stage == AdIntegrity.Stage.SDK_WAIT
@@ -110,6 +113,7 @@ class ReserveTestAds(
                 lines.forEach { append("\n  ").append(it) }
             }
             append("\nInMobi test or live ads: set in the InMobi dashboard")
+            freeEvidence?.let { append("\nNo-video grant: ").append(it) }
             append("\nStart.io SDK: ").append(SDK_VERSION)
             append("\nApp ID: ").append(APP_ID)
             append("\nMode: ").append(if (PRODUCTION_ENABLED) "Production" else if (com.headswap.desk.BuildConfig.RESERVE_DEMO_ADS) "Official demo ID (test)" else "Test")
@@ -173,7 +177,7 @@ class ReserveTestAds(
 
     private fun fail(failure: AdIntegrity.Failure, at: AdIntegrity.Stage,
         error: RuntimeException? = null, hint: String? = null, closeAd: Boolean = false,
-        probe: TransportProbe.Result? = null) {
+        probe: TransportProbe.Result? = null, status: String? = null) {
         diagnostic = AdIntegrity.Diagnostic(at, failure, network(),
             error?.javaClass?.simpleName, AdIntegrity.diagnosticHint(hint), networkFlags(),
             AdIntegrity.requestEvidence(hint), probe)
@@ -181,7 +185,25 @@ class ReserveTestAds(
         Log.w(TAG, "Start.io ${at.name}: ${failure.name} · ${diagnostic?.network?.name}" +
             (error?.javaClass?.simpleName?.let { " · $it" } ?: "") +
             (probe?.let { " · probe ${it.reach.name}" + (it.exceptionType?.let { t -> " $t" } ?: "") } ?: ""))
-        finish(probe?.reach?.advice ?: failure.message, closeAd)
+        finish(status ?: probe?.reach?.advice ?: failure.message, closeAd)
+    }
+
+    /**
+     * Both networks answered "no ad", so the user cannot earn Reserve by watching one. Grant the
+     * same 12 hours, at most once per 24 hours. Blocked connections, timeouts, errors, cancelled
+     * and unfinished videos never reach this. Returns the status to show, or null for the default.
+     */
+    private fun grantWithoutVideo(id: String): String? {
+        if (!PRODUCTION_ENABLED || !inMobiNoFill || !allowed() || !transportSafe()) return null
+        val granted = localStore.recordFreeGrant(id)
+        val wait = if (granted) null else localStore.freeWaitMillis()
+        freeEvidence = when {
+            granted -> "12 hours added"
+            wait == null -> "ledger unavailable"
+            wait > 0 -> "already used in the last 24 hours"
+            else -> "not recorded"
+        }
+        return ReservePresentation.noVideoMessage(granted, wait)
     }
 
     /** The SDK hides why the connection failed; name the failing layer before reporting. */
@@ -310,6 +332,8 @@ class ReserveTestAds(
         diagnostic = null
         dnsEvidence = "Not attempted"
         inMobiEvidence = NOT_ATTEMPTED
+        inMobiNoFill = false
+        freeEvidence = null
         SdkLogTail.clear()
         stage = AdIntegrity.Stage.PREFLIGHT
         busy = true
@@ -574,6 +598,7 @@ class ReserveTestAds(
                 // Code name plus InMobi's own message, with IDs, addresses and long numbers redacted.
                 val code = runCatching { status.statusCode.name }.getOrNull() ?: "UNKNOWN"
                 val message = runCatching { AdIntegrity.diagnosticHint(status.message) }.getOrNull()
+                inMobiNoFill = status.statusCode == InMobiAdRequestStatus.StatusCode.NO_FILL
                 fallbackToStartIo(attempt, id, "No video · $code" + (message?.let { " · InMobi says: $it" } ?: ""))
             }
         }
@@ -751,7 +776,8 @@ class ReserveTestAds(
                         if (failure == AdIntegrity.Failure.TRANSPORT) {
                             failTransport(attempt, id, hint)
                         } else {
-                            fail(failure, AdIntegrity.Stage.LOAD_CALLBACK, hint = hint, closeAd = true)
+                            fail(failure, AdIntegrity.Stage.LOAD_CALLBACK, hint = hint, closeAd = true,
+                                status = if (failure == AdIntegrity.Failure.NO_FILL) grantWithoutVideo(id) else null)
                         }
                     }
                 }

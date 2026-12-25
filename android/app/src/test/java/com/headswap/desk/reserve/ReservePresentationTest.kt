@@ -20,4 +20,11 @@ class ReservePresentationTest {
         assertEquals(Action.CANCEL, ReservePresentation.state(empty, ReserveBlock.SESSION, true, "Loading").action)
         assertEquals("Loading", ReservePresentation.state(empty, null, true, "Loading").message)
     }
+    @Test fun explainsWhenBothNetworksHaveNoVideo() {
+        assertEquals("No video available now · 12 free hours added", ReservePresentation.noVideoMessage(true, null))
+        assertEquals("No video available · next free 12 hours in 24 h", ReservePresentation.noVideoMessage(false, 86_400_000L))
+        assertEquals("No video available · next free 12 hours in 1 h", ReservePresentation.noVideoMessage(false, 1L))
+        assertNull(ReservePresentation.noVideoMessage(false, null))
+        assertNull(ReservePresentation.noVideoMessage(false, 0L))
+    }
 }

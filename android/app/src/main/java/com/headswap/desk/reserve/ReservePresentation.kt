@@ -14,6 +14,13 @@ internal object ReservePresentation {
     }
     data class State(val action: Action, val message: String)
 
+    /** Shown when both ad networks have no video. [waitMillis] is null when the ledger is unreadable. */
+    fun noVideoMessage(granted: Boolean, waitMillis: Long?): String? = when {
+        granted -> "No video available now · 12 free hours added"
+        waitMillis == null || waitMillis <= 0 -> null
+        else -> "No video available · next free 12 hours in ${(waitMillis + 3_599_999L) / 3_600_000L} h"
+    }
+
     fun state(snapshot: ReserveSnapshot, reason: ReserveBlock?, busy: Boolean, lastStatus: String): State = when {
         busy -> State(Action.CANCEL, lastStatus)
         !snapshot.readable || !snapshot.receiptSpace -> State(Action.UNAVAILABLE, "Reserve storage unavailable (LEDGER)")
