@@ -130,7 +130,8 @@ jobs:
           # NewEra's latest release is signed with the same key.
           "$tools/apksigner" verify --print-certs "$apk" > "$FILES/SIGNATURE.txt"
           gh release download --repo "$GITHUB_REPOSITORY" --pattern SIGNATURE.txt --dir "$RUNNER_TEMP/newera"
-          signer() { grep -E '^Signer #[0-9]+ certificate SHA-256 digest:' "$1" | sort; }
+          # Versions of apksigner name the signer differently, so compare only the digests.
+          signer() { grep -oE 'certificate SHA-256 digest: [0-9a-f]{64}' "$1" | sort -u; }
           signer "$FILES/SIGNATURE.txt" > "$RUNNER_TEMP/emulator-signer"
           signer "$RUNNER_TEMP/newera/SIGNATURE.txt" > "$RUNNER_TEMP/newera-signer"
           test -s "$RUNNER_TEMP/emulator-signer"
