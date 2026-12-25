@@ -15,7 +15,6 @@ h1{font-size:32px;margin:0}.tag{color:var(--on2);margin:4px 0 0}
 .btn{display:inline-block;margin:28px 0 8px;background:var(--acc);color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:14px}
 section{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin-top:20px}
 h2{font-size:19px;margin:0 0 8px}ul{margin:0;padding-left:20px}li{margin:4px 0}
-.ar{direction:rtl;text-align:right}.ar ul{padding-left:0;padding-right:20px}
 footer{color:var(--on2);font-size:14px;margin-top:32px}a{color:var(--acc)}
 </style>
 </head>
@@ -29,19 +28,14 @@ footer{color:var(--on2);font-size:14px;margin-top:32px}a{color:var(--acc)}
 <li>Track info and the next maneuver on compatible clusters and HUDs.</li>
 <li>Per-app DPI correction so maps stay readable on the car screen.</li>
 </ul></section>
-<section class="ar" lang="ar"><h2>ما هو NewEra؟</h2><ul>
-<li>سطح مكتب Android كامل من هاتفك على شاشة السيارة التي تدعم Baidu CarLife.</li>
-<li>يعمل عبر كابل USB أو لاسلكياً مع الشاشات المتوافقة.</li>
-<li>الموسيقى وتعليمات الملاحة عبر سماعات السيارة.</li>
-</ul></section>
 <section><h2>Requirements</h2><ul>
 <li>An Android 13 or newer phone.</li>
 <li>A car head unit with Baidu CarLife.</li>
 </ul><p><a href="https://github.com/hp8crn9vmd-code/NewEra#getting-started">Installation guide</a> · <a href="https://github.com/hp8crn9vmd-code/NewEra">Source code (GPL-3.0)</a></p></section>
-<section><h2>Privacy</h2><p>NewEra itself collects no personal data and contains no advertising SDK. Ads appear only on the phone, never on the car screen and never while connected to the car.</p>
-<p>Ads are provided by Adsterra and load inside a restricted web view in the app. Like ads on a website, Adsterra may use cookies or similar storage and receives your IP address and device information to deliver and measure ads. See <a href="https://adsterra.com/privacy-policy/">Adsterra's privacy policy</a>. NewEra does not share any other data with Adsterra.</p>
-<p>To change which ads appear, or to switch them off for everyone, NewEra downloads a small settings file from GitHub at most twice a day. That request contains no identifiers.</p></section>
-<section class="ar" lang="ar" dir="rtl"><h2>الخصوصية</h2><p>لا يجمع NewEra أي بيانات شخصية ولا يحتوي على SDK إعلاني. تظهر الإعلانات على الهاتف فقط، ولا تظهر أبدًا على شاشة السيارة أو أثناء الاتصال بها.</p>
-<p>يقدّم الإعلانات Adsterra داخل نافذة ويب مقيّدة في التطبيق. وكما في إعلانات المواقع، قد يستخدم Adsterra ملفات cookies ويتلقى عنوان IP ومعلومات الجهاز لعرض الإعلانات وقياسها. راجع <a href="https://adsterra.com/privacy-policy/">سياسة خصوصية Adsterra</a>. لا يشارك NewEra أي بيانات أخرى معه.</p></section>
+<section><h2>Privacy</h2><p>NewEra shows no ads and contains no advertising or analytics code. It collects no personal data. Versions up to 0.0.40 showed ads on the phone; updating removes them.</p>
+<p>The app uses the internet for two things:</p><ul>
+<li><b>Updates:</b> it asks GitHub for new versions and downloads one when you choose to install it. The request names the installed NewEra version and nothing about you.</li>
+<li><b>Weather in NewEra Launcher:</b> off until you turn it on and name a town. The name and the rounded coordinates of that town go to <a href="https://open-meteo.com/">Open-Meteo</a>. NewEra never reads the location of the phone.</li>
+</ul><p>Like any website, both services see the IP address of the request.</p></section>
 <footer>NewEra is free software under the GPL-3.0 license, based on HeadSwap and HeadSwap Desktop.</footer>
 </main></body></html>
