@@ -20,8 +20,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 90
-        versionName = "0.0.34"
+        versionCode = 91
+        versionName = "0.0.35"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         buildConfigField("boolean", "RESERVE_PRODUCTION_ADS", (project.findProperty("newera.reserve.productionAds") == "true").toString())
@@ -123,7 +123,8 @@ androidComponents {
 }
 
 dependencies {
-    // Direct Start.io integration; no AdMob mediation or UMP.
+    // Direct reward video integrations, no AdMob mediation or UMP: InMobi first, Start.io as fallback.
+    implementation("com.inmobi.monetization:inmobi-ads-kotlin:11.6.0")
     implementation("com.startapp:inapp-sdk:5.5.2")
     implementation(project(":desktop-panel-sdk"))
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs
