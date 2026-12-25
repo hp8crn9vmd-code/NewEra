@@ -77,11 +77,11 @@ class VideoSource(
                 for (withLevel in listOf(true, false)) {
                     try {
                         c.configure(formatBaidu(withLevel), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                        AppLog.i("заглушка: энкодер в формате Baidu ($width x $height ${fps}fps ${bitrate / 1000}kbps VBR${if (withLevel) ", level 256" else ", без level"})")
+                        AppLog.i("placeholder: encoder in the Baidu format ($width x $height ${fps}fps ${bitrate / 1000}kbps VBR${if (withLevel) ", level 256" else ", no level"})")
                         done = true
                         break
                     } catch (e: Exception) {
-                        AppLog.e("configure в формате Baidu (${if (withLevel) "с level 256" else "без level"}) не прошёл", e)
+                        AppLog.e("configure in the Baidu format (${if (withLevel) "with level 256" else "no level"}) failed", e)
                         c.reset()
                     }
                 }
@@ -114,7 +114,7 @@ class VideoSource(
         try {
             c.configure(format(withExtras = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         } catch (e: Exception) {
-            AppLog.e("configure с profile/CBR не прошёл, пробую минимальный формат", e)
+            AppLog.e("configure with profile/CBR failed, trying the minimal format", e)
             c.reset()
             c.configure(format(withExtras = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         }
@@ -167,7 +167,7 @@ class VideoSource(
             c.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bps) })
             true
         } catch (e: Exception) {
-            AppLog.e("битрейт заглушки", e)
+            AppLog.e("placeholder bitrate", e)
             false
         }
     }
@@ -217,7 +217,7 @@ class VideoSource(
                         c.releaseOutputBuffer(idx, false)
                     }
                     idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ->
-                        AppLog.i("энкодер: формат вывода $encoderName: ${c.outputFormat}", ui = false)
+                        AppLog.i("encoder: output format $encoderName: ${c.outputFormat}", ui = false)
                 }
             }
         } catch (e: Exception) {

@@ -24,7 +24,7 @@ def sha256(data):
 def read_asset(name, digest):
     data = (PATCH_DIR / name).read_bytes()
     if sha256(data) != digest:
-        raise ValueError("Повреждён файл патча " + name + ". Заново распакуйте архив.")
+        raise ValueError("Damaged patch file " + name + ". Unpack the archive again.")
     return data
 
 
@@ -36,7 +36,7 @@ def number(block):
 
 def apply_delta(source, patch):
     if patch[:8] != b"BSDIFF40":
-        raise ValueError("Некорректный формат дельты.")
+        raise ValueError("Invalid delta format.")
     control_len = number(patch[8:16])
     diff_len = number(patch[16:24])
     target_size = number(patch[24:32])
@@ -61,16 +61,16 @@ def apply_delta(source, patch):
         diff_pos += count
         extra_pos += literals
     if len(target) != target_size:
-        raise ValueError("Размер результата не соответствует дельте.")
+        raise ValueError("The size of the result does not match the delta.")
     return target
 
 
 def restore(source_path):
     if source_path.stat().st_size != @SOURCE_SIZE@:
-        raise ValueError("Размер оригинала не совпал. Нужен DriveDeck @VERSION@ stable, code@UPSTREAM_CODE@.")
+        raise ValueError("The size of the original does not match. This needs DriveDeck @VERSION@ stable, code@UPSTREAM_CODE@.")
     original = source_path.read_bytes()
     if sha256(original) != SOURCE:
-        raise ValueError("SHA-256 оригинала не совпал. Нужен DriveDeck @VERSION@ stable, code@UPSTREAM_CODE@.")
+        raise ValueError("The SHA-256 of the original does not match. This needs DriveDeck @VERSION@ stable, code@UPSTREAM_CODE@.")
     delta = read_asset("delta.bin", "@DELTA_SHA256@")
     deflate_spans = json.loads(read_asset("deflate.json", "@DEFLATE_SHA256@"))
 
@@ -89,15 +89,15 @@ def restore(source_path):
         previous = end
     result.extend(expanded[previous:])
     if sha256(result) != RESULT:
-        raise ValueError("Итоговый SHA-256 не совпал. Повторите с обычным CPython 3 и zlib.")
+        raise ValueError("The final SHA-256 does not match. Try again with regular CPython 3 and zlib.")
     return result
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Применить патч DriveDeck @VERSION@ code@UPSTREAM_CODE@ → HeadSwap code@TARGET_CODE@.")
-    parser.add_argument("original", type=Path, help="оригинальный DriveDeck @VERSION@ stable code@UPSTREAM_CODE@")
+    parser = argparse.ArgumentParser(description="Apply the DriveDeck patch @VERSION@ code@UPSTREAM_CODE@ → HeadSwap code@TARGET_CODE@.")
+    parser.add_argument("original", type=Path, help="original DriveDeck @VERSION@ stable code@UPSTREAM_CODE@")
     parser.add_argument("-o", "--output", type=Path, default=Path(DEFAULT_OUTPUT),
-                        help="путь к новому APK (существующий файл не перезаписывается)")
+                        help="path of the new APK (an existing file is not overwritten)")
     args = parser.parse_args()
     try:
         result = restore(args.original)
@@ -110,10 +110,10 @@ def main():
                 handle.close()
                 args.output.unlink()
                 raise
-        print("Готово:", args.output.resolve())
+        print("Done:", args.output.resolve())
         print("SHA-256:", RESULT)
     except (OSError, ValueError, zipfile.BadZipFile, zlib.error) as exc:
-        sys.exit("Ошибка: " + str(exc))
+        sys.exit("Error: " + str(exc))
 
 
 if __name__ == "__main__":

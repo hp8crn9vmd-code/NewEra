@@ -60,11 +60,11 @@ object InnerCodec {
         val declared = if (cmd) Wire.u16(hdr, 0) else Wire.u32(hdr, 0)
         val type = Wire.u32(hdr, if (cmd) 4 else 8)
         val limit = if (cmd) InnerAssembler.MAX_CMD_DECLARED else Wire.MAX_OUTER_LEN
-        if (declared !in 0..limit) throw BadInnerHeader("неверная длина сообщения в канале ${Ch.name(chan)} (лимит $limit байт)")
+        if (declared !in 0..limit) throw BadInnerHeader("invalid message length on channel ${Ch.name(chan)} (limit $limit bytes)")
         // VW CNS3 (Tiguan L Pro, h129) sends VIDEO_HEARTBEAT into the CMD socket in a CMD frame: 8 bytes, length 0
         val cmdHb = chan == Ch.CMD && type == Msg.VIDEO_HEARTBEAT && declared == 0
         if (!cmdHb && type ushr 16 != chan) {
-            throw BadInnerHeader("тип сообщения не соответствует каналу ${Ch.name(chan)} (заголовок $hl байт)")
+            throw BadInnerHeader("the message type does not match channel ${Ch.name(chan)} (header $hl bytes)")
         }
         val inner = ByteArray(hl + declared)
         System.arraycopy(hdr, 0, inner, 0, hl)
@@ -136,7 +136,7 @@ class Tcp6Listener(
                     s.close()
                     WLog.ev(WLog.TCP, "bind-fail", "chan" to chanName(chan), "port" to port, "err" to e.message)
                     if (chan == DATA_CHAN) continue   // we can live without Data
-                    throw LinkSetupException("tcp6: порт ${chanName(chan)} $port не открылся: ${e.message}")
+                    throw LinkSetupException("tcp6: port ${chanName(chan)} $port did not open: ${e.message}")
                 }
                 synchronized(lock) { servers[chan] = s }
                 WLog.ev(WLog.TCP, "bind", "chan" to chanName(chan), "port" to s.localPort, "addr" to bind.hostAddress)
@@ -173,7 +173,7 @@ class Tcp6Listener(
                 lock.wait(minOf(left, assemblyLeft ?: left, 250L).coerceAtLeast(1))
             }
             if (closed) {
-                throw LinkSetupException("tcp6: слушатель закрыт до 6/6 (${accepted.size}/${ports.size})")
+                throw LinkSetupException("tcp6: the listener was closed before 6/6 (${accepted.size}/${ports.size})")
             }
             if (accepted.size < ports.size) {
                 val missing = ports.filterKeys { it !in accepted }.map { (c, p) -> "${Ch.name(c)}($p)" }
@@ -181,11 +181,11 @@ class Tcp6Listener(
                 WLog.ev(WLog.TCP, "timeout", "ready" to "$k/${ports.size}", "waitedMs" to clock() - start, "missing" to missing.joinToString(","))
                 dropAccepted()
                 closeLocked()
-                throw LinkSetupException("tcp6: за ${timeoutMs / 1000} с подключилось $k/${ports.size}, нет ${missing.joinToString(", ")}")
+                throw LinkSetupException("tcp6: $k/${ports.size} connected within ${timeoutMs / 1000} s, missing ${missing.joinToString(", ")}")
             }
             WLog.ev(WLog.TCP, "ready", "ready" to "${ports.size}/${ports.size}", "peer" to peer?.hostAddress, "ms" to clock() - start)
             handedOff = true
-            return MultiSocketTransport(LinkedHashMap(accepted), ports, "$label, ГУ ${peer?.hostAddress}", { close() }, clock)
+            return MultiSocketTransport(LinkedHashMap(accepted), ports, "$label, HU ${peer?.hostAddress}", { close() }, clock)
         }
     }
 
@@ -451,7 +451,7 @@ class MultiSocketTransport internal constructor(
             while (!closed.get()) {
                 val inner = InnerCodec.read(chan, din)
                 if (inner == null) {
-                    fail(chan, "EOF (ГУ закрыла сокет)")
+                    fail(chan, "EOF (the HU closed the socket)")
                     return
                 }
                 rx.addAndGet(inner.size.toLong())
@@ -462,12 +462,12 @@ class MultiSocketTransport internal constructor(
                 synchronized(dispatchLock) { sink(chan, inner) }
             }
         } catch (e: BadInnerHeader) {
-            AppLog.e("tcp6 ${Ch.name(chan)}: плохой заголовок inner: ${e.message}")
-            fail(chan, "плохой заголовок: ${e.message}")
+            AppLog.e("tcp6 ${Ch.name(chan)}: bad inner header: ${e.message}")
+            fail(chan, "bad header: ${e.message}")
         } catch (e: EOFException) {
-            fail(chan, "обрыв посреди сообщения")
+            fail(chan, "cut off in the middle of a message")
         } catch (e: Exception) {
-            if (!closed.get()) fail(chan, "ошибка чтения: ${e.message}")
+            if (!closed.get()) fail(chan, "read error: ${e.message}")
         }
     }
 
@@ -520,7 +520,7 @@ class MultiSocketTransport internal constructor(
             }
         } catch (_: InterruptedException) {
         } catch (e: Exception) {
-            if (!closed.get()) fail(chan, "ошибка записи: ${e.message}")
+            if (!closed.get()) fail(chan, "write error: ${e.message}")
         }
     }
 

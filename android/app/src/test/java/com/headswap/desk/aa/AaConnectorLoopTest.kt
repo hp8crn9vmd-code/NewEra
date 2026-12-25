@@ -40,7 +40,7 @@ class AaConnectorLoopTest {
         waitFor { events.count { it == "session" } >= 3 }
         c.stop()
         assertTrue(events.toString(), events.count { it == "session" } >= 3)
-        assertTrue(logs.toString(), logs.count { it.contains("недоступен (connection refused)") } == 1)
+        assertTrue(logs.toString(), logs.count { it.contains("unavailable (connection refused)") } == 1)
     }
 
     @Test
@@ -49,17 +49,17 @@ class AaConnectorLoopTest {
         val c = connector(refused) { throw java.net.ConnectException("Connection refused") }
         c.start()
         waitFor { events.count { it == "session" } >= 3 && refused.refusedForMs > 0 }
-        assertTrue("отказ засчитан", refused.refusedForMs > 0)
+        assertTrue("the refusal is counted", refused.refusedForMs > 0)
         c.stop()
         waitFor { refused.refusedForMs == 0L }
-        assertEquals("после остановки коннектора серия обнуляется", 0L, refused.refusedForMs)
+        assertEquals("the series is reset after the connector stops", 0L, refused.refusedForMs)
 
         events.clear()
         val other = ServerFailures()
         val c2 = connector(other) { throw IOException("EPERM") }
         c2.start()
         waitFor { events.count { it == "session" } >= 3 }
-        assertEquals("не ECONNREFUSED отказом не считаем", 0L, other.refusedForMs)
+        assertEquals("anything but ECONNREFUSED is not counted as a refusal", 0L, other.refusedForMs)
         c2.stop()
     }
 
@@ -83,7 +83,7 @@ class AaConnectorLoopTest {
             c.stop()
             assertTrue(events.toString(), c.bareEofs >= 3)
             assertTrue(events.toString(), events.count { it == "session" } >= 3)
-            assertTrue(logs.toString(), logs.none { it.contains("автозапуск") })
+            assertTrue(logs.toString(), logs.none { it.contains("autostart") })
         }
     }
 }

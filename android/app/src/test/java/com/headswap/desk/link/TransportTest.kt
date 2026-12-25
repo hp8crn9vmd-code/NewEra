@@ -92,9 +92,9 @@ class TransportTest {
         t.send(Ch.MEDIA, media)
         assertTrue(written.await(5, TimeUnit.SECONDS))
         val expected = Wire.writeSequence(Ch.CMD, cmd) + Wire.writeSequence(Ch.VIDEO, video) + Wire.writeSequence(Ch.MEDIA, media)
-        assertEquals("число write()", expected.size, out.calls.size)
+        assertEquals("number of write() calls", expected.size, out.calls.size)
         for (i in expected.indices) assertArrayEquals("write #$i", expected[i], out.calls[i])
-        assertEquals("flush на сообщение", 3, out.flushes)
+        assertEquals("flush per message", 3, out.flushes)
         assertEquals(0L, t.queuedVideoBytes)
         assertEquals(0, t.queuedVideoFrames)
         t.close()
@@ -426,14 +426,14 @@ class TransportTest {
         for (b in wire) pout.write(b.toInt())   // byte by byte: read boundaries do not matter
         pout.close()
         assertTrue(closedLatch.await(5, TimeUnit.SECONDS))
-        assertEquals("EOF чтения (ГУ отключилось)", reason.get())
+        assertEquals("read EOF (the HU disconnected)", reason.get())
         assertEquals(2, got.size)
         assertEquals(Ch.CMD, got[0].first)
         assertArrayEquals(ver, got[0].second)
         assertEquals(Ch.VIDEO, got[1].first)
         assertEquals(wire.size.toLong(), t.rxBytes)
         t.close()
-        assertTrue("close() закрывает дескриптор", fdClosed)
+        assertTrue("close() closes the descriptor", fdClosed)
     }
 
     @Test
@@ -525,7 +525,7 @@ class TransportTest {
             readInners(Ch.CMD, ByteArrayInputStream(bad))
             fail()
         } catch (e: BadInnerHeader) {
-            assertTrue(e.message!!.contains("каналу CMD"))
+            assertTrue(e.message!!.contains("channel CMD"))
             assertFalse(e.message!!.contains("00 04")) // A malformed buffer can be raw audio.
         }
     }
@@ -539,7 +539,7 @@ class TransportTest {
             readInners(Ch.VIDEO, ByteArrayInputStream(h))
             fail()
         } catch (e: BadInnerHeader) {
-            assertTrue(e.message!!.contains("длина"))
+            assertTrue(e.message!!.contains("length"))
         }
         Wire.putU32(h, 0, -5)
         try {
@@ -612,8 +612,8 @@ class TransportTest {
             val frame = Wire.dataInner(Msg.VIDEO_DATA, 3, ByteArray(70_000) { it.toByte() })
             t.send(Ch.CMD, match)
             t.send(Ch.VIDEO, frame)
-            assertArrayEquals("CMD-сокет: голый inner", match, hu.readExactly(Ch.CMD, match.size))
-            assertArrayEquals("VIDEO-сокет: голый inner", frame, hu.readExactly(Ch.VIDEO, frame.size))
+            assertArrayEquals("CMD socket: the bare inner", match, hu.readExactly(Ch.CMD, match.size))
+            assertArrayEquals("VIDEO socket: the bare inner", frame, hu.readExactly(Ch.VIDEO, frame.size))
         } finally {
             t.close()
             hu.close()
@@ -628,7 +628,7 @@ class TransportTest {
             val dup = Socket()
             dup.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), l.boundPort(Ch.CMD)), 2000)
             dup.soTimeout = 3000
-            assertEquals("второй CMD закрыт сразу", -1, try { dup.getInputStream().read() } catch (_: java.net.SocketException) { -1 })
+            assertEquals("the second CMD is closed right away", -1, try { dup.getInputStream().read() } catch (_: java.net.SocketException) { -1 })
             dup.close()
             // the first CMD is alive
             t.send(Ch.CMD, Wire.cmdInner(Msg.FOREGROUND, null))
@@ -649,7 +649,7 @@ class TransportTest {
         t.start({ _, _ -> }, { _, _ -> }, { calls++; reason.set(it); done.countDown() })
         try {
             hu.socks.getValue(Ch.TOUCH).close()
-            assertTrue("сессия не зависла", done.await(5, TimeUnit.SECONDS))
+            assertTrue("the session did not hang", done.await(5, TimeUnit.SECONDS))
             assertTrue(reason.get(), reason.get().startsWith("tcp6 TOUCH("))
             assertTrue("wireless output loss is visible before teardown", t.outputEndpointLost)
             // the transport closed the other sockets itself
@@ -658,7 +658,7 @@ class TransportTest {
             assertEquals(-1, try { cmd.getInputStream().read() } catch (_: java.net.SocketException) { -1 })
             t.close()
             Thread.sleep(100)
-            assertEquals("onClosed ровно один раз", 1, calls)
+            assertEquals("onClosed exactly once", 1, calls)
             assertTrue(wl.any { it.startsWith("WL tcp close by=link chan=TOUCH") })
         } finally {
             hu.close()
@@ -794,7 +794,7 @@ class TransportTest {
         try {
             hu.send(Ch.MEDIA, Wire.dataInner(Msg.VIDEO_DATA, 0, ByteArray(4)))   // a video type on the MEDIA socket
             assertTrue(done.await(5, TimeUnit.SECONDS))
-            assertTrue(reason.get(), reason.get().startsWith("tcp6 MEDIA(") && "плохой заголовок" in reason.get())
+            assertTrue(reason.get(), reason.get().startsWith("tcp6 MEDIA(") && "bad header" in reason.get())
         } finally {
             t.close()
             hu.close()
@@ -841,8 +841,8 @@ class TransportTest {
             "WL tcp accept chan=CMD port=7240 peer=192.168.43.2 ready=1/6 t=15",
             WLog.format("tcp", "accept", 15, listOf("chan" to "CMD", "port" to 7240, "peer" to "192.168.43.2", "ready" to "1/6")),
         )
-        assertEquals("WL link end why=\"EOF чтения (ГУ отключилось)\" x=- t=0",
-            WLog.format("link", "end", 0, listOf("why" to "EOF чтения (ГУ отключилось)", "x" to null)))
+        assertEquals("WL link end why=\"read EOF (the HU disconnected)\" x=- t=0",
+            WLog.format("link", "end", 0, listOf("why" to "read EOF (the HU disconnected)", "x" to null)))
         assertEquals("AA:BB:CC:xx:xx:xx", WLog.maskMac("AA:BB:CC:DD:EE:FF"))
         assertEquals("?", WLog.maskMac("garbage"))
     }

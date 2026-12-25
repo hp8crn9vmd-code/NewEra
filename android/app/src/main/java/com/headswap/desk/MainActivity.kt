@@ -37,7 +37,7 @@ import com.headswap.desk.dex.DexSetupActivity
  */
 class MainActivity : Activity() {
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(AppTheme.wrap(AppLocale.wrap(base)))
+        super.attachBaseContext(AppTheme.wrap(base))
     }
 
     private lateinit var root: FrameLayout
@@ -122,7 +122,7 @@ class MainActivity : Activity() {
         current()?.onPermissionResult()
         if (requestCode == REQ_LOCAL_NETWORK) AppLog.i("ACCESS_LOCAL_NETWORK: ${NetProbe.localNetworkGranted(this)}")
         if (requestCode == REQ_PHONE_STATE) {
-            AppLog.i("звонки: READ_PHONE_STATE ${if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) "выдано" else "отказано"}")
+            AppLog.i("calls: READ_PHONE_STATE ${if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) "granted" else "denied"}")
         }
     }
 
@@ -138,7 +138,7 @@ class MainActivity : Activity() {
     /** Wireless debugging: the system ACCESS_LOCAL_NETWORK request (Android 17+). */
     private fun requestLocalNetwork() {
         if (Build.VERSION.SDK_INT < 37) {
-            AppLog.i("ACCESS_LOCAL_NETWORK: API ${Build.VERSION.SDK_INT}, разрешения нет, локальная сеть открыта")
+            AppLog.i("ACCESS_LOCAL_NETWORK: API ${Build.VERSION.SDK_INT}, no such permission, the local network is open")
             return
         }
         requestPermissions(arrayOf("android.permission.ACCESS_LOCAL_NETWORK"), REQ_LOCAL_NETWORK)
@@ -209,7 +209,7 @@ class MainActivity : Activity() {
         val cmd = intent?.getStringExtra(EXTRA_CMD)
         if (intent != null && cmd != null) {
             intent.removeExtra(EXTRA_CMD)        // do not repeat the command when the activity is recreated
-            AppLog.i("команда из intent: $cmd")
+            AppLog.i("command from intent: $cmd")
             when (cmd) {
                 "aa_selftest" -> Actions.aaSelftest(this)
                 "aa_probe" -> AaProbe.run(this)                // a check of an AA session to 127.0.0.1:5277 without CarLife (targetSdk 37)
@@ -237,20 +237,20 @@ class MainActivity : Activity() {
                     showOnboarding(rerun = true, startAt = step)
                 }
                 "checklist" -> { toHome(); showOnboarding(checklist = true) }
-                "update_check" -> AppLog.i("DeX fork: обновления upstream отключены")
+                "update_check" -> AppLog.i("DeX fork: upstream updates are disabled")
                 "a11y_notice" -> UpgradeNotice.show(this)      // the "Accessibility opt-out" window forced, the flag is left alone
                 "theme" -> {                                   // --es mode system|light|medium|dark
                     AppTheme.set(this, intent.getStringExtra("mode") ?: AppTheme.SYSTEM)
                     recreate()
                 }
-                else -> AppLog.i("неизвестная команда '$cmd' (есть aa_selftest, aa_probe, net_probe, net_perm, mic_test, transcode_test, open_aa, car_auto, car_auto_off, a11y_notice)")
+                else -> AppLog.i("unknown command '$cmd' (available: aa_selftest, aa_probe, net_probe, net_perm, mic_test, transcode_test, open_aa, car_auto, car_auto_off, a11y_notice)")
             }
             if (intent.hasExtra("scroll_y")) current()?.scrollTo(intent.getIntExtra("scroll_y", 0))     // debug: snapshots of the bottom of the screen
             return
         }
         if (intent?.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) {
             val acc = accessoryFromIntent(intent)
-            AppLog.i("== USB_ACCESSORY_ATTACHED, в intent: ${if (acc != null) describe(acc) else "аксессуара нет"}")
+            AppLog.i("== USB_ACCESSORY_ATTACHED, in the intent: ${if (acc != null) describe(acc) else "no accessory"}")
         }
         Actions.scan(this, reason)
     }

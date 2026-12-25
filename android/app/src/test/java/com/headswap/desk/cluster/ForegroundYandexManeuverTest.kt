@@ -25,7 +25,7 @@ class ForegroundYandexManeuverTest {
 
     @Test fun rejectsWaypointsStaleDescriptionsAndUnrelatedText() {
         assertNull(ForegroundYandexManeuver.parse("Turn left", "20", "m", "Street", true, labels))
-        assertNull(ForegroundYandexManeuver.parse("Манёвр", "20", "м", null, false, labels))
+        assertNull(ForegroundYandexManeuver.parse("Maneuver", "20", "м", null, false, labels))
         assertNull(ForegroundYandexManeuver.parse("Then turn right", "20", "m", null, false, labels))
         assertNull(ForegroundYandexManeuver.parse("Turn left", "ETA 20", "min", null, false, labels))
         assertNull(ForegroundYandexManeuver.parse("Turn left", "20", "km/h", null, false, labels))

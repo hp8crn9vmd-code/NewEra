@@ -78,12 +78,12 @@ def main():
         script = script.replace('@' + key + '@', value)
     instructions = f"""DriveDeck {profile.version} code{profile.upstream_code} → DriveDeck HeadSwap code{profile.code}
 
-Распакуйте архив в отдельную папку. Скопируйте туда оригинальный DriveDeck {profile.version} code{profile.upstream_code} и выполните
+Unpack the archive into its own folder. Copy the original DriveDeck {profile.version} code{profile.upstream_code} there and run
 python3 apply_patch.py DriveDeck-{profile.version}-code{profile.upstream_code}.apk
 
-SHA-256 оригинального APK    {profile.original_sha256}
-SHA-256 восстановленного APK {sha(target)}
-Поддерживаются Python 3 и стандартная zlib. Существующий выходной APK сохраняется.
+SHA-256 of the original APK {profile.original_sha256}
+SHA-256 of the restored APK {sha(target)}
+Python 3 and the standard zlib are supported. An existing output APK is kept.
 """
     archive(args.output / f"DriveDeck-{profile.version}-code{profile.upstream_code}-to-HeadSwap-code{profile.code}-patch.zip", {
         "README.txt": instructions.encode(), "apply_patch.py": script.encode(),

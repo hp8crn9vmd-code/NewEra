@@ -32,7 +32,7 @@ object UpgradeNotice {
     }
 
     fun show(act: Activity) {
-        AppLog.i("окно «Отказ от спецвозможностей»: показываю")
+        AppLog.i("the \"No accessibility service\" window: showing it")
         val c = act
         val dialog = Dialog(act, R.style.Theme_Headswap_Dialog)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)

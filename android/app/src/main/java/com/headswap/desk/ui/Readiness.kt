@@ -154,11 +154,11 @@ object Readiness {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (e: Exception) {
-            AppLog.i("автозапуск Xiaomi не открылся (${e.javaClass.simpleName}), открываю карточку приложения")
+            AppLog.i("Xiaomi autostart did not open (${e.javaClass.simpleName}), opening the app info")
             try {
                 appDetails(ctx)
             } catch (e2: Exception) {
-                AppLog.e("не открыть карточку приложения", e2)
+                AppLog.e("could not open the app info", e2)
             }
         }
     }
@@ -171,7 +171,7 @@ object Readiness {
         try {
             ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
-            AppLog.e("не открыть $action", e)
+            AppLog.e("could not open $action", e)
         }
     }
 }

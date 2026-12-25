@@ -25,7 +25,6 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import com.headswap.desk.AppLocale
 import com.headswap.desk.AppLog
 import com.headswap.desk.AppTheme
 import com.headswap.desk.BridgeService
@@ -103,12 +102,6 @@ enum class SettingsSection(val key: String, val titleRes: Int, val iconRes: Int)
         fun menu(): List<SettingsSection> = shown().filter { it != EQ }
     }
 }
-
-private val LANGS = listOf(
-    AppLocale.SYSTEM to R.string.lang_system,
-    "en" to R.string.lang_en,
-    "ru" to R.string.lang_ru,
-)
 
 private val THEMES = listOf(
     AppTheme.SYSTEM to R.string.theme_system,
@@ -237,9 +230,8 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
             if (tv.text.toString() != text) tv.text = text
             tv.setTextColor(c.clr(color))
         }
-        val lang = c.getString(LANGS.firstOrNull { it.first == AppLocale.get(c) }?.second ?: R.string.lang_system)
         val theme = c.getString(THEMES.firstOrNull { it.first == AppTheme.get(c) }?.second ?: R.string.theme_system)
-        set(SettingsSection.APPEARANCE, c.getString(R.string.set_sum_appearance, lang, theme))
+        set(SettingsSection.APPEARANCE, c.getString(R.string.set_sum_appearance, theme))
 
         val mode = c.getString(if (aa.transcode) R.string.set_transcode_title else R.string.set_direct_title)
         val geo = aa.videoGeometry.effective(aa.transcode)
@@ -288,7 +280,7 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
                 try {
                     c.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(c.getString(R.string.set_support_url))))
                 } catch (e: Exception) {
-                    AppLog.e("поддержка: браузер не открылся: ${e.message}")
+                    AppLog.e("support: the browser did not open: ${e.message}")
                 }
             }
         }
@@ -352,10 +344,9 @@ private class Segmented(val ctx: Context, private val labels: List<String>, sp: 
     }
 }
 
-/** One settings section (language and theme, video, sound, HU, updates). */
+/** One settings section (theme, video, sound, HU, updates). */
 class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : Screen(host) {
     private val aa = AaPrefs(ctx)
-    private val langRows = LinkedHashMap<String, RadioRow>()
     private val themeRows = LinkedHashMap<String, RadioRow>()
     private val micRows = HashMap<MicMode, RadioRow>()
     private val rateRows = LinkedHashMap<MusicRate, RadioRow>()
@@ -647,7 +638,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     }
 
     private fun startWireless() {
-        AppLog.i("кнопка «Ждать машину по Wi-Fi»")
+        AppLog.i("the \"Wait for the car over Wi-Fi\" button")
         ctx.startForegroundService(Intent(ctx, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B))
     }
 
@@ -671,24 +662,16 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         val RES_STANDARD = listOf(VideoMode.R800, VideoMode.R1024, VideoMode.R720, VideoMode.R1080)
         val RES_WIDE = listOf(VideoMode.WIDE, VideoMode.WIDE_MID, VideoMode.WIDE_HD, VideoMode.WIDE_640, VideoMode.WIDE_2_1, VideoMode.WIDE_976)
         /** Words of the car name not needed in the resolution list: years, engine, hybrid, facelift. */
-        val CAR_NAME_NOISE = Regex("""(?i)(19|20)\d\d([–-](19|20)?\d\d)?|\d\.\dT|гибрид|hybrid|дорестайл|рестайлинг|restyling|facelift|pre-facelift""")
+        val CAR_NAME_NOISE = Regex("""(?i)(19|20)\d\d([–-](19|20)?\d\d)?|\d\.\dT|hybrid|restyling|facelift|pre-facelift""")
     }
 
     private fun note(text: String, color: Int = R.color.on2): TextView =
         ctx.text(text, 13f, 400, ctx.clr(color)).also { body.addView(it, lp(WRAP, WRAP).margins(ctx, 8, 2, 8, 0)) }
 
-    // --- language and theme ---
+    // --- theme ---
 
     private fun buildAppearance() {
         val c = ctx
-        body.addView(c.sectionTitle(c.getString(R.string.lang_title)))
-        for ((tag, titleRes) in LANGS) {
-            val row = RadioRow(c, c.getString(titleRes), "") { setLang(tag) }
-            langRows[tag] = row
-            body.addView(row.view, lp(MATCH, WRAP))
-        }
-        refreshLang()
-
         body.addView(c.sectionTitle(c.getString(R.string.theme_title)))
         for ((mode, titleRes) in THEMES) {
             val row = RadioRow(c, c.getString(titleRes), "") { setTheme(mode) }
@@ -696,18 +679,6 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
             body.addView(row.view, lp(MATCH, WRAP))
         }
         refreshTheme()
-    }
-
-    private fun setLang(tag: String) {
-        if (AppLocale.get(ctx) == tag) return
-        AppLocale.set(ctx, tag)
-        refreshLang()
-        if (AppLocale.needsRecreate) host.recreate()      // on 33+ the system recreates the activity
-    }
-
-    private fun refreshLang() {
-        val cur = AppLocale.get(ctx)
-        for ((tag, row) in langRows) row.setSelected(cur == tag)
     }
 
     private fun setTheme(mode: String) {
@@ -1120,7 +1091,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         if (!callsAwaitingPermission) return
         callsAwaitingPermission = false
         if (callsPermissionGranted()) return
-        AppLog.i("звонки: READ_PHONE_STATE отказано, флажок «Сообщать ГУ о звонках» выключен")
+        AppLog.i("calls: READ_PHONE_STATE denied, the \"Tell the HU about calls\" switch is off")
         aa.callsToHu = false
         callsRow?.setChecked(false)
     }

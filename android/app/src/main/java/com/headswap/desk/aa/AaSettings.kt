@@ -313,9 +313,9 @@ object AaCreds {
         }
         if (loaded.error != null) {
             AppLog.i("AA !!!!!! ${loaded.error}", true)
-            AppLog.i("AA !!!!!! ОТКАТ НА СЕРТИФИКАТ '${loaded.creds.certSet}' (запрошен '$preferred') !!!!!!", true)
+            AppLog.i("AA !!!!!! FELL BACK TO CERTIFICATE '${loaded.creds.certSet}' (requested '$preferred') !!!!!!", true)
         } else {
-            AppLog.i("AA сертификат '${loaded.creds.certSet}' загружен: ${loaded.creds.chain[0].subjectX500Principal}", true)
+            AppLog.i("AA certificate '${loaded.creds.certSet}' loaded: ${loaded.creds.chain[0].subjectX500Principal}", true)
         }
         return loaded
     }
@@ -339,7 +339,7 @@ object AaCreds {
             try {
                 AppLog.i("AA selftest [$set]: ${describeValidity(AapCerts.load(opener, set))}", true)
             } catch (e: Throwable) {
-                AppLog.i("AA selftest [$set]: сертификат/ключ не загрузились: ${e.javaClass.simpleName}: ${e.message}", true)
+                AppLog.i("AA selftest [$set]: the certificate/key did not load: ${e.javaClass.simpleName}: ${e.message}", true)
             }
             val r = AapTlsSelfTest.run(opener, set)
             AppLog.i("AA selftest [$set]: TLS in-memory ${if (r.ok) "OK" else "FAIL"} ${r.detail}", true)

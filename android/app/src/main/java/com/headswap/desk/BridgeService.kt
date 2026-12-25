@@ -91,10 +91,6 @@ import java.util.concurrent.ScheduledExecutorService
  * service state (session, host, stopRequested) is touched only by the main thread.
  */
 class BridgeService : Service() {
-    override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(AppLocale.wrap(base))
-    }
-
     private val main = Handler(Looper.getMainLooper())
     private var session: HeadUnitSession? = null
     private var clusterMedia: ClusterMediaSource? = null
@@ -315,7 +311,7 @@ class BridgeService : Service() {
             try {
                 startForegroundTyped(n)
             } catch (e: Exception) {
-                AppLog.e("сервис: перезапуск системой, foreground не дали", e)
+                AppLog.e("service: restarted by the system, foreground was not allowed", e)
                 WLog.ev(WLog.TRIGGER, "sticky-fail", "err" to e.javaClass.simpleName)
                 stopSelfResult(startId)
                 return START_NOT_STICKY
@@ -345,7 +341,7 @@ class BridgeService : Service() {
 
     private fun onStickyRestart() {
         if (!com.headswap.desk.reserve.ReserveTierAccess.automatic(this)) { finish(); return }
-        AppLog.i("сервис: перезапущен системой после убийства процесса")
+        AppLog.i("service: restarted by the system after the process was killed")
         val mac = CarProfile(this).btMac
         if (!BuildConfig.WIRELESS_BETA || mac == null || WirelessCarLife.unavailableReason(this) != null) {
             WLog.ev(WLog.TRIGGER, "sticky-restart", "resume" to false, "why" to "no-car")
@@ -363,7 +359,7 @@ class BridgeService : Service() {
         // Taken first: whatever gate refuses it below, a request with a PIN must not wait for a later start.
         val carLink = if (intent?.action == ACTION_CARLINK) CarLinkLauncher.take() else null
         if (intent?.action == ACTION_STOP) {
-            AppLog.i("сервис: стоп по команде")
+            AppLog.i("service: stopped by command")
             stopRequested = true
             Actions.clearManualConnectionRequest()
             usbHandoffFrom = null
@@ -416,7 +412,7 @@ class BridgeService : Service() {
             }
         }
         if (session != null) {
-            AppLog.i("сервис: сессия уже идёт, повторный старт игнорирую")
+            AppLog.i("service: a session is already running, ignoring the repeated start")
             return
         }
         if (intent?.action == ACTION_CARLINK) {
@@ -428,7 +424,7 @@ class BridgeService : Service() {
         // port() is always null
         val dbgPort = DebugTransport.port(intent)
         if (dbgPort != null) {
-            AppLog.i("сервис: debug-транспорт, подключаюсь к 127.0.0.1:$dbgPort")
+            AppLog.i("service: debug transport, connecting to 127.0.0.1:$dbgPort")
             Thread({
                 val pfd = DebugTransport.connect(dbgPort)
                 main.post {
@@ -486,13 +482,13 @@ class BridgeService : Service() {
         val usb = getSystemService(UsbManager::class.java)
         val acc = usb.accessoryList?.firstOrNull(Actions::isCompatibleAccessory)
         if (acc == null) {
-            AppLog.i("сервис: аксессуара нет, останавливаюсь")
+            AppLog.i("service: no accessory, stopping")
             CarLifeState.status = "no accessory"
             failStart()
             return
         }
         if (!usb.hasPermission(acc)) {
-            AppLog.i("сервис: нет разрешения на аксессуар, останавливаюсь")
+            AppLog.i("service: no permission for the accessory, stopping")
             CarLifeState.status = "no accessory permission"
             failStart()
             return
@@ -504,16 +500,16 @@ class BridgeService : Service() {
             null
         }
         if (pfd == null) {
-            AppLog.i("сервис: openAccessory вернул null")
+            AppLog.i("service: openAccessory returned null")
             CarLifeState.status = "openAccessory: error"
             failStart()
             return
         }
-        AppLog.i("сервис: аксессуар открыт: ${MainActivity.describe(acc)}")
+        AppLog.i("service: accessory opened: ${MainActivity.describe(acc)}")
         if (wifiBMode || pendingTcp6 != null) {
             // cable beats air: waiting for the car over Wi-Fi is cancelled; after the USB session it resumes only if
             // the car is nearby over Bluetooth and there is no cable (usbToAir)
-            AppLog.i("сервис: кабель подключён, ожидание по Wi-Fi отменяю (USB побеждает)")
+            AppLog.i("service: cable connected, cancelling the Wi-Fi wait (USB wins)")
             WLog.ev(WLog.LINK, "usb-wins")
             wifiBMode = false
             autoStarted = false
@@ -825,12 +821,12 @@ class BridgeService : Service() {
             return
         }
         if (getSystemService(UsbManager::class.java).accessoryList?.isNotEmpty() == true) {
-            WLog.ev(WLog.LINK, "usb-to-air", "skip" to "кабель на месте")
+            WLog.ev(WLog.LINK, "usb-to-air", "skip" to "cable is present")
             if (session == null && host == null) finish()
             return
         }
         WLog.ev(WLog.LINK, "usb-to-air")
-        AppLog.i("сервис: кабель отключён, машина рядом по Bluetooth - жду её по воздуху")
+        AppLog.i("service: cable disconnected, the car is nearby over Bluetooth - waiting for it over the air")
         val open = PendingIntent.getActivity(
             this, 5, Intent(this, com.headswap.desk.dex.DexSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -1008,14 +1004,14 @@ class BridgeService : Service() {
 
     private fun startTcp6(kind: String, bind: String, waitMs: Long, beacon: HotspotBeacon?) {
         if (linkWaiting) {
-            AppLog.i("сервис: $kind: уже жду ГУ, повторный старт игнорирую")
+            AppLog.i("service: $kind: already waiting for the HU, ignoring the repeated start")
             return
         }
         linkWaiting = true
         val attempt = synchronized(linkLock) { ++linkEpoch }
         sixReady = false
         WLog.begin(kind, "bind" to bind, "ACCESS_LOCAL_NETWORK" to NetProbe.localNetworkGranted(this))
-        AppLog.i("сервис: $kind, слушаю 6 портов на $bind, жду ГУ ${waitMs / 1000} с")
+        AppLog.i("service: $kind, listening on 6 ports at $bind, waiting for the HU for ${waitMs / 1000} s")
         CarLifeState.status = "$kind: waiting for head unit"
         val waitStart = SystemClock.elapsedRealtime()
         Thread({
@@ -1076,7 +1072,7 @@ class BridgeService : Service() {
                     else -> {
                         val msg = (result as Exception).message
                         if (result !is LinkSetupException) AppLog.e(kind, result)
-                        AppLog.i("сервис: $msg")
+                        AppLog.i("service: $msg")
                         // auto mode: the car is nearby over Bluetooth, a timeout is not giving up but a new waiting
                         // round. An early failure (port busy etc.) does not land here: otherwise it would loop every
                         // 1.5 s
@@ -1201,7 +1197,7 @@ class BridgeService : Service() {
                 return
             }
         } else {
-            AppLog.i("DEX: живой источник закреплён за новым соединением")
+            AppLog.i("DEX: the live source is attached to the new connection")
         }
         // Preserve CarLife pacing, repeated static frames and the established H.264 encoder.
         h.core.transcodeEnabled = true
@@ -1351,7 +1347,7 @@ class BridgeService : Service() {
                 }
                 else -> DexConnector(applicationContext, core)
             }
-            AppLog.i("DEX: видео ${mode.outW}x${mode.outH} через CarLife; USB playback audio opt-in; микрофон CarLife не передаётся")
+            AppLog.i("DEX: video ${mode.outW}x${mode.outH} over CarLife; USB playback audio opt-in; the CarLife microphone is not forwarded")
             val h = BridgeHost(core, conn, scheduler, log, previous = previous, onTornDown = {
                 main.post {
                     ref[0]?.let(::onDesktopHostTornDown)
@@ -1360,7 +1356,7 @@ class BridgeService : Service() {
             ref[0] = h
             h
         } catch (e: Exception) {
-            AppLog.e("DEX: мост не стартовал", e)
+            AppLog.e("DEX: the bridge did not start", e)
             DexState.error = "${e.javaClass.simpleName}: ${e.message}"
             AaState.setupError = DexState.error
             AaState.status = "error: DeX failed to start"
@@ -1409,7 +1405,7 @@ class BridgeService : Service() {
         // the service or change recovery after a newer source became the owner.
         if (host !== owner) return
         host = null
-        AppLog.i("DEX: источник закрыт")
+        AppLog.i("DEX: the source is closed")
         val recovery = pendingDesktopRecovery
         if (recovery != null && recovery.owner === owner && desktopRecovery.isCurrent(recovery.attempt)) {
             // The callback acknowledges BOTH privileged producer closure and encoder/Surface disposal.
@@ -1463,7 +1459,7 @@ class BridgeService : Service() {
     }
 
     private fun onSessionClosed(s: HeadUnitSession, reason: String) {
-        AppLog.i("сервис: сессия завершена ($reason)")
+        AppLog.i("service: session ended ($reason)")
         if (session !== s) return
         stopClusterSources()
         if (!stopRequested && s.transportKind == TransportCaps.USB_AOA.kind) {
@@ -1552,7 +1548,7 @@ class BridgeService : Service() {
             wakeLock = null
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
-        if (!stopped) AppLog.i("сервис: завершение отложено, Android принял более новый запуск", false)
+        if (!stopped) AppLog.i("service: stop postponed, Android accepted a newer start", false)
     }
 
     override fun onDestroy() {

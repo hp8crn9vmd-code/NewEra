@@ -35,7 +35,7 @@ class AapTlsTest {
     fun jvcLoadsWithoutFallback() {
         // a strange notBefore (UTCTime with -0700): if the JVM parser cannot digest it, this test shows that
         val l = AapCerts.loadWithFallback(TestAssets.opener, "jvc")
-        assertEquals("откат на hur: ${l.error}", "jvc", l.creds.certSet)
+        assertEquals("fell back to hur: ${l.error}", "jvc", l.creds.certSet)
         assertEquals(null, l.error)
     }
 

@@ -66,8 +66,8 @@ class EqualizerTest {
         val s = band(0, 6)
         val g63 = gainDb(63.0, s)
         val g1k = gainDb(1000.0, s)
-        assertTrue("63 Гц: $g63 дБ", g63 in 5.0..7.0)
-        assertTrue("1 кГц: $g1k дБ", g1k in -0.5..0.5)
+        assertTrue("63 Hz: $g63 dB", g63 in 5.0..7.0)
+        assertTrue("1 kHz: $g1k dB", g1k in -0.5..0.5)
     }
 
     @Test
@@ -92,9 +92,9 @@ class EqualizerTest {
             prev = v
         }
         assertTrue("peak=$peak", peak <= 32767)
-        assertTrue("лимитер включился, peak=$peak", peak > 29000)
+        assertTrue("the limiter engaged, peak=$peak", peak > 29000)
         // a short overflow would jump across the sign (~65000); a ~+30 dB boost near zero is legitimately steep (~3000)
-        assertTrue("скачок $maxJump", maxJump < 16000)
+        assertTrue("jump $maxJump", maxJump < 16000)
         assertEquals(1.0, Equalizer.softLimit(100.0), 1e-6)
         assertEquals(0.5, Equalizer.softLimit(0.5), 0.0)
     }
@@ -124,7 +124,7 @@ class EqualizerTest {
         eq.update(band(0, 7))
         eq.process(out, 4800 * 4, 4800 * 4)
         val jump = kotlin.math.abs(sampleAt(out, 4800, 0) - sampleAt(out, 4799, 0))
-        assertTrue("скачок $jump", jump < 600)
+        assertTrue("jump $jump", jump < 600)
     }
 
     @Test
@@ -138,7 +138,7 @@ class EqualizerTest {
         eq.process(out, 4800 * 4, 4800 * 4)
         var maxJump = 0
         for (i in 4790 until 4900) maxJump = maxOf(maxJump, kotlin.math.abs(sampleAt(out, i, 0) - sampleAt(out, i - 1, 0)))
-        assertTrue("скачок $maxJump", maxJump < 400)
+        assertTrue("jump $maxJump", maxJump < 400)
     }
 
     @Test

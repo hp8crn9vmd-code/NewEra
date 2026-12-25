@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import com.headswap.desk.MainActivity
-import com.headswap.desk.AppLocale
 import com.headswap.desk.AppLog
 import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
@@ -252,7 +251,7 @@ object Actions {
             autoConnect.stop()
             detachedIdle.explicitConnect() // Keep explicit Stop distinct from passive detached idle.
         }
-        AppLog.i(if (userInitiated) "кнопка Стоп" else "остановка для восстановления подключения")
+        AppLog.i(if (userInitiated) "Stop button" else "stopped to restore the connection")
         val serviceRequested = BridgeService.alive || usbGate.isStarting
         usbGate.reset() // Any outstanding system USB permission callback is now stale.
         publish(UsbScanState.WAITING_FOR_ACCESSORY, "Connection stopped", "stop")
@@ -274,10 +273,10 @@ object Actions {
                 Intent().setComponent(ComponentName(AA_PACKAGE, AA_SETTINGS_ACTIVITY))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-            AppLog.i("открыты настройки Android Auto")
+            AppLog.i("Android Auto settings opened")
         } catch (e: Exception) {
-            AppLog.e("не открыть настройки Android Auto", e)
-            Toast.makeText(ctx, AppLocale.wrap(ctx).getString(R.string.act_open_aa_failed, "${e.javaClass.simpleName}: ${e.message}"), Toast.LENGTH_LONG).show()
+            AppLog.e("could not open the Android Auto settings", e)
+            Toast.makeText(ctx, ctx.getString(R.string.act_open_aa_failed, "${e.javaClass.simpleName}: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -299,20 +298,19 @@ object Actions {
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
         fun toast(text: String) = main.post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
-        val str = AppLocale.wrap(app)
         val refusal = AaServerCheck.start(app) { result, detail ->
             toast(
                 when (result) {
-                    ProbeResult.ALIVE -> str.getString(R.string.dev_check_server_alive)
-                    ProbeResult.REFUSED -> str.getString(R.string.dev_check_server_refused)
-                    ProbeResult.HUNG -> str.getString(R.string.dev_check_server_hung)
-                    ProbeResult.ERROR -> str.getString(R.string.dev_check_server_error, detail ?: "?")
+                    ProbeResult.ALIVE -> app.getString(R.string.dev_check_server_alive)
+                    ProbeResult.REFUSED -> app.getString(R.string.dev_check_server_refused)
+                    ProbeResult.HUNG -> app.getString(R.string.dev_check_server_hung)
+                    ProbeResult.ERROR -> app.getString(R.string.dev_check_server_error, detail ?: "?")
                 },
             )
         }
         if (refusal != null) {
             toast(
-                str.getString(
+                app.getString(
                     when (refusal) {
                         ManualServerCheck.Refusal.BRIDGE -> R.string.dev_check_server_bridge
                         ManualServerCheck.Refusal.USB -> R.string.dev_check_server_usb
@@ -325,6 +323,6 @@ object Actions {
 
     /** Legacy AA diagnostics entry; this fork never records microphone audio. */
     fun micTest(ctx: Context) {
-        AppLog.i("HeadSwap DeX: запись микрофона не поддерживается")
+        AppLog.i("HeadSwap DeX: microphone recording is not supported")
     }
 }

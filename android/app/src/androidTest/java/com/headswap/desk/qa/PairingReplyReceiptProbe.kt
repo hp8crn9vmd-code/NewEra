@@ -57,7 +57,7 @@ internal object PairingReplyReceiptProbe {
             result.putBoolean("inAppKeyboardSurvivesRefresh", true)
             val old = checkNotNull(notice(manager, 72)).actions.single()
             send(context, old, "12x")
-            await { notice(manager, 72)?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.contains("ровно 6") == true }
+            await { notice(manager, 72)?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.contains("Exactly 6") == true }
             result.putBoolean("invalidReplyAcknowledged", true)
 
             // No Android pairing sheet is opened by this probe. An accepted synthetic value
@@ -70,7 +70,7 @@ internal object PairingReplyReceiptProbe {
             await { !PhonePairingService.active && notice(manager, 72) == null }
 
             send(context, old, "123456")
-            await { notice(manager, 73)?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.contains("прервалась") == true }
+            await { notice(manager, 73)?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.contains("interrupted") == true }
             check(!PhonePairingService.active && notice(manager, 72) == null)
             result.putBoolean("expiredReplyExplainedWithoutRestart", true)
 

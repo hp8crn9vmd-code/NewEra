@@ -183,7 +183,7 @@ class CarlifeBtProbe(
         val dev = s.remoteDevice
         val name = try { dev?.name } catch (_: SecurityException) { null }
         WLog.ev(WLog.BT, "accept", "uuid" to tag, "dev" to WLog.maskMac(dev?.address), "devName" to name)
-        AppLog.i("BT carlife: ГУ подключилась по Bluetooth ($tag, ${name ?: "?"})")
+        AppLog.i("BT carlife: the HU connected over Bluetooth ($tag, ${name ?: "?"})")
         CarLifeState.btProbe = "head unit connected ($tag, ${name ?: "?"})"
         val t0 = SystemClock.elapsedRealtime()
         val parser = BtFrameParser()
@@ -221,7 +221,7 @@ class CarlifeBtProbe(
                         BtMsg.HU_TARGET_INFO -> {
                             CarLifeState.btProbe = "head unit sent Wi-Fi Direct credentials, joining group"
                             val t = P2pTarget.parse(f.body)
-                            if (t == null) WLog.ev(WLog.P2P, "off", "why" to "TARGET_INFO не разобран")
+                            if (t == null) WLog.ev(WLog.P2P, "off", "why" to "TARGET_INFO not parsed")
                             else {
                                 lastTarget = t
                                 onTargetInfo(dev?.address)
@@ -278,7 +278,7 @@ class CarlifeBtProbe(
         rejoining = true
         val g = ++rejoinGen
         WLog.ev(WLog.P2P, "rejoin-arm", "cached" to (lastTarget != null))
-        AppLog.i("Wi-Fi Direct: группа ГУ распалась, Bluetooth жив - сама прошу у ГУ реквизиты")
+        AppLog.i("Wi-Fi Direct: the HU group broke up, Bluetooth is alive - asking the HU for the credentials myself")
         scheduleRejoin(g, s, 0)
     }
 
@@ -286,7 +286,7 @@ class CarlifeBtProbe(
         val d = P2pPolicy.rejoinDelayMs(attempt)
         if (d == null) {
             WLog.ev(WLog.P2P, "rejoin-give-up", "attempts" to attempt)
-            AppLog.i("Wi-Fi Direct: ГУ не подняла группу за $attempt запросов, жду переподключения Bluetooth")
+            AppLog.i("Wi-Fi Direct: the HU did not bring the group up after $attempt requests, waiting for Bluetooth to reconnect")
             return
         }
         main.postDelayed({ rejoinStep(g, s, attempt) }, d)
@@ -320,7 +320,7 @@ class CarlifeBtProbe(
         rejoining = false
         rejoinGen++
         WLog.ev(WLog.P2P, "rejoin-drop-bt", "attempts" to attempts)
-        AppLog.i("Wi-Fi Direct: ГУ не подняла группу за $attempts запросов, рву Bluetooth - жду, пока она переподключится")
+        AppLog.i("Wi-Fi Direct: the HU did not bring the group up after $attempts requests, dropping Bluetooth - waiting for it to reconnect")
         CarLifeState.btProbe = "Bluetooth reset, waiting for head unit to reconnect"
         p2p.stop("BT reset")
         try { s.close() } catch (_: IOException) {}
@@ -335,7 +335,7 @@ class CarlifeBtProbe(
             send(s, BtMsg.MD_WIFI_IP, BtMsg.wifiIp(ip))
             ipRequested = false
             CarLifeState.btProbe = "gave IP $ip to head unit, waiting for TCP from head unit"
-            AppLog.i("BT carlife: отдал ГУ адрес телефона $ip")
+            AppLog.i("BT carlife: gave the HU the phone address $ip")
         } catch (e: IOException) {
             WLog.ev(WLog.BT, "tx-fail", "type" to "WIFI_IP", "err" to e.message)
         }

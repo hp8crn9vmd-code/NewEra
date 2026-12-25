@@ -190,7 +190,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
         applyBtn.setOnClickListener {
             val p = carChoice ?: return@setOnClickListener
             aa.applyCar(p)
-            AppLog.i("онбординг, мой автомобиль: ${p.name}, применены ${p.settings}")
+            AppLog.i("onboarding, my car: ${p.name}, applied ${p.settings}")
             next()
         }
         refresh()
@@ -198,7 +198,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
         buttons.addView(applyBtn)
         buttons.addView(c.linkButton(c.getString(s.skip), 48).apply {
             setOnClickListener {
-                AppLog.i("онбординг, мой автомобиль: пропущен")
+                AppLog.i("onboarding, my car: skipped")
                 ui.setManualDone(s.id.key, true)
                 next()
             }
@@ -281,7 +281,7 @@ class OnboardingScreen(host: MainActivity, private val showAll: Boolean, startAt
                 else -> {}
             }
         } catch (e: Exception) {
-            AppLog.e("шаг ${s.id}: не открыть системный экран", e)
+            AppLog.e("step ${s.id}: could not open the system screen", e)
         }
     }
 

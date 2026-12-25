@@ -22,7 +22,7 @@ class PhoneCalls(private val ctx: Context, private val enabled: Boolean) : CallS
     override fun start(onState: (Int) -> Unit): Boolean {
         val granted = Build.VERSION.SDK_INT < CallStateSource.PERMISSION_SDK ||
             ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        AppLog.i("звонки: флажок ${if (enabled) "вкл" else "выкл"}, разрешение ${if (granted) "есть" else "нет"}")
+        AppLog.i("calls: switch ${if (enabled) "on" else "off"}, permission ${if (granted) "granted" else "missing"}")
         if (tm == null || !CallStateSource.shouldListen(enabled, Build.VERSION.SDK_INT, granted)) return false
         return try {
             if (Build.VERSION.SDK_INT >= CallStateSource.PERMISSION_SDK) {
@@ -43,7 +43,7 @@ class PhoneCalls(private val ctx: Context, private val enabled: Boolean) : CallS
             }
             true
         } catch (e: Exception) {
-            AppLog.e("звонки: подписка", e)
+            AppLog.e("calls: subscribe", e)
             false
         }
     }
@@ -58,7 +58,7 @@ class PhoneCalls(private val ctx: Context, private val enabled: Boolean) : CallS
                 tm?.listen(cb as PhoneStateListener, PhoneStateListener.LISTEN_NONE)
             }
         } catch (e: Exception) {
-            AppLog.e("звонки: отписка", e)
+            AppLog.e("calls: unsubscribe", e)
         }
         exec.shutdown()
     }

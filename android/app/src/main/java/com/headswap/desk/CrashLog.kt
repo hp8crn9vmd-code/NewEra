@@ -32,7 +32,7 @@ object CrashLog {
             try {
                 val sw = StringWriter()
                 e.printStackTrace(PrintWriter(sw))
-                AppLog.e("CRASH !!!!!! необработанное исключение в потоке '${t.name}'", e)
+                AppLog.e("CRASH !!!!!! uncaught exception in thread '${t.name}'", e)
                 AppLog.detail(sw.toString().prependIndent("    "))
             } catch (_: Throwable) {
             }
@@ -41,7 +41,7 @@ object CrashLog {
         try {
             logExitReasons(ctx.applicationContext ?: ctx)
         } catch (e: Exception) {
-            AppLog.e("CRASH причины прошлых завершений не прочитаны", e)
+            AppLog.e("CRASH the reasons of past exits could not be read", e)
         }
     }
 
@@ -65,9 +65,9 @@ object CrashLog {
                 ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
                 ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
             )
-            val line = "EXIT прошлое завершение ${fmt.format(Date(x.timestamp))}: ${reasonName(x.reason)} " +
-                "status=${x.status} pid=${x.pid} процесс=${x.processName} важность=${x.importance} " +
-                "pss=${x.pss / 1024} МБ rss=${x.rss / 1024} МБ описание=${x.description}"
+            val line = "EXIT past exit ${fmt.format(Date(x.timestamp))}: ${reasonName(x.reason)} " +
+                "status=${x.status} pid=${x.pid} process=${x.processName} importance=${x.importance} " +
+                "pss=${x.pss / 1024} MB rss=${x.rss / 1024} MB description=${x.description}"
             if (bad) AppLog.e("$line !!!!!!") else AppLog.i(line)
             if (x.reason == ApplicationExitInfo.REASON_ANR || x.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
                 dumpTrace(x)
@@ -94,10 +94,10 @@ object CrashLog {
                 buf.copyOf(n)
             }
         } catch (e: Exception) {
-            AppLog.e("EXIT трейс не прочитан", e)
+            AppLog.e("EXIT trace could not be read", e)
             null
         } ?: run {
-            AppLog.i("EXIT трейса нет")
+            AppLog.i("EXIT no trace")
             return
         }
         val text = if (x.reason == ApplicationExitInfo.REASON_ANR) {
@@ -105,7 +105,7 @@ object CrashLog {
         } else {
             printableStrings(bytes).take(STRINGS_MAX).joinToString("\n")
         }
-        AppLog.i("EXIT трейс (${bytes.size} Б${if (bytes.size >= TRACE_MAX) ", обрезан" else ""}):")
+        AppLog.i("EXIT trace (${bytes.size} B${if (bytes.size >= TRACE_MAX) ", truncated" else ""}):")
         AppLog.detail(text.prependIndent("    "))
     }
 

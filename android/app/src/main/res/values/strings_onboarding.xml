@@ -84,7 +84,7 @@
         <item>Check “Use by default for this USB accessory”</item>
         <item>Tap “OK”</item>
     </string-array>
-    <string name="step_first_hint">If the head unit shows a “启动CarLife” screen, tap that button.</string>
+    <string name="step_first_hint">If the head unit shows a “Start CarLife” button (it may be in Chinese), tap it.</string>
     <string name="step_first_primary">Got it</string>
     <string name="step_first_short">First connection</string>
 

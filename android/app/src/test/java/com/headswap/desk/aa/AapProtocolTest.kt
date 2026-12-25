@@ -24,7 +24,7 @@ object Golden {
         return ByteArray(t.length / 2) { t.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     }
 
-    operator fun get(name: String): ByteArray = map[name] ?: error("нет эталона $name")
+    operator fun get(name: String): ByteArray = map[name] ?: error("no reference $name")
 }
 
 class AapFramingTest {
@@ -60,7 +60,7 @@ class AapFramingTest {
     fun buildFrameFirstNeedsTotal() {
         try {
             F.buildFrame(2, 0x09, byteArrayOf(1))
-            error("должно упасть")
+            error("must throw")
         } catch (_: NullPointerException) {
         } catch (_: IllegalArgumentException) {
         }
@@ -115,10 +115,10 @@ class AapFramingTest {
         assertArrayEquals(b("aabbcc"), r.push(2, 0x0A, b("cc")))
         assertTrue(w.isEmpty())
         assertNull(r.push(2, 0x0A, b("zz")))
-        assertTrue(w.last().contains("без FIRST"))
+        assertTrue(w.last().contains("without FIRST"))
         assertNull(r.push(2, 0x09, b("aa"), 4))
         assertNull(r.push(2, 0x09, b("dd"), 4))
-        assertTrue(w.last().contains("старая сброшена"))
+        assertTrue(w.last().contains("the old one is dropped"))
         assertArrayEquals(b("ddee"), r.push(2, 0x0A, b("ee"), null))
         assertNull(r.push(2, 0x09, b("a"), 99))
         assertArrayEquals(b("ab"), r.push(2, 0x0A, b("b")))
@@ -127,7 +127,7 @@ class AapFramingTest {
 }
 
 class AapMessagesTest {
-    private fun eq(name: String, actual: ByteArray) = assertArrayEquals("эталон $name", Golden[name], actual)
+    private fun eq(name: String, actual: ByteArray) = assertArrayEquals("reference $name", Golden[name], actual)
 
     @Test
     fun versionRequestFrame() {

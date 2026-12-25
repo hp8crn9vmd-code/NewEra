@@ -39,7 +39,7 @@ object AaProbe {
         val app = ctx.applicationContext
         synchronized(this) {
             if (running) {
-                AppLog.i("$TAG уже идёт, пропускаю")
+                AppLog.i("$TAG is already running, skipping")
                 return
             }
             running = true
@@ -48,7 +48,7 @@ object AaProbe {
             try {
                 probe(app)
             } catch (e: Throwable) {
-                AppLog.i("$TAG ИТОГ: сбой пробы ${e.javaClass.simpleName}: ${e.message}")
+                AppLog.i("$TAG RESULT: check failed ${e.javaClass.simpleName}: ${e.message}")
             } finally {
                 running = false
             }
@@ -58,11 +58,11 @@ object AaProbe {
     private fun probe(ctx: Context) {
         val host = AapOptions().host
         val port = AapOptions().port
-        AppLog.i("$TAG старт: проба AA-сессии к $host:$port (${PROBE_MS / 1000} с)")
+        AppLog.i("$TAG start: checking an AA session to $host:$port (${PROBE_MS / 1000} s)")
         val loaded = try {
             AaCreds.load(ctx, AaPrefs(ctx).certSet)
         } catch (e: Throwable) {
-            AppLog.i("$TAG ИТОГ: сертификаты не загрузились ${e.javaClass.simpleName}: ${e.message}")
+            AppLog.i("$TAG RESULT: the certificates did not load ${e.javaClass.simpleName}: ${e.message}")
             return
         }
         val sink = CountingSink()
@@ -78,24 +78,24 @@ object AaProbe {
         val log: (String, Boolean) -> Unit = { line, ui ->
             AppLog.i(line, ui)
             when {
-                line.startsWith("AA TCP подключено") && !connectLogged -> {
+                line.startsWith("AA TCP connected") && !connectLogged -> {
                     connectLogged = true
                     AppLog.i("$TAG connect OK $host:$port")
                 }
-                line.startsWith("AA сервер ") && line.contains("недоступен") -> {
+                line.startsWith("AA server ") && line.contains("unavailable") -> {
                     connectError = line
                     AppLog.i("$TAG connect FAIL: $line")
                 }
-                line.startsWith("AA ошибка сокета:") || line.startsWith("AA сбой:") || line.startsWith("AA TLS ошибка:") -> {
+                line.startsWith("AA socket error:") || line.startsWith("AA failure:") || line.startsWith("AA TLS error:") -> {
                     if (!connectLogged) connectError = line
                     AppLog.i("$TAG ERROR: $line")
                 }
                 line.contains("RX CONTROL(0) SERVICE_DISCOVERY_REQUEST") && !discovery -> {
                     discovery = true
-                    AppLog.i("$TAG service discovery: запрос телефона получен, SDR отправлен")
+                    AppLog.i("$TAG service discovery: the phone's request received, SDR sent")
                 }
                 line.contains("RX ") && line.contains("CHANNEL_OPEN_REQUEST") -> {
-                    AppLog.i("$TAG канал открыт #${channelOpens.incrementAndGet()}: $line")
+                    AppLog.i("$TAG channel opened #${channelOpens.incrementAndGet()}: $line")
                 }
             }
         }
@@ -104,8 +104,8 @@ object AaProbe {
             loaded.creds, sink,
             AapOptions(sdProvider = { VideoMode.DEFAULT.sdOptions(fullAudio = false) }),
             log,
-            onEstablished = { AppLog.i("$TAG TLS + AuthComplete пройдены, сессия установлена") },
-            onFirstVideo = { AppLog.i("$TAG первый видеокадр получен") },
+            onEstablished = { AppLog.i("$TAG TLS + AuthComplete passed, session established") },
+            onFirstVideo = { AppLog.i("$TAG first video frame received") },
             onEnd = { reason, ok ->
                 endReason = reason
                 endOk = ok
@@ -115,23 +115,23 @@ object AaProbe {
         session.start()
         val endedEarly = ended.await(PROBE_MS, TimeUnit.MILLISECONDS)
         if (!endedEarly) {
-            AppLog.i("$TAG ${PROBE_MS / 1000} с прошло, закрываю сессию штатно (ByeBye)")
-            session.requestStop("проба завершена")
-            if (!ended.await(CLOSE_WAIT_MS, TimeUnit.MILLISECONDS)) AppLog.i("$TAG сессия не закрылась за ${CLOSE_WAIT_MS / 1000} с")
+            AppLog.i("$TAG ${PROBE_MS / 1000} s passed, closing the session properly (ByeBye)")
+            session.requestStop("the check is complete")
+            if (!ended.await(CLOSE_WAIT_MS, TimeUnit.MILLISECONDS)) AppLog.i("$TAG the session did not close within ${CLOSE_WAIT_MS / 1000} s")
         }
         val s = session.stats
         val verdict = when {
             !session.connected -> "FAIL connect: ${connectError ?: endReason}"
-            session.videoStarted && sink.frames.get() > 0 -> "OK, видео идёт"
-            session.videoStarted -> "частично: MEDIA_START был, кадров нет"
-            session.established -> "частично: сессия установлена, видео не началось"
-            else -> "частично: TCP есть, до установки сессии не дошли ($endReason)"
+            session.videoStarted && sink.frames.get() > 0 -> "OK, video is running"
+            session.videoStarted -> "partial: there was a MEDIA_START, but no frames"
+            session.established -> "partial: session established, video did not start"
+            else -> "partial: TCP connected, no session was established ($endReason)"
         }
         AppLog.i(
-            "$TAG ИТОГ: $verdict | connected=${session.connected} established=${session.established} discovery=$discovery " +
+            "$TAG RESULT: $verdict | connected=${session.connected} established=${session.established} discovery=$discovery " +
                 "channelOpens=${channelOpens.get()} videoStarted=${session.videoStarted} " +
-                "видео config=${sink.configs.get()} кадров=${sink.frames.get()} байт=${sink.bytes.get()} " +
-                "rx=${s.rxFrames} tx=${s.txFrames} | закрытие чистое=$endOk, причина: $endReason"
+                "video config=${sink.configs.get()} frames=${sink.frames.get()} bytes=${sink.bytes.get()} " +
+                "rx=${s.rxFrames} tx=${s.txFrames} | clean close=$endOk, reason: $endReason"
         )
     }
 }

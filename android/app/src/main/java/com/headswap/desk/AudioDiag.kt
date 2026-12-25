@@ -22,11 +22,11 @@ class AudioDiag {
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
-            for (d in added) if (d.isSink) AppLog.i("AUDIO выход добавлен: ${describe(d)}", ui = false)
+            for (d in added) if (d.isSink) AppLog.i("AUDIO output added: ${describe(d)}", ui = false)
         }
 
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            for (d in removed) if (d.isSink) AppLog.i("AUDIO выход убран: ${describe(d)}", ui = false)
+            for (d in removed) if (d.isSink) AppLog.i("AUDIO output removed: ${describe(d)}", ui = false)
         }
     }
 
@@ -39,7 +39,7 @@ class AudioDiag {
         val m = context.applicationContext.getSystemService(AudioManager::class.java) ?: return
         am = m
         lastPlayers = null
-        AppLog.i("AUDIO выходы: ${m.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString { describe(it) }.ifEmpty { "нет" }}", ui = false)
+        AppLog.i("AUDIO outputs: ${m.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString { describe(it) }.ifEmpty { "none" }}", ui = false)
         m.registerAudioDeviceCallback(deviceCallback, main)
         m.registerAudioPlaybackCallback(playbackCallback, main)
         logPlayers(m.activePlaybackConfigurations)
@@ -61,7 +61,7 @@ class AudioDiag {
         }
         if (summary == lastPlayers) return
         lastPlayers = summary
-        AppLog.i("AUDIO плееры (${configs.size}): $summary", ui = false)
+        AppLog.i("AUDIO players (${configs.size}): $summary", ui = false)
     }
 
     private fun describe(d: AudioDeviceInfo): String = "${typeName(d.type)} '${d.productName}'"

@@ -123,7 +123,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             // The gateway can still set LOCAL using the live activation and its own display leases.
             activationToken?.let { token ->
                 try { ShellPanelClient.connect(token) }
-                catch (error: Exception) { AppLog.e("DESKTOP IME: служба клавиатуры недоступна", error) }
+                catch (error: Exception) { AppLog.e("DESKTOP IME: the keyboard service is unavailable", error) }
             }
             if (requestScreen) {
                 try {
@@ -175,7 +175,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
                     recoveryFile.finishWrite(output)
                     recovery = record
                 } catch (error: Throwable) { recoveryFile.failWrite(output); throw error }
-            } catch (_: Exception) { AppLog.i("ACTIVATION: не удалось сохранить данные восстановления клавиатуры", false) }
+            } catch (_: Exception) { AppLog.i("ACTIVATION: could not save the keyboard recovery data", false) }
             ready = true
             writeHeartbeat(true)
             PhoneActivationStatus.clearPriorFailure(context)

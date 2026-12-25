@@ -97,7 +97,7 @@ class BridgeHost(
             it.cancel(false)
             grace = null
             graceOwner = null
-            log("BRIDGE USB вернулся в grace-окно: AA-сессия жива, переиспользую", true)
+            log("BRIDGE USB came back within the grace window: the AA session is alive, reusing it", true)
         }
         return true
     }
@@ -111,7 +111,7 @@ class BridgeHost(
             val prev = previous
             if (prev != null && !prev.isTornDown) {
                 // server 5277 is one-shot: a new connection only after the previous one is fully closed
-                log("BRIDGE жду полного закрытия предыдущей AA-сессии перед новым подключением", true)
+                log("BRIDGE waiting for the previous AA session to close completely before connecting again", true)
                 Thread({
                     val closed = prev.awaitTornDown(previousStopTimeoutMs)
                     synchronized(this) {
@@ -141,7 +141,7 @@ class BridgeHost(
         grace?.cancel(false)
         val owner = Any()
         graceOwner = owner
-        log("BRIDGE USB закрыт: держу AA тёплой ${graceMs} мс", true)
+        log("BRIDGE USB closed: keeping AA warm for ${graceMs} ms", true)
         AaState.status = "bridge: USB lost, AA kept alive for ${graceMs / 1000} s"
         grace = scheduler.schedule({ onGraceExpired(owner) }, graceMs, TimeUnit.MILLISECONDS)
     }
@@ -169,7 +169,7 @@ class BridgeHost(
         grace?.cancel(false)
         grace = null
         graceOwner = null
-        log("BRIDGE закрываю AA ($why): ByeBye, flush, EOF, close", true)
+        log("BRIDGE closing AA ($why): ByeBye, flush, EOF, close", true)
         if (!started) {
             tornDownLatch.countDown()
             onTornDown()

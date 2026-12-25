@@ -465,7 +465,7 @@ internal object IdrIntra {
                 suffixLen = 12
                 suffix = code - (15 shl sl)
             }
-            check(suffix < (1 shl suffixLen) || suffixLen == 0) { "уровень вне Baseline: levelCode $code" }
+            check(suffix < (1 shl suffixLen) || suffixLen == 0) { "level outside Baseline: levelCode $code" }
             out.u(prefix, 0)
             out.u(1, 1)
             if (suffixLen > 0) out.u(suffixLen, suffix)

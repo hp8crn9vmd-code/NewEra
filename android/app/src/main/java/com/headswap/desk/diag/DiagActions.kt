@@ -48,10 +48,10 @@ object DiagActions {
                 "onboarding" -> host.showOnboarding(rerun = true)
                 "update" -> if (Updater.available(host) != null) Updater.start(host) else Updater.check(host, manual = true)
                 "share_log" -> LogShare.shareReport(host)
-                else -> AppLog.e("DIAG: неизвестное действие $action")
+                else -> AppLog.e("DIAG: unknown action $action")
             }
         } catch (e: Exception) {
-            AppLog.e("DIAG: действие $action не выполнилось", e)
+            AppLog.e("DIAG: action $action failed", e)
         }
     }
 
@@ -63,7 +63,7 @@ object DiagActions {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (e: Exception) {
-            AppLog.i("DIAG: TetherSettings не открылся (${e.javaClass.simpleName}), открываю беспроводные сети")
+            AppLog.i("DIAG: TetherSettings did not open (${e.javaClass.simpleName}), opening the wireless settings")
             open(ctx, Settings.ACTION_WIRELESS_SETTINGS)
         }
     }

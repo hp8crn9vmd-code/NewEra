@@ -87,7 +87,7 @@ class AapSessionTest {
         private fun recvFrame(): F.Frame {
             while (queue.isEmpty()) {
                 val n = sock.getInputStream().read(buf)
-                if (n < 0) throw java.io.EOFException("HU закрыл соединение")
+                if (n < 0) throw java.io.EOFException("the HU closed the connection")
                 queue.addAll(parser.feed(buf, 0, n))
             }
             return queue.removeFirst()
@@ -109,7 +109,7 @@ class AapSessionTest {
             while (true) {
                 if (stopWhen != null && stopWhen()) return null
                 val f = recvFrame()
-                check(f.encrypted) { "plain-кадр после handshake" }
+                check(f.encrypted) { "plain frame after the handshake" }
                 val d = tls.decrypt(f.body)
                 if (d.outgoing.isNotEmpty()) sock.getOutputStream().write(F.buildPlain(0, M.ENCAPSULATED_SSL, d.outgoing))
                 if (d.plaintext.isEmpty()) continue
@@ -131,7 +131,7 @@ class AapSessionTest {
 
         fun expect(chan: Int, type: Int): ByteArray {
             val (c, t, p) = recvMsg()!!
-            assertEquals("ожидали ch$chan 0x%04x, пришло ch$c 0x%04x".format(type, t), chan to type, c to t)
+            assertEquals("expected ch$chan 0x%04x, got ch$c 0x%04x".format(type, t), chan to type, c to t)
             return p
         }
 
@@ -322,8 +322,8 @@ class AapSessionTest {
                 }
                 toucher.join(10_000)
                 val extra = recvMsg { touches.size >= 32 }
-                check(extra == null) { "лишнее сообщение ch${extra!!.first} 0x%04x".format(extra.second) }
-                session.requestStop("тест")
+                check(extra == null) { "extra message ch${extra!!.first} 0x%04x".format(extra.second) }
+                session.requestStop("test")
                 assertArrayEquals(Golden["byebye_request"], expect(0, M.BYEBYE_REQUEST))
                 sendMsg(0, M.BYEBYE_RESPONSE, ByteArray(0))
                 return
@@ -335,13 +335,13 @@ class AapSessionTest {
                 session.sendTouch(M.TOUCH_UP, 640, 360)
             }
             val extra = recvMsg { touches.size >= 2 }
-            check(extra == null) { "лишнее сообщение ch${extra!!.first} 0x%04x при ожидании touch".format(extra.second) }
+            check(extra == null) { "extra message ch${extra!!.first} 0x%04x while waiting for touch".format(extra.second) }
 
             if (end == "phone_bye") {
                 sendMsg(0, M.BYEBYE_REQUEST, AapPb().v(1, 1).toByteArray())
                 expect(0, M.BYEBYE_RESPONSE)
             } else {
-                session.requestStop("тест")
+                session.requestStop("test")
                 assertArrayEquals(Golden["byebye_request"], expect(0, M.BYEBYE_REQUEST))
                 sendMsg(0, M.BYEBYE_RESPONSE, ByteArray(0))
             }
@@ -363,7 +363,7 @@ class AapSessionTest {
                 // the PCM inside a frame must be exactly what was fed: frame k, byte i = (k * 7 + i) & 0xFF
                 val base = ((ts - 5_000_000L) / 128_000L).toInt()
                 for (i in 0 until p.size - 8) {
-                    assertEquals("PCM кадра #$base, байт $i", ((base * 7 + i) and 0xFF).toByte(), p[8 + i])
+                    assertEquals("PCM of frame #$base, byte $i", ((base * 7 + i) and 0xFF).toByte(), p[8 + i])
                 }
                 return ts to (p.size - 8)
             }
@@ -410,7 +410,7 @@ class AapSessionTest {
                 }
             )
             session.start()
-            assertTrue("phone не принял соединение", accepted.await(5, TimeUnit.SECONDS))
+            assertTrue("the phone did not accept the connection", accepted.await(5, TimeUnit.SECONDS))
             phone.session = session
             phone.start()
             if (mic) {
@@ -421,12 +421,12 @@ class AapSessionTest {
                     }
                 }.start()
             }
-            assertTrue("сессия не завершилась\n" + logs.joinToString("\n"), ended.await(30, TimeUnit.SECONDS))
+            assertTrue("the session did not end\n" + logs.joinToString("\n"), ended.await(30, TimeUnit.SECONDS))
             phone.join(10_000)
-            assertFalse("скрипт телефона завис", phone.isAlive)
-            assertNull("ошибка телефона: ${phone.error}\n" + logs.joinToString("\n"), phone.error)
-            assertTrue("HU не закрыл сокет штатно (EOF)", phone.sawEof && !phone.reset)
-            assertTrue("сессия закончилась не чисто: ${endInfo[0]}\n" + logs.joinToString("\n"), session.exitOk)
+            assertFalse("the phone script hung", phone.isAlive)
+            assertNull("phone error: ${phone.error}\n" + logs.joinToString("\n"), phone.error)
+            assertTrue("the HU did not close the socket properly (EOF)", phone.sawEof && !phone.reset)
+            assertTrue("the session did not end cleanly: ${endInfo[0]}\n" + logs.joinToString("\n"), session.exitOk)
             // video: SPS/PPS in onCodecConfig, frames without AA headers, pts from the timestamp
             assertEquals(1, sink.configs.size)
             assertArrayEquals(Phone.SPS_PPS, sink.configs[0])
@@ -435,7 +435,7 @@ class AapSessionTest {
             assertArrayEquals(Phone.SMALL, sink.frames[1].first)
             assertEquals(1_033_000L, sink.frames[1].second)
             assertEquals(1L, session.stats.videoCodecConfig)
-            assertEquals("VIDEO_FOCUS_REQUEST mode=2 -> один вызов sink, mode=1 не считается", 1, (sink as Sink).nativeRequests.get())
+            assertEquals("VIDEO_FOCUS_REQUEST mode=2 -> one sink call, mode=1 does not count", 1, (sink as Sink).nativeRequests.get())
             if (stress) {
                 assertEquals(302, sink.frames.size)
                 assertEquals(302L, session.stats.videoData)
@@ -456,12 +456,12 @@ class AapSessionTest {
             if (mic) {
                 val ms = sink as MicSink
                 assertEquals(1, ms.opens.get())
-                assertEquals("close от AA один раз, без повторного close при завершении сессии", listOf("AA закрыла микрофон"), ms.closes.toList())
+                assertEquals("close from AA once, no repeated close at the end of the session", listOf("AA closed the microphone"), ms.closes.toList())
                 // 4 frames of 4096 B, each timestamp +128 ms from the previous one; an encrypted bulk frame 0x0b
                 assertEquals(listOf(5_000_000L, 5_128_000L, 5_256_000L, 5_384_000L), phone.micFrames.map { it.first })
                 assertTrue(phone.micFrames.all { it.second == 4096 })
                 assertEquals(0x0B, phone.micFlags)
-                assertTrue(logs.any { it.contains("AA MIC open принят: session=1") })
+                assertTrue(logs.any { it.contains("AA MIC open accepted: session=1") })
             }
         }
     }
@@ -485,7 +485,7 @@ class AapSessionTest {
             return object : java.io.OutputStream() {
                 override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
                 override fun write(b: ByteArray, off: Int, len: Int) {
-                    if (failWrites) throw java.io.IOException("сымитированный сбой записи")
+                    if (failWrites) throw java.io.IOException("simulated write failure")
                     real.write(b, off, len)
                 }
                 override fun flush() = real.flush()
@@ -520,11 +520,11 @@ class AapSessionTest {
             session.start()
             assertTrue(accepted.await(5, TimeUnit.SECONDS))
             phone.start()
-            assertTrue("сессия не закрылась после сбоя записи\n" + logs.joinToString("\n"), ended.await(15, TimeUnit.SECONDS))
+            assertTrue("the session did not close after the write failure\n" + logs.joinToString("\n"), ended.await(15, TimeUnit.SECONDS))
             assertFalse(session.exitOk)
-            assertTrue(endInfo[0].toString(), endInfo[0]!!.first.contains("сбой исходящей записи"))
-            assertTrue("после сбоя не должно быть ByeBye", logs.none { it.contains("BYEBYE_REQUEST") })
-            assertTrue(logs.any { it.contains("СБОЙ ЗАПИСИ") })
+            assertTrue(endInfo[0].toString(), endInfo[0]!!.first.contains("outgoing write failure"))
+            assertTrue("there must be no ByeBye after a failure", logs.none { it.contains("BYEBYE_REQUEST") })
+            assertTrue(logs.any { it.contains("WRITE FAILURE") })
             phone.join(10_000)
         }
     }
@@ -554,8 +554,8 @@ class AapSessionTest {
             session.start()
             assertTrue(accepted.await(5, TimeUnit.SECONDS))
             phone.start()
-            assertTrue("сторож не сработал\n" + logs.joinToString("\n"), ended.await(15, TimeUnit.SECONDS))
-            assertTrue(endInfo[0].toString(), endInfo[0]!!.first.contains("видео не началось"))
+            assertTrue("the watchdog did not fire\n" + logs.joinToString("\n"), ended.await(15, TimeUnit.SECONDS))
+            assertTrue(endInfo[0].toString(), endInfo[0]!!.first.contains("video did not start"))
             phone.join(10_000)
             assertNull(phone.error)
             assertTrue(phone.sawEof && !phone.reset)

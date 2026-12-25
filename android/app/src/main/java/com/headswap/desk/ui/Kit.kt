@@ -184,7 +184,7 @@ class RadioRow(val ctx: Context, title: String, sub: String, val onPick: () -> U
         isFocusable = false
     }
     private val titleView = ctx.text(title, 17f, 500)
-    /** An empty subtitle is hidden: otherwise an empty line pushes the title up (language selection). */
+    /** An empty subtitle is hidden: otherwise an empty line pushes the title up (theme selection). */
     private val subView = ctx.text(sub, 14f, 400, ctx.clr(R.color.on2)).apply {
         visibility = if (sub.isBlank()) View.GONE else View.VISIBLE
     }

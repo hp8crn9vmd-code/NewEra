@@ -85,7 +85,7 @@ class SpsCropTest {
         for (s in listOf(aa720, x264Baseline, x264Main, x264High)) {
             val out = SpsCrop.rewrite(s, 0, 0, 220, 220).sps
             for (i in 0 until out.size - 2) {
-                assertFalse("00 00 0x на $i", out[i].toInt() == 0 && out[i + 1].toInt() == 0 && (out[i + 2].toInt() and 0xFF) <= 3 && out[i + 2].toInt() != 3)
+                assertFalse("00 00 0x at $i", out[i].toInt() == 0 && out[i + 1].toInt() == 0 && (out[i + 2].toInt() and 0xFF) <= 3 && out[i + 2].toInt() != 3)
             }
         }
     }
@@ -110,7 +110,7 @@ class SpsCropTest {
         val expected = sc + SpsCrop.rewrite(aa720, 0, 0, 40, 40).sps + sc + pps + sc + idr
         assertArrayEquals(expected, out)
         val pOnly = sc + hex("419a0102")
-        assertSame(pOnly, SpsCrop.mapSps(pOnly) { error("не должен вызываться") })
+        assertSame(pOnly, SpsCrop.mapSps(pOnly) { error("must not be called") })
     }
 
     @Test

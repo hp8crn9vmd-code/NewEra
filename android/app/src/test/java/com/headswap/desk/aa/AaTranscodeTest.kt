@@ -196,7 +196,7 @@ class AaTranscodeCoreTest {
         assertEquals(sent, link.sent.size)
         core.onEncoderFrame(encIdr, true)
         assertArrayEquals(encCfg + encIdr, link.sent.last())
-        assertTrue(logs.any { it.contains("AA не жду") })
+        assertTrue(logs.any { it.contains("not waiting for AA") })
     }
 
     @Test
@@ -208,7 +208,7 @@ class AaTranscodeCoreTest {
         core.onCarlifeStart()
         core.onFrame(aaP, 3)
         assertEquals(fed, tr.frames.size)
-        assertFalse(logs.any { it.contains("AA не жду") })
+        assertFalse(logs.any { it.contains("not waiting for AA") })
     }
 
     @Test
@@ -219,7 +219,7 @@ class AaTranscodeCoreTest {
         core.onCarlifeStart()
         core.onFrame(aaP, 3)                                   // USB: as before, the decoder waits for an IDR from AA
         assertEquals(fed, tr.frames.size)
-        assertFalse(logs.any { it.contains("AA не жду") })
+        assertFalse(logs.any { it.contains("not waiting for AA") })
     }
 
     @Test
@@ -252,7 +252,7 @@ class AaTranscodeCoreTest {
         assertEquals(1280 to 640, info.visibleW to info.visibleH)
         assertArrayEquals(p, link.sent[1])
         assertArrayEquals(first, link.sent[2])
-        assertTrue(logs.toString(), logs.any { it.contains("SPS-кроп") && it.contains("1280x640") })
+        assertTrue(logs.toString(), logs.any { it.contains("SPS crop") && it.contains("1280x640") })
     }
 
     @Test
@@ -289,7 +289,7 @@ class AaTranscodeCoreTest {
         core.onCodecConfig(aaCfg)
         core.onFrame(aaIdr, 1)
         assertArrayEquals(aaCfg + aaIdr, link.sent[0])
-        assertTrue(logs.any { it.contains("откат на passthrough") })
+        assertTrue(logs.any { it.contains("back to passthrough") })
     }
 
     @Test
@@ -416,7 +416,7 @@ class AaTranscodeCoreTest {
         core.onCarlifeStart()
         core.onCodecConfig(aaCfg)
         core.onFrame(aaIdr, 1)
-        core.onTranscodeError("тест")
+        core.onTranscodeError("test")
         assertFalse(core.isTranscoding)
         core.onFrame(aaP, 2)                                   // waiting for an IDR, now for passthrough
         assertEquals(0, link.sent.size)
@@ -452,7 +452,7 @@ class AaTranscodeCoreTest {
         core.onFrame(aaIdr, 1)
         assertNotNull(core.desktopVideoError)
         assertTrue(link.sent.isEmpty())
-        assertFalse(logs.any { it.contains("откат на passthrough") })
+        assertFalse(logs.any { it.contains("back to passthrough") })
     }
 
     @Test
@@ -492,7 +492,7 @@ class AaTranscodeCoreTest {
         core.tick()
         now = 7000
         core.tick()
-        assertTrue(logs.any { it.contains("видео[перекодирование]") && it.contains("fps") })
+        assertTrue(logs.any { it.contains("video[transcoding]") && it.contains("fps") })
         core.transcodeEnabled = false
     }
 
@@ -507,8 +507,8 @@ class AaTranscodeCoreTest {
         core.tick()
         now = 9000                                             // the screen is static, no frames
         core.tick()
-        assertTrue(logs.any { it.contains("видео[passthrough]") && it.contains("простой AA") })
-        assertEquals("в простое ничего не шлём", 1, link.sent.size)
+        assertTrue(logs.any { it.contains("video[passthrough]") && it.contains("AA idle") })
+        assertEquals("nothing is sent while idle", 1, link.sent.size)
     }
 
     // --- the bridge-to-transcoder contract: call order and reaction to callbacks (the transcoder is fed
@@ -530,8 +530,8 @@ class AaTranscodeCoreTest {
         go.countDown()
         val t0 = System.currentTimeMillis()
         threads.forEach { it.join(maxOf(1, 2000 - (System.currentTimeMillis() - t0))) }
-        threads.forEach { assertFalse("нить ${it.name} зависла", it.isAlive) }
-        assertTrue("исключения в нитях: $errors", errors.isEmpty())
+        threads.forEach { assertFalse("thread ${it.name} hung", it.isAlive) }
+        assertTrue("exceptions in threads: $errors", errors.isEmpty())
     }
 
     @Test
@@ -627,7 +627,7 @@ class AaTranscodeCoreTest {
         val old = tr
         runConcurrently(
             { for (i in 0 until 200) { core.onFrame(aaP, 2L + i); Thread.sleep(1) } },
-            { Thread.sleep(20); core.onTranscodeError("тест") },
+            { Thread.sleep(20); core.onTranscodeError("test") },
         )
         waitStop(old)
         assertEquals(1, old.stops.get())
@@ -635,7 +635,7 @@ class AaTranscodeCoreTest {
         val fed = feedLog(old).size
         core.onFrame(aaP, 1000)
         core.onFrame(aaIdr, 1001)
-        assertEquals("старый транскодер больше не кормится", fed, feedLog(old).size)
+        assertEquals("the old transcoder is no longer fed", fed, feedLog(old).size)
         assertArrayEquals(aaCfg + aaIdr, link.sent.last())     // fallback to passthrough
     }
 
@@ -706,7 +706,7 @@ class NoKeepaliveTest {
             File("app/src/main/java/com/headswap/desk/CarLifeSession.kt"),
         ).first { it.isFile }
         val text = f.readText()
-        assertFalse("пустой VIDEO_DATA (keepalive) не должен отправляться", text.contains("Wire.dataInner(Msg.VIDEO_DATA, unixSeconds(), null)"))
+        assertFalse("an empty VIDEO_DATA (keepalive) must not be sent", text.contains("Wire.dataInner(Msg.VIDEO_DATA, unixSeconds(), null)"))
         assertFalse(text.contains("KEEPALIVE_IDLE_MS"))
     }
 }

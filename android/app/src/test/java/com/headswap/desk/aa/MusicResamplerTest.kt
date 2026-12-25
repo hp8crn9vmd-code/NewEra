@@ -43,7 +43,7 @@ class MusicResamplerTest {
                 inFrames += 2048
             }
             val expected = inFrames * l / m
-            assertTrue("$rate Гц: кадров на выходе $outFrames, ждали $expected", abs(outFrames - expected) <= 1)
+            assertTrue("$rate Hz: output frames $outFrames, expected $expected", abs(outFrames - expected) <= 1)
         }
     }
 
@@ -78,7 +78,7 @@ class MusicResamplerTest {
                 parts.write(rs.process(src.copyOfRange(off, off + n)))
                 off += n
             }
-            assertArrayEquals("$rate Гц", whole, parts.toByteArray())
+            assertArrayEquals("$rate Hz", whole, parts.toByteArray())
         }
     }
 
@@ -90,7 +90,7 @@ class MusicResamplerTest {
             val a = rs.process(src)
             rs.process(sine(500.0, 20000.0, 777))
             rs.reset()
-            assertArrayEquals("$rate Гц", a, rs.process(src))
+            assertArrayEquals("$rate Hz", a, rs.process(src))
         }
     }
 
@@ -103,9 +103,9 @@ class MusicResamplerTest {
             for (i in 1 until tail.size) if ((tail[i - 1] < 0) != (tail[i] < 0)) crossings++
             val seconds = tail.size / rate.toDouble()
             val hz = crossings / 2.0 / seconds
-            assertEquals("$rate Гц: частота по переходам через ноль", 1000.0, hz, 10.0)
+            assertEquals("$rate Hz: frequency by zero crossings", 1000.0, hz, 10.0)
             val peak = tail.maxOf { abs(it) }
-            assertTrue("$rate Гц: амплитуда $peak", peak in 9000..11000)
+            assertTrue("$rate Hz: amplitude $peak", peak in 9000..11000)
         }
     }
 
@@ -116,7 +116,7 @@ class MusicResamplerTest {
         for ((rate, hz) in tones) {
             val out = left(MusicResampler(rate).process(sine(hz, 10000.0, 48000)))
             val peak = out.copyOfRange(100, out.size).maxOf { abs(it) }
-            assertTrue("$rate Гц: ${hz.toInt()} Гц должны гаситься минимум в 10 раз, пик $peak", peak < 1000)
+            assertTrue("$rate Hz: ${hz.toInt()} Hz must be damped at least 10 times, peak $peak", peak < 1000)
         }
     }
 
@@ -130,7 +130,7 @@ class MusicResamplerTest {
             }
             val out = left(MusicResampler(rate).process(b))
             val tail = out.copyOfRange(100, out.size)
-            assertTrue("$rate Гц: постоянная составляющая ${tail.min()}..${tail.max()}", tail.all { abs(it - 10000) <= 2 })
+            assertTrue("$rate Hz: DC component ${tail.min()}..${tail.max()}", tail.all { abs(it - 10000) <= 2 })
         }
     }
 
@@ -141,7 +141,7 @@ class MusicResamplerTest {
             val out = left(MusicResampler(rate).process(sine(100.0, 32767.0, 48000)))
             var maxJump = 0
             for (i in 1 until out.size) maxJump = maxOf(maxJump, abs(out[i] - out[i - 1]))
-            assertTrue("$rate Гц: скачок $maxJump", maxJump < 3000)
+            assertTrue("$rate Hz: jump $maxJump", maxJump < 3000)
         }
     }
 }

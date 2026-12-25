@@ -1,8 +1,8 @@
-09:00:00.001 аксессуар не найден (getAccessoryList=null)
-09:00:05.000 == USB_ACCESSORY_ATTACHED, в intent: manufacturer="Baidu" model="CarLife"
-09:00:05.100 сессия: старт
-09:00:05.200 == ВЕРСИЯ ПРОТОКОЛА ГУ: major=2 minor=0
-09:00:06.000 == ГУ ШЛЁТ HU_AUTHEN_REQUEST randomValue=2.0;20261012
-09:00:36.000 ERROR ошибка чтения: IOException: read failed: EIO (I/O error)
-09:00:36.100 == РЕЗЮМЕ СЕССИИ (31 с, причина: ошибка чтения: read failed: EIO (I/O error))
-  видео: отправлено кадров=600
+09:00:00.001 USB state=WAITING_FOR_ACCESSORY (activity started): Phone ready. Waiting for USB CarLife
+09:00:05.000 == USB_ACCESSORY_ATTACHED, in the intent: manufacturer="Baidu" model="CarLife"
+09:00:05.100 session: start
+09:00:05.200 == HU PROTOCOL VERSION: major=2 minor=0
+09:00:06.000 == HU SENDS HU_AUTHEN_REQUEST randomValue=2.0;20261012
+09:00:36.000 ERROR read error: IOException: read failed: EIO (I/O error)
+09:00:36.100 == SESSION SUMMARY (31 s, reason: read error: read failed: EIO (I/O error))
+  video: frames=600

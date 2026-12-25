@@ -169,17 +169,17 @@ public final class ManualAccessPolicyTest {
 
     @Test public void failureCannotBeOverriddenByLaterReadyOrGenericShortMessage() {
         ManualAccessPolicy.ReadyOutput out = new ManualAccessPolicy.ReadyOutput();
-        out.feed("INSTRUMENTATION_STATUS: headswap_access_error=Включите управление экраном в приложении");
+        out.feed("INSTRUMENTATION_STATUS: headswap_access_error=Turn on screen control in the app");
         out.feed("INSTRUMENTATION_STATUS: headswap_access=ready");
         out.feed("INSTRUMENTATION_STATUS_CODE: 0");
         out.feed("INSTRUMENTATION_RESULT: shortMsg=generic failure");
         assertFalse(out.ready);
-        assertEquals("Включите управление экраном в приложении", out.failure);
+        assertEquals("Turn on screen control in the app", out.failure);
     }
 
     @Test public void exceptionDetailsAreBoundedSingleLineAndKeepRootCause() {
         Throwable cause = new NoSuchMethodException("SurfaceControl.method");
-        String result = ManualAccessPolicy.conciseFailure(new IllegalStateException("Панель не поддерживается\n\tпрошивкой", cause));
+        String result = ManualAccessPolicy.conciseFailure(new IllegalStateException("The panel is not supported\n\tby the firmware", cause));
         assertTrue(result.contains("IllegalStateException"));
         assertTrue(result.contains("NoSuchMethodException: SurfaceControl.method"));
         assertFalse(result.contains("\n")); assertFalse(result.contains("\t"));

@@ -123,13 +123,13 @@ internal object DesktopSettingsProbe {
         val ui = DesktopSetupViews(ContextThemeWrapper(context.createConfigurationContext(config), R.style.Theme_Headswap_Dex))
         val root = ui.column().apply { setPadding(ui.dp(16), 0, ui.dp(16), 0) }
         val card = ui.section(root)
-        val longLabel = "Подсказки навигации на приборной панели и HUD"
+        val longLabel = "Navigation hints on the instrument cluster and HUD"
         val toggle = ui.toggle(card, longLabel, false) {}
-        val toggleHelp = ui.help(toggle.row, longLabel) { "Справка о подсказках" }
-        val first = ui.button(card, "Способ отключения: Затемнять экран ▾") {}
-        val firstHelp = ui.help(first, "Способ отключения экрана телефона") { "Справка о гашении" }
-        val next = ui.button(card, "Настройка уведомлений приложений") {}
-        val navigation = ui.navigation(card, "Приборная панель и HUD", "Повороты, расстояние и данные воспроизводимой музыки") {}
+        val toggleHelp = ui.help(toggle.row, longLabel) { "Help about the hints" }
+        val first = ui.button(card, "Turn-off method: Dim the screen ▾") {}
+        val firstHelp = ui.help(first, "How the phone screen is turned off") { "Help about turning the screen off" }
+        val next = ui.button(card, "App notification settings") {}
+        val navigation = ui.navigation(card, "Instrument cluster and HUD", "Turns, distance and data about the music being played") {}
         root.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(widthDp), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)

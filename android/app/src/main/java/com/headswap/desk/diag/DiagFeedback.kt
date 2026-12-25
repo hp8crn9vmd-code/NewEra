@@ -19,6 +19,6 @@ object DiagFeedback {
         } catch (_: Exception) {
             "?"
         }
-        AppLog.i("DIAG отзыв: $id = ${if (helped) "помогло" else "не помогло"} (версия $ver)")
+        AppLog.i("DIAG feedback: $id = ${if (helped) "helped" else "did not help"} (version $ver)")
     }
 }

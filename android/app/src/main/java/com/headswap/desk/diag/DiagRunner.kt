@@ -16,14 +16,14 @@ object DiagRunner {
     private const val RULES_ASSET = "logdiag_rules.json"
     private const val MAX_LOGS = 5
     private const val MAX_FILE_BYTES = 4L * 1024 * 1024
-    private const val CUT_MARK = "[... начало обрезано ...]"
+    private const val CUT_MARK = "[... the beginning is cut ...]"
 
     fun run(ctx: Context, onDone: (Result<LogDiag.Result>) -> Unit) {
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
         Thread({
             val r = runCatching { analyze(app) }
-            r.exceptionOrNull()?.let { AppLog.e("диагностика подключения не удалась", it) }
+            r.exceptionOrNull()?.let { AppLog.e("connection diagnostics failed", it) }
             main.post { onDone(r) }
         }, "logdiag").start()
     }
@@ -37,8 +37,7 @@ object DiagRunner {
             null
         }
         val env = LogDiag.Env(ver, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
-        val en = ctx.resources.configuration.locales[0].language != "ru"
-        return LogDiag.run(logs, env, rules, en)
+        return LogDiag.run(logs, env, rules)
     }
 
     /**

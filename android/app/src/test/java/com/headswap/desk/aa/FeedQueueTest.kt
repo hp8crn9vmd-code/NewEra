@@ -197,7 +197,7 @@ class FeedQueueTest {
         consumer.join(10_000)
         assertTrue(sawStop)
         assertEquals(2 * perProducer, accepted.get() + droppedFull.get() + droppedGated.get())
-        assertEquals("команды не теряются", postedCmds.get(), consumedCmds)
+        assertEquals("commands are not lost", postedCmds.get(), consumedCmds)
         // accepted frames either arrived or were displaced by a later IDR
         assertTrue(consumedFrames.size <= accepted.get())
         assertTrue(consumedFrames.isNotEmpty())

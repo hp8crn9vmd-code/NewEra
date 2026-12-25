@@ -50,10 +50,10 @@ object SpsVui {
         val timing: String?, val hrd: Boolean, val reorder: Int?, val maxDecBuf: Int?,
     ) {
         override fun toString(): String = "profile $profile level $level, POC type $pocType, max_num_ref_frames $maxRef, " +
-            if (!vui) "VUI нет" else "VUI: " + listOfNotNull(
+            if (!vui) "no VUI" else "VUI: " + listOfNotNull(
                 timing?.let { "timing $it" },
                 if (hrd) "HRD" else null,
-                if (reorder != null) "max_num_reorder_frames $reorder, max_dec_frame_buffering $maxDecBuf" else "bitstream_restriction нет",
+                if (reorder != null) "max_num_reorder_frames $reorder, max_dec_frame_buffering $maxDecBuf" else "no bitstream_restriction",
             ).joinToString(", ")
     }
 
@@ -61,7 +61,7 @@ object SpsVui {
 
     /** nal - SPS without the start code. */
     fun parse(nal: ByteArray): Info {
-        require(nal.isNotEmpty() && nal[0].toInt() and 0x1F == 7) { "не SPS" }
+        require(nal.isNotEmpty() && nal[0].toInt() and 0x1F == 7) { "not an SPS" }
         val rbsp = SpsCrop.removeEmulationPrevention(nal)
         val r = IdrSplice.Bits(rbsp)
         try {
@@ -125,7 +125,7 @@ object SpsVui {
             }
             return Info(profile, level, pocType, maxRef, true, timing, nalHrd || vclHrd, reorder, dec)
         } catch (e: IndexOutOfBoundsException) {
-            throw IllegalArgumentException("SPS обрывается на бите ${r.pos}")
+            throw IllegalArgumentException("the SPS breaks off at bit ${r.pos}")
         }
     }
 

@@ -164,7 +164,7 @@ class HotspotBeacon(
             val was = known.orEmpty()
             for (k in keys - was) WLog.ev("net", "iface-up", "iface" to k)
             for (k in was - keys) WLog.ev("net", "iface-down", "iface" to k)
-            if (keys.isEmpty()) WLog.ev("net", "no-lan", "hint" to "хотспот выключен или нет подходящего интерфейса")
+            if (keys.isEmpty()) WLog.ev("net", "no-lan", "hint" to "the hotspot is off or there is no suitable interface")
             known = keys
             try {
                 onIfaces(list)

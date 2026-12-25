@@ -505,8 +505,8 @@ class DevScreen(host: MainActivity) : Screen(host) {
     }
 
     private companion object {
-        val ERR_RE = Regex("ERROR|ОШИБКА|FAIL|упал|Exception")
-        val WARN_RE = Regex("ОТКАТ|потерян|не пришёл|недоступен|не вышло|!!!|не удалось|отброшен")
-        val OK_RE = Regex("\\bOK\\b|загружен|подключена|первый IDR|успеш")
+        val ERR_RE = Regex("ERROR|FAIL|failed|failure|Exception")
+        val WARN_RE = Regex("FELL BACK|falling back|lost|did not arrive|unavailable|!!!|could not|dropped")
+        val OK_RE = Regex("\\bOK\\b|\\bloaded\\b|(?<!not )\\bconnected\\b|first IDR|session established")
     }
 }

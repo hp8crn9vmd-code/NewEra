@@ -29,14 +29,14 @@ object AapFraming {
     fun hasTotalSize(flags: Int) = (flags and (FLAG_FIRST or FLAG_LAST)) == FLAG_FIRST
 
     fun buildFrame(chan: Int, flags: Int, body: ByteArray, total: Int? = null): ByteArray {
-        require(body.size <= MAX_BODY) { "тело кадра ${body.size} Б не лезет в 16 бит" }
+        require(body.size <= MAX_BODY) { "a frame body of ${body.size} B does not fit into 16 bits" }
         val out = ByteArrayOutputStream(body.size + 8)
         out.write(chan)
         out.write(flags)
         out.write(body.size ushr 8)
         out.write(body.size and 0xFF)
         if (hasTotalSize(flags)) {
-            requireNotNull(total) { "FIRST-фрагменту нужен total" }
+            requireNotNull(total) { "a FIRST fragment needs total" }
             out.write(total ushr 24)
             out.write(total ushr 16)
             out.write(total ushr 8)
@@ -143,20 +143,20 @@ object AapFraming {
             val last = (flags and FLAG_LAST) != 0
             if (first && last) {
                 if (runs.containsKey(chan)) {
-                    warn("ch$chan: bulk-кадр при открытой серии фрагментов, серия сброшена")
+                    warn("ch$chan: a bulk frame while a fragment series is open, the series is dropped")
                     drop(chan)
                 }
                 return plaintext
             }
             if (first) {
-                if (runs.containsKey(chan)) warn("ch$chan: FIRST при открытой серии, старая сброшена")
+                if (runs.containsKey(chan)) warn("ch$chan: FIRST while a series is open, the old one is dropped")
                 runs[chan] = ByteArrayOutputStream().also { it.write(plaintext) }
                 totals[chan] = total
                 return null
             }
             val run = runs[chan]
             if (run == null) {
-                warn("ch$chan: ${if (last) "LAST" else "MIDDLE"} без FIRST, отброшен")
+                warn("ch$chan: ${if (last) "LAST" else "MIDDLE"} without FIRST, dropped")
                 return null
             }
             run.write(plaintext)
@@ -164,7 +164,7 @@ object AapFraming {
             val declared = totals[chan]
             drop(chan)
             val res = run.toByteArray()
-            if (declared != null && declared != res.size) warn("ch$chan: склеено ${res.size} Б, а FIRST заявил $declared Б")
+            if (declared != null && declared != res.size) warn("ch$chan: joined ${res.size} B, but FIRST declared $declared B")
             return res
         }
 

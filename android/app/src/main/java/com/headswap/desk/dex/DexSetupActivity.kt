@@ -33,6 +33,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import com.headswap.desk.AppLocale
 import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
@@ -470,6 +471,7 @@ open class DexSetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
+        AppLocale.dropOldChoice(this)
         prefs = DexPrefs(this)
         completeInitialSetupIfReady()
         launchInitialSetup = savedInstanceState == null && prefs.initialSetupAutoPending &&

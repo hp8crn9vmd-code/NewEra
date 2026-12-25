@@ -38,13 +38,13 @@ object SpsCrop {
         val p = parseInternal(nal)
         val i = p.info
         if (addL % i.unitX != 0 || addR % i.unitX != 0 || addT % i.unitY != 0 || addB % i.unitY != 0)
-            throw SpsException("поля $addL,$addR,$addT,$addB не кратны единице кропа ${i.unitX}x${i.unitY}")
+            throw SpsException("margins $addL,$addR,$addT,$addB are not a multiple of the crop unit ${i.unitX}x${i.unitY}")
         val after = i.copy(left = i.left + addL, right = i.right + addR, top = i.top + addT, bottom = i.bottom + addB)
-        if (after.visibleW < 16 || after.visibleH < 16) throw SpsException("после кропа ничего не остаётся: $after")
+        if (after.visibleW < 16 || after.visibleH < 16) throw SpsException("nothing is left after the crop: $after")
 
         val r = BitReader(p.rbsp)
-        val stop = r.lastOneBit() ?: throw SpsException("нет rbsp_stop_bit")
-        if (stop < p.afterCropPos) throw SpsException("rbsp_stop_bit внутри полей кропа")
+        val stop = r.lastOneBit() ?: throw SpsException("no rbsp_stop_bit")
+        if (stop < p.afterCropPos) throw SpsException("rbsp_stop_bit is inside the crop fields")
         val w = BitWriter()
         w.copy(p.rbsp, 0, p.cropFlagPos)
         w.bit(1)
@@ -66,8 +66,8 @@ object SpsCrop {
         val p = parseInternal(nal)
         val r = BitReader(p.rbsp)
         if (r.bitAt(p.cropFlagPos) == 0) return nal
-        val stop = r.lastOneBit() ?: throw SpsException("нет rbsp_stop_bit")
-        if (stop < p.afterCropPos) throw SpsException("rbsp_stop_bit внутри полей кропа")
+        val stop = r.lastOneBit() ?: throw SpsException("no rbsp_stop_bit")
+        if (stop < p.afterCropPos) throw SpsException("rbsp_stop_bit is inside the crop fields")
         val w = BitWriter()
         w.copy(p.rbsp, 0, p.cropFlagPos)
         w.bit(0)
@@ -102,8 +102,8 @@ object SpsCrop {
     }
 
     private fun parseInternal(nal: ByteArray): Parsed {
-        if (nal.size < 4) throw SpsException("SPS короче 4 байт")
-        if (nal[0].toInt() and 0x1F != 7) throw SpsException("NAL типа ${nal[0].toInt() and 0x1F}, не SPS")
+        if (nal.size < 4) throw SpsException("the SPS is shorter than 4 bytes")
+        if (nal[0].toInt() and 0x1F != 7) throw SpsException("NAL type ${nal[0].toInt() and 0x1F}, not an SPS")
         val rbsp = removeEmulationPrevention(nal)
         val r = BitReader(rbsp)
         try {
@@ -154,7 +154,7 @@ object SpsCrop {
             val info = Info(codedW, codedH, c[0] * unitX, c[1] * unitX, c[2] * unitY, c[3] * unitY, unitX, unitY)
             return Parsed(rbsp, cropFlagPos, afterCropPos, info)
         } catch (e: IndexOutOfBoundsException) {
-            throw SpsException("SPS обрывается на бите ${r.pos} из ${rbsp.size * 8}")
+            throw SpsException("the SPS breaks off at bit ${r.pos} of ${rbsp.size * 8}")
         }
     }
 
@@ -218,7 +218,7 @@ object SpsCrop {
         fun ue(): Int {
             var zeros = 0
             while (bitAt(pos++) == 0) {
-                if (++zeros > 31) throw SpsException("Exp-Golomb длиннее 32 бит")
+                if (++zeros > 31) throw SpsException("Exp-Golomb is longer than 32 bits")
             }
             return ((1L shl zeros) - 1 + u(zeros)).toInt()
         }

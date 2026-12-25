@@ -167,7 +167,7 @@ class IdrSpliceTest {
         val r = IdrSplice.buildIdr(flat, sps, pps, 0)
         assertEquals(w * h / 256 - 1, r.i16)                    // the first macroblock has no neighbors: DC = 128, not 77
         assertEquals(1, r.pcm)
-        assertTrue("${r.nal.size} Б", r.nal.size < 500)
+        assertTrue("${r.nal.size} B", r.nal.size < 500)
         val noise = java.util.Random(1)
         val rough = IdrSplice.Picture(w, h, ByteArray(w * h).also { noise.nextBytes(it) }, ByteArray(w * h / 4).also { noise.nextBytes(it) }, ByteArray(w * h / 4).also { noise.nextBytes(it) })
         val r2 = IdrSplice.buildIdr(rough, sps, pps, 0)
@@ -213,11 +213,11 @@ class IdrSpliceTest {
         assertEquals(-1, IdrBuilder(null, 1).build(sp.prepare()!!, pic).qp)       // lossless fits into 300 KB
         val job = sp.prepare()!!
         val atStart = IdrIntra.encode(pic, job.sps, job.pps, job.idrPicId, IdrBuilder.START_QP, 1, null).slices.sumOf { it.size + 4 }
-        assertTrue("$atStart Б", atStart > 600)
+        assertTrue("$atStart B", atStart > 600)
         val tight = IdrBuilder(null, 1, 600)
         val r = tight.build(job, pic)
         assertTrue("QP ${r.qp}", r.qp > IdrBuilder.START_QP)
-        assertTrue("${r.nal.size} Б при QP ${r.qp}, на старте $atStart Б", r.nal.size < atStart)
+        assertTrue("${r.nal.size} B at QP ${r.qp}, at the start $atStart B", r.nal.size < atStart)
         assertEquals(r.qp, tight.qp)                            // the next frame starts with the same QP
     }
 
@@ -228,7 +228,7 @@ class IdrSpliceTest {
         val sps = IdrSplice.parseSps(hex("6742c00adb11ec0440000003004000000f03c489b8"))
         assertEquals(2, sps.maxRef)
         assertNotNull(IdrSplice.unsupported(sps, IdrSplice.parsePps(hex("68ca83cb20"))))
-        assertEquals("кадров AA ещё не было", sp.blocker())
+        assertEquals("there have been no AA frames yet", sp.blocker())
     }
 }
 
@@ -293,7 +293,7 @@ class IdrSpliceBridgeTest {
         startWith(4)
         assertEquals(4, link.sent.size)
         assertEquals(listOf(1L, 2L, 3L, 4L), dec.fed)
-        assertTrue(logs.toString(), logs.any { it.contains("свой IDR: включён") })
+        assertTrue(logs.toString(), logs.any { it.contains("own IDR: on") })
         passed(4)
         now = 1990
         core.onFrame(aus[4], 4)                                 // not yet time
@@ -310,7 +310,7 @@ class IdrSpliceBridgeTest {
         assertFalse(aus[6].contentEquals(link.sent[6]))         // frame_num is shifted
         assertEquals(listOf(1, 1), SpliceAssets.nalTypes(link.sent[6]))
         assertEquals(7, dec.fed.size)
-        assertTrue(logs.toString(), logs.any { it.contains("свой IDR #1") && it.contains("кадры AA ждали") })
+        assertTrue(logs.toString(), logs.any { it.contains("own IDR #1") && it.contains("AA frames waited") })
         // the next one - after 2 s, bare
         passed(7)
         now = 3990
@@ -339,7 +339,7 @@ class IdrSpliceBridgeTest {
         assertEquals(4, link.sent.size)                         // the stale IDR did not go out
         assertArrayEquals(aus[3], link.sent.last())             // and frame_num is not shifted
         now = 32_000; core.tick()
-        assertTrue(logs.toString(), logs.any { it.contains("за 30 с") && it.contains("устарел (AA прислал кадр) 1") })
+        assertTrue(logs.toString(), logs.any { it.contains("in 30 s") && it.contains("stale (AA sent a frame) 1") })
     }
 
     /** A build longer than the ceiling: AA frames go out as is, the finished IDR is discarded. */
@@ -375,7 +375,7 @@ class IdrSpliceBridgeTest {
         now += 2000; core.tick()                                // the screen is still static: the same frame again
         assertEquals(5, link.sent.size)
         assertEquals(requests, core.keyframeRequests)            // the repeat IDR from AA (h529) was not needed
-        assertTrue(logs.toString(), logs.any { it.contains("от AA не нужен") })
+        assertTrue(logs.toString(), logs.any { it.contains("from AA is needed") })
         core.onFrame(aus[3], 3)
         assertEquals(6, link.sent.size)
         assertEquals(listOf(1, 1), SpliceAssets.nalTypes(link.sent.last()))
@@ -393,7 +393,7 @@ class IdrSpliceBridgeTest {
         core.onFrame(aus[4], 4)
         decoded(5)
         assertEquals(listOf(7, 8, 5), SpliceAssets.nalTypes(link.sent.last()))
-        assertTrue(logs.toString(), logs.any { it.contains("ГУ была без IDR") })
+        assertTrue(logs.toString(), logs.any { it.contains("the HU had no IDR") })
         core.onFrame(aus[5], 5)
         assertEquals(listOf(1, 1), SpliceAssets.nalTypes(link.sent.last()))
         now += 1000; core.tick()
@@ -414,7 +414,7 @@ class IdrSpliceBridgeTest {
         now += 400; core.tick()
         assertEquals(6, link.sent.size)
         assertArrayEquals(aus[5], link.sent.last())              // there was no IDR of ours: frames as is
-        assertTrue(logs.toString(), logs.any { it.contains("не пришла из декодера") })
+        assertTrue(logs.toString(), logs.any { it.contains("did not arrive from the decoder") })
     }
 
     /**
@@ -425,9 +425,9 @@ class IdrSpliceBridgeTest {
     fun unavailablePictureDisablesSpliceAndKeepsAaKick() {
         startWith(3)
         val requests = core.keyframeRequests
-        core.onRefUnavailable("вывод декодера 1920x1080 не покрывает кодированный кадр 1920x1088")
+        core.onRefUnavailable("decoder output 1920x1080 does not cover the coded frame 1920x1088")
         assertTrue(dec.stopped)
-        assertTrue(logs.toString(), logs.any { it.contains("выключен до конца AA-сессии") })
+        assertTrue(logs.toString(), logs.any { it.contains("off until the end of the AA session") })
         passed(3)
         now += 2000
         core.onFrame(aus[3], 3)
@@ -458,8 +458,8 @@ class IdrSpliceBridgeTest {
             k++
             now += 400; core.tick()
         }
-        assertTrue(logs.toString(), logs.any { it.contains("пауза ${AaBridgeCore.SPLICE_BACKOFF_MS} мс, потом снова") })
-        assertFalse(logs.toString(), logs.any { it.contains("выключен до конца AA-сессии") })
+        assertTrue(logs.toString(), logs.any { it.contains("a pause of ${AaBridgeCore.SPLICE_BACKOFF_MS} ms, then again") })
+        assertFalse(logs.toString(), logs.any { it.contains("off until the end of the AA session") })
         assertFalse(dec.stopped)
         assertFalse(core.spliceWorks)                           // h529 and h295 are the safety net during the pause
         // the pause: frames are not held, no own IDR is tried
@@ -498,9 +498,9 @@ class IdrSpliceBridgeTest {
             }
             now += AaBridgeCore.SPLICE_BACKOFF_MS
         }
-        assertEquals(2, logs.count { it.contains("потом снова") })
-        assertTrue(logs.toString(), logs.last { it.contains("потом снова") }.contains("пауз за сессию 2"))
-        assertFalse(logs.toString(), logs.any { it.contains("выключен до конца AA-сессии") })
+        assertEquals(2, logs.count { it.contains("then again") })
+        assertTrue(logs.toString(), logs.last { it.contains("then again") }.contains("pauses in this session 2"))
+        assertFalse(logs.toString(), logs.any { it.contains("off until the end of the AA session") })
     }
 
     /**
@@ -523,16 +523,16 @@ class IdrSpliceBridgeTest {
             now += 1000
             core.onFrame(aus[k], k.toLong()); k++
             core.tick()
-            assertFalse(logs.toString(), logs.any { it.contains("декодер встал") })
+            assertFalse(logs.toString(), logs.any { it.contains("the decoder has stalled") })
         }
         assertFalse(dec.stopped)
         now += 1000
         core.onFrame(aus[k], k.toLong()); k++
         core.tick()
-        assertTrue(logs.toString(), logs.any { it.contains("декодер встал") && it.contains("перезапускаю") })
+        assertTrue(logs.toString(), logs.any { it.contains("the decoder has stalled") && it.contains("restarting it") })
         assertTrue(dec.stopped)
         assertFalse(core.spliceWorks)
-        assertFalse(logs.toString(), logs.any { it.contains("выключен до конца AA-сессии") })
+        assertFalse(logs.toString(), logs.any { it.contains("off until the end of the AA session") })
         assertEquals(1, factoryCalls)
         // the next AA frame: a new decoder, and CODEC_CONFIG into it
         now += 1000
@@ -544,7 +544,7 @@ class IdrSpliceBridgeTest {
         repeat(2) {
             now += 2000; core.tick()
         }
-        assertEquals(1, logs.count { it.contains("декодер встал") })
+        assertEquals(1, logs.count { it.contains("the decoder has stalled") })
         assertEquals(2, factoryCalls)
         decoded(k.toLong())                                     // got the IDR, delivered a picture
         assertTrue(core.spliceWorks)
@@ -560,7 +560,7 @@ class IdrSpliceBridgeTest {
         repeat(12) {
             now += 1000; core.tick()
         }
-        assertFalse(logs.toString(), logs.any { it.contains("декодер встал") })
+        assertFalse(logs.toString(), logs.any { it.contains("the decoder has stalled") })
         assertFalse(dec.stopped)
     }
 

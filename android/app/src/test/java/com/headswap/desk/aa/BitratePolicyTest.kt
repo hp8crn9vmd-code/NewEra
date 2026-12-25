@@ -46,12 +46,12 @@ class BitratePolicyTest {
             val r = Run(BitratePolicy(ceiling), 210.0 * 1024, step)
             r.run(30_000)
             val at30 = r.policy.current
-            assertTrue("за 30 с битрейт $at30 (шаг $step мс)", at30 in 1_200_000..1_700_000)
+            assertTrue("in 30 s the bitrate is $at30 (step $step ms)", at30 in 1_200_000..1_700_000)
             r.run(150_000)
             val tail = r.history.filter { it.first > 30_000 }.map { it.second }
             val mean = tail.average()
-            assertTrue("минимум ${tail.min()} при среднем $mean (шаг $step мс)", tail.min() >= mean * 0.8)
-            assertTrue("максимум ${tail.max()} при среднем $mean (шаг $step мс)", tail.max() <= mean * 1.2)
+            assertTrue("minimum ${tail.min()} with an average of $mean (step $step ms)", tail.min() >= mean * 0.8)
+            assertTrue("maximum ${tail.max()} with an average of $mean (step $step ms)", tail.max() <= mean * 1.2)
             assertTrue(tail.min() >= BitratePolicy.FLOOR_BPS)
         }
     }
@@ -71,7 +71,7 @@ class BitratePolicyTest {
         val p = BitratePolicy(3_500_000)
         val r = Run(p, 500.0 * 1000, spikeAtMs = 5_000, spikeBytes = 160.0 * 1000)
         r.run(30_000)
-        assertTrue("сырой бэклог ${r.maxRawMs} мс должен был перешагнуть 300", r.maxRawMs > 300)
+        assertTrue("the raw backlog of ${r.maxRawMs} ms should have crossed 300", r.maxRawMs > 300)
         assertTrue(r.changes.isEmpty())
         assertEquals(3_500_000, p.current)
     }

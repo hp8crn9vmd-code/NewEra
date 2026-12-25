@@ -51,12 +51,12 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
     }
 
     override fun feedConfig(annexB: ByteArray) {
-        if (!queue.offer(Item.Config(annexB))) lose("очередь полна на CODEC_CONFIG")
+        if (!queue.offer(Item.Config(annexB))) lose("the queue is full on CODEC_CONFIG")
     }
 
     override fun feed(annexB: ByteArray, seq: Long) {
         if (!running) return
-        if (!queue.offer(Item.Frame(annexB, seq))) lose("очередь полна (декодер не успевает)")
+        if (!queue.offer(Item.Frame(annexB, seq))) lose("the queue is full (the decoder cannot keep up)")
     }
 
     override fun stop() {
@@ -69,7 +69,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
     private fun lose(why: String) {
         queue.clear()
         queue.offer(Item.Frame(LOST, -1))
-        log("свой IDR: декодер опорных картинок потерял кадр ($why), жду IDR от AA")
+        log("own IDR: the reference picture decoder lost a frame ($why), waiting for an IDR from AA")
     }
 
     private fun loop() {
@@ -85,7 +85,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
                 drain(info)
             }
         } catch (e: Exception) {
-            log("свой IDR: !!!!!! нить декодера: ${e.javaClass.simpleName}: ${e.message}")
+            log("own IDR: !!!!!! decoder thread: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             release()
         }
@@ -129,15 +129,15 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         val waitedMs = (System.nanoTime() - t0) / 1_000_000
         if (idx < 0) {
             needIdr = true
-            log("свой IDR: нет входного буфера декодера $waitedMs мс, жду IDR от AA")
+            log("own IDR: no decoder input buffer for $waitedMs ms, waiting for an IDR from AA")
             return
         }
-        if (waitedMs >= INPUT_SLOW_LOG_MS) log("свой IDR: входной буфер декодера ждали $waitedMs мс")
+        if (waitedMs >= INPUT_SLOW_LOG_MS) log("own IDR: waited $waitedMs ms for a decoder input buffer")
         val buf = c.getInputBuffer(idx)!!
         if (data.size > buf.capacity()) {
             c.queueInputBuffer(idx, 0, 0, 0, 0)
             needIdr = true
-            log("свой IDR: кадр ${data.size} Б больше входного буфера ${buf.capacity()} Б, жду IDR от AA")
+            log("own IDR: a frame of ${data.size} B is larger than the input buffer of ${buf.capacity()} B, waiting for an IDR from AA")
             return
         }
         buf.clear()
@@ -153,7 +153,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         try {
             SpsCrop.uncrop(sps)
         } catch (e: SpsCrop.SpsException) {
-            log("свой IDR: кроп из SPS не снят (${e.message})")
+            log("own IDR: the crop was not removed from the SPS (${e.message})")
             sps
         }
     }
@@ -164,7 +164,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         val info = try {
             IdrSplice.parseSps(nal)
         } catch (e: RuntimeException) {
-            log("свой IDR: SPS не разобран (${e.message})")
+            log("own IDR: SPS not parsed (${e.message})")
             return false
         }
         codedW = info.codedW
@@ -191,15 +191,15 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             formatLogged = false
             val vendor = if (Build.VERSION.SDK_INT >= 31) {
                 try {
-                    c.supportedVendorParameters.filter { it in QTI_LOW_LATENCY }.ifEmpty { listOf("нет") }.joinToString()
+                    c.supportedVendorParameters.filter { it in QTI_LOW_LATENCY }.ifEmpty { listOf("none") }.joinToString()
                 } catch (_: Exception) {
                     "?"
                 }
             } else "?"
-            log("свой IDR: декодер опорных картинок ${c.name} ${codedW}x$codedH, низкая задержка Qualcomm: $vendor")
+            log("own IDR: reference picture decoder ${c.name} ${codedW}x$codedH, Qualcomm low latency: $vendor")
             true
         } catch (e: Exception) {
-            log("свой IDR: !!!!!! декодер не создан: ${e.javaClass.simpleName}: ${e.message}")
+            log("own IDR: !!!!!! decoder not created: ${e.javaClass.simpleName}: ${e.message}")
             false
         }
     }
@@ -209,7 +209,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         while (true) {
             val idx = c.dequeueOutputBuffer(info, 0)
             if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                if (!formatLogged) log("свой IDR: формат вывода декодера ${c.outputFormat}")
+                if (!formatLogged) log("own IDR: decoder output format ${c.outputFormat}")
                 formatLogged = true
                 continue
             }
@@ -241,7 +241,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             // decoder is no longer needed
             failed = true
             running = false
-            sink.onRefUnavailable("вывод декодера ${img.width}x${img.height} (format ${img.format}) не покрывает кодированный кадр ${codedW}x$codedH")
+            sink.onRefUnavailable("decoder output ${img.width}x${img.height} (format ${img.format}) does not cover the coded frame ${codedW}x$codedH")
             return null
         }
         return p

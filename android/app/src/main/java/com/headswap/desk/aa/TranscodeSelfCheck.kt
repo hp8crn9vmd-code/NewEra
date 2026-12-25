@@ -59,18 +59,18 @@ object TranscodeSelfCheck {
         val dir = ctx.getExternalFilesDir(null) ?: ctx.filesDir
         val file = dir.listFiles { f -> f.name.startsWith("aa-") && f.name.endsWith(".h264") }?.maxByOrNull { it.length() }
         if (file == null) {
-            AppLog.i("transcode_test: в $dir нет aa-*.h264")
+            AppLog.i("transcode_test: no aa-*.h264 in $dir")
             return
         }
         val (cfg, aus) = H264Stream.split(file.readBytes())
-        AppLog.i("transcode_test: файл ${file.name} ${file.length() / 1024} КиБ, access unit-ов ${aus.size} (IDR ${aus.count { it.idr }}), config ${cfg?.size ?: 0} Б")
+        AppLog.i("transcode_test: file ${file.name} ${file.length() / 1024} KiB, access units ${aus.size} (IDR ${aus.count { it.idr }}), config ${cfg?.size ?: 0} B")
         if (cfg == null || aus.isEmpty()) {
-            AppLog.i("transcode_test: нет SPS/PPS или кадров")
+            AppLog.i("transcode_test: no SPS/PPS or no frames")
             return
         }
         val firstIdr = aus.indexOfFirst { it.idr }
         if (firstIdr < 0) {
-            AppLog.i("transcode_test: в файле нет IDR")
+            AppLog.i("transcode_test: the file has no IDR")
             return
         }
 
@@ -80,7 +80,7 @@ object TranscodeSelfCheck {
         val burst = Regex("""\bburst\b""").containsMatchIn(tuning)
         val tcTuning = tuning.replace(Regex("""\s*\b(?:slowout|resetevery)=\d+|\s*\bburst\b"""), "").trim()
         if (slowOutMs > 0 || resetEveryMs > 0 || burst) {
-            AppLog.i("transcode_test: режим: slowout=$slowOutMs мс, resetevery=$resetEveryMs мс, burst=$burst; в транскодер tuning='$tcTuning'")
+            AppLog.i("transcode_test: mode: slowout=$slowOutMs ms, resetevery=$resetEveryMs ms, burst=$burst; the transcoder gets tuning='$tcTuning'")
         }
 
         // encoder output as it goes to the HU (SPS/PPS glued only to the first IDR, as in AaBridge.onEncoderFrame):
@@ -128,13 +128,13 @@ object TranscodeSelfCheck {
 
             override fun onTranscodeError(msg: String) {
                 errors++
-                AppLog.i("transcode_test: ОШИБКА $msg")
+                AppLog.i("transcode_test: ERROR $msg")
             }
 
             override fun onNeedAaKeyFrame() {
                 gotIdr = false
                 needKeys.incrementAndGet()
-                AppLog.i("transcode_test: декодер потерял кадр")
+                AppLog.i("transcode_test: the decoder lost a frame")
             }
         }
 
@@ -145,30 +145,30 @@ object TranscodeSelfCheck {
                 override fun onConfig(csd: ByteArray) {}
                 override fun onFrame(data: ByteArray, key: Boolean) {}
                 override fun onError(msg: String, t: Throwable?) {
-                    AppLog.e("transcode_test: ОШИБКА заглушки $msg", t)
+                    AppLog.e("transcode_test: placeholder ERROR $msg", t)
                 }
             }, brandArtwork = com.headswap.desk.BrandArtwork.bitmap(ctx.resources)).also {
-                it.banner = "test"; it.start(); AppLog.i("transcode_test: заглушка ${it.encoderName} запущена")
+                it.banner = "test"; it.start(); AppLog.i("transcode_test: placeholder ${it.encoderName} started")
             }
         } catch (e: Exception) {
-            AppLog.e("transcode_test: заглушка не создана", e)
+            AppLog.e("transcode_test: placeholder not created", e)
             null
         } else null
         if (tuning.contains("phonly")) {
             Thread.sleep(TOTAL_MS)
-            ph?.let { AppLog.i("transcode_test: только заглушка, отрисовала ${it.framesRendered} кадров"); it.stop() }
+            ph?.let { AppLog.i("transcode_test: placeholder only, it drew ${it.framesRendered} frames"); it.stop() }
             return
         }
         val t = try {
             AaTranscoder(1280, 720, 30, 4_000_000, out, { AppLog.i("transcode_test: $it") }, tcTuning).also { it.start() }
         } catch (e: Exception) {
-            AppLog.e("transcode_test: транскодер не создан", e)
+            AppLog.e("transcode_test: transcoder not created", e)
             return
         }
         var dropSum = 0L                                // "lost" from statsLine (the windows are reset on every call)
         fun stats(): String {
             val s = t.statsLine()
-            dropSum += Regex("""потеряно (\d+)""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            dropSum += Regex("""lost (\d+)""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
             return s
         }
         t.feedConfig(cfg)
@@ -199,7 +199,7 @@ object TranscodeSelfCheck {
                     if (silent > SILENCE_MS && !out.silentReported) {
                         out.silentReported = true
                         silentEpisodes.incrementAndGet()
-                        AppLog.i("transcode_test: !!!!!! выход энкодера молчит ${silent / 1000.0} с")
+                        AppLog.i("transcode_test: !!!!!! encoder output silent for ${silent / 1000.0} s")
                     }
                     if (silent > SILENCE_MS && silent > maxSilentMs.get()) maxSilentMs.set(silent)
                 }
@@ -227,14 +227,14 @@ object TranscodeSelfCheck {
             if (fed == PAUSE_AT_FRAME && pauseStartMs < 0 && !tuning.contains("nopause")) {
                 pauseStartMs = SystemClock.elapsedRealtime()
                 out.pauseStartFrames = out.frames.get()
-                AppLog.i("transcode_test: пауза входа ${PAUSE_MS / 1000} с (кадров на выходе до паузы ${out.pauseStartFrames})")
+                AppLog.i("transcode_test: input pause ${PAUSE_MS / 1000} s (output frames before the pause ${out.pauseStartFrames})")
                 inPause.set(true)
                 Thread.sleep(PAUSE_MS)
                 val pauseEnd = SystemClock.elapsedRealtime()
                 pauseEndMs.set(pauseEnd)
                 inPause.set(false)
                 out.pauseEndFrames = out.frames.get()
-                AppLog.i("transcode_test: пауза кончилась: за ${(pauseEnd - pauseStartMs) / 1000.0} с энкодер выдал ${out.pauseEndFrames - out.pauseStartFrames} кадров = %.1f fps".format((out.pauseEndFrames - out.pauseStartFrames) * 1000.0 / (pauseEnd - pauseStartMs)))
+                AppLog.i("transcode_test: the pause is over: in ${(pauseEnd - pauseStartMs) / 1000.0} s the encoder produced ${out.pauseEndFrames - out.pauseStartFrames} frames = %.1f fps".format((out.pauseEndFrames - out.pauseStartFrames) * 1000.0 / (pauseEnd - pauseStartMs)))
             }
             val gen = resetGen.get()
             if (gen != seenGen) {                       // there was a reset: no P until the nearest IDR from the file
@@ -277,8 +277,8 @@ object TranscodeSelfCheck {
         AppLog.i("transcode_test: ${stats()}")
         val frames = out.frames.get()
         AppLog.i(
-            "transcode_test ИТОГ: вход AA=$fed кадров, на выходе энкодера=$frames кадров (ключевых ${out.keys.get()}), %.1f fps за %.1f с, ".format(frames * 1000.0 / totalMs, totalMs / 1000.0) +
-                "декодировано=${t.totalDecoded.get()}, первые NAL выхода (SPS+PPS склеены с первым кадром)=${out.firstNals}, ошибок=${out.errors}, энкодер=${t.encoderName}"
+            "transcode_test SUMMARY: AA input=$fed frames, encoder output=$frames frames (key ${out.keys.get()}), %.1f fps in %.1f s, ".format(frames * 1000.0 / totalMs, totalMs / 1000.0) +
+                "decoded=${t.totalDecoded.get()}, first output NALs (SPS+PPS joined with the first frame)=${out.firstNals}, errors=${out.errors}, encoder=${t.encoderName}"
         )
         active.set(false)
         watch.interrupt()
@@ -289,19 +289,19 @@ object TranscodeSelfCheck {
         } catch (_: InterruptedException) {
         }
         AppLog.i(
-            "transcode_test ИТОГ2: вход=$fed (P пропущено до IDR $skippedP), выход=$frames, потеряно транскодером=$dropSum, запросов IDR (onNeedAaKeyFrame)=${out.needKeys.get()}, " +
-                "макс. разрыв между кадрами выхода=${out.maxGapMs} мс, эпизодов молчания>${SILENCE_MS / 1000} с=${silentEpisodes.get()}" +
-                (if (silentEpisodes.get() > 0) " (!!!!!! макс. ${maxSilentMs.get() / 1000.0} с)" else "") + ", reset-ов=${resets.get()}"
+            "transcode_test SUMMARY2: input=$fed (P skipped until an IDR $skippedP), output=$frames, lost by the transcoder=$dropSum, IDR requests (onNeedAaKeyFrame)=${out.needKeys.get()}, " +
+                "max gap between output frames=${out.maxGapMs} ms, episodes of silence>${SILENCE_MS / 1000} s=${silentEpisodes.get()}" +
+                (if (silentEpisodes.get() > 0) " (!!!!!! max ${maxSilentMs.get() / 1000.0} s)" else "") + ", resets=${resets.get()}"
         )
         t.stop()
         synchronized(dump) { dump.close() }
-        AppLog.i("transcode_test: выход энкодера записан в ${File(dir, "enc-out.h264")}")
+        AppLog.i("transcode_test: encoder output written to ${File(dir, "enc-out.h264")}")
         Thread.sleep(THREAD_CHECK_DELAY_MS)
         val leaked = Thread.getAllStackTraces().keys
             .filter { it.isAlive && (it.name.startsWith("aa-trans-") || it.name.startsWith("aa-gl-relay")) }
             .map { it.name }
-        if (leaked.isEmpty()) AppLog.i("transcode_test: нити aa-trans-*/aa-gl-relay завершились")
-        else AppLog.i("transcode_test: !!!!!! нити не завершились: ${leaked.joinToString(", ")}")
-        ph?.let { AppLog.i("transcode_test: заглушка отрисовала ${it.framesRendered} кадров"); it.stop() }
+        if (leaked.isEmpty()) AppLog.i("transcode_test: the aa-trans-*/aa-gl-relay threads have finished")
+        else AppLog.i("transcode_test: !!!!!! threads have not finished: ${leaked.joinToString(", ")}")
+        ph?.let { AppLog.i("transcode_test: the placeholder drew ${it.framesRendered} frames"); it.stop() }
     }
 }

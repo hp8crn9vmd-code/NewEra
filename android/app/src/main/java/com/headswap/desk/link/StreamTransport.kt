@@ -138,7 +138,7 @@ class StreamTransport(
                 val n = endpointIo { input.read(buf) }
                 if (n < 0) {
                     usbEndpointLost = caps.nativeDetach
-                    if (!closed.get()) onClosed("EOF чтения (ГУ отключилось)")
+                    if (!closed.get()) onClosed("read EOF (the HU disconnected)")
                     return
                 }
                 lastRxMs = clock()
@@ -150,13 +150,13 @@ class StreamTransport(
                     parser.feed(buf, 0, n) { chan, inner -> assembler.feed(chan, inner, sink) }
                 } catch (e: ProtocolDesync) {
                     desync = true
-                    AppLog.e("РАССИНХРОН потока: ${e.message}; дальше только счётчик прочитанных байт")
+                    AppLog.e("STREAM OUT OF SYNC: ${e.message}; from now on only the read bytes are counted")
                 }
             }
         } catch (e: Exception) {
             if (!closed.get()) {
-                AppLog.e("ошибка чтения", e)
-                onClosed("ошибка чтения: ${e.message}")
+                AppLog.e("read error", e)
+                onClosed("read error: ${e.message}")
             }
         }
     }
@@ -199,8 +199,8 @@ class StreamTransport(
         } catch (_: InterruptedException) {
         } catch (e: Exception) {
             if (!closed.get()) {
-                AppLog.e("ошибка записи", e)
-                onClosed("ошибка записи: ${e.message}")
+                AppLog.e("write error", e)
+                onClosed("write error: ${e.message}")
             }
         }
     }

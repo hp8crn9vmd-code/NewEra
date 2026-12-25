@@ -64,7 +64,7 @@ object AapCerts {
 
     fun parsePrivateKey(pem: String): PrivateKey {
         val pkcs8 = pemBody(pem, "PRIVATE KEY") ?: pemBody(pem, "RSA PRIVATE KEY")?.let { pkcs1ToPkcs8(it) }
-            ?: throw IllegalArgumentException("в key.pem нет PRIVATE KEY / RSA PRIVATE KEY")
+            ?: throw IllegalArgumentException("key.pem has no PRIVATE KEY / RSA PRIVATE KEY")
         return KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(pkcs8))
     }
 
@@ -73,7 +73,7 @@ object AapCerts {
 
     /** Loads one set; throws if the certificate/key could not be parsed. */
     fun load(opener: (String) -> InputStream, set: String): AapCredentials {
-        require(set in SETS) { "неизвестный набор сертификатов $set, ожидается $SETS" }
+        require(set in SETS) { "unknown certificate set $set, expected $SETS" }
         fun text(name: String) = opener("aa/$set/$name").use { String(it.readBytes(), Charsets.US_ASCII) }
         val cert = parseCertificate(text("cert.pem"))
         cert.encoded                                   // force native DER parsing
@@ -87,7 +87,7 @@ object AapCerts {
             Loaded(load(opener, preferred), preferred, null)
         } catch (e: Exception) {
             val other = SETS.first { it != preferred }
-            val msg = "набор '$preferred' не загрузился: ${e.javaClass.simpleName}: ${e.message}"
+            val msg = "set '$preferred' did not load: ${e.javaClass.simpleName}: ${e.message}"
             Loaded(load(opener, other), preferred, msg)
         }
     }
@@ -170,7 +170,7 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
             }
             if (handshakeDone && engine.handshakeStatus == HandshakeStatus.NOT_HANDSHAKING) return out.toByteArray()
         }
-        throw IllegalStateException("TLS handshake: цикл не сходится")
+        throw IllegalStateException("TLS handshake: the loop does not converge")
     }
 
     private fun note(r: SSLEngineResult) {
@@ -184,7 +184,7 @@ class AapTls(creds: AapCredentials, private val serverMode: Boolean = false, tls
         val src = ByteBuffer.wrap(plaintext)
         while (src.hasRemaining()) {
             val r = wrapInto(src, out)
-            if (r.status == SSLEngineResult.Status.CLOSED) throw IllegalStateException("TLS закрыт, отправка невозможна")
+            if (r.status == SSLEngineResult.Status.CLOSED) throw IllegalStateException("TLS is closed, sending is impossible")
         }
         return out.toByteArray()
     }
@@ -305,14 +305,14 @@ object AapTlsSelfTest {
                 toServer = client.handshakeStep(toClient)
                 if (client.handshakeDone && server.handshakeDone && toServer.isEmpty() && toClient.isEmpty()) break
             }
-            check(client.handshakeDone) { "клиент не завершил handshake" }
-            check(server.handshakeDone) { "сервер не завершил handshake" }
+            check(client.handshakeDone) { "the client did not finish the handshake" }
+            check(server.handshakeDone) { "the server did not finish the handshake" }
             val msg = byteArrayOf(0, 11, 8, 5)
             val got = server.decrypt(client.encrypt(msg))
-            check(got.plaintext.contentEquals(msg)) { "данные клиент->сервер не совпали" }
+            check(got.plaintext.contentEquals(msg)) { "client->server data did not match" }
             val back = client.decrypt(server.encrypt(msg))
-            check(back.plaintext.contentEquals(msg)) { "данные сервер->клиент не совпали" }
-            Result(set, true, "${client.describe()} клиентский сертификат принят сервером")
+            check(back.plaintext.contentEquals(msg)) { "server->client data did not match" }
+            Result(set, true, "${client.describe()} the client certificate was accepted by the server")
         } catch (e: Throwable) {
             Result(set, false, "${e.javaClass.simpleName}: ${e.message}")
         }

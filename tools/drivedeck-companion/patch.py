@@ -91,6 +91,7 @@ def scale_settings(s):
         at = i+add.end()
         call = '\n    invoke-static {'+controls+', '+hint+'}, Lru/drivedeck/headswap/EmbeddedDisplayClient;->scaleSettings(Landroid/view/ViewGroup;Landroid/widget/TextView;)V'
         return source[:m.start()]+body[:at]+call+body[at:]+source[m.end():]
+    # These labels are the original Russian text inside the DriveDeck APK: they locate the place to patch and must stay.
     if re.search(r'(?m)^\.class [^\n]+ Lc/x3;', s):
         s = patch_page(s,'X()V','50–120%. Масштаб сохраняется отдельно для каждого приложения.','v2','v3')
         return patch_page(s,'a0()V','Масштаб меняет размер содержимого выбранной пары. 100% — обычный размер.','v2','v1', True)
@@ -225,7 +226,7 @@ method('smali/c/x3.1.smali','public final b0()V','''
     .locals 3
     invoke-virtual {p0}, Lc/x3;->k()Landroid/widget/LinearLayout;
     move-result-object v0
-    const-string v1, "Режим HeadSwap: этот рабочий стол работает только на дополнительном дисплее. Домашний экран, тема и яркость телефона не меняются. Приложения открываются в выбранной области дополнительного дисплея. Встроенные окна приложений работают через активный доступ HeadSwap. Выбор домашнего экрана отключён."
+    const-string v1, "HeadSwap mode: this desktop works only on the extra display. The phone's home screen, theme and brightness do not change. Apps open in the chosen area of the extra display. Embedded app windows work through active HeadSwap access. Choosing a home screen is turned off."
     invoke-virtual {p0, v1}, Lc/x3;->i(Ljava/lang/String;)Landroid/widget/TextView;
     move-result-object v1
     invoke-virtual {v0, v1}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V

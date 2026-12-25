@@ -64,7 +64,7 @@ class AaServerCheckTest {
         assertEquals(1, p.calls.get())
         assertEquals(ProbeResult.REFUSED, done.result.get())
         assertNull(done.detail.get())
-        assertTrue(logs.toString(), logs.any { it.contains("ИТОГ: REFUSED") })
+        assertTrue(logs.toString(), logs.any { it.contains("RESULT: REFUSED") })
     }
 
     @Test
@@ -75,7 +75,7 @@ class AaServerCheckTest {
         assertEquals(ManualServerCheck.Refusal.BRIDGE, c.start { _, _ -> })
         busy = ManualServerCheck.Refusal.USB
         assertEquals(ManualServerCheck.Refusal.USB, c.start { _, _ -> })
-        assertEquals("проба не запускалась", 0, p.calls.get())
+        assertEquals("the check was not started", 0, p.calls.get())
         busy = null
         val done = Done()
         assertNull(c.start(done.callback))
@@ -94,7 +94,7 @@ class AaServerCheckTest {
         assertEquals(ManualServerCheck.Refusal.RUNNING, c.start { _, _ -> })
         p.gate!!.countDown()
         assertTrue(done.latch.await(5, TimeUnit.SECONDS))
-        assertEquals("одна проба за раз", 1, p.calls.get())
+        assertEquals("one check at a time", 1, p.calls.get())
     }
 
     @Test
@@ -120,7 +120,7 @@ class AaServerCheckTest {
         }
         t.start()
         Thread.sleep(150)
-        assertEquals("мост не должен подключаться, пока попытка держит сервер", 0L, returned.get())
+        assertEquals("the bridge must not connect while an attempt holds the server", 0L, returned.get())
         val released = System.nanoTime()
         p.gate!!.countDown()
         t.join(5000)
@@ -150,7 +150,7 @@ class AaServerCheckTest {
         f.onRefused()
         clock.addAndGet(6_000)
         f.onRefused()
-        assertEquals("отсчёт от первого отказа, а не от последнего", 6_000L, f.refusedForMs)
+        assertEquals("counted from the first refusal, not from the last", 6_000L, f.refusedForMs)
         clock.addAndGet(10_000)
         f.onRefused()
         assertEquals(16_000L, f.refusedForMs)
@@ -166,7 +166,7 @@ class AaServerCheckTest {
         assertEquals(0L, f.refusedForMs)
         f.onRefused()
         clock.addAndGet(1_000)
-        assertEquals("новая серия начинается заново", 1_000L, f.refusedForMs)
+        assertEquals("a new series starts over", 1_000L, f.refusedForMs)
     }
 
     @Test
@@ -176,7 +176,7 @@ class AaServerCheckTest {
         f.onNoVersionResponse()
         assertEquals(2, f.versionHangs)
         f.onRefused()
-        assertEquals("отказ между зависаниями рвёт серию", 0, f.versionHangs)
+        assertEquals("a refusal between hangs breaks the series", 0, f.versionHangs)
         f.onNoVersionResponse()
         f.reset()
         assertEquals(0, f.versionHangs)
@@ -194,7 +194,7 @@ class AaServerCheckTest {
         assertEquals(0, f.versionHangs)
         assertTrue(f.worked)
         f.reset()
-        assertTrue("reset не забывает, что сервер работал", f.worked)
+        assertTrue("reset does not forget that the server was running", f.worked)
     }
 
     @Test
@@ -205,10 +205,10 @@ class AaServerCheckTest {
         f.onSessionEnded()
         clock.set(3_000)
         f.onRefused()
-        assertFalse("отказ через 3 с после своего ByeBye - AA ещё поднимает порт", f.refusedFresh)
+        assertFalse("a refusal 3 s after our own ByeBye - AA is still opening the port", f.refusedFresh)
         assertFalse(f.needsStart())
         clock.set(18_000)
-        assertTrue("дольше 15 с - всё равно просим запустить", f.needsStart())
+        assertTrue("longer than 15 s - ask to start it anyway", f.needsStart())
     }
 
     @Test
@@ -219,7 +219,7 @@ class AaServerCheckTest {
         f.onEstablished()
         f.onRefused()
         assertTrue(f.refusedFresh)
-        assertTrue("свежий старт моста: работавший сервер не ждём", f.needsStart())
+        assertTrue("a fresh bridge start: a server that was running is not waited for", f.needsStart())
     }
 
     @Test
@@ -248,21 +248,21 @@ class AaServerCheckTest {
     fun classifyConnectFailures() {
         val refusedAndroid = ConnectException("failed to connect to /127.0.0.1 (port 5277) from /:: (port 4242) after 3000ms: isConnectionRefused failed: ECONNREFUSED (Connection refused)")
         val c = AaSessionProbe.Companion
-        assertEquals(ProbeResult.REFUSED, c.classify(refusedAndroid, false, false, "сервер недоступен"))
+        assertEquals(ProbeResult.REFUSED, c.classify(refusedAndroid, false, false, "server unavailable"))
         assertEquals(ProbeResult.REFUSED, c.classify(ConnectException("Connection refused: connect"), false, false, "-"))
         assertEquals(ProbeResult.HUNG, c.classify(SocketTimeoutException("failed to connect after 3000ms"), false, false, "-"))
         assertEquals(ProbeResult.ERROR, c.classify(SocketException("socket failed: EPERM (Operation not permitted)"), false, false, "-"))
-        assertEquals(ProbeResult.ERROR, c.classify(null, false, false, "не подключено"))
+        assertEquals(ProbeResult.ERROR, c.classify(null, false, false, "not connected"))
     }
 
     @Test
     fun classifyHandshakeOutcomes() {
         val c = AaSessionProbe.Companion
-        assertEquals(ProbeResult.ALIVE, c.classify(null, true, true, "проба: сессия отработала"))
-        assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "нет VERSION_RESPONSE. Если соединение открыто, но тишина: сервер ГУ завис"))
-        assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "TLS handshake: таймаут"))
-        assertEquals("сервер сразу закрыл соединение (h224): не утверждаем, что он умер", ProbeResult.ERROR, c.classify(null, true, false, "peer closed: телефон закрыл соединение (EOF)"))
-        assertEquals(ProbeResult.ERROR, c.classify(null, true, false, "TLS handshake не прошёл: SSLHandshakeException"))
+        assertEquals(ProbeResult.ALIVE, c.classify(null, true, true, "check: the session is done"))
+        assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "no VERSION_RESPONSE. If the connection is open but silent, the head unit server is hung"))
+        assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "TLS handshake: timeout"))
+        assertEquals("the server closed the connection right away (h224): do not claim that it is dead", ProbeResult.ERROR, c.classify(null, true, false, "peer closed: the phone closed the connection (EOF)"))
+        assertEquals(ProbeResult.ERROR, c.classify(null, true, false, "TLS handshake failed: SSLHandshakeException"))
     }
 
     // --- a real AapSession against a fake "phone" over loopback (like AapSessionTest) ---
@@ -292,14 +292,14 @@ class AaServerCheckTest {
             assertEquals(logs.joinToString("\n"), ProbeResult.ALIVE, r)
             assertTrue(accepted.await(5, TimeUnit.SECONDS))
             phone.join(10_000)
-            assertFalse("скрипт телефона завис", phone.isAlive)
+            assertFalse("the phone script hung", phone.isAlive)
             // the no_video script checks: the SDR got its reply, then exactly ByeBye arrived, and only then EOF
-            assertNull("ошибка телефона: ${phone.error}\n" + logs.joinToString("\n"), phone.error)
-            assertTrue("HU не закрыл сокет штатно (EOF)", phone.sawEof && !phone.reset)
-            assertTrue(logs.any { it.contains("SRVCHECK сессия: connected=true established=true закрытие чистое=true") })
+            assertNull("phone error: ${phone.error}\n" + logs.joinToString("\n"), phone.error)
+            assertTrue("the HU did not close the socket properly (EOF)", phone.sawEof && !phone.reset)
+            assertTrue(logs.any { it.contains("SRVCHECK session: connected=true established=true clean close=true") })
             // the check's session lines must not match the bridge markers in LogDiag ("AA TCP connected" and so on)
-            assertTrue(logs.any { it.contains("SRVCHECK | aa TCP подключено") })
-            assertFalse(logs.any { it.contains("AA TCP подключено") || it.contains("AA сессия установлена") })
+            assertTrue(logs.any { it.contains("SRVCHECK | aa TCP connected") })
+            assertFalse(logs.any { it.contains("AA TCP connected") || it.contains("AA session established") })
         }
     }
 

@@ -129,11 +129,11 @@ class GlRelay(
         // (decoder straight into the encoder) could not attach to it
         if (!latch.await(5, TimeUnit.SECONDS)) {
             stop()
-            throw IllegalStateException("GL-нить не поднялась")
+            throw IllegalStateException("the GL thread did not start")
         }
         initError?.let {
             stop()
-            throw IllegalStateException("инициализация GL: ${it.message}", it)
+            throw IllegalStateException("GL initialization: ${it.message}", it)
         }
         handler.postDelayed(tick, 20)
     }
@@ -200,7 +200,7 @@ class GlRelay(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         introArmed = true
         introStartNs = 0
-        log("GlRelay: переход заглушка -> AA взведён (${banner.width}x${banner.height})")
+        log("GlRelay: the placeholder -> AA transition is armed (${banner.width}x${banner.height})")
     }
 
     /** New AA session: do not repeat the old frame until the first new one. */
@@ -322,7 +322,7 @@ class GlRelay(
             val t = (now - introStartNs) / (INTRO_MS * 1_000_000f)
             if (t >= 1f) {
                 introArmed = false
-                log("GlRelay: переход заглушка -> AA завершён")
+                log("GlRelay: the placeholder -> AA transition is complete")
             } else {
                 GLES20.glUseProgram(introProgram)
                 GLES20.glUniform1f(iT, t)
@@ -362,7 +362,7 @@ class GlRelay(
             GLES20.glCompileShader(sh)
             val ok = IntArray(1)
             GLES20.glGetShaderiv(sh, GLES20.GL_COMPILE_STATUS, ok, 0)
-            check(ok[0] != 0) { "шейдер: ${GLES20.glGetShaderInfoLog(sh)}" }
+            check(ok[0] != 0) { "shader: ${GLES20.glGetShaderInfoLog(sh)}" }
             return sh
         }
         val p = GLES20.glCreateProgram()
@@ -371,7 +371,7 @@ class GlRelay(
         GLES20.glLinkProgram(p)
         val ok = IntArray(1)
         GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0)
-        check(ok[0] != 0) { "линковка: ${GLES20.glGetProgramInfoLog(p)}" }
+        check(ok[0] != 0) { "linking: ${GLES20.glGetProgramInfoLog(p)}" }
         return p
     }
 

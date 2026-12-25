@@ -101,10 +101,10 @@ object IdrSplice {
     fun unsupported(sps: Sps, pps: Pps): String? = when {
         pps.cabac -> "CABAC"
         sps.chroma != 1 -> "chroma_format_idc=${sps.chroma}"
-        sps.bitDepth != 8 -> "${sps.bitDepth} бит"
-        !sps.frameMbsOnly -> "поля (interlace)"
-        pps.sliceGroups > 1 -> "FMO (${pps.sliceGroups} групп слайсов)"
-        sps.maxRef > 1 -> "max_num_ref_frames=${sps.maxRef}: P-кадры AA могут ссылаться на кадры до нашего IDR"
+        sps.bitDepth != 8 -> "${sps.bitDepth} bit"
+        !sps.frameMbsOnly -> "fields (interlace)"
+        pps.sliceGroups > 1 -> "FMO (${pps.sliceGroups} slice groups)"
+        sps.maxRef > 1 -> "max_num_ref_frames=${sps.maxRef}: AA P-frames may refer to frames before our IDR"
         else -> null
     }
 
@@ -122,7 +122,7 @@ object IdrSplice {
     }
 
     fun buildIdr(pic: Picture, sps: Sps, pps: Pps, idrPicId: Int, useI16: Boolean = true): Result {
-        require(pic.width == sps.codedW && pic.height == sps.codedH) { "картинка ${pic.width}x${pic.height}, в SPS ${sps.codedW}x${sps.codedH}" }
+        require(pic.width == sps.codedW && pic.height == sps.codedH) { "picture ${pic.width}x${pic.height}, SPS has ${sps.codedW}x${sps.codedH}" }
         val w = BitOut(sps.wMbs * sps.hMbs * 200 + 64)
         w.u(8, 0x65)                                    // nal_ref_idc 3, IDR
         w.ue(0)                                         // first_mb_in_slice
@@ -299,7 +299,7 @@ object IdrSplice {
 
         fun ue(): Int {
             var zeros = 0
-            while (u(1) == 0) if (++zeros > 31) throw IllegalArgumentException("Exp-Golomb длиннее 32 бит")
+            while (u(1) == 0) if (++zeros > 31) throw IllegalArgumentException("Exp-Golomb is longer than 32 bits")
             return ((1L shl zeros) - 1 + u(zeros)).toInt()
         }
 
@@ -430,9 +430,9 @@ class IdrSplicer {
 
     /** Why the last AA picture cannot be replaced with an own IDR now; null - it can. */
     fun blocker(): String? {
-        val pps = lastPps ?: return "кадров AA ещё не было"
-        val sps = spsMap[pps.spsId] ?: return "нет SPS"
-        if (!lastRef) return "последний кадр AA не опорный"
+        val pps = lastPps ?: return "there have been no AA frames yet"
+        val sps = spsMap[pps.spsId] ?: return "no SPS"
+        if (!lastRef) return "the last AA frame is not a reference"
         return IdrSplice.unsupported(sps, pps)
     }
 
@@ -473,7 +473,7 @@ class IdrSplicer {
      * the same shift.
      */
     fun commit(job: Job) {
-        check(job.seq == seq) { "свой IDR #${job.seq} устарел: последняя картинка #$seq" }
+        check(job.seq == seq) { "own IDR #${job.seq} is stale: the last picture is #$seq" }
         idrPicId = job.idrPicId + 1
         spliced++
         fnOff = job.fn

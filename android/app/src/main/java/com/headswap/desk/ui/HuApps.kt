@@ -113,7 +113,7 @@ object HuApps {
             }
             activities.mapNotNullTo(infos) { it.activityInfo?.applicationInfo }
         } catch (e: Exception) {
-            AppLog.e("Поиск приложений для AA не удался: ${e.message}")
+            AppLog.e("The search for AA apps failed: ${e.message}")
         }
         return infos.distinctBy { it.packageName }.map {
             val system = it.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
@@ -148,7 +148,7 @@ object HuApps {
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
-            AppLog.e("${app.name}: браузер не открылся: ${e.message}")
+            AppLog.e("${app.name}: the browser did not open: ${e.message}")
         }
     }
 
@@ -156,7 +156,7 @@ object HuApps {
         try {
             launchIntent(ctx, pkg)?.let { ctx.startActivity(it) }
         } catch (e: Exception) {
-            AppLog.e("$pkg: не запустился: ${e.message}")
+            AppLog.e("$pkg: did not start: ${e.message}")
         }
     }
 }

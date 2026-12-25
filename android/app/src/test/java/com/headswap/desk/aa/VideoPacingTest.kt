@@ -24,7 +24,7 @@ class VideoPacingTest {
         val t = IdrThrottle()
         var n = 0
         for (ms in 0 until 10_000 step 33) if (t.tryRequest(ms.toLong())) n++
-        assertTrue("запросов $n", n in 6..7)         // 10 s / 1.5 s
+        assertTrue("requests $n", n in 6..7)         // 10 s / 1.5 s
     }
 
     @Test
@@ -116,7 +116,7 @@ class VideoPacingTest {
             return p.current
         }
         val without = run(false)
-        assertEquals("без давления: $without", 6_000_000, without)
+        assertEquals("without pressure: $without", 6_000_000, without)
         assertTrue(run(true) < 2_000_000)
     }
 }

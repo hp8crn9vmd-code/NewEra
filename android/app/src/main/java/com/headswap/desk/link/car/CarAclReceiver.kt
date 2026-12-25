@@ -35,7 +35,7 @@ class CarAclReceiver : BroadcastReceiver() {
                 if (com.headswap.desk.reserve.ReserveTierAccess.automatic(context))
                     context.startForegroundService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B_AUTO))
             } catch (e: Exception) {      // ForegroundServiceStartNotAllowedException etc.: a start from the background without exemptions is forbidden
-                AppLog.e("ACL: старт сервиса", e)
+                AppLog.e("ACL: starting the service", e)
                 WLog.ev(WLog.TRIGGER, "fgs-fail", "err" to e.javaClass.simpleName)
             }
         } else {
@@ -45,7 +45,7 @@ class CarAclReceiver : BroadcastReceiver() {
             try {
                 context.startService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B_AUTO_OFF))
             } catch (e: Exception) {
-                AppLog.e("ACL: отбой сервису", e)
+                AppLog.e("ACL: stopping the service", e)
                 WLog.ev(WLog.TRIGGER, "fgs-fail", "err" to e.javaClass.simpleName, "action" to "off")
             }
         }

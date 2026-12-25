@@ -125,16 +125,16 @@ class AaTranscoder(
                 c.configure(format(level), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 encoderNote = when (level) {
                     BAIDU_WITH_LEVEL -> "baidu: baseline+level256+VBR+repeat100ms"
-                    BAIDU_NO_LEVEL -> "baidu: baseline+VBR+repeat100ms, без level"
+                    BAIDU_NO_LEVEL -> "baidu: baseline+VBR+repeat100ms, no level"
                     0 -> "baseline+CBR+noB+repeat100ms+realtime"
                     1 -> "baseline+CBR+noB+repeat100ms"
-                    else -> "минимальный формат+repeat100ms"
+                    else -> "minimal format+repeat100ms"
                 }
                 configured = true
                 break
             } catch (e: Exception) {
                 lastErr = e
-                log("транскодер: configure уровня $level не прошёл: ${e.javaClass.simpleName}: ${e.message}")
+                log("transcoder: configure of level $level failed: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
         if (!configured) {
@@ -182,18 +182,18 @@ class AaTranscoder(
                     stop()
                     throw IllegalStateException("Desktop GL input could not be created", e)
                 }
-                log("транскодер: GL-реле не поднялось (${e.message}), декодер пишет прямо в энкодер")
+                log("transcoder: the GL relay did not start (${e.message}), the decoder writes straight to the encoder")
                 relay = null
             }
         }
-        if (relay == null && !crop.isNone) log("транскодер: !!!!!! без GL-реле кроп невозможен, кадр AA будет сжат целиком")
+        if (relay == null && !crop.isNone) log("transcoder: !!!!!! no crop is possible without the GL relay, the whole AA frame will be squeezed")
         running = true
         encThread = Thread({ encodeLoop(c) }, "aa-trans-enc").also { it.start() }
         if (threaded) {
             queue.clear()
             feedThread = Thread({ feedLoop() }, "aa-trans-feed").also { it.start() }
         }
-        log("транскодер: энкодер $encoderName ${width}x$height (вход ${if (directSurface) "Surface DeX, одно кодирование" else "AA"} ${srcWidth}x$srcHeight${if (crop.isNone) "" else ", кроп $crop"}) ${fps}fps ${bitrate / 1000}kbps ($encoderNote)")
+        log("transcoder: encoder $encoderName ${width}x$height (input ${if (directSurface) "Surface DeX, single encode" else "AA"} ${srcWidth}x$srcHeight${if (crop.isNone) "" else ", crop $crop"}) ${fps}fps ${bitrate / 1000}kbps ($encoderNote)")
     }
 
     override val surfaceInput: SurfaceVideoInput?
@@ -211,12 +211,12 @@ class AaTranscoder(
      */
     override fun setTargetFps(fps: Int) {
         if (directSurface && fps > maxOf(capabilityFps, target)) DesktopEncoderSupport.requireSupported(
-            checkNotNull(encoder) { "Энкодер рабочего стола ещё не создан" }.codecInfo, width, height, fps, curBitrate)
+            checkNotNull(encoder) { "The desktop encoder has not been created yet" }.codecInfo, width, height, fps, curBitrate)
         val old = target
         target = fps
         val r = relay
-        if (r != null) r.setTargetFps(fps) else log("транскодер: без GL-реле частоту не ограничить, целевой fps $fps только в статистике")
-        log("транскодер: целевой fps $old -> $fps")
+        if (r != null) r.setTargetFps(fps) else log("transcoder: the rate cannot be limited without the GL relay, target fps $fps is only in the statistics")
+        log("transcoder: target fps $old -> $fps")
     }
 
     override val currentBitrate: Int get() = curBitrate
@@ -227,7 +227,7 @@ class AaTranscoder(
         val c = encoder ?: return
         if (bitrateMode == MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ) {
             bitrateFailed = true
-            log("транскодер: энкодер в BITRATE_MODE_CQ, битрейт на лету не меняется")
+            log("transcoder: the encoder is in BITRATE_MODE_CQ, the bitrate does not change on the fly")
             return
         }
         try {
@@ -235,7 +235,7 @@ class AaTranscoder(
             curBitrate = bps
         } catch (e: Exception) {
             bitrateFailed = true
-            log("транскодер: setParameters(VIDEO_BITRATE=$bps) не прошёл, битрейт больше не меняю: ${e.javaClass.simpleName}: ${e.message}")
+            log("transcoder: setParameters(VIDEO_BITRATE=$bps) failed, not changing the bitrate any more: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -318,7 +318,7 @@ class AaTranscoder(
             Offer.ACCEPTED -> {}
             Offer.DROPPED_FULL -> {
                 winDrop.incrementAndGet()
-                log("транскодер: очередь кормления полна (декодер не успевает), кадры до следующего IDR теряются")
+                log("transcoder: the feed queue is full (the decoder cannot keep up), frames are lost until the next IDR")
                 out.onNeedAaKeyFrame()
             }
             Offer.DROPPED_GATED -> winDrop.incrementAndGet()
@@ -358,7 +358,7 @@ class AaTranscoder(
         val idx = try {
             d.codec.dequeueInputBuffer(15_000)
         } catch (e: Exception) {
-            return Outcome.Error("декодер: dequeueInputBuffer: ${e.message}")
+            return Outcome.Error("decoder: dequeueInputBuffer: ${e.message}")
         }
         if (idx < 0) {
             // the decoder cannot keep up: frame lost, no P from now on - waiting for an IDR from AA
@@ -384,7 +384,7 @@ class AaTranscoder(
             if (idr) needIdr = false
             Outcome.None
         } catch (e: Exception) {
-            Outcome.Error("декодер: queueInputBuffer: ${e.message}")
+            Outcome.Error("decoder: queueInputBuffer: ${e.message}")
         }
     }
 
@@ -403,7 +403,7 @@ class AaTranscoder(
                         FeedItem.Stop -> {}
                     }
                 } catch (e: Exception) {
-                    out.onTranscodeError("нить кормления: ${e.javaClass.simpleName}: ${e.message}")
+                    out.onTranscodeError("feed thread: ${e.javaClass.simpleName}: ${e.message}")
                 }
             }
         } finally {
@@ -424,7 +424,7 @@ class AaTranscoder(
             p = p2
         }
         if (s == null || p == null) {
-            log("транскодер: нет SPS/PPS для декодера, жду")
+            log("transcoder: no SPS/PPS for the decoder, waiting")
             return Outcome.Skip
         }
         val surf = relay?.inputSurface ?: surface ?: return Outcome.Skip
@@ -462,10 +462,10 @@ class AaTranscoder(
             decoderCfg = s + p
             cfgStale = false
             needIdr = true
-            log("транскодер: декодер ${c.name} создан (SPS ${s.size} Б, PPS ${p.size} Б)")
+            log("transcoder: decoder ${c.name} created (SPS ${s.size} B, PPS ${p.size} B)")
             Outcome.None
         } catch (e: Exception) {
-            Outcome.Error("декодер не создан: ${e.javaClass.simpleName}: ${e.message}")
+            Outcome.Error("decoder not created: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -489,11 +489,11 @@ class AaTranscoder(
                         if (inAt != null) winDecLatUs.addAndGet((SystemClock.elapsedRealtimeNanos() - inAt) / 1000)
                     }
                 } else if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    log("транскодер: формат вывода декодера ${d.codec.outputFormat}")
+                    log("transcoder: decoder output format ${d.codec.outputFormat}")
                 }
             }
         } catch (e: Exception) {
-            if (d.alive && running) out.onTranscodeError("цикл декодера: ${e.javaClass.simpleName}: ${e.message}")
+            if (d.alive && running) out.onTranscodeError("decoder loop: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -567,7 +567,7 @@ class AaTranscoder(
                 }
             }
         } catch (e: Exception) {
-            if (running) out.onTranscodeError("цикл энкодера: ${e.javaClass.simpleName}: ${e.message}")
+            if (running) out.onTranscodeError("encoder loop: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -579,7 +579,7 @@ class AaTranscoder(
         try {
             encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
         } catch (e: Exception) {
-            log("транскодер: requestSyncFrame: ${e.message}")
+            log("transcoder: requestSyncFrame: ${e.message}")
         }
     }
 
@@ -603,11 +603,11 @@ class AaTranscoder(
         val gatedNow = r?.gated?.get() ?: 0L
         val gatedWin = gatedNow - lastGated
         lastGated = gatedNow
-        val queueNote = if (threaded) ", очередь кормления макс ${queue.resetMaxPending()}" else ""
-        if (directSurface) return "Surface: одно кодирование за %.1f с, выход энкодера %d (%.1f fps), повторов GL %d, задержано гейтом fps %d, потеряно %d; возраст кадра на выходе %.1f мс"
+        val queueNote = if (threaded) ", feed queue max ${queue.resetMaxPending()}" else ""
+        if (directSurface) return "Surface: single encode in %.1f s, encoder output %d (%.1f fps), GL repeats %d, held by the fps gate %d, lost %d; frame age at the output %.1f ms"
             .format(sec, outN, outN / sec, repeats, gatedWin, drop, encMs) +
             "; sourcePTS fallback=${r?.sourceTimeFallbacks ?: 0} rejected=${r?.sourceTimeRejected ?: 0} monotonic=${r?.sourceTimeClamps ?: 0}"
-        return ("транскод за %.1f с: вход AA %d, декодировано %d, выход энкодера %d (%.1f fps), повторов (перерисовок GL) %d, задержано гейтом fps %d, потеряно %d; задержка декодер %.1f мс + энкодер %.1f мс = %.1f мс"
+        return ("transcode in %.1f s: AA input %d, decoded %d, encoder output %d (%.1f fps), repeats (GL redraws) %d, held by the fps gate %d, lost %d; latency decoder %.1f ms + encoder %.1f ms = %.1f ms"
             .format(sec, inN, dec, outN, outN / sec, repeats, gatedWin, drop, decMs, encMs, decMs + encMs)) + queueNote
     }
 
@@ -627,7 +627,7 @@ class AaTranscoder(
                 }
             }
             decoderReleased = !ft.isAlive
-            if (ft.isAlive) log("транскодер: !!!!!! нить кормления не завершилась за 1,5 с, освобождаю декодер сама")
+            if (ft.isAlive) log("transcoder: !!!!!! the feed thread did not finish within 1.5 s, releasing the decoder here")
         }
         if (!decoderReleased) synchronized(lock) { releaseDecoderLocked() }
         try {

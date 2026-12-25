@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
-import com.headswap.desk.AppLocale
 import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
@@ -150,6 +149,6 @@ object Updater {
     }
 
     private fun toast(ctx: Context, text: UiText) {
-        main.post { Toast.makeText(ctx, text.get(AppLocale.wrap(ctx)), Toast.LENGTH_SHORT).show() }
+        main.post { Toast.makeText(ctx, text.get(ctx), Toast.LENGTH_SHORT).show() }
     }
 }

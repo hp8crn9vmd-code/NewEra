@@ -5,13 +5,13 @@ import java.util.ArrayDeque
 /** Where to take audio for the AA microphone from. */
 enum class MicMode(val key: String, val label: String) {
     /** HU microphone only (recording request over CarLife); no data - keep waiting. */
-    CAR("car", "машина"),
+    CAR("car", "car"),
 
     /** Phone microphone only. */
-    PHONE("phone", "телефон"),
+    PHONE("phone", "phone"),
 
     /** HU first; if there is no data within HU_TIMEOUT_MS - the phone microphone. */
-    AUTO("auto", "авто");
+    AUTO("auto", "auto");
 
     companion object {
         fun parse(key: String?): MicMode = values().firstOrNull { it.key == key } ?: AUTO
@@ -71,7 +71,7 @@ class AaMicUplink(
 
     class Summary(val sessionId: Int, val bytesIn: Long, val chunksSent: Long, val chunksAcked: Long, val discardedBytes: Long) {
         override fun toString() =
-            "сессия $sessionId: принято ${bytesIn} Б, кадров отправлено $chunksSent, подтверждено $chunksAcked, отброшено ${discardedBytes} Б"
+            "session $sessionId: received ${bytesIn} B, frames sent $chunksSent, acknowledged $chunksAcked, discarded ${discardedBytes} B"
     }
 
     private class Chunk(val tsUs: Long, val pcm: ByteArray)
@@ -95,9 +95,9 @@ class AaMicUplink(
     val sessionId: Int get() = synchronized(lock) { sid }
 
     fun open(sessionId: Int, window: Int) {
-        require(window in 1..4096) { "maxUnacked $window вне 1..4096" }
+        require(window in 1..4096) { "maxUnacked $window is outside 1..4096" }
         synchronized(lock) {
-            check(!open) { "микрофонная сессия уже открыта" }
+            check(!open) { "a microphone session is already open" }
             open = true
             ready = false
             sid = sessionId
@@ -246,8 +246,8 @@ class AaMicRouter(
     fun open(): Boolean {
         synchronized(lock) {
             if (state != State.IDLE) {
-                log("MIC open при уже открытом (${state}): закрываю прошлый", true)
-                stopLocked("повторный open")
+                log("MIC open while already open (${state}): closing the previous one", true)
+                stopLocked("repeated open")
             }
             val m = mode()
             openMode = m
@@ -264,23 +264,23 @@ class AaMicRouter(
             fellBack = false
             huSilentLogged = false
             val link = huLinkUp()
-            log("MIC open от AA: режим=${m.label}, CarLife ${if (link) "жив" else "не готов"}", true)
+            log("MIC open from AA: mode=${m.label}, CarLife ${if (link) "alive" else "not ready"}", true)
             when (m) {
-                MicMode.PHONE -> return startPhoneLocked("режим «телефон»")
+                MicMode.PHONE -> return startPhoneLocked("\"phone\" mode")
                 MicMode.CAR -> {
                     if (!link) {
-                        log("MIC отказ: режим «машина», а CarLife-сессии нет", true)
+                        log("MIC refused: \"car\" mode, but there is no CarLife session", true)
                         return false
                     }
                     if (!requestHuLocked()) {
-                        log("MIC отказ: запрос записи к ГУ не ушёл", true)
+                        log("MIC refused: the recording request to the HU was not sent", true)
                         return false
                     }
                     return true
                 }
                 MicMode.AUTO -> {
                     if (link && requestHuLocked()) return true
-                    return startPhoneLocked("авто: ГУ недоступен")
+                    return startPhoneLocked("auto: the HU is unavailable")
                 }
             }
         }
@@ -297,13 +297,13 @@ class AaMicRouter(
     fun onCarlifeLost() {
         synchronized(lock) {
             if (state != State.HU_WAIT && state != State.HU) return
-            log("MIC: CarLife закрыт во время записи с ГУ (получено $huBytes Б)", true)
+            log("MIC: CarLife closed while recording from the HU (received $huBytes B)", true)
             timer?.cancel()
             timer = null
             if (openMode == MicMode.AUTO) {
                 fellBack = true
                 state = State.IDLE
-                startPhoneLocked("ГУ отключился")
+                startPhoneLocked("the HU disconnected")
             }
         }
     }
@@ -318,13 +318,13 @@ class AaMicRouter(
                     timer?.cancel()
                     timer = null
                     huLastLogAt = nowMs()
-                    log("MIC: ГУ прислал первые данные: ${pcm.size} Б спустя ${nowMs() - huReqAt} мс после запроса", true)
+                    log("MIC: the HU sent the first data: ${pcm.size} B, ${nowMs() - huReqAt} ms after the request", true)
                 }
                 State.HU -> {}
                 else -> {
                     if (!huIgnoredLogged) {
                         huIgnoredLogged = true
-                        log("MIC: данные ГУ (${pcm.size} Б) при состоянии $state игнорирую", false)
+                        log("MIC: ignoring HU data (${pcm.size} B) in state $state", false)
                     }
                     return
                 }
@@ -338,7 +338,7 @@ class AaMicRouter(
             val t = nowMs()
             if (t - huLastLogAt >= 1000) {
                 val dt = (t - huLastLogAt) / 1000.0
-                log("MIC: с ГУ ${huBytes} Б (+%.0f Б/с, ждём ${AaMicFormat.BYTES_PER_SEC}), пакетов $huPackets, последний ${pcm.size} Б".format((huBytes - huLastLogBytes) / dt), true)
+                log("MIC: from the HU ${huBytes} B (+%.0f B/s, expecting ${AaMicFormat.BYTES_PER_SEC}), packets $huPackets, the last one ${pcm.size} B".format((huBytes - huLastLogBytes) / dt), true)
                 huLastLogAt = t
                 huLastLogBytes = huBytes
             }
@@ -362,7 +362,7 @@ class AaMicRouter(
         state = State.HU_WAIT
         huReqAt = nowMs()
         val g = gen
-        log("MIC: запросила запись у ГУ (MIC_RECORD_RECOG_START), жду данные ${huTimeoutMs} мс", true)
+        log("MIC: asked the HU to record (MIC_RECORD_RECOG_START), waiting for data for ${huTimeoutMs} ms", true)
         timer = schedule(huTimeoutMs, Runnable { onHuTimeout(g) })
         return true
     }
@@ -371,14 +371,14 @@ class AaMicRouter(
         synchronized(lock) {
             if (g != gen || state != State.HU_WAIT) return
             if (openMode == MicMode.AUTO) {
-                log("MIC: ГУ молчит ${huTimeoutMs} мс (данных 0 Б, пакетов $huPackets): fallback на микрофон телефона", true)
+                log("MIC: the HU has been silent for ${huTimeoutMs} ms (0 B of data, packets $huPackets): falling back to the phone microphone", true)
                 huRecord(false)
                 fellBack = true
                 state = State.IDLE
-                startPhoneLocked("fallback: ГУ не прислал данных")
+                startPhoneLocked("fallback: the HU sent no data")
             } else if (!huSilentLogged) {
                 huSilentLogged = true
-                log("MIC: ГУ молчит ${huTimeoutMs} мс, режим «машина»: fallback выключен, жду дальше", true)
+                log("MIC: the HU has been silent for ${huTimeoutMs} ms, \"car\" mode: fallback is off, still waiting", true)
             }
         }
     }
@@ -386,7 +386,7 @@ class AaMicRouter(
     private fun startPhoneLocked(reason: String): Boolean {
         val p = phone()
         if (p == null) {
-            log("MIC: микрофон телефона недоступен ($reason)", true)
+            log("MIC: the phone microphone is unavailable ($reason)", true)
             return false
         }
         state = State.PHONE
@@ -394,16 +394,16 @@ class AaMicRouter(
         val ok = try {
             p.start { onPhoneData(it) }
         } catch (e: Exception) {
-            log("MIC: микрофон телефона не запустился: ${e.javaClass.simpleName}: ${e.message}", true)
+            log("MIC: the phone microphone did not start: ${e.javaClass.simpleName}: ${e.message}", true)
             false
         }
         if (!ok) {
             state = State.IDLE
             phoneStarted = false
-            log("MIC: микрофон телефона не запустился ($reason)", true)
+            log("MIC: the phone microphone did not start ($reason)", true)
             return false
         }
-        log("MIC: источник = микрофон телефона ($reason)", true)
+        log("MIC: source = phone microphone ($reason)", true)
         return true
     }
 
@@ -413,7 +413,7 @@ class AaMicRouter(
         timer = null
         gen++
         if (was == State.HU_WAIT || was == State.HU) {
-            log("MIC: останавливаю запись на ГУ (MIC_RECORD_END)", true)
+            log("MIC: stopping the recording on the HU (MIC_RECORD_END)", true)
             huRecord(false)
         }
         if (phoneStarted) {
@@ -425,8 +425,8 @@ class AaMicRouter(
         }
         state = State.IDLE
         log(
-            "MIC close ($why): был $was, с ГУ ${huBytes} Б ($huPackets пакетов), с телефона ${phoneBytes} Б, " +
-                "длительность ${nowMs() - openedAt} мс${if (fellBack) ", был fallback" else ""}", true
+            "MIC close ($why): was $was, from the HU ${huBytes} B ($huPackets packets), from the phone ${phoneBytes} B, " +
+                "duration ${nowMs() - openedAt} ms${if (fellBack) ", with fallback" else ""}", true
         )
     }
 

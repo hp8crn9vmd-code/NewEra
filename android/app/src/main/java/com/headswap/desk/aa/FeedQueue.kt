@@ -57,7 +57,7 @@ class FeedQueue(private val maxFrames: Int = DEFAULT_MAX_FRAMES) {
 
     /** Config/Reset/Stop: always appended to the tail, regardless of fill. */
     fun post(cmd: FeedItem) {
-        require(cmd !is FeedItem.Frame) { "кадры - через offerFrame" }
+        require(cmd !is FeedItem.Frame) { "frames go through offerFrame" }
         synchronized(mon) {
             items.addLast(cmd)
             mon.notifyAll()

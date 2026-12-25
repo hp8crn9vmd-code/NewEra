@@ -6,7 +6,10 @@ import kotlin.math.roundToInt
 /** road is the next manoeuvre's street from a known navigation field, or empty; never an instruction fallback. */
 internal data class ClusterNavigationHint(val nextTurn: Int, val road: String, val distanceMeters: Int?, val timeSeconds: Int? = null)
 
-/** CarLife accepts a manoeuvre enum, not free text. Unknown directions stay unknown. */
+/**
+ * CarLife accepts a manoeuvre enum, not free text. Unknown directions stay unknown. The Russian words are the phrases
+ * Russian navigators (Yandex) put in their notifications: they are matched, never shown.
+ */
 internal object NavigationHintParser {
     private val distance = Regex("""(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?)\s*(километр(?:а|ов)?|метр(?:а|ов)?|км|м|kilomet(?:er|re)s?|met(?:er|re)s?|km|m|mi|miles?|ft|feet|yd|yards?)(?![\p{L}/])""", RegexOption.IGNORE_CASE)
     private val durationOrTotal = Regex("""(?:осталось|до (?:конца|финиша|прибытия|места назначения)|remaining|to destination)""", RegexOption.IGNORE_CASE)

@@ -141,9 +141,9 @@ class AaBridgeCoreTest {
         core.onHuInfo("Mobis", "CCNC", "NX4C", "CCNC")
         assertTrue(core.huMobisNx4c)
         assertTrue(core.transcodeEnabled)
-        assertEquals(1, logs.count { it == "MOBIS CCNC: режим Baidu включён" })
+        assertEquals(1, logs.count { it == "MOBIS CCNC: Baidu mode is on" })
         core.onHuStatistic("20022188")                        // does not write the line again
-        assertEquals(1, logs.count { it == "MOBIS CCNC: режим Baidu включён" })
+        assertEquals(1, logs.count { it == "MOBIS CCNC: Baidu mode is on" })
         core.attach(link)
         assertFalse(core.huMobisNx4c)
         core.onHuStatistic("20022188")
@@ -252,9 +252,9 @@ class AaBridgeCoreTest {
         core.onFrame(p1, 3)                                   // P before the IDR dropped
         assertEquals(2, link.sent.size)
         core.tick()
-        assertEquals("ключевой кадр сразу: AA уже играет", 1, peer.keyframes)
+        assertEquals("key frame right away: AA is already playing", 1, peer.keyframes)
         core.tick()
-        assertEquals("не чаще раза в 4 с", 1, peer.keyframes)
+        assertEquals("at most once every 4 s", 1, peer.keyframes)
         now += 4000
         core.tick()
         assertEquals(2, peer.keyframes)
@@ -262,8 +262,8 @@ class AaBridgeCoreTest {
         assertArrayEquals(cfg + idr, link.sent[2])
         now += AaBridgeCore.SPS_CROP_KICK_MS + 10_000
         core.tick()
-        assertEquals("повторный кадр h529 был на первом старте сессии, после второго START его нет", 2, peer.keyframes)
-        assertEquals(0, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals("the repeated h529 frame was at the first start of the session, there is none after the second START", 2, peer.keyframes)
+        assertEquals(0, logs.count { it.contains("repeated key frame") })
     }
 
     @Test
@@ -275,16 +275,16 @@ class AaBridgeCoreTest {
         core.onFrame(idr, 1)                                  // the session's first IDR at now=0
         now = AaBridgeCore.SPS_CROP_KICK_MS
         core.tick()
-        assertEquals("повторный кадр на первом старте", 1, peer.keyframes)
+        assertEquals("repeated frame at the first start", 1, peer.keyframes)
         now = 10_000
         core.onCarlifePause()
         core.onCarlifeStart()                                 // the NATIVE -> PROJECTED cycle from START itself
-        assertEquals("START после PAUSE: цикл от START", 2, peer.keyframes)
+        assertEquals("START after PAUSE: a cycle from START", 2, peer.keyframes)
         core.onFrame(idr, 2)                                  // a new first IDR after START
         now += AaBridgeCore.SPS_CROP_KICK_MS + 10_000
         core.tick()
-        assertEquals("повторного кадра после PAUSE/START нет", 2, peer.keyframes)
-        assertEquals(1, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals("no repeated frame after PAUSE/START", 2, peer.keyframes)
+        assertEquals(1, logs.count { it.contains("repeated key frame") })
     }
 
     @Test
@@ -300,18 +300,18 @@ class AaBridgeCoreTest {
         now = 20_000
         core.attach(FakeLink())                               // USB came back with AA alive: a new CarLife session
         core.onCarlifeStart()
-        assertEquals("START новой сессии: цикл", 2, peer.keyframes)
+        assertEquals("START of a new session: a cycle", 2, peer.keyframes)
         core.onFrame(idr, 2)
         now += AaBridgeCore.SPS_CROP_KICK_MS - 1
         core.tick()
-        assertEquals("раньше 2000 мс повторного кадра нет", 2, peer.keyframes)
+        assertEquals("no repeated frame before 2000 ms", 2, peer.keyframes)
         now += 1
         core.tick()
-        assertEquals("на новой сессии повторный кадр снова есть", 3, peer.keyframes)
+        assertEquals("the repeated frame is back in a new session", 3, peer.keyframes)
         now += 10_000
         core.tick()
-        assertEquals("ровно один", 3, peer.keyframes)
-        assertEquals(2, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals("exactly one", 3, peer.keyframes)
+        assertEquals(2, logs.count { it.contains("repeated key frame") })
     }
 
     /** Passthrough, the IDR went out at now=0, then P-frames; the peer is connected. */
@@ -332,9 +332,9 @@ class AaBridgeCoreTest {
         val sentBefore = link.sent.size
         now = 5000
         core.onCarlifeTouch(0, 10, 10)
-        assertEquals("тач ушёл в AA", 1, peer.touches.size)
-        assertEquals("сразу полный цикл", 1, peer.keyframes)
-        assertTrue(logs.any { it == "BRIDGE h295: тач после 5000 мс без IDR, первый тач в сессии -> keyframe-цикл" })
+        assertEquals("the touch went to AA", 1, peer.touches.size)
+        assertEquals("a full cycle right away", 1, peer.keyframes)
+        assertTrue(logs.any { it == "BRIDGE h295: a touch 5000 ms without an IDR, the first touch of the session -> keyframe cycle" })
         core.onFrame(p1, 3)                                   // the gate is open: a P-frame passes
         assertEquals(sentBefore + 1, link.sent.size)
         assertArrayEquals(p1, link.sent.last())
@@ -343,7 +343,7 @@ class AaBridgeCoreTest {
         core.tick()                                           // there is no separate h295 fallback; the tick only gives the repeat h529 frame (more than 2 s since the IDR at 0)
         assertEquals(2, peer.keyframes)
         core.tick()
-        assertEquals("повторный кадр одноразовый", 2, peer.keyframes)
+        assertEquals("the repeated frame happens only once", 2, peer.keyframes)
         now = 5400
         core.onFrame(idr, 4)                                  // an IDR in the normal branch (the gate is open), without a takeover
         assertEquals(1, link.takeovers)
@@ -361,7 +361,7 @@ class AaBridgeCoreTest {
         core.onFrame(idr, 4)
         assertArrayEquals(cfg + idr, link.sent.last())
         assertEquals(listOf(7, 8, 5), types(link.sent.last()))
-        assertTrue(logs.any { it.startsWith("BRIDGE h295: IDR через 2500 мс после тача, nal=[5] -> [7, 8, 5]") })
+        assertTrue(logs.any { it.startsWith("BRIDGE h295: IDR 2500 ms after the touch, nal=[5] -> [7, 8, 5]") })
         now = 7600
         core.onFrame(idr, 5)                                  // the wait is over: the next IDR as in main
         assertArrayEquals(idr, link.sent.last())
@@ -377,7 +377,7 @@ class AaBridgeCoreTest {
         now = 6000
         core.onFrame(cfg + idr, 4)
         assertArrayEquals(cfg + idr, link.sent.last())
-        assertTrue(logs.any { it.startsWith("BRIDGE h295: IDR через 1000 мс после тача, nal=[7, 8, 5] -> [7, 8, 5]") })
+        assertTrue(logs.any { it.startsWith("BRIDGE h295: IDR 1000 ms after the touch, nal=[7, 8, 5] -> [7, 8, 5]") })
     }
 
     @Test
@@ -390,7 +390,7 @@ class AaBridgeCoreTest {
         core.onTouch(0)
         core.onFrame(idr, 5)
         assertArrayEquals(idr, link.sent.last())
-        assertTrue(logs.none { it.startsWith("BRIDGE h295: IDR через") })
+        assertTrue(logs.none { it.startsWith("BRIDGE h295: IDR ") })
     }
 
     @Test
@@ -411,7 +411,7 @@ class AaBridgeCoreTest {
         core.tick()                                           // 10.1 s without an IDR: the wait is dropped
         core.onFrame(idr, 4)
         assertArrayEquals(idr, link.sent.last())
-        assertTrue(logs.none { it.startsWith("BRIDGE h295: IDR через") })
+        assertTrue(logs.none { it.startsWith("BRIDGE h295: IDR ") })
     }
 
     @Test
@@ -423,7 +423,7 @@ class AaBridgeCoreTest {
         core.onTouch(2)                                       // MOVE counts as a touch too
         now = 6900                                            // the IDR is old, the previous touch was 3.9 s ago (< 4 s)
         core.onTouch(0)
-        assertEquals("пауза 3.9 с < 4 с", 0, peer.keyframes)
+        assertEquals("a pause of 3.9 s < 4 s", 0, peer.keyframes)
         now = 10_900                                          // the previous touch was exactly 4 s ago
         core.onTouch(0)
         assertEquals(1, peer.keyframes)
@@ -450,7 +450,7 @@ class AaBridgeCoreTest {
         core.onFrame(idr, 4)
         now = 20_000
         core.tick()
-        assertEquals("tick добавляет только повторный кадр h529, h295-циклов не добавляет", 3, peer.keyframes)
+        assertEquals("tick adds only the repeated h529 frame, no h295 cycles", 3, peer.keyframes)
         core.tick()
         assertEquals(3, peer.keyframes)
     }
@@ -464,16 +464,16 @@ class AaBridgeCoreTest {
         core.onFrame(idr, 1)                                  // passthrough without SPS crop (R1080), IDR at now=0
         now = AaBridgeCore.SPS_CROP_KICK_MS - 1
         core.tick()
-        assertEquals("раньше 2000 мс повторного кадра нет", 0, peer.keyframes)
-        assertTrue(logs.none { it.contains("повторный ключевой кадр") })
+        assertEquals("no repeated frame before 2000 ms", 0, peer.keyframes)
+        assertTrue(logs.none { it.contains("repeated key frame") })
         now = AaBridgeCore.SPS_CROP_KICK_MS
         core.tick()
         assertEquals(1, peer.keyframes)
-        assertEquals(1, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals(1, logs.count { it.contains("repeated key frame") })
         now += 10_000
         core.tick()
-        assertEquals("одноразовый", 1, peer.keyframes)
-        assertEquals(1, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals("only once", 1, peer.keyframes)
+        assertEquals(1, logs.count { it.contains("repeated key frame") })
     }
 
     @Test
@@ -630,7 +630,7 @@ class AaBridgeCoreTest {
             listOf(Triple(0, 10, 10), Triple(2, 11, 11), Triple(2, 13, 13), Triple(2, 14, 14), Triple(1, 14, 14)),
             peer.touches.toList(),
         )
-        assertTrue(logs.any { it.contains("прореживание MOVE ×2") })
+        assertTrue(logs.any { it.contains("MOVE decimation ×2") })
     }
 
     private fun pts(vararg p: Int) = p.toList().chunked(3).map { TouchPoint(it[0], it[1], it[2]) }
@@ -660,7 +660,7 @@ class AaBridgeCoreTest {
             ),
             peer.events.toList(),
         )
-        assertTrue(logs.any { it.contains("POINTER_DOWN[1] пальцев 2") })
+        assertTrue(logs.any { it.contains("POINTER_DOWN[1] fingers 2") })
     }
 
     @Test
@@ -716,7 +716,7 @@ class AaBridgeCoreTest {
         core.onCarlifeHardKey(0x1F)                           // MEDIA_START
         core.onCarlifeHardKey(0x2F)                           // DEL: no counterpart
         assertEquals(listOf(87, 88, 126), peer.keys.toList())
-        assertTrue(logs.any { it.contains("руль keycode=16 -> AA KEYCODE 87") })
+        assertTrue(logs.any { it.contains("wheel keycode=16 -> AA KEYCODE 87") })
         core.peer = null
         core.onCarlifeHardKey(16)                             // AA not connected: ignored without exceptions
         assertEquals(3, peer.keys.size)
@@ -766,7 +766,7 @@ class AaBridgeCoreTest {
         core.onCarlifeHardKey(16)                             // without a call seek again
         core.onCarlifeHardKey(0)                              // holding seek = pause/play
         assertEquals(listOf(5, 6, 6, 87, 85), peer.keys.toList())
-        assertTrue(logs.any { it.contains("руль keycode=15 -> AA KEYCODE 5 (звонок RINGING)") })
+        assertTrue(logs.any { it.contains("wheel keycode=15 -> AA KEYCODE 5 (call RINGING)") })
     }
 
     @Test
@@ -778,7 +778,7 @@ class AaBridgeCoreTest {
         core.onCarlifeHardKey(0x14)                           // OK: knob press
         assertEquals(listOf(1, -1), peer.rotary.toList())
         assertEquals(listOf(23), peer.keys.toList())
-        assertTrue(logs.any { it.contains("шайба keycode=6 -> AA rotary 1") })
+        assertTrue(logs.any { it.contains("knob keycode=6 -> AA rotary 1") })
         assertTrue(AapMessages.KEYCODE_ROTARY_CONTROLLER in AapMessages.KEYCODES_SUPPORTED)
         core.peer = null
         core.onCarlifeHardKey(6)                              // AA not connected: ignored without exceptions
@@ -842,11 +842,11 @@ class AaBridgeCoreTest {
         val keyframesBefore = peer.keyframes
         core.onAaNativeFocusRequest()
         assertEquals(1, link.desktops)
-        assertEquals("AA сразу получает цикл NATIVE -> PROJECTED (Desay не шлёт PAUSE/START)", keyframesBefore + 1, peer.keyframes)
-        assertEquals("NATIVE уходит в AA только когда ГУ реально вышел (PAUSE)", 0, peer.natives)
+        assertEquals("AA gets the NATIVE -> PROJECTED cycle right away (Desay does not send PAUSE/START)", keyframesBefore + 1, peer.keyframes)
+        assertEquals("NATIVE goes to AA only when the HU has really left (PAUSE)", 0, peer.natives)
         core.onCarlifePause()
         assertEquals(1, peer.natives)
-        assertTrue(logs.any { it.contains("«Выйти»") })
+        assertTrue(logs.any { it.contains("\"Exit\"") })
         core.onCarlifePause()                                 // a repeated PAUSE: the flag is already cleared
         assertEquals(1, peer.natives)
     }
@@ -978,7 +978,7 @@ class AaBridgeAudioTest {
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 3)
         assertEquals(listOf(0x30001, 0x30006, 0x30003), link.audio.map { it.type })
         assertEquals(1, link.mediaDrops)
-        assertTrue(logs.any { it.contains("BRIDGE звонок RINGING (телефония)") })
+        assertTrue(logs.any { it.contains("BRIDGE call RINGING (telephony)") })
     }
 
     @Test
@@ -995,7 +995,7 @@ class AaBridgeAudioTest {
         core.onPhoneCallState(0)                                                    // IDLE, the player was playing all along
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 3)
         assertEquals(listOf(0x30001, 0x30006, 0x30003, 0x30001, 0x30006), link.audio.map { it.type })
-        assertTrue(logs.any { it.contains("BRIDGE звонок закончен, плеер AA играет") })
+        assertTrue(logs.any { it.contains("BRIDGE the call ended, the AA player is playing") })
     }
 
     @Test
@@ -1068,7 +1068,7 @@ class AaBridgeAudioTest {
         assertEquals(List(4) { 0x00030006 }, data.map { it.type })
         assertEquals(List(4) { 2048 }, data.map { it.payload.size })
         assertArrayEquals(d, data.flatMap { it.payload.toList() }.toByteArray())
-        assertEquals(1, logs.count { it.contains("пакеты по 2048 Б") })
+        assertEquals(1, logs.count { it.contains("packets of 2048 B") })
     }
 
     @Test
@@ -1078,7 +1078,7 @@ class AaBridgeAudioTest {
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(8192), 1)
         assertEquals(listOf(0x00030001, 0x00030006), link.audio.map { it.type })
         assertEquals(8192, link.audio[1].payload.size)
-        assertEquals(0, logs.count { it.contains("пакеты по") })
+        assertEquals(0, logs.count { it.contains("packets of") })
     }
 
     @Test
@@ -1298,7 +1298,7 @@ class AaBridgeAudioTest {
         assertEquals(listOf(0x40001, 0x40003, 0x40003), tts.map { it.type })
         assertEquals(3200, tts[1].payload.size)                          // 100 ms of 16 kHz mono, in one chunk (< 4096)
         assertTrue(tts[1].payload.all { it == 0.toByte() })
-        assertEquals(1, logs.count { it.contains("пре-ролл 100 мс тишины (3200 Б)") })
+        assertEquals(1, logs.count { it.contains("pre-roll 100 ms of silence (3200 B)") })
         // Auto on non-VW: no pre-roll
         val link2 = FakeLink()
         val c2 = AaBridgeCore({ _, _ -> }, audioSchedule = timers::schedule).also { it.attach(link2) }
@@ -1328,7 +1328,7 @@ class AaBridgeAudioTest {
         val data = link.audio.filter { it.type == 0x50003 }
         assertEquals(listOf(1024, 1024), data.map { it.payload.size })
         assertArrayEquals(s, data.flatMap { it.payload.toList() }.toByteArray())
-        assertEquals(1, logs.count { it.contains("BRIDGE голос: пакеты по 1024 Б (авто ГУ)") })
+        assertEquals(1, logs.count { it.contains("BRIDGE voice: packets of 1024 B (auto for the HU)") })
     }
 
     @Test
@@ -1342,7 +1342,7 @@ class AaBridgeAudioTest {
         assertEquals(List(4) { 0x40003 }, data.map { it.type })
         assertEquals(List(4) { 512 }, data.map { it.payload.size })
         assertArrayEquals(s, data.flatMap { it.payload.toList() }.toByteArray())
-        assertEquals(1, logs.count { it.contains("BRIDGE голос: пакеты по 512 Б (настройка)") })
+        assertEquals(1, logs.count { it.contains("BRIDGE voice: packets of 512 B (setting)") })
     }
 
     @Test
@@ -1351,7 +1351,7 @@ class AaBridgeAudioTest {
         core.onAudioData(SPEECH, pcm(2048), 1)
         assertEquals(listOf(0x40001, 0x40003), link.audio.map { it.type })
         assertEquals(2048, link.audio[1].payload.size)
-        assertEquals(0, logs.count { it.contains("BRIDGE голос") })
+        assertEquals(0, logs.count { it.contains("BRIDGE voice") })
     }
 
     @Test
@@ -1427,7 +1427,7 @@ class AaBridgeAudioTest {
         core.onAudioData(SPEECH, pcm(100), 2)
         for (i in 0 until 1001) core.onAudioData(MEDIA, pcm(100), 10L + i)   // MEDIA not initialized, TTS busy
         assertEquals(listOf(0x30001, 0x30006, 0x30003, 0x40001, 0x40003), link.audio.map { it.type })
-        assertEquals(3, logs.count { it.contains("MEDIA данные отброшены") })   // #1, #500, #1000
+        assertEquals(3, logs.count { it.contains("MEDIA data dropped") })   // #1, #500, #1000
         core.onAudioStop(SPEECH)
         timers.advance(1500 + 299)
         core.onAudioData(MEDIA, pcm(100), 3)                             // still within the +300 window
@@ -1463,10 +1463,10 @@ class AaBridgeAudioTest {
         assertArrayEquals(s.copyOfRange(0, 1024), vr[1].payload)        // Auto on Delphi: 1024 B packets
         assertArrayEquals(s.copyOfRange(1024, 2048), vr[2].payload)
         assertTrue(link.audio.none { it.chan == 4 })
-        assertTrue("VR=0 не раньше выхода из голоса", "M4=0" !in link.events)
+        assertTrue("VR=0 not before the voice session ends", "M4=0" !in link.events)
         core.onVoiceSession(2)
         timers.advance(1000)
-        assertTrue("после голоса и VR STOP - снова VR=0 (громкость)", "M4=0" in link.events)
+        assertTrue("after voice and VR STOP - VR=0 again (volume)", "M4=0" in link.events)
     }
 
     @Test
@@ -1569,11 +1569,11 @@ class AaBridgeAudioTest {
         core.onAudioData(MEDIA, pcm(100), 4)
         assertEquals(3, link.audio.size)
         timers.advance(1)
-        assertEquals(1, logs.count { it.contains("голосовая сессия: выход, ") })
+        assertEquals(1, logs.count { it.contains("voice session: exit, ") })
         core.onAudioData(MEDIA, pcm(100), 5)                             // after the exit: INIT on the first data
         assertEquals(listOf(0x30001, 0x30006, 0x30003, 0x30001, 0x30006), link.audio.map { it.type })
         timers.advance(5000)
-        assertEquals(1, logs.count { it.contains("голосовая сессия: выход, ") })
+        assertEquals(1, logs.count { it.contains("voice session: exit, ") })
     }
 
     @Test
@@ -1597,18 +1597,18 @@ class AaBridgeAudioTest {
         pcm[2] = (1000 and 0xFF).toByte(); pcm[3] = (1000 shr 8).toByte()
         pcm[4] = ((-2000) and 0xFF).toByte(); pcm[5] = ((-2000) shr 8).toByte()
         for (i in 1..5) core.onAudioData(SPEECH, pcm, i.toLong())
-        val diag = logs.filter { it.contains("BRIDGE TTS пакет") }
+        val diag = logs.filter { it.contains("BRIDGE TTS packet") }
         assertEquals(3, diag.size)
         assertTrue(diag[0].contains("peak=2000") && diag[0].contains("rms=1118"))
         core.onAudioData(SPEECH, ByteArray(8), 6L)
-        assertEquals(3, logs.count { it.contains("BRIDGE TTS пакет") })
+        assertEquals(3, logs.count { it.contains("BRIDGE TTS packet") })
         // a new TTS session: three packets again, zeros marked
         core.onAudioStop(SPEECH)
         timers.advance(1500)
         for (i in 1..4) core.onAudioData(SPEECH, ByteArray(8), i.toLong())
-        val diag2 = logs.filter { it.contains("BRIDGE TTS пакет") }.drop(3)
+        val diag2 = logs.filter { it.contains("BRIDGE TTS packet") }.drop(3)
         assertEquals(3, diag2.size)
-        assertTrue(diag2.all { it.contains("peak=0") && it.contains("ВСЕ НУЛИ") })
+        assertTrue(diag2.all { it.contains("peak=0") && it.contains("ALL ZEROS") })
     }
 
     @Test
@@ -1678,7 +1678,7 @@ class AaBridgeIntegrationTest {
         // wait until the video reaches the CarLife link
         val t0 = System.currentTimeMillis()
         while (link.sent.size < 2 && System.currentTimeMillis() - t0 < 20_000) Thread.sleep(20)
-        assertEquals("видео не дошло: " + logs.joinToString("\n"), 2, link.sent.size)
+        assertEquals("the video did not arrive: " + logs.joinToString("\n"), 2, link.sent.size)
         assertArrayEquals(FakePhone.SPS_PPS + FakePhone.IDR, link.sent[0])           // SPS+PPS+IDR joined
         assertEquals(listOf(7, 8, 5), AnnexB.nalTypes(link.sent[0]))
         assertArrayEquals(FakePhone.SMALL, link.sent[1])
@@ -1700,11 +1700,11 @@ class AaBridgeIntegrationTest {
         val a0 = connector.attempts
         val t2 = System.currentTimeMillis()
         while (connector.attempts < a0 + 3 && System.currentTimeMillis() - t2 < 10_000) Thread.sleep(20)
-        assertTrue("повторов подключения нет: ${connector.attempts} (было $a0)", connector.attempts >= a0 + 3)
-        assertEquals("после отказов текст остаётся", AaBridgeCore.TEXT_AA_LOST, link.texts.last())
+        assertTrue("no connection retries: ${connector.attempts} (was $a0)", connector.attempts >= a0 + 3)
+        assertEquals("the text stays after refusals", AaBridgeCore.TEXT_AA_LOST, link.texts.last())
         val stopped = CountDownLatch(1)
         connector.stop { stopped.countDown() }
-        assertTrue("коннектор не остановился", stopped.await(10, TimeUnit.SECONDS))
+        assertTrue("the connector did not stop", stopped.await(10, TimeUnit.SECONDS))
         assertFalse(logs.isEmpty())
     }
 
@@ -1724,7 +1724,7 @@ class AaBridgeIntegrationTest {
         // the server has not worked in this process yet: ask to turn it on right after the first refusal
         assertEquals(listOf(AaBridgeCore.TEXT_CONNECTING, AaBridgeCore.TEXT_START_SERVER), link.texts.toList())
         assertEquals(AaBridgeCore.Source.PLACEHOLDER, core.activeSource)
-        assertEquals("в логе одна запись про недоступность", 1, logs.count { it.contains("BRIDGE сервер ГУ Android Auto недоступен") })
+        assertEquals("one log entry about the server being unavailable", 1, logs.count { it.contains("BRIDGE the Android Auto head unit server is unavailable") })
         val stopped = CountDownLatch(1)
         connector.stop { stopped.countDown() }
         assertTrue(stopped.await(10, TimeUnit.SECONDS))
@@ -1760,7 +1760,7 @@ class AaBridgeIntegrationTest {
         core.onCarlifeTouch(0, 1, 1)
         core.onCarlifeTouch(1, 1, 1)
         phone.join(20_000)
-        assertEquals("ошибка телефона (SDR с аудио / ack): ${phone.error}\n" + logs.joinToString("\n"), null, phone.error)
+        assertEquals("phone error (SDR with audio / ack): ${phone.error}\n" + logs.joinToString("\n"), null, phone.error)
         // the same order as on the phone: MEDIA init+data, SPEECH init+data, MEDIA stop (-> CarLife PAUSE, TTS is
         // playing: the pause waits); SYSTEM (ch5) is not forwarded
         val seq = link.audio.map { it.chan to it.type }

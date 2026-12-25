@@ -68,7 +68,7 @@ class AaSessionProbe(
             loadCreds()
         } catch (e: Throwable) {
             lastDetail = "${e.javaClass.simpleName}: ${e.message}"
-            log("SRVCHECK сертификаты не загрузились: $lastDetail", true)
+            log("SRVCHECK the certificates did not load: $lastDetail", true)
             return ProbeResult.ERROR
         }
         val ended = CountDownLatch(1)
@@ -77,7 +77,7 @@ class AaSessionProbe(
         val session = AapSession(
             creds, NoSink, AapOptions(host = host, port = port, sdProvider = sd, videoFocus = false),
             log = { line, _ ->
-                // "AA " -> "aa ": LogDiag/logdiag.py look for the bridge markers ("AA TCP connected", "AA server ...
+                // "AA " -> "aa ": LogDiag looks for the bridge markers ("AA TCP connected", "AA server ...
                 // unavailable") as a substring anywhere in the line
                 log("SRVCHECK | " + (if (line.startsWith("AA ")) "aa " + line.substring(3) else line), false)
             },
@@ -119,11 +119,11 @@ class AaSessionProbe(
                 if (establishedAtMs == 0L) establishedAtMs = nowMs
                 if (nowMs - establishedAtMs >= holdMs) {
                     stopAsked = true
-                    session.requestStop("проба: сессия отработала")
+                    session.requestStop("check: the session is done")
                 }
             }
             if (++polls > MAX_POLLS) {
-                log("SRVCHECK сессия не закрылась за ${MAX_POLLS * 50 / 1000} с, выхожу не дожидаясь", true)
+                log("SRVCHECK the session did not close within ${MAX_POLLS * 50 / 1000} s, leaving without waiting", true)
                 break
             }
         }
@@ -131,8 +131,8 @@ class AaSessionProbe(
         val result = classify(connectError.get(), session.connected, session.established, endReason.get())
         lastDetail = connectError.get()?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: endReason.get()
         log(
-            "SRVCHECK сессия: connected=${session.connected} established=${session.established} закрытие чистое=${session.exitOk} " +
-                "rx=${session.stats.rxFrames} tx=${session.stats.txFrames}, причина: ${endReason.get()}",
+            "SRVCHECK session: connected=${session.connected} established=${session.established} clean close=${session.exitOk} " +
+                "rx=${session.stats.rxFrames} tx=${session.stats.txFrames}, reason: ${endReason.get()}",
             true,
         )
         return result
@@ -155,7 +155,7 @@ class AaSessionProbe(
                 else -> ProbeResult.ERROR
             }
             established -> ProbeResult.ALIVE
-            endReason.startsWith(AapSession.NO_VERSION_RESPONSE_REASON) || endReason.startsWith("TLS handshake: таймаут") -> ProbeResult.HUNG
+            endReason.startsWith(AapSession.NO_VERSION_RESPONSE_REASON) || endReason.startsWith("TLS handshake: timeout") -> ProbeResult.HUNG
             else -> ProbeResult.ERROR
         }
     }
@@ -193,18 +193,18 @@ class ManualServerCheck(
             var result = ProbeResult.ERROR
             var detail: String? = null
             try {
-                log("SRVCHECK ручная проба: старт")
+                log("SRVCHECK manual check: start")
                 result = probe.probeOnce()
             } catch (e: Throwable) {
                 detail = "${e.javaClass.simpleName}: ${e.message}"
-                log("SRVCHECK сбой: $detail")
+                log("SRVCHECK failure: $detail")
             } finally {
                 lock.withLock {
                     running = false
                     idle.signalAll()
                 }
             }
-            log("SRVCHECK ИТОГ: $result")
+            log("SRVCHECK RESULT: $result")
             onDone(result, detail)
         }, "aa-srvcheck")
         t.isDaemon = true
@@ -428,6 +428,6 @@ object AaServerCheck {
      */
     fun beforeBridgeConnect() {
         val c = manual ?: return
-        if (!c.awaitIdle(AWAIT_MS)) AppLog.i("SRVCHECK проба не закончилась за $AWAIT_MS мс, подключаюсь всё равно")
+        if (!c.awaitIdle(AWAIT_MS)) AppLog.i("SRVCHECK the check did not finish within $AWAIT_MS ms, connecting anyway")
     }
 }
