@@ -61,7 +61,7 @@ public final class SavedPairs {
     }
 
     public static boolean valid(String first, String second, int ratio) {
-        return Favorites.isComponent(first) && Favorites.isComponent(second) &&
+        return AppKey.valid(first) && AppKey.valid(second) &&
                 ratio >= MIN_RATIO && ratio <= MAX_RATIO && !packageOf(first).equals(packageOf(second));
     }
 

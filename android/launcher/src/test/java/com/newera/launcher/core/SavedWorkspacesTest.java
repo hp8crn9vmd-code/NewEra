@@ -17,7 +17,6 @@ public class SavedWorkspacesTest {
         SavedWorkspaces saved = new SavedWorkspaces();
         saved.save(w(-1, WorkspaceMode.MINIMAL, null, null, 0));
         saved.save(w(0, WorkspaceMode.FULL_APP, NAV, null, 0));
-        saved.save(w(2, WorkspaceMode.APP_WIDGETS, NAV, null, 0));
         saved.save(w(3, WorkspaceMode.APP_CATALOG, NAV, null, 650));
         saved.save(w(1, WorkspaceMode.DUAL_APPS, NAV, MUSIC, 333));
         SavedWorkspaces decoded = SavedWorkspaces.decode(saved.encode());

@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageButton;
 import android.widget.TextView;
@@ -125,6 +124,19 @@ public final class Ui {
         return animation;
     }
 
+    /** One picture turns into another, at once under reduced motion. */
+    public static void changeIcon(ImageButton button, int icon) {
+        button.animate().cancel();
+        button.setScaleX(1f);
+        button.setScaleY(1f);
+        button.setAlpha(1f);
+        if (motionReduced || !button.isShown()) { button.setImageResource(icon); return; }
+        button.animate().scaleX(.6f).scaleY(.6f).alpha(0f).setDuration(90).withEndAction(() -> {
+            button.setImageResource(icon);
+            button.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(130);
+        });
+    }
+
     /** Static glass-like material: bounded gradient and edge highlight, no live blur or frame loop. */
     public static Drawable glass(Context context, float radiusDp) {
         GradientDrawable material = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -144,6 +156,28 @@ public final class Ui {
         return glass;
     }
 
+    /** The main button of the bar has a surface of its own, as large as the icons of the apps beside it. */
+    public static Drawable dockMain(Context context, int marginDp) {
+        int margin=dp(context,marginDp);
+        float radius=dp(context,14);
+        android.graphics.drawable.StateListDrawable fill=new android.graphics.drawable.StateListDrawable();
+        fill.addState(new int[]{android.R.attr.state_focused},rounded(palette.outline(),radius));
+        fill.addState(new int[]{},rounded(palette.surfaceHigh(),radius));
+        return new RippleDrawable(ColorStateList.valueOf(color(context,R.color.nl_accent_dim)),
+                new Square(fill,margin),new Square(rounded(0xffffffff,radius),margin));
+    }
+
+    /** Keeps its picture square and in the middle, whatever the bar measures. */
+    private static final class Square extends android.graphics.drawable.InsetDrawable {
+        private final int margin;
+        Square(Drawable picture,int margin) { super(picture,0); this.margin=margin; }
+        @Override protected void onBoundsChange(android.graphics.Rect bounds) {
+            int side=Math.min(bounds.width(),bounds.height())-2*margin;
+            int x=(bounds.width()-side)/2,y=(bounds.height()-side)/2;
+            if (getDrawable()!=null) getDrawable().setBounds(bounds.left+x,bounds.top+y,bounds.left+x+side,bounds.top+y+side);
+        }
+    }
+
     public static Drawable dockControl(Context context) {
         float radius=dp(context,12);
         android.graphics.drawable.StateListDrawable fill=new android.graphics.drawable.StateListDrawable();
@@ -157,9 +191,12 @@ public final class Ui {
                 new android.graphics.drawable.InsetDrawable(rounded(0xffffffff,radius),inset));
     }
 
-    public static Drawable glassPressable(Context context, float radiusDp) {
-        return new RippleDrawable(ColorStateList.valueOf(color(context, R.color.nl_accent_dim)),
-                glass(context, radiusDp), rounded(0xffffffff, dp(context, radiusDp)));
+    /** Shows the tile that the knob or a keyboard chose. For a finger the tile itself answers. */
+    public static Drawable tileSelector(Context context) {
+        android.graphics.drawable.StateListDrawable selector=new android.graphics.drawable.StateListDrawable();
+        selector.addState(new int[]{android.R.attr.state_pressed},rounded(0x00000000,0));
+        selector.addState(new int[]{},rounded(0x3297b6d0,dp(context,18)));
+        return selector;
     }
 
     /** Background with a touch ripple; mask matches the rounded shape. */
@@ -198,18 +235,6 @@ public final class Ui {
         Context context = button.getContext();
         button.setImageTintList(ColorStateList.valueOf(color(context, active ? R.color.nl_accent : R.color.nl_text)));
         button.setSelected(active);
-    }
-
-    public static TextView pill(Context context, CharSequence value) {
-        TextView view = text(context, value, 15, true, R.color.nl_text);
-        view.setGravity(Gravity.CENTER);
-        int h = dp(context, 18), v = dp(context, 12);
-        view.setPadding(h, v, h, v);
-        view.setBackground(pressable(context, color(context, R.color.nl_surface_high), dp(context, 24)));
-        view.setMinHeight(dp(context, MIN_TOUCH_DP));
-        view.setMinWidth(dp(context, MIN_TOUCH_DP));
-        asButton(view, null);
-        return view;
     }
 
     public static void visible(View view, boolean visible) { view.setVisibility(visible ? View.VISIBLE : View.GONE); }

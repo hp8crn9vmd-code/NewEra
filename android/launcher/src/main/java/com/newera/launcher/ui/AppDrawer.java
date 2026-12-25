@@ -26,11 +26,9 @@ import com.newera.launcher.core.DashboardGeometry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
- * Every app that the host can open, without those that stand in the dock below. The search finds them all.
- * A long press adds an app to the dock or removes it.
+ * Every app that the host can open. A tap opens an app, holding it puts it on Home.
  */
 public final class AppDrawer extends LinearLayout {
     private final EditText search;
@@ -48,13 +46,11 @@ public final class AppDrawer extends LinearLayout {
     private final TextView empty;
     private final IconCache icons;
     private final Adapter adapter = new Adapter();
-    private List<AppEntry> all = List.of();
     private record IndexedApp(AppEntry app, String text) {}
     private List<IndexedApp> searchIndex = List.of();
-    private Predicate<AppEntry> isFavorite = app -> false;
     private Runnable searchChanged = () -> {};
 
-    public AppDrawer(Context context, IconCache icons, Consumer<AppEntry> open, Consumer<AppEntry> toggleFavorite) {
+    public AppDrawer(Context context, IconCache icons, Consumer<AppEntry> open, Consumer<AppEntry> hold) {
         super(context);
         this.icons = icons;
         setOrientation(VERTICAL);
@@ -146,14 +142,13 @@ public final class AppDrawer extends LinearLayout {
         grid.setVerticalScrollBarEnabled(false);
         grid.setClipToPadding(false);
         grid.setPadding(0, 0, 0, Ui.dp(context, 12));
-        grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        grid.setSelector(Ui.tileSelector(context));
         grid.setOnItemClickListener((parent, view, position, id) -> {
             dismissSearchInput();
             open.accept(adapter.getItem(position));
         });
         grid.setOnItemLongClickListener((parent, view, position, id) -> {
-            toggleFavorite.accept(adapter.getItem(position));
-            adapter.notifyDataSetChanged();
+            hold.accept(adapter.getItem(position));
             return true;
         });
         addView(grid, new LayoutParams(-1, 0, 1));
@@ -188,15 +183,11 @@ public final class AppDrawer extends LinearLayout {
         ratioSlider.setProgress(resizeGate.baseline() - 250);
     }
 
-    public void setApps(List<AppEntry> apps, Predicate<AppEntry> favorite) {
-        if (!all.equals(apps)) {
-            all = List.copyOf(apps);
-            List<IndexedApp> indexed = new ArrayList<>(all.size());
-            for (AppEntry app : all)
-                indexed.add(new IndexedApp(app, AppSearch.index(app.label, app.component.getPackageName())));
-            searchIndex = List.copyOf(indexed);
-        }
-        isFavorite = favorite;
+    public void setApps(List<AppEntry> apps) {
+        List<IndexedApp> indexed = new ArrayList<>(apps.size());
+        for (AppEntry app : apps)
+            indexed.add(new IndexedApp(app, AppSearch.index(app.label, app.component.getPackageName())));
+        searchIndex = List.copyOf(indexed);
         filter();
     }
 
@@ -242,16 +233,17 @@ public final class AppDrawer extends LinearLayout {
         AppSearch.Query query = AppSearch.compile(search.getText().toString());
         List<AppEntry> matches = new ArrayList<>();
         for (IndexedApp entry : searchIndex)
-            if (query.isEmpty() ? !isFavorite.test(entry.app()) : query.matchesIndexed(entry.text())) matches.add(entry.app());
+            if (query.isEmpty() || query.matchesIndexed(entry.text())) matches.add(entry.app());
         adapter.items = matches;
         adapter.notifyDataSetChanged();
         Ui.visible(empty, matches.isEmpty() && !query.isEmpty());
     }
 
-    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        int inner = w - getPaddingLeft() - getPaddingRight();
-        grid.setNumColumns(DashboardGeometry.columns(inner, Ui.dp(getContext(), 136), 10));
+    /** The columns are known before the grid measures its tiles. Later it would keep tiles of the old width. */
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int inner = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+        if (inner > 0) grid.setNumColumns(DashboardGeometry.columns(inner, Ui.dp(getContext(), 136), 10));
+        super.onMeasure(widthSpec, heightSpec);
     }
 
     private final class Adapter extends BaseAdapter {
@@ -264,7 +256,6 @@ public final class AppDrawer extends LinearLayout {
             AppEntry app = getItem(position);
             AppTile tile = convertView instanceof AppTile ? (AppTile) convertView : new AppTile(getContext(), icons, app);
             if (tile.entry != app) tile.bind(app);
-            tile.inDock(isFavorite.test(app));
             return tile;
         }
     }

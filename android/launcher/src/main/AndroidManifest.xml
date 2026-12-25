@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- The weather line, only when the user turns it on: requests to open-meteo.com for the chosen town. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <!-- The connection widget: the kind of network and whether it works. -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

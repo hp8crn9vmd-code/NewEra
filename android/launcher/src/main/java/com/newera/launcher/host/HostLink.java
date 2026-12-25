@@ -11,7 +11,6 @@ import com.newera.launcher.core.HostCommandQueue;
 import com.newera.launcher.core.HostCallTiming;
 
 import com.headswap.desk.component.api.ProfileContract;
-import com.headswap.desk.component.api.ProfileNowPlaying;
 import com.headswap.desk.component.api.ProfileSession;
 
 import java.util.function.Consumer;
@@ -69,13 +68,13 @@ public final class HostLink {
 
     public void workspaceStatus(Consumer<Bundle> done) { call(ProfileSession::getWorkspaceStatus, null, done); }
 
-    public boolean canMedia() { ProfileSession s = lifecycle.snapshot().session(); return s != null && s.canUseMedia(); }
     public boolean canNotifications() {
         ProfileSession s = lifecycle.snapshot().session(); return s != null && s.supports(ProfileContract.CAP_NOTIFICATIONS);
     }
 
-    public void setLayout(boolean music, boolean right, boolean target, int dockPx, Consumer<Boolean> done) {
-        call(s -> s.setDashboardLayout(music, right, target, dockPx), false, done);
+    /** The host could also keep a column for music free beside the app. This launcher has none. */
+    public void setLayout(boolean target, int dockPx, Consumer<Boolean> done) {
+        call(s -> s.setDashboardLayout(false, false, target, dockPx), false, done);
     }
 
     public void launch(ComponentName component, Consumer<Boolean> done) {
@@ -96,9 +95,6 @@ public final class HostLink {
     }
 
     public void back(Consumer<Boolean> done) { call(s -> s.sendDashboardAction(ProfileContract.DASH_BACK), false, done); }
-    public void phoneScreen(Consumer<Boolean> done) { call(s -> s.sendDashboardAction(ProfileContract.DASH_PHONE_TOGGLE), false, done); }
-    public void media(int command, Consumer<Boolean> done) { call(s -> s.sendMediaCommand(command), false, done); }
-    public void nowPlaying(Consumer<ProfileNowPlaying> done) { call(ProfileSession::getNowPlaying, null, done); }
     public void notificationStatus(boolean visible, Consumer<Bundle> done) {
         call(s -> s.getNotificationStatus(visible), null, done);
     }

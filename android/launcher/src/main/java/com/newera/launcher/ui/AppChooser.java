@@ -15,16 +15,16 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /** Chooses an app on the car screen by its icon, at the size of the app list. */
-final class AppChooser {
+public final class AppChooser {
     private AppChooser() {}
 
-    /** @param none offers to have no app for this; the choice is then null */
-    static void show(Context context, IconCache icons, int title, List<AppEntry> apps, boolean none, Consumer<AppEntry> chosen) {
+    /** @param empty offers to leave the place empty; the choice is then null */
+    public static void show(Context context, IconCache icons, int title, List<AppEntry> apps, boolean empty, Consumer<AppEntry> chosen) {
         GridView grid = new GridView(context);
         grid.setNumColumns(GridView.AUTO_FIT);
         grid.setColumnWidth(Ui.dp(context, 128));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        grid.setSelector(Ui.tileSelector(context));
         int pad = Ui.dp(context, 12);
         grid.setPadding(pad, pad, pad, 0);
         grid.setAdapter(new BaseAdapter() {
@@ -39,7 +39,7 @@ final class AppChooser {
         });
         AlertDialog.Builder builder = new AlertDialog.Builder(context).setTitle(title).setView(grid)
                 .setNegativeButton(R.string.nl_action_cancel, null);
-        if (none) builder.setNeutralButton(R.string.nl_settings_none, (dialog, which) -> chosen.accept(null));
+        if (empty) builder.setNeutralButton(R.string.nl_card_empty, (dialog, which) -> chosen.accept(null));
         AlertDialog dialog = builder.create();
         grid.setOnItemClickListener((parent, view, position, id) -> { dialog.dismiss(); chosen.accept(apps.get(position)); });
         dialog.show();

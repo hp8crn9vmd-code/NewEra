@@ -39,12 +39,8 @@ class BuiltInLauncherTest {
         assertTrue(car.value("taskAffinity").endsWith(".launcher"))
     }
 
-    /** The weather works with a town the user names. */
-    @Test fun itAsksForNoLocation() {
-        val list = manifest.getElementsByTagName("uses-permission")
-        val asked = (0 until list.length).map { (list.item(it) as Element).value("name") }
-        assertEquals(setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"), asked.toSet())
-    }
+    /** It shows and opens apps. It needs neither the internet nor the location for that. */
+    @Test fun itAsksForNoPermission() = assertEquals(0, manifest.getElementsByTagName("uses-permission").length)
 
     /** Installed panels keep the strict rule: another package, another user id. */
     @Test fun theExceptionIsNotForInstalledPanels() =
