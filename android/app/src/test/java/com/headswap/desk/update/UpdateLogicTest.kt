@@ -41,6 +41,16 @@ class UpdateLogicTest {
         )))
     }
 
+    @Test fun emulatorReleaseIsNeverAnUpdate() {
+        val file = "NewEra-Emulator-9.0.0.apk"
+        val asset = JSONObject().put("name", file).put("state", "uploaded")
+            .put("browser_download_url", "$owner/releases/download/emulator-v9.0.0/$file")
+        val emulator = JSONObject().put("tag_name", "emulator-v9.0.0").put("draft", false).put("prerelease", false)
+            .put("assets", JSONArray().put(asset))
+        assertNull(UpdateLogic.newestInPage(page(emulator)))
+        assertEquals("0.0.40", UpdateLogic.newestInPage(page(emulator, release("0.0.40", desktop("0.0.40"))))?.version)
+    }
+
     @Test fun savedReleaseIsRestoredWithItsExactUrl() {
         val rel = UpdateLogic.newestInPage(page(release("0.0.1", desktop("0.0.1")).put("prerelease", false)))!!
         val restored = UpdateLogic.Release.fromTag(rel.tag, rel.apkName)!!
