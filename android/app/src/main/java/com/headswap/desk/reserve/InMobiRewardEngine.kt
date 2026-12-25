@@ -45,6 +45,8 @@ internal object InMobiRewardEngine {
         try {
             // Only reached after explicit opt-in. GDPR applicability is left to InMobi (not claimed either way).
             val consent = JSONObject().put(InMobiSdk.IM_GDPR_CONSENT_AVAILABLE, true)
+            // Detailed InMobi log lines, read back only by this app for the local Ad diagnostics (SdkLogTail).
+            runCatching { InMobiSdk.setLogLevel(InMobiSdk.LogLevel.DEBUG) }
             // A Kotlin interface, not a fun interface: no SAM lambda.
             InMobiSdk.init(context.applicationContext, ACCOUNT_ID, consent, object : SdkInitializationListener {
                 override fun onInitializationComplete(error: Error?) {

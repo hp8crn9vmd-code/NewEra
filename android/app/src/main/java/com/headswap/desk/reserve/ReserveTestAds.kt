@@ -105,6 +105,10 @@ class ReserveTestAds(
             append("\nInMobi SDK: ").append(InMobiRewardEngine.SDK_VERSION)
             append(if (InMobiRewardEngine.ENABLED) " · placement configured" else " · not configured")
             append("\nInMobi result: ").append(inMobiEvidence)
+            SdkLogTail.inMobi.takeIf { it.isNotEmpty() }?.let { lines ->
+                append("\nInMobi log (this app only, redacted):")
+                lines.forEach { append("\n  ").append(it) }
+            }
             append("\nInMobi test or live ads: set in the InMobi dashboard")
             append("\nStart.io SDK: ").append(SDK_VERSION)
             append("\nApp ID: ").append(APP_ID)
@@ -306,6 +310,7 @@ class ReserveTestAds(
         diagnostic = null
         dnsEvidence = "Not attempted"
         inMobiEvidence = NOT_ATTEMPTED
+        SdkLogTail.clear()
         stage = AdIntegrity.Stage.PREFLIGHT
         busy = true
         val attempt = ++generation
@@ -500,6 +505,7 @@ class ReserveTestAds(
         inMobiAd = null
         inMobiEvidence = evidence
         Log.i(TAG, "InMobi: $evidence · trying Start.io")
+        SdkLogTail.captureInMobi()
         if (!transportSafe() || !allowed() || !canRecharge()) {
             finish("Recharge cancelled", closeAd = true)
             return
