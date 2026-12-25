@@ -15,7 +15,7 @@ internal object DesktopAppCatalog {
         val key: String get() = "$packageName/$className"
     }
 
-    fun select(entries: List<Entry>, ownPackage: String, locale: Locale = Locale.getDefault()): List<Entry> {
+    fun select(entries: List<Entry>, ownPackage: String, locale: Locale = Locale.ENGLISH): List<Entry> {
         val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
         return entries.asSequence()
             .filter { it.enabled && it.exported && it.packageName.isNotBlank() && it.className.isNotBlank() && it.packageName != ownPackage }

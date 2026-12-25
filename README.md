@@ -47,8 +47,11 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 | Profile | What appears on the head unit | What to install on the phone |
 | --- | --- | --- |
 | **Android Desktop** | A desktop with a persistent app sidebar and navigation on the left | NewEra |
+| **NewEra Launcher** | A home page with clock, map, music and favorite apps, and a dock at the bottom that stays beside the open app | NewEra |
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
+
+NewEra Launcher and the installed profiles need NewEra Pro, which includes the free hours. Basic mode uses Android Desktop. More about the launcher: [NewEra Launcher](docs/NEWERA_LAUNCHER.md).
 
 New installs use the built-in **Android Desktop** profile at **1280 × 720** and **128 DPI**. Updates keep your profile and settings.
 
@@ -107,6 +110,8 @@ NewEra stands on the work of these projects and authors:
 - **[HeadSwap Desktop](https://github.com/SadykovIV/headswap_desk)** by [SadykovIV](https://github.com/SadykovIV): the Android desktop, the DriveDeck profile and CarLife output without Android Auto. NewEra is based on its 0.6.13 release.
 - **[DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates)** by [RotkivKiv](https://github.com/RotkivKiv): the car launcher, patched to run on a separate display.
 - **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)**: the CarLife protocol engine.
+- **[DriveBridge Launcher](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher)** (GPL-3.0): the source of NewEra Launcher. It contains no code or resources of DriveDeck.
+- **[Open-Meteo](https://open-meteo.com/)**: weather data for NewEra Launcher, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **[CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro)** (GPL-3.0-or-later): the experimental CarLink (ICCOA) phone side.
 
 ## License

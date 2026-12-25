@@ -132,6 +132,7 @@ open class DexSetupActivity : Activity() {
     }
     private lateinit var desktopChoice: Button
     private lateinit var desktopChoiceHint: TextView
+    private lateinit var launcherSettingsButton: Button
     private var selectedPanel: DesktopComponentEntry? = null
     private val profilePackageChange = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -742,6 +743,10 @@ open class DexSetupActivity : Activity() {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }
         desktopChoiceHint = ui.text(options, "", 13f).apply { visibility = View.GONE }
+        // The car screen follows these settings at once, so they stay available during a connection.
+        launcherSettingsButton = ui.button(options, "NewEra Launcher settings") {
+            startActivity(Intent(this, com.newera.launcher.PhoneSettingsActivity::class.java))
+        }.apply { visibility = View.GONE }
         connectionModeChoice = ui.choice(options, "") {
             if (!accessChoiceLocked()) {
                 val wireless = WirelessPrefs(this)
@@ -1857,8 +1862,11 @@ open class DexSetupActivity : Activity() {
         desktopChoiceHint.updateText(if (!enabled) "Stop the connection to change the profile."
             else when (prefs.desktopMode) {
                 DesktopModePolicy.SAMSUNG_DEX -> "Samsung desktop on the head unit screen."
-                else -> "App panel and Android desktop on the head unit."
+                else -> if (selectedPanel?.builtIn == true) "Map, music and favorite apps in one view, with a home page you arrange."
+                    else "App panel and Android desktop on the head unit."
             })
+        launcherSettingsButton.visibility =
+            if (prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP && selectedPanel?.builtIn == true) View.VISIBLE else View.GONE
         if (settingsShown) renderSettingsControls(desktop, enabled, activationInProgress)
         renderAutoConnectHint()
         renderConnectionControl()

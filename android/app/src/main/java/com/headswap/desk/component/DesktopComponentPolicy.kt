@@ -9,6 +9,10 @@ internal object DesktopComponentPolicy {
     const val MODE_ID = "com.headswap.desk.component.MODE_ID"
     const val ANDROID_DESKTOP = "android-desktop"
 
+    /** The launcher inside this app. It is offered like an installed one, but needs no approval of a foreign publisher. */
+    const val BUILT_IN_ACTIVITY = "com.newera.launcher.LauncherActivity"
+    const val BUILT_IN_MODE = "newera-launcher"
+
     private val modePattern = Regex("[a-z0-9][a-z0-9._-]{0,63}")
 
     fun acceptsDeclaration(api: Any?, profile: Any?, exported: Boolean, enabled: Boolean, accessible: Boolean,

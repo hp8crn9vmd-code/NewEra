@@ -164,6 +164,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-ads-identifier:18.0.1")
     implementation("com.startapp:inapp-sdk:5.5.2")
     implementation(project(":desktop-panel-sdk"))
+    // NewEra Launcher, the second built-in car screen.
+    implementation(project(":launcher"))
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs
     implementation("androidx.annotation:annotation:1.8.1")
     implementation("dev.rikka.shizuku:api:13.1.5")

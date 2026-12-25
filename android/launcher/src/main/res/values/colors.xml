@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nl_bg">#FF101720</color>
+    <color name="nl_surface">#FF19232E</color>
+    <color name="nl_surface_high">#FF263443</color>
+    <color name="nl_outline">#FF394959</color>
+    <color name="nl_text">#FFECEFF3</color>
+    <color name="nl_text_muted">#FFA9B8C8</color>
+    <color name="nl_accent">#FFA8C7E8</color>
+    <color name="nl_accent_dim">#33A8C7E8</color>
+</resources>

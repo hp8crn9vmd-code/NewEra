@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Process
 import android.os.Handler
@@ -26,11 +27,13 @@ internal data class DesktopComponentEntry(
     val modeId: String? = null,
     val dashboard: Boolean = false,
     val profileChrome: Boolean = false,
+    /** Part of this app: same publisher, same updates. */
+    val builtIn: Boolean = false,
 ) {
     val packageName: String get() = componentName.packageName
 }
 
-/** Installed providers only. Approval binds the visible entry and the current APK signers to this Android user. */
+/** The launcher of this app and installed providers. Approval binds the visible entry and the current APK signers to this Android user. */
 internal object DesktopComponents {
     const val ACTION = DesktopComponentPolicy.ACTION
     private const val STORE = "desktop_component_trust_v1"
@@ -38,7 +41,7 @@ internal object DesktopComponents {
     fun list(context: Context): List<DesktopComponentEntry> {
         val collator = Collator.getInstance()
         return query(context, null).sortedWith { a, b ->
-            collator.compare(a.label, b.label).takeIf { it != 0 }
+            b.builtIn.compareTo(a.builtIn).takeIf { it != 0 } ?: collator.compare(a.label, b.label).takeIf { it != 0 }
                 ?: a.componentName.flattenToString().compareTo(b.componentName.flattenToString())
         }
     }
@@ -64,10 +67,11 @@ internal object DesktopComponents {
         return resolveSelection(context, context.getSharedPreferences(STORE, Context.MODE_PRIVATE).all)
     }
 
-    /** Read consent and identity from one preference generation. Old installations default to no grant. */
+    /** Read consent and identity from one preference generation. Old installations default to no grant.
+     *  The launcher of this app needs no second consent: Android already asked for access to notifications. */
     fun mediaAllowed(context: Context, entry: DesktopComponentEntry): Boolean {
         val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).all
-        if (!entry.dashboard || prefs["media"] != true) return false
+        if (!entry.dashboard || !entry.builtIn && prefs["media"] != true) return false
         val installed = resolveSelection(context, prefs) ?: return false
         return installed.dashboard && installed.componentName == entry.componentName &&
             installed.signerSha256 == entry.signerSha256 && installed.modeId == entry.modeId &&
@@ -119,6 +123,30 @@ internal object DesktopComponents {
     } catch (_: SecurityException) { -1 }
 
     private fun query(context: Context, only: ComponentName?): List<DesktopComponentEntry> {
+        val own = ComponentName(context.packageName, DesktopComponentPolicy.BUILT_IN_ACTIVITY)
+        if (only == own) return listOfNotNull(builtIn(context, own))
+        return (if (only == null) listOfNotNull(builtIn(context, own)) else emptyList()) + installedProviders(context, only)
+    }
+
+    /** Named by its class, never found by a query: another package cannot take its place. */
+    private fun builtIn(context: Context, name: ComponentName): DesktopComponentEntry? = try {
+        val pm = context.packageManager
+        val label = pm.getActivityInfo(name, 0).loadLabel(pm).toString()
+        val pkg = pm.getPackageInfo(name.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+        signers(pkg).takeIf { it.isNotEmpty() }?.let {
+            DesktopComponentEntry(name, label, label, pkg.versionName.orEmpty(), pkg.longVersionCode, it,
+                DesktopComponentPolicy.BUILT_IN_MODE, dashboard = true, profileChrome = true, builtIn = true)
+        }
+    } catch (_: PackageManager.NameNotFoundException) { null }
+
+    private fun signers(pkg: PackageInfo): Set<String> {
+        val sha = MessageDigest.getInstance("SHA-256")
+        return pkg.signingInfo?.apkContentsSigners?.map { cert ->
+            sha.digest(cert.toByteArray()).joinToString("") { "%02x".format(it) }
+        }?.toSet().orEmpty()
+    }
+
+    private fun installedProviders(context: Context, only: ComponentName?): List<DesktopComponentEntry> {
         val pm = context.packageManager
         val intent = Intent(ACTION).addCategory(Intent.CATEGORY_DEFAULT).setPackage(only?.packageName)
         val flags = PackageManager.ResolveInfoFlags.of((PackageManager.GET_META_DATA or PackageManager.MATCH_DEFAULT_ONLY).toLong())
@@ -152,10 +180,7 @@ internal object DesktopComponents {
         if (uid != activity.applicationInfo.uid || !DesktopComponentPolicy.acceptsOwner(name.packageName,
                 context.packageName, Process.myUid(), uid, UserHandle.getUserHandleForUid(uid) == Process.myUserHandle(),
                 pkg.sharedUserId, pm.getPackagesForUid(uid)?.toSet().orEmpty())) return null
-        val sha = MessageDigest.getInstance("SHA-256")
-        val signers = pkg.signingInfo?.apkContentsSigners?.map { cert ->
-            sha.digest(cert.toByteArray()).joinToString("") { "%02x".format(it) }
-        }?.toSet().orEmpty()
+        val signers = signers(pkg)
         if (signers.isEmpty()) return null
         fun label(value: CharSequence?) = value?.toString().orEmpty().take(128).filterNot {
             it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt()

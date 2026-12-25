@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import com.headswap.desk.desktop.DesktopAppCatalog
+import com.newera.launcher.apps.EnglishLabels
 import java.util.concurrent.Executors
 
 /** The selected packages are independent of the phone's installed-app inventory. */
@@ -65,9 +66,10 @@ class DpiCorrectionActivity : Activity() {
         loader.execute {
             val result = runCatching {
                 val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val names = EnglishLabels(this)
                 val candidates = packageManager.queryIntentActivities(query, 0).mapNotNull { result ->
                     val info = result.activityInfo ?: return@mapNotNull null
-                    DesktopAppCatalog.Entry(info.packageName, info.name, runCatching { result.loadLabel(packageManager).toString() }.getOrDefault(info.packageName),
+                    DesktopAppCatalog.Entry(info.packageName, info.name, runCatching { names.of(result) }.getOrDefault(info.packageName),
                         info.enabled && info.applicationInfo.enabled, info.exported)
                 }
                 DesktopAppCatalog.select(candidates, packageName).distinctBy { it.packageName }

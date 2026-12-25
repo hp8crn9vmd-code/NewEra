@@ -72,6 +72,8 @@ allAppsButton.setOnClickListener {
 
 ### Microphone and voice channel
 
+Four more capabilities are optional: `CAP_SPLIT` and `CAP_SPLIT_STATUS` (two apps side by side), `CAP_EDGE_WORKSPACE` (the dock on another edge) and `CAP_CATALOG_WORKSPACE` (the app list beside the open app). A host that does not support one leaves it out of the capabilities and answers its calls with `false` or `null`. NewEra supports none of them yet, so hide such controls when `canUseSplit()`, `canUseEdgeWorkspace()` or `canUseCatalogWorkspace()` returns `false`.
+
 The SDK separately reserves `CAP_MICROPHONE_INPUT` and `CAP_VOICE_CHANNEL`. In Profile API v1, `canUseMicrophone()` and `canUseVoiceChannel()` return `false`. Separate flags are needed because capturing microphone audio and the head unit having a voice route are different conditions. SDK v1 declares no recording permission, records no audio and opens no audio stream. A profile may show its own voice actions only when the capability becomes available in future versions. Separate consent, choice of source and direction, audio focus, revocation when the session ends, and a policy for calls must be defined before audio methods are added.
 
 ## 3. Install and choose the profile

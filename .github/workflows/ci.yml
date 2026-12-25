@@ -30,7 +30,7 @@ jobs:
           # Head-unit key for CarLife RSA authentication, from the repository secret MY.
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
         run: |
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -Pnewera.reserve.demoAds=true --continue
+          ./gradlew --no-daemon :app:testDebugUnitTest :launcher:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleDebug -Pnewera.reserve.demoAds=true --continue
           config="$(find app/build/generated -type f -name BuildConfig.java -path '*/debug/*' -print -quit)"
           test -n "$config"
           grep -Eq 'RESERVE_PRODUCTION_ADS = false;' "$config"

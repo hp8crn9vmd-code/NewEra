@@ -90,8 +90,8 @@ class DesktopOnboardingActivity : Activity() {
         ui.choice(card, "Desktop: $name ▾") { chooseProfile() }
         ui.text(card, when (prefs.desktopMode) {
             DesktopModePolicy.SAMSUNG_DEX -> "The Samsung desktop is in use. It doesn't need a separate component; the access method will be chosen in the activation step."
-            else -> if (selected != null) "A compatible installed panel is selected."
-                else "Android Desktop is built in. Nothing else needs to be installed."
+            else -> if (selected != null && !selected.builtIn) "A compatible installed panel is selected."
+                else "$name is built in. Nothing else needs to be installed."
         })
         ui.text(card, if (profileAvailable()) "Desktop ready for setup"
             else "Choose the built-in Android Desktop to continue.", 14f, true).apply {

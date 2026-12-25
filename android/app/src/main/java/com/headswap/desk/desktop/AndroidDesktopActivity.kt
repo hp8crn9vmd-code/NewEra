@@ -59,6 +59,7 @@ import com.headswap.desk.R
 import com.headswap.desk.dex.DexState
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.embed.GuidancePaneVisibility
+import com.newera.launcher.apps.EnglishLabels
 import java.util.concurrent.Executors
 
 /** Own launcher for the session's second display. It never becomes the phone's HOME app. */
@@ -788,10 +789,11 @@ class AndroidDesktopActivity : Activity() {
         loader.execute {
             val result = runCatching {
                 val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val names = EnglishLabels(this)
                 val candidates = packageManager.queryIntentActivities(query, 0).mapNotNull { info ->
                     val activity = info.activityInfo ?: return@mapNotNull null
                     DesktopAppCatalog.Entry(activity.packageName, activity.name,
-                        runCatching { info.loadLabel(packageManager).toString() }.getOrDefault(activity.packageName),
+                        runCatching { names.of(info) }.getOrDefault(activity.packageName),
                         enabled = activity.enabled && activity.applicationInfo.enabled, exported = activity.exported)
                 }
                 val all = DesktopAppCatalog.select(candidates, packageName)
@@ -1036,9 +1038,11 @@ class AndroidDesktopActivity : Activity() {
             (!lock.isDeviceLocked && !lock.isKeyguardLocked || display?.let { com.headswap.desk.dex.DesktopDisplayIsolation.independent(it) } == true) &&
             providerPane.isComponentForeground(entry) && current() }
         try {
+            // Another publisher gets the track only while its music column shows. The launcher of this app
+            // also has a music card on its home page.
+            val mediaVisible = { entry.builtIn || !dashboard || musicVisible }
             session = PanelLaunchSession(this, entry, display?.displayId ?: -1, current, mediaForeground = {
-                (!dashboard || musicVisible) && foreground() &&
-                    (!dashboard || musicVisible)
+                mediaVisible() && foreground() && mediaVisible()
             }, chromeForeground = { dashboard && foreground() }, chromeVisible = { profileExposed }, onDashboardAction = { action ->
                 providerPane.ifComponentForeground(entry) { if (dashboard && profileExposed && current()) dashboardAction(action, entry, current) }
             }, onDashboardLayout = { showMusic, right, showTarget, dockPx ->

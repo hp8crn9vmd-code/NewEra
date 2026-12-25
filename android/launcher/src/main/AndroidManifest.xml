@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The weather line, only when the user turns it on: requests to open-meteo.com for the chosen town. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The connection widget: the kind of network and whether it works. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_MAPS" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- Its own process: a fault on this screen must not end the connection to the car.
+             Its own task: opening NewEra on the phone must not bring this screen to the phone. -->
+        <activity
+            android:name="com.newera.launcher.LauncherActivity"
+            android:allowTaskReparenting="false"
+            android:documentLaunchMode="none"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/nl_name"
+            android:launchMode="singleTop"
+            android:process=":launcher"
+            android:resizeableActivity="true"
+            android:taskAffinity="${applicationId}.launcher"
+            android:theme="@style/NlTheme.NewEraLauncher"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustNothing" />
+
+        <!-- The same settings on the phone. The same process, because both screens write them. -->
+        <activity
+            android:name="com.newera.launcher.PhoneSettingsActivity"
+            android:exported="false"
+            android:label="@string/nl_settings_name"
+            android:process=":launcher"
+            android:theme="@style/NlTheme.NewEraLauncher" />
+    </application>
+</manifest>

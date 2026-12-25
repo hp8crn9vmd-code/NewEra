@@ -87,8 +87,8 @@ internal object HuNotifications {
         val raw = NotifRaw(sbn.packageName, n.flags, sbn.isClearable,
             extras.getString(Notification.EXTRA_TEMPLATE), n.category, title, text)
         if (!NotificationsLogic.accept(raw, context.packageName)) return null
-        val label = runCatching { context.packageManager.getApplicationLabel(
-            context.packageManager.getApplicationInfo(sbn.packageName, 0)).toString().take(128) }.getOrDefault(sbn.packageName)
+        val label = runCatching { com.newera.launcher.apps.EnglishLabels(context).of(
+            context.packageManager.getApplicationInfo(sbn.packageName, 0)).take(128) }.getOrDefault(sbn.packageName)
         val messages = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages?.lastOrNull() }.getOrNull()
         val composed = NotificationsLogic.compose(label, title, text,
             messages?.text?.toString()?.take(4000), messages?.person?.name?.toString()?.take(256),
