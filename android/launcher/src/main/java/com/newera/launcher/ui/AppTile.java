@@ -11,11 +11,11 @@ import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.apps.IconCache;
 
 /**
- * A large icon with its name. The whole tile is the target; only a touch draws a surface around it.
+ * An app on a ruled line of a list: its picture, then its name.
  * The list around it takes the tap. It would pass over a tile that can have the focus, so a tile never can.
  */
 public final class AppTile extends LinearLayout {
-    public static final int ICON_DP = 64;
+    public static final int ICON_DP = 40, HEIGHT_DP = 88, WIDTH_DP = 232;
     public final ImageView icon;
     public final TextView label;
     public AppEntry entry;
@@ -24,20 +24,18 @@ public final class AppTile extends LinearLayout {
     public AppTile(Context context, IconCache icons, AppEntry entry) {
         super(context);
         this.icons = icons;
-        setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER);
-        int side = Ui.dp(context, 6), pad = Ui.dp(context, 12);
-        setPadding(side, pad, side, pad);
-        setBackground(Ui.pressable(context, 0, Ui.dp(context, 18)));
-        icon = new ImageView(context);
-        icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setGravity(Gravity.CENTER_VERTICAL);
+        setPadding(Ui.dp(context, 24), Ui.dp(context, 8), Ui.dp(context, 8), Ui.dp(context, 8));
+        setMinimumHeight(Ui.dp(context, HEIGHT_DP));
+        setBackground(Ui.pressable(0));
+        icon = new AppIcon(context, .06f);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         addView(icon, new LayoutParams(Ui.dp(context, ICON_DP), Ui.dp(context, ICON_DP)));
         Ui.iconFeedback(icon);
-        label = Ui.text(context, "", 16, false, R.color.nl_text);
-        label.setGravity(Gravity.CENTER_HORIZONTAL);
+        label = Ui.text(context, "", 20, false, R.color.nl_text);
         label.setMaxLines(2);
-        label.setPadding(0, Ui.dp(context, 10), 0, 0);
-        addView(label, new LayoutParams(-1, -2));
+        label.setPadding(Ui.dp(context, 16), 0, 0, 0);
+        addView(label, new LayoutParams(0, -2, 1));
         bind(entry);
     }
 

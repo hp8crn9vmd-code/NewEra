@@ -139,6 +139,22 @@ internal class DesktopAppPane(
         home()
     }
 
+    /**
+     * Ends the app that the driver sees and empties the window. Other open apps stay for their next turn.
+     * Waits for Android, so never on the main thread. Its package, or null if nothing was closed.
+     */
+    fun closeShown(): String? {
+        val output = current ?: return null
+        val serial = request
+        if (component != null || output.retired) return null
+        return work.submit(java.util.concurrent.Callable {
+            if (output.retired || request != serial || output.handle <= 0) return@Callable null
+            EmbeddedSessionRegistry.closeApp(uid, output.handle)?.also {
+                main.post { if (!output.retired && request == serial) home() }
+            }
+        }).get(8, TimeUnit.SECONDS)
+    }
+
     fun home() {
         notification = null
         dashboardLaunch = null

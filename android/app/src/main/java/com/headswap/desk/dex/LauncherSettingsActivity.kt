@@ -42,7 +42,7 @@ class LauncherSettingsActivity : Activity() {
         val page = ui.page()
         setContentView(ui.phoneScroll(this, page))
         ui.pageHeader(page, "NewEra Launcher") { finish() }
-        home = ui.card(page, "Home page", "Six equal cards on the car screen: the map, the phone below it, and four apps of your choice.")
+        home = ui.card(page, "Home page", "Six equal places on the car screen: the map, the phone below it, and four apps of your choice.")
         start = ui.card(page, "After connecting")
         look = ui.card(page, "Look")
         render()
@@ -77,7 +77,7 @@ class LauncherSettingsActivity : Activity() {
         ui.choice(look.rows, "Theme") {
             val all = Palette.ALL
             ui.choose("Theme", all.map { DesktopSetupViews.Option(themeName(it),
-                if (it == Palette.NIGHT) "Darker, for driving at night" else "") }, all.indexOf(prefs.palette())) {
+                if (it == Palette.LIGHT) "Dark letters on light gray, for the day" else "Light letters on dark gray, easy on the eyes at night") }, all.indexOf(prefs.palette())) {
                 prefs.setPalette(all[it]); Ui.setPalette(all[it]); render()
             }
         }.summary(themeName(prefs.palette()))
@@ -86,15 +86,15 @@ class LauncherSettingsActivity : Activity() {
     }
 
     /** In the place of an app icon, so that all names stand in one line. */
-    private fun symbol(id: Int) = InsetDrawable(getDrawable(id)!!.mutate().apply { setTint(NewEraPalette.textSecondary) }, ui.dp(6))
+    private fun symbol(id: Int) = InsetDrawable(getDrawable(id)!!.mutate().apply { setTint(ui.look.textMuted) }, ui.dp(6))
 
-    private fun themeName(palette: Palette) = if (palette == Palette.NIGHT) "Night" else "Dark"
+    private fun themeName(palette: Palette) = if (palette == Palette.LIGHT) "Light" else "Dark"
 
     private fun cardRow(card: Int) {
         val role = when (card) {
             HomePage.MAP -> "Map"
             HomePage.PHONE -> "Phone"
-            else -> "Card ${card + 1}"
+            else -> "Place ${card + 1}"
         }
         val app = prefs.card(card)?.let(::entry)
         val pick = { choose(role) { prefs.setCard(card, it); render() } }
@@ -103,7 +103,7 @@ class LauncherSettingsActivity : Activity() {
             HomePage.PHONE -> LauncherR.drawable.nl_phone
             else -> R.drawable.ic_plus
         }
-        val row = ui.app(home.rows, role, icon = app?.let { icon(it.key) } ?: symbol(unset)) { pick() }
+        val row = ui.app(home.rows, role, icon = app?.let { icon(it.key) } ?: symbol(unset), sign = app == null) { pick() }
         row.summary(when {
             installed == null || app?.label.equals(role, ignoreCase = true) -> ""
             else -> app?.label ?: "Empty"

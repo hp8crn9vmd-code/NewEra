@@ -8,16 +8,21 @@ import org.junit.Test;
 import java.util.EnumSet;
 
 public class DockPresentationTest {
-    @Test public void homeNeedsNothingMore() { assertEquals(EnumSet.noneOf(DockPresentation.Control.class), DockPresentation.controls(false, false, false, false)); }
-    @Test public void theAppListAddsTheSearch() { assertEquals(EnumSet.of(SEARCH), DockPresentation.controls(false, true, false, false)); }
+    @Test public void homeNeedsNothingMore() { assertEquals(EnumSet.noneOf(DockPresentation.Control.class), DockPresentation.controls(false, true, false, false, false)); }
+    @Test public void theAppListAddsTheSearch() { assertEquals(EnumSet.of(SEARCH), DockPresentation.controls(false, true, true, false, false)); }
 
     @Test public void anOpenAppAlwaysHasAWayBack() {
-        assertEquals(EnumSet.of(BACK), DockPresentation.controls(true, false, false, false));
-        assertEquals("The search is behind the app", EnumSet.of(BACK), DockPresentation.controls(true, true, false, false));
+        assertEquals(EnumSet.of(BACK), DockPresentation.controls(true, false, false, false, false));
+        assertEquals("The search is behind the app", EnumSet.of(BACK), DockPresentation.controls(true, false, true, false, false));
+    }
+
+    @Test public void theCrossStandsOnlyBesideAnOpenAppThatTheHostCanClose() {
+        assertEquals(EnumSet.of(CLOSE, BACK), DockPresentation.controls(true, true, false, false, false));
+        assertEquals("Behind an app, the list is not in sight", EnumSet.of(CLOSE, BACK), DockPresentation.controls(true, true, true, false, false));
     }
 
     @Test public void windowLayoutsAppearOnlyWhereTheHostOffersThem() {
-        assertEquals(EnumSet.of(SPLIT), DockPresentation.controls(false, false, true, false));
-        assertEquals(EnumSet.of(BACK, SPLIT, MORE), DockPresentation.controls(true, false, true, true));
+        assertEquals(EnumSet.of(SPLIT), DockPresentation.controls(false, false, false, true, false));
+        assertEquals(EnumSet.of(BACK, SPLIT, MORE), DockPresentation.controls(true, false, false, true, true));
     }
 }

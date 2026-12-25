@@ -15,6 +15,8 @@ internal interface DesktopRuntimeAccess {
     fun childImeVisibilityQuery(id: Int): () -> Boolean?
     /** Capture backend ownership on the display thread; query Android on a separate worker. */
     fun childTaskQuery(id: Int, packageName: String): () -> Int = { childTaskState(id, packageName) }
+    /** Ends the app in front on an owned child display. Returns its package, or null if nothing was closed. */
+    fun childClose(id: Int): () -> String? = { null }
     fun registerParentDisplay(id: Int, token: IBinder, width: Int, height: Int) {}
     fun registerChildDisplay(parentId: Int, id: Int, token: IBinder, width: Int, height: Int, fullscreen: Boolean) {}
     fun resizeRegisteredDisplay(id: Int, token: IBinder, width: Int, height: Int) {}

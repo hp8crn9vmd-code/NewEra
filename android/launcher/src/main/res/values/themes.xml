@@ -4,24 +4,66 @@
         <item name="android:windowBackground">@color/nl_bg</item>
         <item name="android:colorBackground">@color/nl_bg</item>
         <item name="android:colorAccent">@color/nl_accent</item>
-        <item name="android:colorPrimary">@color/nl_surface</item>
+        <item name="android:colorPrimary">@color/nl_bg</item>
         <item name="android:statusBarColor">@color/nl_bg</item>
         <item name="android:navigationBarColor">@color/nl_bg</item>
         <item name="android:textColorPrimary">@color/nl_text</item>
         <item name="android:textColorSecondary">@color/nl_text_muted</item>
+        <item name="android:fontFamily">@font/nl_barlow</item>
         <item name="android:alertDialogTheme">@style/NlTheme.Dialog</item>
     </style>
+    <style name="NlTheme.NewEraLauncher.Light" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/nl_light_bg</item>
+        <item name="android:colorBackground">@color/nl_light_bg</item>
+        <item name="android:colorAccent">@color/nl_light_accent</item>
+        <item name="android:colorPrimary">@color/nl_light_bg</item>
+        <item name="android:statusBarColor">@color/nl_light_bg</item>
+        <item name="android:navigationBarColor">@color/nl_light_bg</item>
+        <item name="android:textColorPrimary">@color/nl_light_text</item>
+        <item name="android:textColorSecondary">@color/nl_light_text_muted</item>
+        <item name="android:fontFamily">@font/nl_barlow</item>
+        <item name="android:alertDialogTheme">@style/NlTheme.Dialog.Light</item>
+    </style>
 
-    <!-- Questions look like the rest of the launcher. -->
+    <!-- Questions look like the rest: the same ground inside a fine line, a bold title. Also used on the phone. -->
     <style name="NlTheme.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/nl_dialog</item>
-        <item name="android:colorAccent">@color/nl_accent</item>
+        <item name="android:colorAccent">@color/nl_text</item>
+        <item name="android:colorControlActivated">@color/nl_accent</item>
         <item name="android:textColorPrimary">@color/nl_text</item>
+        <item name="android:textColorSecondary">@color/nl_text_muted</item>
+        <item name="android:fontFamily">@font/nl_barlow</item>
+        <item name="android:windowTitleStyle">@style/NlDialogTitle</item>
         <item name="android:buttonBarButtonStyle">@style/NlDialogButton</item>
+    </style>
+    <style name="NlTheme.Dialog.Light" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/nl_dialog_light</item>
+        <item name="android:colorAccent">@color/nl_light_text</item>
+        <item name="android:colorControlActivated">@color/nl_light_accent</item>
+        <item name="android:textColorPrimary">@color/nl_light_text</item>
+        <item name="android:textColorSecondary">@color/nl_light_text_muted</item>
+        <item name="android:fontFamily">@font/nl_barlow</item>
+        <item name="android:windowTitleStyle">@style/NlDialogTitle.Light</item>
+        <item name="android:buttonBarButtonStyle">@style/NlDialogButton</item>
+    </style>
+    <style name="NlDialogTitle" parent="">
+        <item name="android:maxLines">3</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFamily">@font/nl_barlow</item>
+        <item name="android:textColor">@color/nl_text</item>
+    </style>
+    <style name="NlDialogTitle.Light">
+        <item name="android:textColor">@color/nl_light_text</item>
     </style>
     <style name="NlDialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">17sp</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">@font/nl_barlow</item>
         <item name="android:minHeight">56dp</item>
     </style>
 </resources>

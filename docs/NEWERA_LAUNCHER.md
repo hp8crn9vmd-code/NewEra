@@ -2,37 +2,51 @@
 
 NewEra Launcher is a second car screen inside the NewEra app. Choose it on the phone under **Car screen**. Nothing else needs to be installed, and it is updated together with NewEra.
 
-![Home page with six equal cards](ui/launcher-home.png)
+![Home page with six equal places](ui/launcher-home.png)
 
 ## What it shows
 
-- **Home:** six cards of exactly the same size, one app on each. The map is at the top left with the phone below it, where a driver on the left reaches them first. The other four are for the apps of your choice. A wide screen has three columns, a high one has two. Each card takes the color of its icon, so an app is found before its name is read.
+- **Home:** six places of exactly the same size, one app in each, with only a fine line between them. The map is at the top left with the phone below it, where a driver on the left reaches them first. The other four are for the apps of your choice. A wide screen has three columns, a high one has two.
 - **Bar:** one button at the start, then the apps that are open in the car, and the time with the date. This is the only clock.
 - **All apps:** every app NewEra can open. The page has no title and no search field, so all of it is for the apps. The search is in the bar.
 
 **The button at the start changes.** On Home it shows a grid and leads to all apps. Everywhere else it shows a house and leads to Home. Held down, it leads to all apps from anywhere, also from an open app.
 
-**The open apps stay in the bar** in the order in which they were opened, and the one in front is marked. Open the phone, then another app, then all apps: a tap on the phone in the bar goes back to it, normally at the page where it was left. The bar holds eight apps; the one not used for the longest time makes room. Hold an icon to take it off the bar. That does not stop the app: only Android, or the app itself, does that. A new connection to the car starts with an empty bar.
+**While an app is open, a cross stands beside the house.** The house leaves the app open and goes Home. The cross closes the app and goes Home. Closing is what happens when you swipe an app away from the recent apps of the phone: its page ends and it leaves the bar, but its messages and calls still arrive. The other open apps stay open. The cross is not shown on Home or on the page with all apps, where there is nothing to close.
 
-**To fill or change a card,** tap an empty card, or hold any card. **Leave empty** is a choice too and is kept. Holding an app on the page with all apps puts it on the first empty card; if there is none, the launcher asks which app it should replace. An app never has two cards.
+**The open apps stay in the bar** in the order in which they were opened, and the one in front is marked. Open the phone, then another app, then all apps: a tap on the phone in the bar goes back to it, normally at the page where it was left. The bar holds eight apps; the one not used for the longest time makes room. Hold an icon to take it off the bar without closing the app. A new connection to the car starts with an empty bar.
 
-The map and phone apps that Android already uses are taken over the first time. The apps that stood in the dock up to 0.0.42 become cards.
+**To fill or change a place,** tap an empty one, or hold any of them. **Leave empty** is a choice too and is kept. Holding an app on the page with all apps puts it in the first empty place; if there is none, the launcher asks which app it should replace. An app never has two places.
 
-The car screen has no page for settings. They are on the phone, under **Arrange this screen**: the six cards, whether the map opens after connecting, the theme, the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
+The map and phone apps that Android already uses are taken over the first time. The apps that stood in the dock up to 0.0.42 move to Home.
+
+The car screen has no page for settings. They are on the phone, under **Arrange this screen**: the six places, whether the map opens after connecting, the theme (dark or light), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better in a place of its own.
+
+## How it looks
+
+- **Two themes with the same drawing:** light letters on charcoal, and dark letters on light gray. Dark is the first choice.
+- **Lines instead of boxes.** Nothing is filled or shaded; a fine line from edge to edge separates one thing from the next.
+- **Names on Home are bold capitals,** everything else is regular. The font is Barlow.
+- **Orange is the only color and marks one thing:** the button at the start. Orange never carries a word, because orange letters would be hard to read on both grounds.
+- **Icons have no color.** An app that offers a symbol for themed icons is shown with it; any other icon is drawn in shades of gray.
+
+The phone app and Android Desktop use the same colors and the same font. On the phone they follow Android's light or dark theme.
 
 ## Opening apps
 
 A tap opens the app on the car screen, without a question. An app that is open on the phone continues in the car, like in Android Desktop. The launcher stays in front with “Opening …” until the app has really come. If the first way of starting it does not work, NewEra tries a second one, and only then says that the app could not be opened. A tap made while the car screen is still being prepared is kept for a few seconds.
 
-When the open app closes, for example with Back on its first page, the launcher is in front again and the app leaves the bar (`CAP_APP_STATUS` of the desktop panel SDK). The host tells only that the app area is empty, not which app is in it. So if Back on the first page of one app uncovers another, the mark stays with the app opened last until the next tap.
+When the open app ends by itself, for example with Back on its first page, the launcher is in front again and the app leaves the bar (`CAP_APP_STATUS` of the desktop panel SDK). The host tells only that the app area is empty, not which app is in it. So if Back on the first page of one app uncovers another, the mark stays with the app opened last until the next tap.
+
+The cross uses `CAP_CLOSE_APP`. NewEra ends the task in front on the launcher's own display, together with other tasks of the same app there, with Android's `removeTask`. It never touches the screen of the phone, another display or another user, and it closes nothing if it cannot read every open task (`AppClosePolicy`). The launcher hears the name of the app only if it opened that app itself. If Android refuses, the app stays in the bar and a line says that it could not be closed.
 
 ## Size on the car screen
 
-Head units often have a low density: at 1280 × 720 and 128 DPI, the default of NewEra, 48 dp are only 38 pixels. The launcher draws itself larger there (`InterfaceScale`), up to the limit of 96 dp that the host sets for the dock. A dock button is 72 dp high, 64 dp on screens lower than 440 dp. The open app is not affected.
+Head units often have a low density: at 1280 × 720 and 128 DPI, the default of NewEra, 48 dp are only 38 pixels. The launcher draws itself larger there (`InterfaceScale`), up to the limit of 96 dp that the host sets for the dock. The bar is 72 dp high, 64 dp on screens lower than 440 dp. The open app is not affected.
 
 ## Data on the phone
 
-The launcher stores which app stands on which card. The open apps are kept in memory only and are forgotten when the car is disconnected or the launcher ends. Nothing is sent: the launcher asks for no permission and makes no connection to the internet. The first start after 0.0.42 deletes what earlier versions stored: the list of the apps opened last, the town for the weather, and the Android widgets.
+The launcher stores which app stands in which place. The open apps are kept in memory only and are forgotten when the car is disconnected or the launcher ends. Nothing is sent: the launcher asks for no permission and makes no connection to the internet. The first start after 0.0.42 deletes what earlier versions stored: the list of the apps opened last, the town for the weather, and the Android widgets.
 
 ## English only
 

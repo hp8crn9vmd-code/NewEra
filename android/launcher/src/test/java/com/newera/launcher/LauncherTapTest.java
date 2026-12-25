@@ -100,7 +100,7 @@ public class LauncherTapTest {
         Bundle session = new Bundle();
         session.putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR);
         session.putInt(ProfileContract.CAPABILITIES_KEY, ProfileContract.CAP_LAUNCH_APP | ProfileContract.CAP_OPEN_CATALOG
-                | ProfileContract.CAP_PROFILE_CHROME | ProfileContract.CAP_APP_STATUS);
+                | ProfileContract.CAP_PROFILE_CHROME | ProfileContract.CAP_APP_STATUS | host.more);
         session.putBinder(ProfileContract.BINDER_KEY, host);
         return new Intent("com.headswap.desk.action.DESKTOP_COMPONENT")
                 .setClass(RuntimeEnvironment.getApplication(), LauncherActivity.class)
@@ -202,8 +202,8 @@ public class LauncherTapTest {
         }
         assertEquals("The phone is below the map", cards.get(0).getLeft(), cards.get(1).getLeft());
         assertTrue(cards.get(1).getTop() >= cards.get(0).getBottom());
-        assertTrue("They fill the screen", cards.get(0).getWidth() * 3 > home.getWidth() * .93f
-                && cards.get(0).getHeight() * 2 > home.getHeight() * .93f);
+        assertTrue("They fill the screen but for the lines between them", cards.get(0).getWidth() * 3 >= home.getWidth() - 6
+                && cards.get(0).getHeight() * 2 >= home.getHeight() - 4);
     }
 
     @Test public void anEmptyCardAsksForItsApp() {
@@ -299,6 +299,57 @@ public class LauncherTapTest {
         assertStart("Home");
     }
 
+    @Test public void aCrossBesideHomeClosesTheAppOnTheScreen() {
+        assertFalse("Nothing to close on Home", cross().isShown());
+        assertOpens("Phone", tile("Phone"));
+        assertOpens("Chrome", tile("Chrome"));
+        assertTrue(cross().isShown());
+        assertTrue("Right beside the main button", cross().getLeft() >= start().getRight() - cross().getWidth() / 4
+                && cross().getLeft() < start().getRight() + cross().getWidth() / 4);
+        touch(cross(), 80, 0);
+        assertEquals(1, host.closings);
+        assertEquals("Home again", 6, cards().size());
+        assertEquals("Only the closed app is gone", List.of("Phone"), bar());
+        assertFalse(cross().isShown());
+        assertStart("All apps");
+    }
+
+    @Test public void homeLeavesTheAppOpen() {
+        assertOpens("Phone", tile("Phone"));
+        touch(start(), 80, 0);
+        assertEquals(0, host.closings);
+        assertEquals(List.of("Phone"), bar());
+        launcher.apps();
+        settle();
+        assertFalse("The list covers nothing that could be closed", cross().isShown());
+    }
+
+    /** Back on the first page of an app can uncover the one opened before it. */
+    @Test public void theAppThatReallyEndedLeavesTheBar() {
+        assertOpens("Phone", tile("Phone"));
+        assertOpens("Chrome", tile("Chrome"));
+        host.inFront = component("Phone").getPackageName();
+        touch(cross(), 80, 0);
+        assertEquals(List.of("Chrome"), bar());
+    }
+
+    @Test public void anAppThatCouldNotBeClosedStaysInTheBar() {
+        assertOpens("Phone", tile("Phone"));
+        host.inFront = null;
+        touch(cross(), 80, 0);
+        assertEquals(List.of("Phone"), bar());
+        assertTrue(find(launcher.getWindow().getDecorView(), android.widget.TextView.class).stream()
+                .anyMatch(view -> view.isShown() && "Phone could not be closed".contentEquals(view.getText())));
+    }
+
+    @Test public void aHostThatCannotCloseAppsGetsNoCross() {
+        host.more = 0;
+        controller.newIntent(intent());
+        settle();
+        assertOpens("Phone", tile("Phone"));
+        assertFalse(cross().isShown());
+    }
+
     @Test public void theBarHasNoOtherButtonOnHome() {
         List<View> buttons = find(shown(DockBar.class).get(0), View.class).stream().filter(view -> view.isShown() && view.isClickable()).toList();
         assertEquals(List.of(start()), buttons);
@@ -306,6 +357,7 @@ public class LauncherTapTest {
 
     private void assertStart(String description) { assertEquals(description, String.valueOf(start().getContentDescription())); }
     private View start() { return shown(DockBar.class).get(0).start; }
+    private View cross() { return shown(DockBar.class).get(0).close; }
 
     private List<String> bar() { return openApps().stream().map(view -> String.valueOf(view.getContentDescription())).toList(); }
     private View inBar(String name) {
@@ -414,12 +466,22 @@ public class LauncherTapTest {
     private static final class Host extends IDesktopPanelSession.Stub {
         final List<String> opened = Collections.synchronizedList(new ArrayList<>());
         volatile int status = ProfileContract.APP_NONE;
+        /** What this host can do besides, and which app it finds in front when it is asked to close it. */
+        int more = ProfileContract.CAP_CLOSE_APP;
+        volatile String inFront;
+        volatile int closings;
         @Override public boolean requestLaunch(String packageName, String activityName) {
             opened.add(packageName);
             status = ProfileContract.APP_OPEN;
+            inFront = packageName;
             return true;
         }
         @Override public int getAppStatus() { return status; }
+        @Override public String closeApp() {
+            closings++;
+            if (inFront != null) status = ProfileContract.APP_NONE;
+            return inFront;
+        }
         @Override public boolean requestCatalog() { return true; }
         @Override public Bundle getNowPlaying() { return null; }
         @Override public boolean sendMediaCommand(int command) { return true; }

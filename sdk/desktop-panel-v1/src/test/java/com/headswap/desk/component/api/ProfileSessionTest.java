@@ -69,6 +69,26 @@ public class ProfileSessionTest {
         assertNull(allowed.getNowPlaying());
     }
 
+    @Test public void closingAnAppNeedsItsOwnBitBesideTheChrome() {
+        int[] calls = {0};
+        IDesktopPanelSession host = new IDesktopPanelSession.Default() {
+            @Override public String closeApp() { calls[0]++; return "com.example.map"; }
+        };
+        for (int mask : new int[]{3, ProfileContract.CAP_PROFILE_CHROME, ProfileContract.CAP_CLOSE_APP}) {
+            ProfileSession without = ProfileSession.fromWire(1, mask, host);
+            assertFalse(without.canCloseApp());
+            assertNull(without.closeApp());
+        }
+        assertEquals(0, calls[0]);
+        int mask = ProfileContract.CAP_PROFILE_CHROME | ProfileContract.CAP_CLOSE_APP;
+        assertEquals("com.example.map", ProfileSession.fromWire(1, mask, host).closeApp());
+        assertEquals(1, calls[0]);
+        IDesktopPanelSession ended = new IDesktopPanelSession.Default() {
+            @Override public String closeApp() { throw new SecurityException("Revoked"); }
+        };
+        assertNull(ProfileSession.fromWire(1, mask, ended).closeApp());
+    }
+
     @Test public void metadataIsBoundedAndDoesNotCarryHostObjects() {
         assertNull(ProfileNowPlaying.fromFields("", "Artist", true, null));
         assertNull(ProfileNowPlaying.fromFields("Track", "Artist", "yes", null));

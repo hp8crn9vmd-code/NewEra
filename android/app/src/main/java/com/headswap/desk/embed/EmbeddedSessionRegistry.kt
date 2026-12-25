@@ -403,6 +403,11 @@ internal object EmbeddedSessionRegistry {
         if (lease.packageName != packageName) return 0 // Only the app explicitly launched into this lease is tracked.
         return activeCall(lease) { it.childTaskState(lease.token, packageName) }
     }
+    /** Ends the app in front in this window. Its package, or null if nothing was closed. */
+    fun closeApp(uid: Int, handle: Int): String? {
+        val lease = active(uid, handle)
+        return activeCall(lease) { it.closeChildApp(lease.token) }
+    }
     fun release(uid: Int, handle: Int) {
         val lease = synchronized(lock) { leases[handle] } ?: return // Already stopped with ACK.
         if (lease.uid != uid) throw SecurityException("Embedded window belongs to someone else")

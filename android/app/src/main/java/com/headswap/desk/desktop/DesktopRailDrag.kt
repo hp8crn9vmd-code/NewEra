@@ -1,6 +1,5 @@
 package com.headswap.desk.desktop
 
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -9,6 +8,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.widget.AdapterView
 import android.widget.ListView
+import com.headswap.desk.ui.InterfaceDesign
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -44,8 +44,8 @@ internal class DesktopRailDrag(
         // A keyboard or accessibility long click has no touch stream to transfer.
         if (!pointerDown) { onMenu(card, entry); return }
         val background = GradientDrawable().apply {
-            setColor(Color.rgb(37, 57, 69))
-            cornerRadius = dp(12).toFloat()
+            setColor(InterfaceDesign.SURFACE)
+            cornerRadius = dp(InterfaceDesign.RADIUS_DP).toFloat()
         }
         val icon = image.constantState?.newDrawable(root.resources) ?: root.context.packageManager.defaultActivityIcon
         val shadow = LayerDrawable(arrayOf(background, icon)).apply { setLayerInset(1, dp(7), dp(7), dp(7), dp(7)) }
@@ -107,7 +107,7 @@ internal class DesktopRailDrag(
         pointerDown = false
         drag?.let {
             root.overlay.remove(it.shadow)
-            rail.setBackgroundColor(Color.TRANSPARENT)
+            rail.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
         drag = null
         rail.removeCallbacks(scroll)
@@ -130,7 +130,7 @@ internal class DesktopRailDrag(
     }
 
     private fun highlight(inside: Boolean) {
-        rail.setBackgroundColor(if (inside) Color.rgb(34, 92, 74) else Color.rgb(36, 52, 66))
+        rail.setBackgroundColor(if (inside) 0xff5a5a5a.toInt() else InterfaceDesign.SURFACE)
     }
 
     private fun dp(value: Int) = (value * density).roundToInt()

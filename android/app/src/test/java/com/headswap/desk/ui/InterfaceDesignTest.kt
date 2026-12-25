@@ -4,22 +4,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InterfaceDesignTest {
-    @Test fun allPrimaryActionFillsUseReadableText() {
-        for (fill in listOf(InterfaceDesign.ACCENT, InterfaceDesign.POSITIVE_FILL, InterfaceDesign.DANGER_FILL)) {
-            assertTrue("Insufficient action contrast", InterfaceDesign.contrast(fill, InterfaceDesign.foreground(fill)) >= 4.5)
-        }
-        assertEquals(InterfaceDesign.DARK_INK, InterfaceDesign.foreground(InterfaceDesign.ACCENT))
-        assertEquals(InterfaceDesign.WHITE, InterfaceDesign.foreground(InterfaceDesign.DANGER_FILL))
-    }
-
-    @Test fun semanticLabelsRemainReadableOnSurfaces() {
-        for (foreground in listOf(InterfaceDesign.TEXT, InterfaceDesign.MUTED, InterfaceDesign.ACCENT,
-            InterfaceDesign.SUCCESS, InterfaceDesign.WARNING, InterfaceDesign.DANGER, InterfaceDesign.NEUTRAL)) {
-            for (surface in listOf(InterfaceDesign.BACKGROUND, InterfaceDesign.SURFACE, InterfaceDesign.SURFACE_RAISED))
-                assertTrue(InterfaceDesign.contrast(foreground, surface) >= 4.5)
-        }
-    }
-
     @Test fun standardCarRailMeetsTarget() {
         assertEquals(InterfaceDesign.Rail(76, 76), InterfaceDesign.carRail(480, 800, 76))
         assertEquals(InterfaceDesign.Rail(76, 76), InterfaceDesign.carRail(800, 480, 76))

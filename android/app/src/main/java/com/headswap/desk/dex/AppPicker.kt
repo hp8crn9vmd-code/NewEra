@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -29,10 +28,7 @@ internal object AppPicker {
         val loader = Executors.newSingleThreadExecutor()
         val icons = LruCache<String, Drawable>(128)
         val content = ui.column()
-        val search = EditText(activity).apply {
-            hint = "Search"; setSingleLine(true); minHeight = ui.dp(48)
-            setTextColor(NewEraPalette.textPrimary); setHintTextColor(NewEraPalette.textSecondary)
-        }
+        val search = ui.field("Search…")
         content.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(ui.dp(20), 0, ui.dp(20), 0) })
         var shown: List<App?> = emptyList()
         val adapter = object : BaseAdapter() {
@@ -40,13 +36,7 @@ internal object AppPicker {
             override fun getItem(position: Int) = shown[position]
             override fun getItemId(position: Int) = position.toLong()
             override fun getView(position: Int, reused: View?, parent: ViewGroup?): View {
-                val row = reused as? LinearLayout ?: LinearLayout(activity).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = ui.dp(60)
-                    setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(8))
-                    addView(ImageView(activity), LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { marginEnd = ui.dp(16) })
-                    addView(TextView(activity).apply { textSize = 16f; setTextColor(NewEraPalette.textPrimary) }, LinearLayout.LayoutParams(0, -2, 1f))
-                }
+                val row = reused as? LinearLayout ?: ui.appLine()
                 val icon = row.getChildAt(0) as ImageView
                 val app = shown[position]
                 (row.getChildAt(1) as TextView).text = app?.label ?: none

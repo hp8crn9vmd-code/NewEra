@@ -41,6 +41,8 @@ public final class ProfileContract {
     public static final int CAP_CATALOG_WORKSPACE = 1 << 11;
     /** The host tells when the app area is empty again: the app closed, or could not be opened. */
     public static final int CAP_APP_STATUS = 1 << 24;
+    /** The host can end the app in front, like swiping it away from the recent apps of the phone. */
+    public static final int CAP_CLOSE_APP = 1 << 25;
     public static final int APP_NONE = 0, APP_OPENING = 1, APP_OPEN = 2;
     public static final String WORKSPACE_CATALOG = "workspaceCatalog";
     public static final String WORKSPACE_CATALOG_BOUNDS = "workspaceCatalogBounds";

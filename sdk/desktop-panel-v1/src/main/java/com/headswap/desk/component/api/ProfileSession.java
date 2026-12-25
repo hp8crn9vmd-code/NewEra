@@ -47,7 +47,7 @@ public final class ProfileSession {
     public boolean supports(int capability) {
         boolean implemented = capability == ProfileContract.CAP_LAUNCH_APP || capability == ProfileContract.CAP_OPEN_CATALOG ||
                 capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT || capability == ProfileContract.CAP_SPLIT_STATUS || capability == ProfileContract.CAP_EDGE_WORKSPACE || capability == ProfileContract.CAP_CATALOG_WORKSPACE ||
-                capability == ProfileContract.CAP_APP_STATUS;
+                capability == ProfileContract.CAP_APP_STATUS || capability == ProfileContract.CAP_CLOSE_APP;
         return implemented && (capabilities & capability) != 0;
     }
 
@@ -146,6 +146,22 @@ public final class ProfileSession {
             return remote.getAppStatus();
         } catch (RemoteException | RuntimeException unavailable) {
             return -1;
+        }
+    }
+
+    public boolean canCloseApp() { return canUseProfileChrome() && supports(ProfileContract.CAP_CLOSE_APP); }
+
+    /**
+     * Ends the app in front in this profile's app area; other open apps stay open. Call on a worker: it returns when
+     * Android has answered. The package of the app if this profile opened it, "" for any other app, null if nothing
+     * was closed.
+     */
+    public String closeApp() {
+        if (!canCloseApp()) return null;
+        try {
+            return remote.closeApp();
+        } catch (RemoteException | RuntimeException unavailable) {
+            return null;
         }
     }
 

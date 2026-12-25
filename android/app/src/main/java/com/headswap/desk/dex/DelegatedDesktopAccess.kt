@@ -11,6 +11,8 @@ object DelegatedDesktopAccess {
     const val ADD_TRUSTED_DISPLAY = "android.permission.ADD_TRUSTED_DISPLAY"
     const val INJECT_EVENTS = "android.permission.INJECT_EVENTS"
     const val REAL_GET_TASKS = "android.permission.REAL_GET_TASKS"
+    /** Optional: without it the driver cannot close an app from the bar, everything else works. */
+    const val REMOVE_TASKS = "android.permission.REMOVE_TASKS"
     const val MEDIA_CONTENT_CONTROL = "android.permission.MEDIA_CONTENT_CONTROL"
     enum class Status { INACTIVE, PERMISSION_LOST, READY }
 
