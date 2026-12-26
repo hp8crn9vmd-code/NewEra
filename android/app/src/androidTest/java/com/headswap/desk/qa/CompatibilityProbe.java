@@ -58,6 +58,8 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("components".equals(probe)) { ComponentProbe.run(this); return; }
         if ("settings".equals(probe)) { DesktopSettingsProbe.run(this); return; }
         if ("first-run".equals(probe)) { FirstRunProbe.run(this); return; }
+        if ("wireless-pairing".equals(probe)) { WirelessPairingProbe.run(this, probeOptions); return; }
+        if ("ads-start".equals(probe)) { AdsStartProbe.run(this); return; }
         if ("phone-curtain".equals(probe)) { PhoneCurtainProbe.run(this); return; }
         Bundle result = new Bundle(); int code = Activity.RESULT_CANCELED;
         if (!"audio".equals(probe) || !(Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"))) {
