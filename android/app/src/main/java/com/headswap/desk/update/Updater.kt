@@ -3,8 +3,10 @@ package com.headswap.desk.update
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.widget.Toast
 import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
@@ -58,6 +60,8 @@ object Updater {
     /** The version that was loaded while another app was in front. */
     @Volatile var ready: String? = null
         private set
+    /** The update that goes on once the user allowed NewEra to install apps. Main thread only. */
+    private var afterPermission: UpdateLogic.Release? = null
     @Volatile private var worker: Thread? = null
     /** Asked by the user. The interrupt that carries it does not last: a blocked read ends with an error and clears it. */
     @Volatile private var cancelled = false
@@ -190,6 +194,7 @@ object Updater {
 
     /** [step], [downloaded] and [error] tell how it goes on. False if something else is running. */
     fun install(act: Activity, rel: UpdateLogic.Release): Boolean {
+        if (step == Step.IDLE && askToInstall(act)) { afterPermission = rel; error = null; return false }
         if (!begin(Step.DOWNLOADING)) return false
         downloaded = 0
         ready = null
@@ -229,6 +234,23 @@ object Updater {
             }
         }, "newera-update-download").also { it.start() }
         return true
+    }
+
+    /**
+     * Android's own way asks in the middle of the installation, and there the installation may end without a word.
+     * True if its page is open; without such a page the installer has to ask after all.
+     */
+    private fun askToInstall(act: Activity): Boolean = !act.packageManager.canRequestPackageInstalls() && try {
+        act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", act.packageName, null)))
+        true
+    } catch (e: android.content.ActivityNotFoundException) { false }
+
+    /** The page is in front again. An update that waited for the permission goes on, or says what is missing. */
+    fun resumed(act: Activity) {
+        val rel = afterPermission ?: return
+        afterPermission = null
+        if (act.packageManager.canRequestPackageInstalls()) install(act, rel)
+        else error = UiText.res(R.string.upd_err_permission)
     }
 
     private fun inFront(): Boolean {

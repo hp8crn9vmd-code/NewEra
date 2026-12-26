@@ -572,6 +572,7 @@ open class DexSetupActivity : Activity() {
         selectedPanel = DesktopComponents.selected(this)
         RestrictedSettings.returned(this)
         refreshGrants()
+        com.headswap.desk.update.Updater.resumed(this)
         com.headswap.desk.update.Updater.maybeCheck(this)
         main.post { if (!isFinishing) maybeAutoReactivate() }
         if (wizardStep) wizardProfileAvailable = DesktopOnboardingActivity.profileAvailable(this, prefs)
