@@ -69,10 +69,10 @@ internal object DesktopLayoutPolicy {
     fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int, appOpen: Boolean): Int =
         if (itemHeight <= 0 || !appOpen) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)
 
-    /** The music button must leave room for Back, Home and at least two apps. */
+    /** The music button must leave room for Back, Close, Home and at least one app; more apps scroll. */
     fun railMusic(height: Int, itemHeight: Int, clockHeight: Int): Boolean = height - clockHeight >= itemHeight * 5
 
-    /** The dock has room for a clock when Back, Home and two pinned apps still fit below it. */
+    /** The dock has room for a clock when Back, Close, Home and one app still fit below it. */
     fun railClock(height: Int, itemHeight: Int, clockHeight: Int): Boolean = height - clockHeight >= itemHeight * 4
 
     /** Android's clock follows the phone's language. The interface is English only, digits included. */

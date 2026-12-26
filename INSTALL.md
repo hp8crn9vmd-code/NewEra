@@ -65,7 +65,7 @@ Unlock the phone, open **Baidu CarLife** or **CarLink** on the head unit and con
 
 On **Android Desktop**, the dock is on the left. To add an app, press and hold it in the grid, drag it onto the dock and release. You can also hold it, release it in place and choose **Pin to dock**. To remove it, hold it in the dock and choose **Unpin from dock**. The app itself stays on the phone and returns to the grid. While an app is open, free places in the dock show up to three suggested apps. Your choices are kept when USB disconnects and when NewEra restarts.
 
-**Back** returns to the previous screen of the open app, and **Home** shows all apps. [NewEra Launcher](docs/NEWERA_LAUNCHER.md) has a bar at the bottom: one button for Home and all apps, a cross that closes the open app, and the open apps beside them.
+**Back** returns to the previous screen of the open app, **Home** shows all apps, and the cross above Home closes the open app. [NewEra Launcher](docs/NEWERA_LAUNCHER.md) has a bar at the bottom: one button for Home and all apps, a cross that closes the open app, and the open apps beside them.
 
 After a normal cable disconnect, the app keeps its access. On Android 17, restoring the separate display service needs ADB to be available: either regular wireless debugging or the restoration-without-Wi-Fi option described above. After a phone reboot, an update or a force stop of NewEra, activate access again. A code is only needed if the previous pairing was lost.
 

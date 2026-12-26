@@ -2455,6 +2455,7 @@ open class DexSetupActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_SETTINGS_NOTIFICATIONS) {
+            DesktopPermissionList.answered(this, permissions)
             refreshPermissionList()
             renderSettingsOverview()
             return

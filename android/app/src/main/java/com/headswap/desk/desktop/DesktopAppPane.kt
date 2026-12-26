@@ -155,6 +155,25 @@ internal class DesktopAppPane(
         }).get(8, TimeUnit.SECONDS)
     }
 
+    /** An app that the driver opened is in the window, not the panel of another publisher. */
+    val showsApp: Boolean get() = component == null && wanted != null
+
+    /**
+     * The same for a button: the driver is back on the app page at once, and hears on the main thread whether
+     * Android really closed the app. An app chosen meanwhile opens after that, so it is never the one that closes.
+     */
+    fun closeShown(done: (Boolean) -> Unit) {
+        val output = current?.takeIf { showsApp && !it.retired }
+        home()
+        if (output == null) { done(false); return }
+        work.execute {
+            val closed = !output.retired && output.handle > 0 &&
+                runCatching { EmbeddedSessionRegistry.closeApp(uid, output.handle) }
+                    .onFailure { Log.w(TAG, "The app could not be closed", it) }.getOrNull() != null
+            main.post { if (!output.retired) done(closed) }
+        }
+    }
+
     fun home() {
         notification = null
         dashboardLaunch = null

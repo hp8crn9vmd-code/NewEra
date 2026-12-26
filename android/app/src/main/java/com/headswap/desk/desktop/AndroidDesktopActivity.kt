@@ -106,6 +106,7 @@ class AndroidDesktopActivity : Activity() {
         java.util.IdentityHashMap<AlertDialog, Boolean>())
     private lateinit var musicButton: DesktopDockIcon
     private lateinit var backButton: DesktopDockIcon
+    private lateinit var closeButton: DesktopDockIcon
     private lateinit var homeButton: DesktopDockIcon
     private val knobFocus = DesktopKnobFocus()
     private data class KnobTarget(val item: DesktopKnobFocus.Item, val select: () -> Unit, val click: () -> Unit)
@@ -384,7 +385,7 @@ class AndroidDesktopActivity : Activity() {
         if (appliedRail == geometry) return
         appliedRail = geometry
         sidebar.layoutParams = LinearLayout.LayoutParams(geometry.width, -1)
-        for (button in listOf(musicButton, backButton, homeButton)) {
+        for (button in listOf(musicButton, backButton, closeButton, homeButton)) {
             button.layoutParams = LinearLayout.LayoutParams(-1, geometry.itemHeight)
             val inset = dockInset(geometry, app = button === musicButton)
             button.setPadding(inset, inset, inset, inset)
@@ -488,8 +489,20 @@ class AndroidDesktopActivity : Activity() {
             it.open = entry != null && entry.key == openKey
         }
         homeButton.open = menu.visibility == View.VISIBLE
-        // Back has nothing to do on the app page.
-        backButton.imageAlpha = if (menu.visibility == View.VISIBLE) 90 else 255
+    }
+
+    /** Back and Close work on the open app, so they are there only with one. Each keeps its place above Home. */
+    private fun placeControls() {
+        val appPage = !::menu.isInitialized || menu.visibility == View.VISIBLE
+        backButton.visibility = if (appPage) View.GONE else View.VISIBLE
+        closeButton.visibility = if (!appPage && pane.showsApp) View.VISIBLE else View.GONE
+    }
+
+    /** What the clock and the buttons leave for the apps in the dock, also before the next layout. */
+    private fun dockHeight(): Int {
+        val whole = if (layout.height > 0) layout.height - layout.paddingTop - layout.paddingBottom else 0
+        return whole - (0 until sidebar.childCount).map(sidebar::getChildAt)
+            .filter { it !== rail && it.visibility != View.GONE }.sumOf { it.layoutParams.height }
     }
 
     /** One line above the apps, which takes no space when there is nothing to say. */
@@ -585,6 +598,10 @@ class AndroidDesktopActivity : Activity() {
             if (ownsDisplay()) pane.back()
         }
         sidebar.addView(backButton, LinearLayout.LayoutParams(-1, buttonHeight))
+        closeButton = navButton("Close app", R.drawable.desktop_close) { if (ownsDisplay()) closeOpenApp() }
+        sidebar.addView(closeButton, LinearLayout.LayoutParams(-1, buttonHeight))
+        backButton.visibility = View.GONE
+        closeButton.visibility = View.GONE
         homeButton = navButton("Home", com.headswap.desk.R.drawable.desktop_home) {
             if (ownsDisplay()) {
                 // Home on the app page goes back to its first row.
@@ -889,8 +906,9 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun refreshDock(pinsChanged: Boolean = false) {
+        placeControls()
         val places = if (dashboard) 0
-            else DesktopLayoutPolicy.suggestions(rail.height, railGeometry().itemHeight, pinnedEntries.size,
+            else DesktopLayoutPolicy.suggestions(dockHeight(), railGeometry().itemHeight, pinnedEntries.size,
                 appOpen = ::menu.isInitialized && menu.visibility != View.VISIBLE)
         val next = usage.suggest(entries.map { it.key }, pinnedEntries.map { it.key },
             DesktopAppCatalog.starters(entries, roles, pinnedEntries).map { it.key }, places, localMinute())
@@ -931,6 +949,16 @@ class AndroidDesktopActivity : Activity() {
         if (musicButton.symbol == null || musicButton.contentDescription != label) {
             musicButton.symbol = getDrawable(if (track.playing) R.drawable.desktop_pause else R.drawable.desktop_play)
             musicButton.contentDescription = label
+        }
+    }
+
+    /** Like swiping the app away from the recent apps of the phone. The other open apps stay open. */
+    private fun closeOpenApp() {
+        val label = entries.firstOrNull { it.key == openKey }?.let { "“${it.label}”" } ?: "The app"
+        autoOpenPanel = false
+        pane.closeShown { closed ->
+            // Not showError: another app may be opening already, and this message is not about it.
+            if (!closed && visible && ownsDisplay()) showFeedback("$label could not be closed", InterfaceDesign.TEXT, 8_000)
         }
     }
 
@@ -982,9 +1010,9 @@ class AndroidDesktopActivity : Activity() {
             if (index in 0 until pinnedEntries.lastIndex) add(PinChoice("Move down", R.drawable.desktop_down) {
                 position().let { if (it in 0 until pinnedEntries.lastIndex) pins.pin(entries, entry.key, it + 1) }
             })
-            if (index >= 0) add(PinChoice("Unpin from dock", R.drawable.desktop_unpin) { pins.remove(entries, entry.key) })
+            if (index >= 0) add(PinChoice("Unpin from dock", R.drawable.desktop_close) { pins.remove(entries, entry.key) })
             if (suggestedEntries.any { it.key == entry.key })
-                add(PinChoice("Don't suggest", R.drawable.desktop_unpin) { usage.reject(entry.key) })
+                add(PinChoice("Don't suggest", R.drawable.desktop_close) { usage.reject(entry.key) })
         }
         pinMenu = showHardwareDialog(AlertDialog.Builder(this).setTitle(entry.label)
             .setAdapter(PinChoices(choices)) { _, index ->

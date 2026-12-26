@@ -31,6 +31,11 @@ internal class DesktopPermissionList(private val activity: Activity, private val
         required: Boolean = true, action: () -> Unit) {
         ui.permission(parent, name, action).update(granted, reason, required)
     }
+    private fun ask(permission: String) {
+        asked = permission
+        mightExplain = activity.shouldShowRequestPermissionRationale(permission)
+        activity.requestPermissions(arrayOf(permission), REQUEST)
+    }
     /** Without [more], only what NewEra needs is listed. */
     private fun runtime(needed: LinearLayout, more: LinearLayout?, pkg: String) {
         @Suppress("DEPRECATION")
@@ -54,7 +59,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
                 else -> "Managed in Android"
             }, required = localNetwork) {
                 if (granted || !mine) settings(details(pkg))
-                else activity.requestPermissions(arrayOf(permission), REQUEST)
+                else ask(permission)
             }
         }
     }
@@ -88,7 +93,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             else -> "Shows the activation and takes the code"
         }) {
             if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST)
+                ask(Manifest.permission.POST_NOTIFICATIONS)
             else settings(PhonePairingService.notificationSettings(activity, blocked ?: PairingNotificationBlock.APP), details(pkg))
         }
         if (!includeOptional) {
@@ -130,6 +135,18 @@ internal class DesktopPermissionList(private val activity: Activity, private val
     }
     companion object {
         const val REQUEST = 1307
+        private var asked: String? = null
+        private var mightExplain = false
+        /** For the activity's permission result. If Android did not ask, the tap leads to its settings instead of nowhere. */
+        fun answered(activity: Activity, permissions: Array<out String>) {
+            val permission = asked?.takeIf { it in permissions } ?: return
+            asked = null
+            val granted = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+            if (!PermissionAnswer.withoutQuestion(granted, mightExplain, activity.shouldShowRequestPermissionRationale(permission))) return
+            if (permission != Manifest.permission.POST_NOTIFICATIONS) { PermissionAnswer.openSettings(activity); return }
+            try { activity.startActivity(PhonePairingService.notificationSettings(activity, PairingNotificationBlock.APP)) }
+            catch (_: RuntimeException) { PermissionAnswer.openSettings(activity) }
+        }
         private val labels = mapOf(
             Manifest.permission.ACCESS_COARSE_LOCATION to "Approximate location",
             Manifest.permission.ACCESS_FINE_LOCATION to "Precise location",

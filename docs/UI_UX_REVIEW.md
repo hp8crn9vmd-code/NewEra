@@ -43,6 +43,7 @@ The launcher, the phone app and Android Desktop speak the same language since th
 | "Optional ·" on every line of the permissions | Two groups: Needed, and For more features |
 | The activation was one block of text | Three numbered steps |
 | "Forget", "Remove" and "Allow connection" without anything to act on | Shown only when they do something |
+| After two refusals Android no longer asks for a permission, and "Allow" did nothing | It leads to the app settings of Android, and the page for wireless head units says what to allow there |
 | The settings of the launcher looked like another app, and a checklist repeated them | The same rows as everywhere else, under **Car screen → Arrange this screen** |
 | A screen reader heard the name of a switch, but not the line below it | It hears both |
 | Every page was a stack of rounded boxes in a slightly different dark blue, also on a phone with a light theme | Sections with a line between them, light or dark as the phone is |
@@ -78,6 +79,7 @@ The launcher, the phone app and Android Desktop speak the same language since th
 | Weakness | Change |
 |---|---|
 | Suggested apps in the dock repeated apps of the page beside it | They appear only while an app is open, where they save a step |
+| An app could be left, but not closed | A cross above Home, only while an app is open, as in the launcher |
 | Blue gradients and rounded plates of its own | The colors, the font and the lines of the launcher. App icons keep their colors here |
 
 ## Where a rule was not followed to the letter

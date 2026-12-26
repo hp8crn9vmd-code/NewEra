@@ -90,7 +90,7 @@ class DesktopLayoutPolicyTest {
         assertFalse(DesktopLayoutPolicy.railMusic(360, 76, 38))
     }
 
-    @Test fun clockNeverTakesTheDockFromTwoPinnedApps() {
+    @Test fun clockNeverTakesTheLastPlaceForAnAppInTheDock() {
         assertTrue(DesktopLayoutPolicy.railClock(576, 76, 34))
         assertTrue(DesktopLayoutPolicy.railClock(338, 76, 34))
         assertFalse(DesktopLayoutPolicy.railClock(337, 76, 34))
