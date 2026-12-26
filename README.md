@@ -52,7 +52,13 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 
-Every car screen is included. There are no ads and no time limits. More about the launcher: [NewEra Launcher](docs/NEWERA_LAUNCHER.md).
+Every car screen is included. More about the launcher: [NewEra Launcher](docs/NEWERA_LAUNCHER.md).
+
+## Drive time and ads
+
+NewEra needs **drive time** to start a connection. It begins with 6 hours, which run from the first trip on, whether or not you drive. A video on the phone adds 6 hours, up to 30. While there is no video to watch and less than 6 hours are left, you get 6 hours for free, once a day. A trip that has begun is never cut off, and after a stop of less than an hour it starts again even with no time left.
+
+Ads appear only on the phone, never in the car, and only after you allowed them. More, including what the ad service receives: [docs/ADS.md](docs/ADS.md).
 
 New installs use **Android Desktop** at the size the car asks for, and the interface follows it (128 DPI at 1280 × 720). Updates keep your car screen and settings.
 
@@ -116,4 +122,4 @@ NewEra stands on the work of these projects and authors:
 
 ## License
 
-NewEra is distributed under the [GNU General Public License v3.0](LICENSE). The DriveDeck changes are available as source patches. Rights to the original DriveDeck app and its resources belong to their respective owners. See [BUILDING.md](BUILDING.md) for third-party components.
+NewEra is distributed under the [GNU General Public License v3.0](LICENSE). The DriveDeck changes are available as source patches. Rights to the original DriveDeck app and its resources belong to their respective owners. The ad packages of Unity LevelPlay in the APK are proprietary and not covered by this license. See [BUILDING.md](BUILDING.md) for third-party components.

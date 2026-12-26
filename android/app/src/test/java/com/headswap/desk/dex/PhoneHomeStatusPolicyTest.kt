@@ -26,6 +26,12 @@ class PhoneHomeStatusPolicyTest {
         assertTrue(shown.offersLog)
     }
 
+    @Test fun withoutDriveTimeAnOldFailureIsNotTheReason() {
+        val shown = PhoneHomeStatusPolicy.view(Action.ADD_TIME, failed = true, stopped = false, message = problem, missing = emptyList(),
+            mode = CarLifeConnectionMode.USB, automatic = true, offer = "One video adds 6 hours.")
+        assertEquals(PhoneHomeStatusPolicy.View(Kind.TIME, "No drive time left", "One video adds 6 hours."), shown)
+    }
+
     @Test fun stoppedFailureIsNotAnError() = assertEquals(Kind.READY, view(Action.CONNECT, failed = true, stopped = true).kind)
 
     @Test fun logIsOfferedOnlyForProblems() {

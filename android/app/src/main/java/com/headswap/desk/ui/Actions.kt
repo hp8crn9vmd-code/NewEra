@@ -34,6 +34,7 @@ import com.headswap.desk.link.carlink.CarLinkLauncher
 import com.headswap.desk.link.carlink.CarLinkPairing
 import com.headswap.desk.link.carlink.CarLinkRetry
 import com.headswap.desk.link.carlink.CarLinkState
+import com.headswap.desk.reserve.DriveReserve
 
 /**
  * Actions that used to live directly in MainActivity (UI buttons and intent commands):
@@ -62,7 +63,7 @@ object Actions {
 
     @Synchronized fun hasManualConnectionRequest() = manualRequest
     @Synchronized fun clearManualConnectionRequest() { manualRequest = false }
-    @Synchronized fun mayStart(ctx: Context): Boolean = com.headswap.desk.DriveReserve.allowed(ctx) &&
+    @Synchronized fun mayStart(ctx: Context): Boolean = DriveReserve.allowed(ctx) &&
         (CarLifeState.running || manualRequest || DexPrefs(ctx).autoConnectUsb && !autoConnect.stopped)
 
     private const val USB_PERMISSION_TOKEN = "headswap.usb.permission.token"
@@ -154,6 +155,11 @@ object Actions {
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Wi-Fi selected", reason)
             }
             if (!CarLifeState.running) {
+                if (!DriveReserve.allowed(ctx)) {
+                    val car = ctx.getSystemService(UsbManager::class.java).accessoryList.orEmpty().any(::isHeadUnit)
+                    if (car && DexPrefs(ctx).autoConnectUsb && !DriveReserve.showing) DriveReserve.remind(ctx)
+                    return publish(UsbScanState.WAITING_FOR_ACCESSORY, DriveReserve.EMPTY, reason)
+                }
                 if (!mayStart(ctx)) return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Tap Connect to start", reason)
             }
             if (detachedIdle.idle) {

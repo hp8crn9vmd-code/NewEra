@@ -80,6 +80,7 @@ import com.headswap.desk.link.diag.NetProbe
 import com.headswap.desk.link.diag.WLog
 import com.headswap.desk.link.wifi.HotspotBeacon
 import com.headswap.desk.link.wifi.LanIface
+import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.ui.HeadswapNotification
 import com.headswap.desk.ui.Actions
 import com.headswap.desk.ui.UsbDetachPolicy
@@ -378,10 +379,11 @@ class BridgeService : Service() {
             }
             return
         }
-        if (session == null && host == null && !DriveReserve.allowed(this)) {
-            CarLifeState.status = "Recharge Drive Reserve on your phone while parked"
-            Actions.onUsbStartFailed(CarLifeState.status)
-            finish()
+        if (session == null && intent?.action != ACTION_WIFI_B_AUTO_OFF && !DriveReserve.allowed(this)) {
+            AppLog.i("service: no drive time left")
+            CarLifeState.status = DriveReserve.EMPTY
+            if (intent?.action == ACTION_WIFI_B_AUTO) DriveReserve.remind(this)
+            failStart()
             return
         }
         // auto start via the car's Bluetooth: handled before the session check; with a running session only the flag is
@@ -1145,7 +1147,7 @@ class BridgeService : Service() {
         create: (AaBridgeCore, SessionConfig, lost: (HeadUnitSession, Boolean) -> Unit, closed: (String) -> Unit) -> HeadUnitSession) {
         if (!Actions.mayStart(this)) {
             abort()
-            CarLifeState.status = "Tap Connect to start"
+            CarLifeState.status = if (DriveReserve.allowed(this)) "Tap Connect to start" else DriveReserve.EMPTY
             cancelWirelessWaiting("manual connection required")
             failStart()
             return
@@ -1213,6 +1215,7 @@ class BridgeService : Service() {
             .apply { setReferenceCounted(false) }.also { wakeLock = it }
         lock.acquire(WAKE_LOCK_LIMIT_MS)
         CarLifeState.running = true
+        DriveReserve.tripStarted(this)
         stopRequested = false
 
         val sref = arrayOfNulls<HeadUnitSession>(1)
@@ -1490,6 +1493,7 @@ class BridgeService : Service() {
         cancelDesktopRecovery()
         session = null
         CarLifeState.running = false
+        DriveReserve.tripEnded(this)
         Actions.clearManualConnectionRequest()
         val end = (s as? CarLinkSession)?.end?.takeIf { !stopRequested }
         if (end?.reason?.let(CarLinkRetry::asksPin) == true) CarLinkPairing.rememberUsb(this, false)

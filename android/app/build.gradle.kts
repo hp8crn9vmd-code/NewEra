@@ -148,8 +148,14 @@ dependencies {
     implementation(project(":desktop-panel-sdk"))
     // NewEra Launcher, the second built-in car screen.
     implementation(project(":launcher"))
+    // Ads on the phone: Unity LevelPlay with its own network and Unity Ads. See reserve/PhoneAds.kt.
     implementation("com.unity3d.ads-mediation:mediation-sdk:9.8.0")
     implementation("com.unity3d.ads-mediation:unityads-adapter:5.17.0")
+    implementation("com.unity3d.ads:unity-ads:4.22.0")
+    // The packages above accept any later version of these two; a release must not change by itself.
+    implementation("com.unity3d.ads-mediation:adquality-sdk") { version { strictly("9.13.0") } }
+    implementation("com.unity3d.coherence:coherencelib") { version { strictly("0.3.0") } }
+    implementation("androidx.startup:startup-runtime:1.1.1")
     implementation("com.google.android.gms:play-services-appset:16.0.2")
     implementation("com.google.android.gms:play-services-ads-identifier:18.2.0")
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs

@@ -24,7 +24,7 @@ internal class HelpPage(
         status = ui.status(ui.section(page))
         found = ui.card(page)
         val questions = ui.card(page, "Common questions").rows
-        for (answer in HelpAnswers.all) ui.navigation(questions, answer.question) { show(answer) }
+        for (answer in HelpAnswers.all) if (answer.page != HelpAnswers.DRIVE_TIME || com.headswap.desk.reserve.DriveReserve.counted) ui.navigation(questions, answer.question) { show(answer) }
         val tools = ui.card(page, "Still not solved?").rows
         ui.action(tools, "Send log", "Shares what happened with the person who helps you") { sendLog() }
         ui.navigation(tools, "Run setup again", "Car screen, permissions and activation") { setup() }
@@ -61,6 +61,7 @@ internal class HelpPage(
 
 internal object HelpAnswers {
     const val LOG = "log"
+    const val DRIVE_TIME = "reserve"
 
     /** [page]: the settings page that solves it. */
     data class Answer(val question: String, val text: String, val page: String, val pageTitle: String = "")
@@ -87,6 +88,9 @@ internal object HelpAnswers {
         Answer("Android says “Restricted setting”",
             "Android holds some permissions back when an app was installed from a file. Tap the permission in NewEra: it opens the right page, and shows the way if Android refuses.",
             "permissions", "Permissions"),
+        Answer("What is drive time?",
+            "It lets NewEra start a connection. A video adds hours; while there is no video to watch, you get some for free. A trip that has begun is never cut off.",
+            DRIVE_TIME, "Drive time"),
         Answer("The instrument cluster shows no directions",
             "Only some cars ask for directions, and only over CarLife. The page shows what is missing and can send a sample turn to the car.", "cluster", "Instrument cluster"),
     )

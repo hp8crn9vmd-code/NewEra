@@ -13,6 +13,7 @@ import com.headswap.desk.BuildConfig
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.dex.DesktopAccess
 import com.headswap.desk.link.carlink.CarLinkState
+import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.ui.Actions
 
 enum class CarLifeConnectionMode { USB, WIFI, AUTO }
@@ -86,8 +87,8 @@ object WirelessCarLife {
 
     /** Also used by the explicit notification action; never grants permissions itself. */
     fun startReady(context: Context, explicit: Boolean = true): Boolean {
-        if (!com.headswap.desk.DriveReserve.allowed(context)) {
-            CarLifeState.status = "Recharge Drive Reserve on your phone while parked"
+        if (!DriveReserve.allowed(context)) {
+            CarLifeState.status = DriveReserve.EMPTY
             return false
         }
         if (!explicit && !Actions.mayStart(context)) return false

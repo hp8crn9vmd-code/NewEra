@@ -3,13 +3,14 @@ package com.headswap.desk.dex
 /** What the quick check of the help page finds. Faults stop something the user has turned on; the rest are suggestions. */
 internal object HealthCheckPolicy {
     enum class Item(val fault: Boolean) {
-        ACTIVATION(true), NOTIFICATIONS(true), USB_DEBUGGING(true), WIRELESS_SETUP(true), WIRELESS_PERMISSION(true), SOUND(true),
+        ACTIVATION(true), DRIVE_TIME(true), NOTIFICATIONS(true), USB_DEBUGGING(true), WIRELESS_SETUP(true), WIRELESS_PERMISSION(true), SOUND(true),
         STAY_ACTIVATED(false), SOUND_NEXT_TIME(false), DIRECTIONS(false), DARK_PHONE(false), BATTERY(false), BATTERY_SAVER(false), UPDATE(false),
     }
     data class Finding(val item: Item, val title: String, val detail: String)
 
     data class Facts(
         val activated: Boolean = true,
+        val noDriveTime: Boolean = false,
         val notifications: Boolean = true,
         val usbDebuggingMissing: Boolean = false,
         /** The user chose Wi-Fi, and no head unit is set up. */
@@ -27,6 +28,7 @@ internal object HealthCheckPolicy {
 
     fun check(facts: Facts): List<Finding> = buildList {
         if (!facts.activated) add(Finding(Item.ACTIVATION, "NewEra isn't activated", "Without it no app opens on the car screen"))
+        if (facts.noDriveTime) add(Finding(Item.DRIVE_TIME, "No drive time left", "No connection starts until you add some on the home page"))
         if (!facts.notifications) add(Finding(Item.NOTIFICATIONS, "NewEra notifications are off", "They show the activation and take the code"))
         if (facts.usbDebuggingMissing) add(Finding(Item.USB_DEBUGGING, "USB debugging is off", "The chosen way of activation needs it"))
         if (facts.wirelessNotSetUp) add(Finding(Item.WIRELESS_SETUP, "No wireless head unit yet", "You chose Wi-Fi, but no car is set up"))
