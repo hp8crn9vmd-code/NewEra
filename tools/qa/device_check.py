@@ -130,50 +130,63 @@ def prepare():
     shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
 
 
-def update(args, out):
-    screen = Screen(out)
-    adb("install", str(download(args.before, out)))
+def stack():
+    """The activities from front to back, and whether NewEra still runs in the same process."""
+    text = shell("dumpsys activity activities", check=False)
+    names = re.findall(r"\* Hist\s+#\d+: ActivityRecord\{\S+ \S+ (\S+)", text)
+    return f"process {shell(f'pidof {PACKAGE}', check=False) or 'gone'}, activities {' > '.join(names[:5])}"
+
+
+def one_update(args, screen, allowed):
+    """From the notice on the home page to the installed version. [allowed]: NewEra may install apps already."""
+    print(f"=== {args.before} to {args.after}, installing apps {'was allowed before' if allowed else 'has to be allowed on the way'}")
+    adb("uninstall", PACKAGE, check=False)
+    adb("install", str(download(args.before, screen.out)))
+    if allowed:
+        shell(f"cmd appops set {PACKAGE} REQUEST_INSTALL_PACKAGES allow")
     prepare()
     wait_for_network()
     shell(f"rm -f /data/data/{PACKAGE}/shared_prefs/*update*.xml; logcat -c", check=False)
     shell(f"am start -W -n {START}")
-    time.sleep(12)
+    time.sleep(8)
     screen.show("home")
-    if not screen.tap(rf"Version {re.escape(args.after)}", wait=20):
-        screen.show("no-notice")
+    screen.tap(rf"Version {re.escape(args.after)}", wait=20)
     time.sleep(2)
     screen.show("updates")
     screen.tap(r"^Install", wait=15)
-    result = 1
-    for step in range(14):
+    switched = False
+    for step in range(12):
         time.sleep(3)
-        nodes = screen.show("installing")
-        labels = " | ".join(n[0] for n in nodes)
+        labels = " | ".join(node[0] for node in screen.show("installing"))
+        print("    " + stack())
         if installed() == args.after:
-            result = 0
             break
-        if re.search(r"Allow from this source|not allowed to install|For your security", labels):
-            if may_install():
-                shell("input keyevent KEYCODE_BACK")
-            elif not screen.tap(r"^Settings$", wait=2, package="installer"):
-                screen.tap(r"Allow from this source", wait=2)
+        if "Allow from this source" in labels:
+            if not switched:
+                switched = screen.tap(r"Allow from this source", wait=2)
                 time.sleep(2)
-                print("    may install:", may_install())
+                print(f"    may install: {may_install()}, {stack()}")
                 shell("input keyevent KEYCODE_BACK")
-            continue
-        screen.tap(r"^(Update|Install|Update anyway|Install anyway)$", wait=2, package="installer")
-    time.sleep(3)
+                for _ in range(4):
+                    print("    after Back: " + stack())
+        elif not screen.tap(r"^Settings$", wait=1, package="installer"):
+            screen.tap(r"^(Update|Install|Update anyway|Install anyway)$", wait=1, package="installer")
     screen.show("after")
-    print("installed now:", installed())
-    shell(f"am start -W -n {START}")
-    time.sleep(8)
-    screen.show("started")
-    (out / "logcat.txt").write_text(shell("logcat -d", check=False))
-    logs = shell(f"cat /sdcard/Android/data/{PACKAGE}/files/*.log", check=False)
-    (out / "app.log").write_text(logs)
-    print("--- the app about its update")
-    print("\n".join(line for line in logs.splitlines() if re.search(r"update|Exception|FATAL", line, re.I))[:6000])
-    return result
+    done = installed() == args.after
+    print(f"=== {'PASS' if done else 'FAIL'} installed now: {installed()}")
+    events = shell("logcat -d -b events,main,system", check=False)
+    (screen.out / f"logcat-{'allowed' if allowed else 'first'}.txt").write_text(events)
+    wanted = r"am_kill|am_proc_died|am_proc_start|wm_(create|finish|destroy)_activity|wm_restart|PackageInstaller|InstallStart|InstallStag|StorageManager.*(kill|op)|Killing"
+    lines = [line for line in events.splitlines() if re.search(wanted, line) and re.search(r"newera|packageinstaller|InstallS|PackageInst|ettings", line)]
+    print("\n".join(line[:230] for line in lines[-70:]))
+    return done
+
+
+def update(args, out):
+    screen = Screen(out)
+    results = [one_update(args, screen, allowed) for allowed in (True, False)]
+    (out / "app.log").write_text(shell(f"cat /sdcard/Android/data/{PACKAGE}/files/*.log", check=False))
+    return 0 if all(results) else 1
 
 
 def cold_starts(count):
@@ -203,11 +216,15 @@ def measure(args, out):
         memory = shell(f"dumpsys meminfo {PACKAGE}")
         pid = shell(f"pidof {PACKAGE}").split()[0]
         ticks = lambda: sum(map(int, shell(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
+        shell(f"dumpsys gfxinfo {PACKAGE} reset", check=False)
         before = ticks()
         time.sleep(20)
+        spent = (ticks() - before) * 10
+        frames = re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {PACKAGE}", check=False))
         row = {"apk": apk.name, "bytes": apk.stat().st_size, "start_ms_after_installation": statistics.median(fresh),
                "start_ms_compiled": statistics.median(starts), "starts": [fresh, starts],
-               "pss_kb": int(re.search(r"TOTAL PSS:\s+(\d+)", memory).group(1)), "cpu_ms_in_20_s_on_the_home_page": (ticks() - before) * 10,
+               "pss_kb": int(re.search(r"TOTAL PSS:\s+(\d+)", memory).group(1)), "cpu_ms_in_20_s_on_the_home_page": spent,
+               "frames_in_20_s_on_the_home_page": int(frames.group(1)) if frames else None,
                "code_bytes": int(shell(f"du -sk $(dirname $(pm path {PACKAGE} | head -1 | cut -d: -f2)) | cut -f1")) * 1024,
                "threads": int(shell(f"ls /proc/{pid}/task | wc -l"))}
         (out / f"meminfo-{apk.stem}.txt").write_text(memory)
