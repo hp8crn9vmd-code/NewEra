@@ -2,7 +2,7 @@ package com.headswap.desk.dex
 
 /** Main-looper retry budget for one CarLife connection, independent of Activity recreation. */
 internal class DesktopRecoveryPolicy {
-    data class Attempt internal constructor(val token: Long, val number: Int, val delayMs: Long)
+    data class Attempt(val token: Long, val number: Int, val delayMs: Long)
     private var serial = 0L
     private var attempts = 0
     private var pending: Attempt? = null

@@ -1139,9 +1139,8 @@ class DexUserService private constructor(private val context: Context, private v
                 acquireRemote = {
                     // SCREEN_BRIGHT_WAKE_LOCK=10; no ACQUIRE_CAUSES_WAKEUP or ON_AFTER_RELEASE.
                     acquire.invoke(power, token, 10, "headswap-desk:display:$displayId", "com.android.shell", null, null, displayId, null)
-                    Unit
                 },
-                releaseRemote = { release.invoke(power, token, 0); Unit },
+                releaseRemote = { release.invoke(power, token, 0) },
             )
         }
 

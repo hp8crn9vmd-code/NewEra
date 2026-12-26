@@ -16,7 +16,7 @@ data class PreparedComponent(val version: String, val code: Long, val file: File
 
 /** Download and install helpers for NewEra's own in-app updates. */
 internal object ComponentPackages {
-    private fun dir(ctx: Context) = File(ctx.cacheDir, "verified-components").apply { mkdirs() }
+    fun dir(ctx: Context) = File(ctx.cacheDir, "verified-components").apply { mkdirs() }
 
     /** Follows GitHub release-asset redirects, but only to GitHub's own download hosts. */
     fun <T> fetch(address: String, read: (InputStream) -> T): T {

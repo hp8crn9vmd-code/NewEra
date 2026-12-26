@@ -56,6 +56,8 @@ object Updater {
     @Volatile var downloaded = 0L
         private set
     @Volatile private var worker: Thread? = null
+    /** Asked by the user. The interrupt that carries it does not last: a blocked read ends with an error and clears it. */
+    @Volatile private var cancelled = false
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
@@ -159,19 +161,24 @@ object Updater {
         })
     }
 
-    fun cancel() { worker?.interrupt() }
+    fun cancel() {
+        cancelled = true
+        worker?.interrupt()
+    }
 
     /** [step], [downloaded] and [error] tell how it goes on. False if something else is running. */
     fun install(act: Activity, rel: UpdateLogic.Release): Boolean {
         if (!begin(Step.DOWNLOADING)) return false
         downloaded = 0
+        cancelled = false
         val app = act.applicationContext
         worker = Thread({
             try {
                 val apk = SelfUpdate.download(app, rel) { downloaded = it }
-                check(!Thread.currentThread().isInterrupted) { "Download cancelled." }
+                check(!cancelled) { "Download cancelled." }
                 AppLog.i("NewEra update ${rel.version} downloaded and verified")
                 main.post {
+                    if (cancelled) return@post
                     try {
                         val target = if (!act.isFinishing && !act.isDestroyed) act else app
                         val intent = ComponentPackages.installerIntent(app, apk)
@@ -183,9 +190,11 @@ object Updater {
                     }
                 }
             } catch (e: Exception) {
-                AppLog.e("NewEra update: download failed", e)
-                // Cancelled on purpose is not a fault.
-                if (!Thread.currentThread().isInterrupted) error = UiText.res(R.string.upd_err_download, UiText.raw(reason(e)))
+                if (cancelled) AppLog.i("NewEra update: download cancelled") // on purpose is not a fault
+                else {
+                    AppLog.e("NewEra update: download failed", e)
+                    error = UiText.res(R.string.upd_err_download, UiText.raw(reason(e)))
+                }
             } finally {
                 worker = null
                 step = Step.IDLE

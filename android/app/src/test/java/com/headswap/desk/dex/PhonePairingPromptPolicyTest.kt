@@ -19,6 +19,13 @@ class PhonePairingPromptPolicyTest {
         assertNull(gate.takeCode())
     }
 
+    @Test fun aLongWaitForTheCodeLooksLessOften() {
+        assertEquals(100L, PhonePairingPromptPolicy.lookAgainMs(0))
+        assertEquals(100L, PhonePairingPromptPolicy.lookAgainMs(59_999))
+        assertEquals(500L, PhonePairingPromptPolicy.lookAgainMs(60_000))
+        assertEquals(500L, PhonePairingPromptPolicy.lookAgainMs(30 * 60_000L))
+    }
+
     @Test fun readyFastPathAndPermissionReconfigurationDoNotShowAnUnnecessaryCodeForm() {
         assertFalse(PhonePairingPromptPolicy.offer(true, false, false))
         assertFalse(PhonePairingPromptPolicy.offer(false, false, true))

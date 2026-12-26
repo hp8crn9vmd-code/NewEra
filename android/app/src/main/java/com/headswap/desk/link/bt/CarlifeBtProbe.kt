@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -70,7 +69,7 @@ class CarlifeBtProbe(
     fun ownsPeer(a: java.net.InetAddress): Boolean = p2p.owns(a)
 
     fun hasPermission(): Boolean =
-        Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -92,7 +91,7 @@ class CarlifeBtProbe(
         }
         for ((tag, uuid) in UUIDS) {
             val ss = try {
-                adapter!!.listenUsingRfcommWithServiceRecord(SERVICE_NAME, uuid)
+                adapter.listenUsingRfcommWithServiceRecord(SERVICE_NAME, uuid)
             } catch (e: Exception) {
                 WLog.ev(WLog.BT, "listen-fail", "uuid" to tag, "err" to e.message)
                 continue
@@ -261,8 +260,8 @@ class CarlifeBtProbe(
         rejoining = false
         rejoinGen++
         // MD_WIFI_IP only on IP_REQUEST, as Baidu does (BluetoothWirlessHelper:65-69, 289-291): not sent without a
-        // request
-        sendIpIfReady()
+        // request. Off the main thread: a Bluetooth write waits for the head unit, and this is where the interface runs.
+        Thread({ sendIpIfReady() }, "bt-wifi-ip").apply { isDaemon = true }.start()
     }
 
     /**
@@ -328,16 +327,19 @@ class CarlifeBtProbe(
 
     /** MD_WIFI_IP after IP_REQUEST and joining the group; a repeated request for the same address is answered again. */
     private fun sendIpIfReady() {
-        val ip = p2pIp ?: return
-        val s = active ?: return
-        if (!ipRequested) return
-        try {
-            send(s, BtMsg.MD_WIFI_IP, BtMsg.wifiIp(ip))
-            ipRequested = false
-            CarLifeState.btProbe = "gave IP $ip to head unit, waiting for TCP from head unit"
-            AppLog.i("BT carlife: gave the HU the phone address $ip")
-        } catch (e: IOException) {
-            WLog.ev(WLog.BT, "tx-fail", "type" to "WIFI_IP", "err" to e.message)
+        // One answer for one request, whichever came second: the request (Bluetooth thread) or the address.
+        synchronized(txLock) {
+            val ip = p2pIp ?: return
+            val s = active ?: return
+            if (!ipRequested) return
+            try {
+                send(s, BtMsg.MD_WIFI_IP, BtMsg.wifiIp(ip))
+                ipRequested = false
+                CarLifeState.btProbe = "gave IP $ip to head unit, waiting for TCP from head unit"
+                AppLog.i("BT carlife: gave the HU the phone address $ip")
+            } catch (e: IOException) {
+                WLog.ev(WLog.BT, "tx-fail", "type" to "WIFI_IP", "err" to e.message)
+            }
         }
     }
 

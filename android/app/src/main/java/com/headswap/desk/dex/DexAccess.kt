@@ -276,7 +276,7 @@ object DexAccess {
         fun success() = AppLog.i("${prefix()} result=success")
 
         fun failure(error: Exception, stage: DexAccessStage = currentStage, secondary: Exception? = null): DexAccessException {
-            if (error === loggedFailure) return error as DexAccessException
+            if (error === loggedFailure) return error
             val failure = if (error is DexAccessException) error else DexAccessException(stage,
                 if (stage == DexAccessStage.IDENTITY) DexAccessReason.IDENTITY_FAILURE else DexAccessDiagnostics.classify(error))
             currentStage = failure.stage

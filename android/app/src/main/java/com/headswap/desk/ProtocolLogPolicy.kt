@@ -11,20 +11,17 @@ import java.nio.charset.CodingErrorAction
 
 /** Packet logging has no raw-byte fallback, including malformed or unknown control messages. */
 internal object ProtocolLogPolicy {
-    data class Entry(val header: String, val detail: String?)
-
     fun mayExposePayload(channel: Int, type: Int): Boolean =
         (channel == Ch.CMD || channel == Ch.TOUCH) && type ushr 16 == channel && Schemas.byType.containsKey(type)
 
-    @Suppress("UNUSED_PARAMETER") // Keep the logging call contract; never trust pre-rendered raw payload/note strings.
-    fun message(dir: String, channel: Int, outerLength: Int, type: Int, length: Int,
-        decoded: String?, inner: ByteArray, note: String = ""): Entry {
+    /** One line: the header, and the decoded fields of a known control message. Never quotes bytes of the packet. */
+    fun message(dir: String, channel: Int, type: Int, length: Int, inner: ByteArray): String {
         val header = "$dir ${Ch.name(channel)} ${Msg.hex(type)} ${Msg.name(type)} len=$length"
-        if (!mayExposePayload(channel, type)) return Entry(header, null)
+        if (!mayExposePayload(channel, type)) return header
         val packet = Wire.parseCmd(inner)?.takeIf { it.type == type && !it.truncated }
-            ?: return Entry(header, null)
-        val metadata = protobuf(packet.body, Schemas.byType[type]) ?: return Entry(header, null)
-        return Entry("$header $metadata", null)
+            ?: return header
+        val metadata = protobuf(packet.body, Schemas.byType[type]) ?: return header
+        return "$header $metadata"
     }
 
     /** Known, correctly typed protobuf fields only. Unknown/nested/binary failures never quote bytes. */

@@ -10,6 +10,7 @@ import com.headswap.desk.AppLog
 
 /** Main-process broker; other app processes enter through the private input gateway. */
 object VdmHostLink {
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") // wait and notify
     private val lock = Object()
     private var activationToken: String? = null
     private var generation = 0L

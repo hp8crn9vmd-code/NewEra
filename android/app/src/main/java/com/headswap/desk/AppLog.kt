@@ -17,11 +17,13 @@ import java.util.Locale
 object AppLog {
     const val TAG = "NewEra"
     private const val RING = 200
+    /** The process can live for days: the log goes on in a new file, so that old ones can be deleted. */
+    private const val FILE_LIMIT = 8L * 1024 * 1024
 
     private val ring = ArrayDeque<String>()
     private val tsFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private var out: AsyncLogWriter? = null
-    var file: File? = null
+    @Volatile var file: File? = null
         private set
 
     @Synchronized
@@ -29,18 +31,32 @@ object AppLog {
         if (out != null) return
         val dir = ctx.getExternalFilesDir(null) ?: ctx.filesDir
         dir.mkdirs()
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val f = File(dir, "$TAG-$stamp.log")
-        try {
-            out = AsyncLogWriter(FileOutputStream(f, true)) { Log.e(TAG, "cannot write the log file", it) }
-            file = f
+        open(dir)?.let { first ->
+            out = AsyncLogWriter(first, fileLimitBytes = FILE_LIMIT, nextFile = {
+                open(dir)?.also {
+                    i(about(), ui = false)
+                    LogFiles.prune(dir, file)
+                }
+            }) { Log.e(TAG, "cannot write the log file", it) }
+        }
+        i("log: ${file?.absolutePath}")
+        i(about())
+        CrashLog.install()
+        Housekeeping.start(ctx.applicationContext ?: ctx, dir, file)
+    }
+
+    private fun about() = "$TAG ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}), " +
+        "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}"
+
+    @Synchronized
+    private fun open(dir: File): FileOutputStream? {
+        val f = File(dir, LogFiles.name(Date()))
+        return try {
+            FileOutputStream(f, true).also { file = f }
         } catch (e: Exception) {
             Log.e(TAG, "cannot open log file $f", e)
+            null
         }
-        i("log: ${f.absolutePath}")
-        i("$TAG ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}), " +
-            "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
-        CrashLog.install(ctx)
     }
 
     /** A line for all sinks (the screen too, if ui=true). */
@@ -85,9 +101,6 @@ object AppLog {
     fun flush(timeoutMs: Long = 500): Boolean = synchronized(this) { out }?.flush(timeoutMs) ?: true
 
     /** Audio/unknown packets log headers only; known valid controls retain safe decoded metadata. */
-    fun msg(dir: String, chan: Int, outerLen: Int, type: Int, len: Int, decoded: String?, inner: ByteArray, ui: Boolean = true, note: String = "") {
-        val entry = ProtocolLogPolicy.message(dir, chan, outerLen, type, len, decoded, inner, note)
-        i(entry.header, ui)
-        entry.detail?.let(::detail)
-    }
+    fun msg(dir: String, chan: Int, type: Int, len: Int, inner: ByteArray, ui: Boolean = true) =
+        i(ProtocolLogPolicy.message(dir, chan, type, len, inner), ui)
 }

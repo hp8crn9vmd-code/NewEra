@@ -1,5 +1,6 @@
 package com.headswap.desk.desktop
 
+import com.headswap.desk.ui.drawBehindBars
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.ComponentName
@@ -52,7 +53,7 @@ class DriveDeckFullscreenActivity : Activity() {
             // A touchable host can otherwise take focus from the Android 13 child between DOWN and UP.
             window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         }
-        window.setDecorFitsSystemWindows(false)
+        window.drawBehindBars()
         val root = FrameLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             setBackgroundColor(Color.BLACK)

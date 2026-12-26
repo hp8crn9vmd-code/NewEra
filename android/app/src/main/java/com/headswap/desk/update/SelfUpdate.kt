@@ -14,6 +14,8 @@ import java.security.MessageDigest
 internal object SelfUpdate {
     const val MAX_BYTES = 200L * 1024 * 1024
     private const val STEP = 256L * 1024
+    private const val TEMP_PREFIX = "newera-"
+    private const val APK = ".apk"
 
     /** Parses the `sha256  name` lines the release workflow publishes in SHA256SUMS.txt. */
     fun checksumFor(sums: String, name: String): String? = sums.lineSequence()
@@ -31,7 +33,7 @@ internal object SelfUpdate {
             runCatching { check(sha256(file) == expected); return verify(ctx, file, rel) }
             file.delete()
         }
-        val temp = File.createTempFile("newera-", ".apk", ctx.cacheDir)
+        val temp = File.createTempFile(TEMP_PREFIX, APK, ctx.cacheDir)
         try {
             val sha = ComponentPackages.fetch(rel.apkUrl) { input ->
                 val hash = MessageDigest.getInstance("SHA-256")
@@ -56,6 +58,21 @@ internal object SelfUpdate {
             val apk = verify(ctx, temp, rel)
             return apk.copy(file = ComponentPackages.keepVerified(ctx, temp, sha))
         } finally { temp.delete() }
+    }
+
+    /**
+     * Frees what finished updates leave behind, up to 200 MB each: a download that the process did not survive, and an
+     * update that is installed by now. [startedAt]: nothing newer than this process is touched.
+     */
+    fun cleanUp(ctx: Context, startedAt: Long) = cleanUp(ctx.cacheDir, ComponentPackages.dir(ctx), startedAt) { file ->
+        ctx.packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.PackageInfoFlags.of(0))?.longVersionCode
+    }
+
+    internal fun cleanUp(cache: File, verified: File, startedAt: Long, versionOf: (File) -> Long?): Int {
+        val unfinished = cache.listFiles { f -> f.isFile && f.name.startsWith(TEMP_PREFIX) && f.name.endsWith(APK) }.orEmpty()
+        val installed = verified.listFiles { f -> f.isFile && f.name.endsWith(APK) }.orEmpty()
+            .filter { (versionOf(it) ?: 0) <= BuildConfig.VERSION_CODE }
+        return (unfinished.toList() + installed).count { it.lastModified() < startedAt && it.delete() }
     }
 
     private fun hex(hash: MessageDigest) = hash.digest().joinToString("") { "%02x".format(it) }

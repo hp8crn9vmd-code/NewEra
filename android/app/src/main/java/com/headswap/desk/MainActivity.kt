@@ -110,7 +110,7 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         if (current()?.onBack() == true) return
         if (stack.size > 1) back() else super.onBackPressed()
@@ -255,10 +255,8 @@ class MainActivity : Activity() {
         Actions.scan(this, reason)
     }
 
-    @Suppress("DEPRECATION")
     private fun accessoryFromIntent(intent: Intent): UsbAccessory? =
-        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
-        else intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY)
+        intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
 
     companion object {
         const val ACTION_PERMISSION = "com.headswap.desk.USB_PERMISSION"

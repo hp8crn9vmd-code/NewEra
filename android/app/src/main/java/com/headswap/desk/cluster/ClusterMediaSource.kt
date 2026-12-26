@@ -150,7 +150,7 @@ internal class ClusterMediaSource(context: Context, private val emit: (ClusterNo
             return
         }
         val track = runCatching {
-            val players = current.filter { it.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL }
+            val players = current.filter { it.playbackInfoOrNull()?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL }
             val playback = players.map { it.playbackState }
             val index = clusterPlayerIndex(playback.map { it?.state ?: PlaybackState.STATE_NONE },
                 players.indexOfFirst { it.sessionToken == selected })

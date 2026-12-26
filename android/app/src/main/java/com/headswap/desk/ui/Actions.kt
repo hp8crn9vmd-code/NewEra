@@ -222,7 +222,7 @@ object Actions {
                     held = null
                     CarLinkState.note = null
                     if (!carLink) ctx.startForegroundService(Intent(ctx, BridgeService::class.java))
-                    else if (!CarLinkLauncher.usb(ctx, acc!!, pin)) {
+                    else if (!CarLinkLauncher.usb(ctx, acc, pin)) {
                         usbGate.failed()
                         return publish(UsbScanState.FAILED, "CarLink not started", reason, hint = CarLinkState.note)
                     }
@@ -242,10 +242,7 @@ object Actions {
         try {
             val token = intent.getLongExtra(USB_PERMISSION_TOKEN, -1)
             if (usbGate.pendingToken != token) return null
-            val acc = if (android.os.Build.VERSION.SDK_INT >= 33)
-                intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY)
-            if (acc == null) return null
+            val acc = intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java) ?: return null
             if (!isHeadUnit(acc)) return null
             val usb = ctx.getSystemService(UsbManager::class.java)
             // UsbAccessory.equals() reads protected serials and throws after permission denial;

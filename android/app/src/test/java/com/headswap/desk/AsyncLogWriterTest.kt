@@ -45,6 +45,32 @@ class AsyncLogWriterTest {
         } finally { log.close() }
     }
 
+    /** The process can live for days: one endless file could never be cleaned up. */
+    @Test fun aFullFileIsFollowedByTheNextOneWithoutLosingALine() {
+        class Sheet : ByteArrayOutputStream() {
+            @Volatile var closed = false
+            override fun close() { closed = true }
+        }
+        val sheets = java.util.concurrent.CopyOnWriteArrayList(listOf(Sheet()))
+        val log = AsyncLogWriter(sheets[0], fileLimitBytes = 100, nextFile = { Sheet().also(sheets::add) })
+        try {
+            for (i in 0 until 50) { log.append("line-$i"); assertTrue(log.flush(3000)) }
+        } finally { log.close() }
+        assertEquals((0 until 50).joinToString("") { "line-$it\n" }, sheets.joinToString("") { it.toString("UTF-8") })
+        assertTrue("several files", sheets.size > 3)
+        assertTrue("no file grows on", sheets.all { it.size() <= 120 })
+        assertTrue("finished files are closed", sheets.dropLast(1).all { it.closed })
+    }
+
+    @Test fun withoutANextFileTheLogGoesOnInTheSameOne() {
+        val output = ByteArrayOutputStream()
+        val log = AsyncLogWriter(output, fileLimitBytes = 10, nextFile = { null })
+        try {
+            for (i in 0 until 5) { log.append("line-$i"); assertTrue(log.flush(3000)) }
+            assertEquals("line-0\nline-1\nline-2\nline-3\nline-4\n", output.toString("UTF-8"))
+        } finally { log.close() }
+    }
+
     @Test fun storageFailureEndsFlushAndDoesNotBreakLaterProducers() {
         val failed = CountDownLatch(1)
         val log = AsyncLogWriter(object : OutputStream() {

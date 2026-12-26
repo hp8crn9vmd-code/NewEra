@@ -377,6 +377,7 @@ internal object EmbeddedSessionRegistry {
     }
 
     /** Notification capabilities stay in the host; a component can never supply an arbitrary PendingIntent. */
+    @Suppress("DEPRECATION") // MODE_BACKGROUND_ACTIVITY_START_ALLOWED: Android 14 and 15 know no other
     fun launchNotification(activity: Activity, handle: Int, ticket: com.headswap.desk.notify.HuNotificationLaunch.Ticket) {
         val lease = active(Process.myUid(), handle)
         activeCall(lease) { remote ->

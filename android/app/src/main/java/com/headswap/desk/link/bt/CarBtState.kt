@@ -7,7 +7,6 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.headswap.desk.link.car.CarMac
@@ -29,7 +28,7 @@ object CarBtState {
     fun check(ctx: Context, mac: String?, done: (Boolean) -> Unit) {
         val main = Handler(Looper.getMainLooper())
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
-        val granted = Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        val granted = ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         if (adapter == null || !granted || !adapter.isEnabled) return done(false)
         try {
             if (mac == null) {      // no address needed: no proxy is brought up

@@ -28,7 +28,6 @@ internal class DesktopKnobFocus {
                 Move.DOWN -> candidate.y > current.y
                 Move.LEFT -> candidate.x < current.x
                 Move.RIGHT -> candidate.x > current.x
-                else -> false
             } }.minByOrNull { candidate ->
                 val dx = (candidate.x - current.x).toLong()
                 val dy = (candidate.y - current.y).toLong()

@@ -111,6 +111,7 @@ class Tcp6Listener(
     /** After the first socket, six channels must arrive together; waiting for the first peer is separate. */
     private val assemblyTimeoutMs: Long = 15_000L,
 ) {
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") // wait and notify
     private val lock = Object()
     private val servers = LinkedHashMap<Int, ServerSocket>()   // channel -> server; DATA_CHAN = the Data port
     private val accepted = LinkedHashMap<Int, Socket>()
@@ -252,17 +253,24 @@ class Tcp6Listener(
                 quiet { s.close() }
                 return
             }
+            try {
+                setOptions(s)
+                if (chan == Ch.VIDEO) {
+                    // a small send buffer: otherwise the queue hides in the kernel (up to MiB), writes do not block and
+                    // the drain is not measured, and the over-the-air bitrate policy goes blind (VW log 15.10: drain
+                    // 6-19 MiB/s, the bitrate never moved)
+                    s.sendBufferSize = VIDEO_SNDBUF
+                    WLog.ev(WLog.TCP, "sndbuf", "chan" to "VIDEO", "asked" to VIDEO_SNDBUF, "got" to s.sendBufferSize)
+                }
+            } catch (e: IOException) {
+                // The head unit hung up between connecting and this line. It costs this socket, not the port.
+                WLog.ev(WLog.TCP, "reject", "chan" to chanName(chan), "port" to port, "peer" to addr.hostAddress, "why" to "gone")
+                quiet { s.close() }
+                return
+            }
             if (peer == null) {
                 peer = addr
                 assemblyStartedMs = clock()
-            }
-            setOptions(s)
-            if (chan == Ch.VIDEO) {
-                // a small send buffer: otherwise the queue hides in the kernel (up to MiB), writes do not block and the
-                // drain is not measured, and the over-the-air bitrate policy goes blind (VW log 15.10: drain 6-19
-                // MiB/s, the bitrate never moved)
-                s.sendBufferSize = VIDEO_SNDBUF
-                WLog.ev(WLog.TCP, "sndbuf", "chan" to "VIDEO", "asked" to VIDEO_SNDBUF, "got" to s.sendBufferSize)
             }
             if (chan == DATA_CHAN) {
                 dataSocket = s
@@ -362,7 +370,6 @@ class MultiSocketTransport internal constructor(
     // head-unit heartbeat on the video socket (VW CNS3 sends it into the CMD socket; then hbCmd is counted too)
     @Volatile private var hbCount = 0L
     @Volatile private var hbCmd = 0L
-    private var hbFirstMs = 0L
     private var hbLastMs = 0L
     @Volatile private var hbMaxGapMs = 0L
 
@@ -471,11 +478,12 @@ class MultiSocketTransport internal constructor(
         }
     }
 
+    /** From the video reader or the CMD reader. */
+    @Synchronized
     private fun onHeartbeat(chan: Int) {
         val now = clock()
         if (chan == Ch.CMD) hbCmd++
         if (hbCount == 0L) {
-            hbFirstMs = now
             WLog.ev(WLog.TCP, "hb-first", "afterMs" to now - t0, "chan" to Ch.name(chan))
         } else {
             val gap = now - hbLastMs

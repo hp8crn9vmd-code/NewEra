@@ -22,6 +22,7 @@ class FeedQueue(private val maxFrames: Int = DEFAULT_MAX_FRAMES) {
     private var frames = 0
     private var gated = false
     private var maxSeen = 0
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") // wait and notify
     private val mon = Object()
 
     val pendingFrames: Int get() = synchronized(mon) { frames }

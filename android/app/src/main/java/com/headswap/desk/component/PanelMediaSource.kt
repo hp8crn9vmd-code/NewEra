@@ -1,5 +1,6 @@
 package com.headswap.desk.component
 
+import com.headswap.desk.cluster.playbackInfoOrNull
 import android.Manifest
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -32,7 +33,7 @@ internal class PanelMediaSource(private val app: Context) {
             else if (app.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(listener)) listener
             else return null
         val players = app.getSystemService(MediaSessionManager::class.java).getActiveSessions(access).filter {
-            val info = it.playbackInfo
+            val info = it.playbackInfoOrNull()
             info != null && info.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL &&
                 info.audioAttributes.usage == AudioAttributes.USAGE_MEDIA
         }

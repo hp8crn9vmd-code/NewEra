@@ -124,6 +124,7 @@ class PhonePanelWakeActivity : Activity() {
             DelegatedPanelAccess.outputIsFresh() && DelegatedDesktopAccess.isReady(this)
     }
 
+    @Suppress("DEPRECATION") // FLAG_FULLSCREEN: in force with the first frame, unlike the insets controller
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val request = PhonePanelWakeWindow.request(intent.getLongExtra(PhonePanelWakeWindow.EXTRA, -1L))

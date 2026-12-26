@@ -8,7 +8,6 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.headswap.desk.link.diag.WLog
@@ -200,13 +199,11 @@ class CarNetwork(ctx: Context, private val onState: (CarNetState) -> Unit = {}) 
     private fun logStaConcurrency() {
         if (staLogged) return
         staLogged = true
-        val v = if (Build.VERSION.SDK_INT >= 31) {
-            try {
-                app.getSystemService(WifiManager::class.java).isStaConcurrencyForLocalOnlyConnectionsSupported.toString()
-            } catch (e: Exception) {
-                e.javaClass.simpleName
-            }
-        } else "n/a"
+        val v = try {
+            app.getSystemService(WifiManager::class.java).isStaConcurrencyForLocalOnlyConnectionsSupported.toString()
+        } catch (e: Exception) {
+            e.javaClass.simpleName
+        }
         WLog.ev(NET, "sta-concurrency", "local" to v)
     }
 

@@ -8,11 +8,15 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Writes the log file on its own thread, so slow storage never holds up video, audio or touch. The backlog is bounded:
- * when it is full the oldest lines are dropped, and the file says how many.
+ * when it is full the oldest lines are dropped, and the file says how many. A file is bounded too: after [fileLimitBytes]
+ * the lines go on in the one that [nextFile] opens (called on the writer's thread, null = go on in this one).
  */
-internal class AsyncLogWriter(private val output: OutputStream, private val limitBytes: Int = 256 * 1024,
+internal class AsyncLogWriter(private var output: OutputStream, private val limitBytes: Int = 256 * 1024,
+                              private val fileLimitBytes: Long = Long.MAX_VALUE,
+                              private val nextFile: () -> OutputStream? = { null },
                               private val onFailure: (IOException) -> Unit = {}) : AutoCloseable {
     private data class Entry(val sequence: Long, val bytes: ByteArray)
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") // wait and notify
     private val lock = Object()
     private val pending = ArrayDeque<Entry>()
     private var bytes = 0
@@ -61,6 +65,7 @@ internal class AsyncLogWriter(private val output: OutputStream, private val limi
     override fun close() = synchronized(lock) { closing = true; lock.notifyAll() }
 
     private fun writeLoop() {
+        var fileBytes = 0L
         try {
             while (true) {
                 val batch = ByteArrayOutputStream()
@@ -80,6 +85,11 @@ internal class AsyncLogWriter(private val output: OutputStream, private val limi
                     if (pending.isEmpty()) submitted else last
                 }
                 output.write(batch.toByteArray()); output.flush()
+                fileBytes += batch.size()
+                if (fileBytes >= fileLimitBytes) {
+                    fileBytes = 0
+                    nextFile()?.let { runCatching(output::close); output = it }
+                }
                 synchronized(lock) { written = sequence; lock.notifyAll() }
             }
         } catch (error: IOException) {

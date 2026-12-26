@@ -2544,7 +2544,7 @@ class AaBridgeCore(
         val cfg = aaConfig
         val recovered = !gotIdr
         val glued = cfg != null && sp.spliced % 2 == 0L
-        val payload = if (glued) spsCrop(AnnexB.glue(cfg!!, r.nal)) else r.nal
+        val payload = if (glued) spsCrop(AnnexB.glue(cfg, r.nal)) else r.nal
         if (!link.sendVideo(payload)) {
             log("BRIDGE own IDR ${payload.size} B not accepted by CarLife (queue/closed)", true)
             return
@@ -2956,11 +2956,10 @@ class AaBridgeCore(
             lastAaFrameAt = clockMs()
             aaFrames++
         }
-        val types = AnnexB.nalTypes(data)
-        val idr = 5 in types
+        val idr = AnnexB.isKeyFrame(data)
         val repeatHeaders = link.repeatAvcParameterSets
         val includeHeaders = idr && (!outGotIdr || (repeatHeaders && headersOnNextIdr))
-        val payload = if (!includeHeaders || (AnnexB.startsWithSps(data) && 8 in types)) data else {
+        val payload = if (!includeHeaders || (AnnexB.startsWithSps(data) && AnnexB.NAL_PPS in AnnexB.nalTypes(data))) data else {
             val cfg = encCsd
             if (cfg != null) AnnexB.glue(cfg, data)
             else if (outGotIdr) data           // the stream is running and its headers came inline

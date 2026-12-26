@@ -1,7 +1,6 @@
 package com.headswap.desk
 
 import android.content.Context
-import android.os.Build
 import android.os.PowerManager
 import com.headswap.desk.aa.ThermalSource
 
@@ -18,7 +17,7 @@ class PhoneThermal(ctx: Context) : ThermalSource {
         0
     }
 
-    override fun headroom(): Float = if (Build.VERSION.SDK_INT < 30) Float.NaN else try {
+    override fun headroom(): Float = try {
         pm?.getThermalHeadroom(HEADROOM_FORECAST_S) ?: Float.NaN
     } catch (_: Exception) {
         Float.NaN

@@ -1504,6 +1504,8 @@ class BridgeService : Service() {
         markCarSeen()
         CarLifeState.wirelessSession = false
         CarLifeState.carLink = false
+        // Awake long enough for a car that comes right back, then a service that only waits lets the phone sleep.
+        wakeLock?.let { if (it.isHeld) it.acquire(WAKE_AFTER_SESSION_MS) }
         if (wifiBMode && autoStarted && !autoMode && !stopRequested) {
             // the car left over Bluetooth during a wireless session (the HU held Wi-Fi): do not start waiting again
             wifiBMode = false
@@ -1633,6 +1635,8 @@ class BridgeService : Service() {
         private const val CHANNEL = "bridge"
         /** A drive longer than this without a reconnection is unlikely; the limit stops a leaked lock from draining the phone. */
         private const val WAKE_LOCK_LIMIT_MS = 4 * 60 * 60 * 1000L
+        /** After a session: one full wait for the car ([WIFI_B_WAIT_MS]). */
+        private const val WAKE_AFTER_SESSION_MS = 10 * 60_000L
         private const val NOTIF_ID = 1
         private const val HINT_NOTIF_ID = 2
         private const val USB_TO_AIR_NOTIF_ID = 5

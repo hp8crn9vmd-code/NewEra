@@ -11,6 +11,9 @@ internal object PhonePairingPromptPolicy {
     fun savedRetryGraceMs(sincePairingMs: Long): Long =
         if (sincePairingMs in 0 until FRESH_PAIRING_MS) 45_000L else 8_000L
 
+    /** The code may take the driver half an hour. After the first minute the phone looks for it less often. */
+    fun lookAgainMs(waitedMs: Long): Long = if (waitedMs < 60_000L) 100L else 500L
+
     fun canRetryWithCode(reason: DexAccessReason): Boolean = reason in setOf(
         DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED,
         DexAccessReason.REFUSED, DexAccessReason.TIMEOUT, DexAccessReason.NETWORK_UNREACHABLE,

@@ -1,10 +1,8 @@
 package com.headswap.desk
 
-import android.annotation.TargetApi
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
-import android.os.Build
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
@@ -24,7 +22,7 @@ object CrashLog {
 
     @Volatile private var installed = false
 
-    fun install(ctx: Context) {
+    fun install() {
         if (installed) return
         installed = true
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -39,15 +37,10 @@ object CrashLog {
             }
             prev?.uncaughtException(t, e)
         }
-        try {
-            logExitReasons(ctx.applicationContext ?: ctx)
-        } catch (e: Exception) {
-            AppLog.e("CRASH the reasons of past exits could not be read", e)
-        }
     }
 
-    private fun logExitReasons(ctx: Context) {
-        if (Build.VERSION.SDK_INT < 30) return
+    /** Asks Android and reads traces of up to 64 KB, so never on the main thread. */
+    fun reportPastExits(ctx: Context) {
         val am = ctx.getSystemService(ActivityManager::class.java) ?: return
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val seen = prefs.getLong(KEY_SEEN, 0L)
@@ -81,7 +74,6 @@ object CrashLog {
      * ANR - a text dump of the threads; a native crash - a tombstone in protobuf (SDK 31+), from which the printable
      * strings are taken.
      */
-    @TargetApi(30)
     private fun dumpTrace(x: ApplicationExitInfo) {
         val bytes = try {
             x.traceInputStream?.use { s ->

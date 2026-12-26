@@ -10,7 +10,6 @@ import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
-import android.os.Build
 import carlife.phone.video.AnnexB
 import java.nio.ByteBuffer
 import java.util.concurrent.LinkedBlockingQueue
@@ -175,7 +174,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             f.setByteBuffer("csd-1", ByteBuffer.wrap(p))
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1024 * 1024)
-            if (Build.VERSION.SDK_INT >= 30) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+            f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             // Without them Qualcomm holds the last frame until the next input (realme h588): on a static screen AA is
             // silent and there is no picture. Another vendor's decoder ignores unknown keys
             for (k in QTI_LOW_LATENCY) f.setInteger(k, 1)
@@ -189,13 +188,11 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             }
             codec = c
             formatLogged = false
-            val vendor = if (Build.VERSION.SDK_INT >= 31) {
-                try {
-                    c.supportedVendorParameters.filter { it in QTI_LOW_LATENCY }.ifEmpty { listOf("none") }.joinToString()
-                } catch (_: Exception) {
-                    "?"
-                }
-            } else "?"
+            val vendor = try {
+                c.supportedVendorParameters.filter { it in QTI_LOW_LATENCY }.ifEmpty { listOf("none") }.joinToString()
+            } catch (_: Exception) {
+                "?"
+            }
             log("own IDR: reference picture decoder ${c.name} ${codedW}x$codedH, Qualcomm low latency: $vendor")
             true
         } catch (e: Exception) {

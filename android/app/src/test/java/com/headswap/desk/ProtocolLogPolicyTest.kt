@@ -16,16 +16,15 @@ import org.junit.Test
 
 class ProtocolLogPolicyTest {
     private val marker = byteArrayOf(0x51, 0x41, 0x5a, 0x21, 0x7f, 0x11, 0x33, 0x55)
-    private fun entry(channel: Int, type: Int, body: ByteArray): ProtocolLogPolicy.Entry {
+    private fun entry(channel: Int, type: Int, body: ByteArray): String {
         val inner = if (Ch.isCmdStyle(channel)) Wire.cmdInner(type, body) else Wire.dataInner(type, 0, body)
-        return ProtocolLogPolicy.message("TX", channel, inner.size, type, body.size,
-            "QAZ! 51 41 5a 21", inner, "QAZ! 51 41 5a 21")
+        return ProtocolLogPolicy.message("TX", channel, type, body.size, inner)
     }
-    private fun metadataOnly(result: ProtocolLogPolicy.Entry) {
-        assertNull(result.detail)
-        assertFalse(result.header, result.header.contains("QAZ!"))
-        assertFalse(result.header, result.header.contains("51 41"))
-        assertFalse(result.header, result.header.contains("\\x"))
+    private fun metadataOnly(line: String) {
+        assertFalse(line, line.contains("QAZ!"))
+        assertFalse(line, line.contains("51 41"))
+        assertFalse(line, line.contains("\\x"))
+        assertFalse(line, line.contains('\n'))
     }
 
     @Test fun dashboardLogsOnlyNumbersAndNeverPrivateTrackOrRoadText() {
@@ -35,9 +34,9 @@ class ProtocolLogPolicyTest {
         val turn = entry(Ch.CMD, Msg.NAVI_NEXT_TURN_INFO, route)
         metadataOnly(song)
         metadataOnly(turn)
-        assertTrue(song.header.contains("duration=181"))
-        assertTrue(turn.header.contains("remainDistance=450"))
-        assertTrue(turn.header.contains("roadNameBytes=9"))
+        assertTrue(song.contains("duration=181"))
+        assertTrue(turn.contains("remainDistance=450"))
+        assertTrue(turn.contains("roadNameBytes=9"))
     }
 
     @Test fun roadLengthUsesUtf8WireBytesWithoutRevealingTextOrIconData() {
@@ -46,16 +45,16 @@ class ProtocolLogPolicyTest {
             .bytes(6, marker).toByteArray()
         val turn = entry(Ch.CMD, Msg.NAVI_NEXT_TURN_INFO, route)
         metadataOnly(turn)
-        assertFalse(turn.header, turn.header.contains("Нахимовский"))
-        assertTrue(turn.header, turn.header.contains("roadNameBytes=22"))
-        assertTrue(turn.header, turn.header.contains("roadNameSpaces=0"))
-        assertTrue(turn.header, turn.header.contains("nextTurn=21"))
+        assertFalse(turn, turn.contains("Нахимовский"))
+        assertTrue(turn, turn.contains("roadNameBytes=22"))
+        assertTrue(turn, turn.contains("roadNameSpaces=0"))
+        assertTrue(turn, turn.contains("nextTurn=21"))
         val empty = entry(Ch.CMD, Msg.NAVI_NEXT_TURN_INFO, PbWriter().string(3, "").toByteArray())
-        assertTrue(empty.header, empty.header.contains("roadNameBytes=0"))
-        assertTrue(empty.header, empty.header.contains("roadNameSpaces=0"))
+        assertTrue(empty, empty.contains("roadNameBytes=0"))
+        assertTrue(empty, empty.contains("roadNameSpaces=0"))
         val words = entry(Ch.CMD, Msg.NAVI_NEXT_TURN_INFO, PbWriter().string(3, "ул Мира").toByteArray())
-        assertTrue(words.header, words.header.contains("roadNameSpaces=1"))
-        assertFalse(words.header, words.header.contains("Мира"))
+        assertTrue(words, words.contains("roadNameSpaces=1"))
+        assertFalse(words, words.contains("Мира"))
     }
 
     @Test fun everyShortAudioPayloadAndLongPcmAreMetadataOnly() {
@@ -64,7 +63,7 @@ class ProtocolLogPolicyTest {
                 val body = ByteArray(size) { marker[it % marker.size] }
                 val result = entry(channel, type, body)
                 metadataOnly(result)
-                assertEquals("TX ${Ch.name(channel)} ${Msg.hex(type)} ${Msg.name(type)} len=$size", result.header)
+                assertEquals("TX ${Ch.name(channel)} ${Msg.hex(type)} ${Msg.name(type)} len=$size", result)
             }
         }
     }
@@ -85,7 +84,7 @@ class ProtocolLogPolicyTest {
     @Test fun knownCommandWithInvalidProtobufNeverUsesHexFallback() {
         val result = entry(Ch.CMD, Msg.HU_INFO, marker)
         metadataOnly(result)
-        assertEquals("TX CMD ${Msg.hex(Msg.HU_INFO)} ${Msg.name(Msg.HU_INFO)} len=8", result.header)
+        assertEquals("TX CMD ${Msg.hex(Msg.HU_INFO)} ${Msg.name(Msg.HU_INFO)} len=8", result)
     }
 
     @Test fun unknownBinaryFieldsAndWrongWireTypesAreOmitted() {
@@ -103,9 +102,8 @@ class ProtocolLogPolicyTest {
 
     @Test fun validControlMetadataIsPreservedWithoutRawPacketDump() {
         val result = entry(Ch.CMD, Msg.VIDEO_ENCODER_INIT, Msgs.videoEncoderInfo(1280, 720, 30))
-        assertTrue(result.header, result.header.endsWith("{width=1280 height=720 frameRate=30}"))
-        assertNull(result.detail)
-        assertFalse(result.header.contains("QAZ!")) // Caller-supplied decoded/note values are ignored.
+        assertTrue(result, result.endsWith("{width=1280 height=720 frameRate=30}"))
+        assertFalse(result, result.contains('\n'))
     }
 
     @Test fun binaryAndNonTextStringFieldsOnlyReportLength() {

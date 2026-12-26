@@ -9,7 +9,6 @@ import carlife.phone.session.OutCmd
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Surface
@@ -260,7 +259,7 @@ class AaTranscoder(
             if (level == BAIDU_WITH_LEVEL) f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel3)
             f.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
             f.setInteger(MediaFormat.KEY_PRIORITY, 0)
-            if (Build.VERSION.SDK_INT >= 30) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+            f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             return f
         }
         if (level <= 1 && !tuning.contains("nobase")) {
@@ -276,7 +275,7 @@ class AaTranscoder(
         }
         if (level == 0) {
             if (!tuning.contains("norealtime")) f.setInteger(MediaFormat.KEY_PRIORITY, 0)   // realtime
-            if (Build.VERSION.SDK_INT >= 30 && !tuning.contains("nolowlat")) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+            if (!tuning.contains("nolowlat")) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         }
         return f
     }
@@ -434,7 +433,7 @@ class AaTranscoder(
             f.setByteBuffer("csd-0", ByteBuffer.wrap(s))
             f.setByteBuffer("csd-1", ByteBuffer.wrap(p))
             f.setInteger(MediaFormat.KEY_PRIORITY, 0)
-            if (Build.VERSION.SDK_INT >= 30) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+            f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 512 * 1024)
             val c = MediaCodec.createDecoderByType(MIME)
             try {

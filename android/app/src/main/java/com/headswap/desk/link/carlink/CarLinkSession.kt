@@ -99,7 +99,7 @@ internal class CarLinkSession(
     // The placeholder (NewEra picture with a status line) until the desktop's first key frame replaces it.
     private val videoLock = Any()
     private val sourceLock = Any()
-    private var source: VideoSource? = null
+    @Volatile private var source: VideoSource? = null
     private var placeholderCsd: ByteArray? = null
     private var placeholderNeedsKey = true
     private val placeholderIdr = IdrThrottle()
@@ -289,7 +289,7 @@ internal class CarLinkSession(
     override fun sendVideo(payload: ByteArray): Boolean = sendVideoAt(payload, null)
 
     override fun sendVideoAt(payload: ByteArray, presentationUs: Long?): Boolean = synchronized(videoLock) {
-        writable() && queue.offerVideo(payload, presentationUs ?: nowUs(), 5 in AnnexB.nalTypes(payload))
+        writable() && queue.offerVideo(payload, presentationUs ?: nowUs(), AnnexB.isKeyFrame(payload))
     }
 
     /** The desktop's first key frame: after it no placeholder frame may follow, or the picture would break up. */
