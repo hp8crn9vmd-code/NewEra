@@ -145,6 +145,7 @@ public final class Sheet extends Dialog implements DialogInterface {
             if (body.getParent() instanceof ViewGroup old) old.removeView(body);
             if (!(body instanceof AbsListView) && !(body instanceof ScrollView) && spec.scroll) {
                 ScrollView scroll = new ScrollView(context);
+                scroll.setDefaultFocusHighlightEnabled(false); // Android would shade the whole text after a key press.
                 scroll.setVerticalFadingEdgeEnabled(true);
                 scroll.setFadingEdgeLength(dp(16));
                 scroll.addView(body);
