@@ -126,6 +126,8 @@ class HotspotBeaconTest {
                     break
                 }
                 assertEquals(listOf(lo), b.current)
+                // The packet is here before its sender counted and logged it.
+                for (i in 0 until 100) { if (synchronized(wl) { wl.any { it.startsWith("WL udp beacon-first") } }) break; Thread.sleep(20) }
             } finally {
                 b.stop("test")
             }
