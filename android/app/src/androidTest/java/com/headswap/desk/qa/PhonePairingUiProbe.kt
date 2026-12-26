@@ -119,7 +119,7 @@ internal object PhonePairingUiProbe {
             test.runOnMainSync {
                 val type = com.headswap.desk.dex.DexSetupActivity::class.java
                 val code = type.getDeclaredField("phonePairCode").apply { isAccessible = true }.get(activity) as android.widget.EditText
-                val button = type.getDeclaredField("phonePairButton").apply { isAccessible = true }.get(activity) as android.widget.Button
+                val button = type.getDeclaredField("phoneActivationButton").apply { isAccessible = true }.get(activity) as android.widget.Button
                 type.getDeclaredMethod("renderAccessControls").apply { isAccessible = true }.invoke(activity)
                 check(code.isEnabled && code.isShown && button.isEnabled && button.isShown) { "Active notification disabled the app reply form" }
                 code.setText("")

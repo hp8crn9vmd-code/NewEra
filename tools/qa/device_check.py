@@ -191,7 +191,7 @@ def update(args, out):
 
 def offer(args, out):
     """The update inside a build that isn't published yet, up to the signature: only a published NewEra has the real key.
-    The internet is off when the download starts, as in a car park, and comes back a few seconds later."""
+    The internet is off at the first tap, as in a car park, and back at the second."""
     screen = Screen(out)
     adb("install", args.apk[0])
     prepare()
@@ -204,16 +204,19 @@ def offer(args, out):
     shell("svc wifi disable; svc data disable")
     screen.tap(r"^Install", wait=15)
     time.sleep(5)
-    screen.show("without-internet")
+    said = any("no internet connection" in node[0] for node in screen.show("without-internet"))
     shell("svc wifi enable; svc data enable")
+    time.sleep(3)
+    wait_for_network()
+    screen.tap(r"^Install", wait=15)
     text, end = "", time.time() + 90
-    while "NewEra key" not in text and "That didn't work" not in text and time.time() < end:
+    while "NewEra key" not in text and time.time() < end:
         time.sleep(2)
         text = " | ".join(node[0] for node in screen.nodes())
     screen.show("after")
     print(shell("logcat -d -s NewEra:*", check=False)[-3000:])
-    done = "NewEra key" in text
-    print(f"=== {'PASS' if done else 'FAIL'} downloaded after the internet came back and checked")
+    done = said and "NewEra key" in text
+    print(f"=== {'PASS' if done else 'FAIL'} said that there is no internet: {said}, downloaded and checked afterwards: {'NewEra key' in text}")
     return 0 if done else 1
 
 
@@ -293,14 +296,16 @@ def pairing(screen):
         time.sleep(1)
     screen.show("developer-options")
     screen.tap(r"^Wireless debugging$", wait=5)
+    time.sleep(2)
+    address = re.compile(r"[\d.]+:(\d+)")
+    connect = next((match.group(1) for match in (address.fullmatch(node[0]) for node in screen.nodes()) if match), None)
     if not screen.tap(r"^Pair device with pairing code$", wait=15):
         screen.show("no-pairing")
         return False, "no pairing window"
     time.sleep(2)
     labels = [node[0] for node in screen.nodes()]
     code = next((label for label in labels if re.fullmatch(r"\d{6}", label)), None)
-    port = next((label.rsplit(":", 1)[1] for label in labels if re.fullmatch(r"[\d.]+:\d+", label)), None)
-    connect = shell("getprop service.adb.tls.port")
+    port = next((match.group(1) for match in map(address.fullmatch, labels) if match), None)
     if not (code and port and connect):
         screen.show("no-code")
         return False, f"code {bool(code)}, port {port}, connect {connect}"
@@ -313,6 +318,10 @@ def probes(args, out):
     prepare()
     shell(f"appops set {PACKAGE} SYSTEM_ALERT_WINDOW allow", check=False)
     wait_for_network()
+    # NewEra gets a shell, not root, and its helpers refuse anything else.
+    adb("unroot", check=False)
+    time.sleep(2)
+    adb("wait-for-device")
     results = {}
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
@@ -322,7 +331,7 @@ def probes(args, out):
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
         if not results[name]:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
-            told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner) *:", line)][-12:]
+            told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwapVDM|System.err) *:", line)][-12:]
             print("\n".join("    " + line[:230] for line in crash + told))
     if not args.probe:
         shell("logcat -c", check=False)
