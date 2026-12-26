@@ -88,7 +88,6 @@ The first run has two pages: the car screen, then the activation. The page with 
 - **A key that is not stored yet.** Right after the code, Android may refuse the new key for some seconds. NewEra tries again for 15 seconds before it asks for another code.
 - **The code is typed by a person.** Reading it from the screen would need an accessibility service or a picture of the screen; both were left out on purpose.
 - **The rest with one tap.** After the first pairing, "Allow everything?" is shown once. It now holds USB debugging too (`settings put global adb_enabled 1`), last in the list, because some phones restart their debugging with it. On Android 17 the activation itself needs USB debugging, so it turns it on at the start and says so on the page before. NewEra never turns it off, and never touches it without a person or during a connection.
-
 - **Restoration on Android 17.** If the phone's network debugging already belongs to something else, NewEra changes nothing there and finishes the activation without the restoration after a USB disconnect; the activation page says what that means. Before, the whole activation failed. The emulator is such a device: its debugging always listens on port 5555, so the restoration itself can only be tried on a phone.
 - **A failure stays in view.** The reason stands on the home page until the next attempt, for 10 minutes at most.
 
