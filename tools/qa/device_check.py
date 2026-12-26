@@ -101,22 +101,6 @@ class Screen:
         picture = adb("exec-out", "screencap", "-p", binary=True, check=False)
         if picture.startswith(b"\x89PNG"):
             (self.out / f"{self.count:02d}-{name}.png").write_bytes(picture)
-            self.picture(name)
-
-    def picture(self, name):
-        """Temporary: the picture in the log."""
-        import base64, io, sys
-        try:
-            from PIL import Image
-        except ImportError:
-            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--user", "--break-system-packages", "pillow"], check=False)
-            import importlib, site
-            sys.path.append(site.getusersitepackages()); importlib.invalidate_caches()
-            from PIL import Image
-        image = Image.open(self.out / f"{self.count:02d}-{name}.png").convert("RGB")
-        image.thumbnail((540, 1200))
-        data = io.BytesIO(); image.save(data, "JPEG", quality=62)
-        print(f"PICTURE {self.count:02d}-{name} {base64.b64encode(data.getvalue()).decode()}")
 
     def tap(self, pattern, wait=30, package=None):
         end = time.time() + wait
@@ -327,24 +311,32 @@ def instrument(name, seconds=100, **options):
     return passed, text
 
 
+def tap_build_number():
+    """The last row of About phone, once that page was opened at it."""
+    width, height = map(int, re.search(r"(\d+)x(\d+)", shell("wm size")).groups())
+    shell(f"for i in 1 2 3 4 5 6 7; do input tap {width // 3} {int(height * 0.92)}; done")
+
+
 def pairing(screen):
     """The pairing window of Android shows a code and a port, as on the phone of a driver."""
     shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
     time.sleep(3)
     if any(re.search("Allow wireless debugging", node[0]) for node in screen.show("wireless")):
         screen.tap(r"^(Allow|ALLOW)$", wait=5)
-    # Up to Android 14 the page opens only after the settings themselves have been opened once.
-    shell("am start -W -a android.settings.SETTINGS", check=False)
-    time.sleep(3)
-    for _ in range(5):  # The page stays switched off until the settings have noticed the change above.
-        opened = shell("am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS", check=False)
-        print("    " + opened.replace("\n", " "))
+    page = "am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"
+    opened = shell(page, check=False)
+    if "Disabled" in opened:
+        # Up to Android 14 the page is switched on by the settings alone, when the build number is tapped.
+        shell("settings put global development_settings_enabled 0")
+        shell("am force-stop com.android.settings; am start -W -a android.settings.DEVICE_INFO_SETTINGS --es :settings:fragment_args_key build_number "
+              "--ez :settings:show_fragment_args 1", check=False)
         time.sleep(3)
-        if "Disabled" not in opened:
-            break
-        shell("settings put global development_settings_enabled 0; settings put global development_settings_enabled 1", check=False)
-        shell("am start -W -a android.settings.SETTINGS", check=False)
-        time.sleep(4)
+        tap_build_number()
+        time.sleep(2)
+        shell("settings put global adb_wifi_enabled 1")
+        opened = shell(page, check=False)
+    print("    " + opened.replace("\n", " "))
+    time.sleep(3)
     for _ in range(12):
         if any(node[0] == "Wireless debugging" for node in screen.nodes()):
             break
@@ -469,8 +461,7 @@ def activation(args, out):
     (out / "about-phone.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     # The running clock on this page keeps uiautomator from reading it. The build number is the last row, and it is only
     # there without scrolling because NewEra opened the page at it.
-    width, height = map(int, re.search(r"(\d+)x(\d+)", shell("wm size")).groups())
-    shell(f"for i in 1 2 3 4 5 6 7; do input tap {width // 3} {int(height * 0.92)}; done")
+    tap_build_number()
     time.sleep(2)
     screen.show("after-seven-taps")
     shell("input text 1234; input keyevent KEYCODE_ENTER")
