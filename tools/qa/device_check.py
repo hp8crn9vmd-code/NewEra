@@ -43,16 +43,17 @@ class Screen:
     """What is on the screen now, by the texts a person reads."""
 
     def __init__(self, out):
-        self.out, self.count = out, 0
+        self.out, self.count, self.silent = out, 0, []
 
-    @staticmethod
-    def tree():
+    def tree(self):
         shell("rm -f /sdcard/ui.xml", check=False)
-        shell("uiautomator dump /sdcard/ui.xml", check=False)
+        said = shell("uiautomator dump /sdcard/ui.xml", check=False)
         text = shell("cat /sdcard/ui.xml", check=False)
         try:
             return ET.fromstring(text[text.index("<?xml"):])
         except (ValueError, ET.ParseError):
+            # Android gives nothing while anything on the screen still changes, such as in the first minute of a system.
+            self.silent.append(said.strip()[-120:] or "nothing")
             return None
 
     @staticmethod
@@ -104,6 +105,7 @@ class Screen:
 
     def tap(self, pattern, wait=30, package=None):
         end = time.time() + wait
+        self.silent = []
         while time.time() < end:
             for label, x, y, owner, enabled in self.nodes():
                 if enabled and re.search(pattern, label) and (package is None or package in owner):
@@ -111,7 +113,7 @@ class Screen:
                     shell(f"input tap {x} {y}")
                     return True
             time.sleep(1)
-        print(f"    not found: {pattern}")
+        print(f"    not found: {pattern}" + (f"; {len(self.silent)} times no screen: {self.silent[-1]}" if self.silent else ""))
         return False
 
 
@@ -228,7 +230,7 @@ def offer(args, out):
     wait_for_network()
     shell(f"rm -f /data/data/{PACKAGE}/shared_prefs/*update*.xml", check=False)
     shell(f"am start -W -n {START}")
-    screen.tap(r"^Version [\d.]+ is", wait=40)
+    screen.tap(r"^Version [\d.]+ is", wait=120)
     time.sleep(2)
     screen.show("updates")
     shell("svc wifi disable; svc data disable")
@@ -333,8 +335,14 @@ def pairing(screen):
         shell("am force-stop com.android.settings; am start -W -a android.settings.DEVICE_INFO_SETTINGS --es :settings:fragment_args_key build_number "
               "--ez :settings:show_fragment_args 1", check=False)
         time.sleep(3)
+        # The clock on this page keeps uiautomator from reading it, so its last row is brought to where it is tapped.
+        for _ in range(4):
+            shell("input swipe 500 1700 500 500 200")
+            time.sleep(0.7)
+        time.sleep(1)
         tap_build_number()
         time.sleep(2)
+        print(f"    developer options after seven taps: {shell('settings get global development_settings_enabled', check=False)}")
         shell("settings put global adb_wifi_enabled 1")
         opened = shell(page, check=False)
     print("    " + opened.replace("\n", " "))
