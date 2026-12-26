@@ -21,11 +21,11 @@ jobs:
     env:
       RELEASE_TAG: v0.0.51
       TAG_COMMIT: ${{ github.sha }}
-      BUILD_COMMIT: c7d2b87aff26614990b89755d5ba5857f526e69b
-      SOURCE_TREE: 222b43eadf30cc30207bf262764c94c843ef0f51
-      BUILD_RUN: '51973384766'
-      ARTIFACT_ID: '17922371859'
-      ARTIFACT_SHA256: bd3204852da517d3b8e5d4644d250c2910694a585ee4af0ca7dae1d7a0d4ad38
+      BUILD_COMMIT: 8f758ff33f1178c29b6f6ddeffd18c8cfafdb3cb
+      SOURCE_TREE: 64373359931205a3d7eea91769cf0f7c464b9462
+      BUILD_RUN: '51975533148'
+      ARTIFACT_ID: '17922772292'
+      ARTIFACT_SHA256: 69e46b4fedefe8eeae4d91f0c7654ad0f74265f933794c01bfb87aa3a241be1f
       APK_NAME: NewEra-0.0.51-com.newera.app.apk
     steps:
       - uses: actions/checkout@v4
