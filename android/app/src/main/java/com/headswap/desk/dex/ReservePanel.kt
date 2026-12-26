@@ -1,8 +1,6 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.os.SystemClock
 import android.view.Display
 import android.view.Gravity
@@ -11,6 +9,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.headswap.desk.reserve.BannerPolicy
 import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReserveOfferPolicy
@@ -24,48 +23,64 @@ import com.unity3d.mediation.banner.LevelPlayBannerAdView
 import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
 
 /**
- * The drive time on the home page of the phone, and the banner at its end. Both are gone as soon as the car is involved.
- * With no time left the main button of the page takes this over, so nothing is said twice.
+ * The drive time on the home page of the phone: the gauge above the state of the connection, what can be added below its
+ * button, and the banner at the bottom of the screen. The gauge stays during a trip, the rest is gone as soon as the car
+ * is involved. With no time left the main button of the page takes the offer over, so nothing is said twice.
  */
 internal class ReservePanel(
     private val host: Activity,
     private val ui: DesktopSetupViews,
-    home: LinearLayout,
+    top: LinearLayout,
+    below: LinearLayout,
     /** The home page is seen, and nothing is connected or being connected. */
     private val parked: () -> Boolean,
     /** The main button of the page offers this already. */
     private val mainButton: () -> Boolean,
     /** Hours came in after there were none. */
     private val timeAdded: () -> Unit,
+    /** The gauge was tapped: the page with the rules. */
+    explain: () -> Unit,
 ) {
-    private val card = ui.section(home).apply { visibility = View.GONE }
-    private val time: TextView
-    private val level: ReserveLevel
-    private val detail: TextView
+    private val gauge = ReserveGauge(host) { DriveReserve.left(host) }
+    private val place = ui.group(below).apply { visibility = View.GONE }
     private val button: Button
-    private val slot = FrameLayout(host).apply { visibility = View.GONE }
+    private val detail: TextView
+    private val slot = FrameLayout(host).apply { visibility = View.GONE; setBackgroundColor(ui.background); setPadding(0, ui.dp(8), 0, 0) }
+    private var page: View? = null
     private var active = false
     private var resumedAt = 0L
     private var wasAllowed: Boolean? = null
     private var banner: LevelPlayBannerAdView? = null
     private var bannerAgainAt = 0L
+    private var bannerSince = 0L
+    private var bannerShown = false
 
     /** What can be done now. The main button shows it when there is no time left. */
     var offer = look()
         private set
 
     init {
-        val line = LinearLayout(host).apply { gravity = Gravity.CENTER_VERTICAL }
-        card.addView(line, LinearLayout.LayoutParams(-1, -2))
-        ui.text(line, "Drive time", 16f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        time = ui.text(line, "", 16f, true).apply { layoutParams = LinearLayout.LayoutParams(-2, -2) }
-        level = ReserveLevel(host)
-        card.addView(level, LinearLayout.LayoutParams(-1, ui.dp(6)).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(8) })
-        detail = ui.text(card, "", 13f)
-        button = ui.button(card, "") { act() }
+        gauge.setOnClickListener { explain() }
+        top.addView(gauge, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = ui.dp(12) })
+        button = ui.button(place, "") { act() }
+        detail = ui.text(place, "", 13f).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(8), 0, 0) }
     }
 
-    fun attachBanner(home: LinearLayout) = home.addView(slot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(24) })
+    /** At the bottom of the screen, below [page]: a banner that has to be scrolled to is not seen and does not count. */
+    fun attachBanner(page: View) {
+        this.page = page
+        (page.parent as FrameLayout).addView(slot, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+    }
+
+    /** The page ends where the banner begins, so nothing is covered. */
+    private fun showBanner(on: Boolean) {
+        bannerShown = on
+        slot.visibility = if (on) View.VISIBLE else View.GONE
+        val page = page ?: return
+        val params = page.layoutParams as FrameLayout.LayoutParams
+        val room = if (on) ui.dp(BannerPolicy.HEIGHT_DP) + slot.paddingTop else 0
+        if (params.bottomMargin != room) { params.bottomMargin = room; page.layoutParams = params }
+    }
 
     fun resume() { active = true; resumedAt = SystemClock.elapsedRealtime(); DriveReserve.forget(host); refresh() }
     fun pause() { active = false; clearBanner() }
@@ -86,9 +101,7 @@ internal class ReservePanel(
             if (wasAllowed == false && allowed) timeAdded()
             wasAllowed = allowed
         }
-        show(card, parked() && !mainButton())
-        set(time, ReservePolicy.text(left))
-        level.show(left.toFloat() / ReservePolicy.MAX)
+        show(place, parked() && !mainButton())
         set(detail, offer.detail)
         set(button, offer.label)
         show(button, offer.act != Act.FULL)
@@ -118,78 +131,56 @@ internal class ReservePanel(
     private fun clearBanner() {
         val old = banner ?: return
         banner = null
-        slot.visibility = View.GONE
+        showBanner(false)
         slot.removeAllViews()
         old.destroy()
     }
 
     private fun loadBanner() {
-        if (banner != null || SystemClock.elapsedRealtime() < bannerAgainAt || slot.parent == null) return
-        if ((slot.parent as View).width in 1 until ui.dp(BANNER_WIDTH_DP)) return
+        val now = SystemClock.elapsedRealtime()
+        banner?.let { if (BannerPolicy.silent(bannerShown, now - bannerSince)) noBanner(null, "no answer"); return }
+        val page = page ?: return
+        if (now < bannerAgainAt) return
+        if (!BannerPolicy.fits((page.parent as View).width / host.resources.displayMetrics.density)) return noBanner(null, "the screen is too narrow")
         try {
             val view = LevelPlayBannerAdView(host, PhoneAds.BANNER, LevelPlayBannerAdView.Config.Builder().setAdSize(LevelPlayAdSize.BANNER).build())
             banner = view
+            bannerSince = now
             view.setBannerListener(object : LevelPlayBannerAdViewListener {
                 // The place opens only for an ad that is there: no hole, and no jump for nothing.
-                override fun onAdLoaded(adInfo: LevelPlayAdInfo) { slot.post { if (banner === view) slot.visibility = View.VISIBLE } }
+                override fun onAdLoaded(adInfo: LevelPlayAdInfo) = host.runOnUiThread {
+                    if (banner === view && !bannerShown) { showBanner(true); PhoneAds.bannerReady() }
+                }
                 override fun onAdDisplayed(adInfo: LevelPlayAdInfo) = Unit
-                override fun onAdLoadFailed(error: LevelPlayAdError) = failed(view, error)
-                override fun onAdDisplayFailed(adInfo: LevelPlayAdInfo, error: LevelPlayAdError) = failed(view, error)
+                override fun onAdLoadFailed(error: LevelPlayAdError) = failed(view, error, false)
+                override fun onAdDisplayFailed(adInfo: LevelPlayAdInfo, error: LevelPlayAdError) = failed(view, error, true)
                 override fun onAdClicked(adInfo: LevelPlayAdInfo) = Unit
                 override fun onAdExpanded(adInfo: LevelPlayAdInfo) = Unit
                 override fun onAdCollapsed(adInfo: LevelPlayAdInfo) = Unit
                 override fun onAdLeftApplication(adInfo: LevelPlayAdInfo) = Unit
             })
             slot.visibility = View.INVISIBLE
-            slot.addView(view, FrameLayout.LayoutParams(ui.dp(BANNER_WIDTH_DP), ui.dp(50), Gravity.CENTER))
+            slot.addView(view, FrameLayout.LayoutParams(ui.dp(BannerPolicy.WIDTH_DP), ui.dp(BannerPolicy.HEIGHT_DP), Gravity.CENTER_HORIZONTAL))
             view.loadAd()
-        } catch (e: Exception) {
-            bannerAgainAt = SystemClock.elapsedRealtime() + BANNER_AGAIN_MS
-            PhoneAds.report("banner", null, e.toString())
-            clearBanner()
-        }
+        } catch (e: Exception) { noBanner(null, e.toString()) }
     }
 
-    private fun failed(view: LevelPlayBannerAdView, error: LevelPlayAdError) {
-        host.runOnUiThread {
-            if (banner !== view) return@runOnUiThread
-            bannerAgainAt = SystemClock.elapsedRealtime() + BANNER_AGAIN_MS
-            PhoneAds.report("banner", error.getErrorCode(), error.getErrorMessage())
-            clearBanner()
-        }
+    private fun failed(view: LevelPlayBannerAdView, error: LevelPlayAdError, couldNotBeShown: Boolean) = host.runOnUiThread {
+        if (banner === view && !BannerPolicy.stays(bannerShown, couldNotBeShown)) noBanner(error.getErrorCode(), error.getErrorMessage())
     }
 
-    /** One bar per video. */
-    private class ReserveLevel(host: Activity) : View(host) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var part = 0f
-        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-        fun show(value: Float) { if (kotlin.math.abs(value - part) > 0.001f) { part = value; invalidate() } }
-        override fun onDraw(canvas: Canvas) {
-            val count = (ReservePolicy.MAX / ReservePolicy.VIDEO).toInt()
-            val gap = height * 0.75f
-            val width = (width - gap * (count - 1)) / count
-            val round = height / 2f
-            for (i in 0 until count) {
-                val x = i * (width + gap)
-                paint.color = NewEraPalette.surfaceRaised
-                canvas.drawRoundRect(x, 0f, x + width, height.toFloat(), round, round, paint)
-                val filled = (part * count - i).coerceIn(0f, 1f) * width
-                if (filled <= 0f) continue
-                paint.color = NewEraPalette.accent
-                canvas.drawRoundRect(x, 0f, x + maxOf(filled, height.toFloat()), height.toFloat(), round, round, paint)
-            }
-        }
+    private fun noBanner(code: Int?, message: String) {
+        bannerAgainAt = SystemClock.elapsedRealtime() + BannerPolicy.AGAIN_MS
+        PhoneAds.bannerFailed(code, message)
+        clearBanner()
     }
 
     companion object {
-        private const val BANNER_WIDTH_DP = 320
-        private const val BANNER_AGAIN_MS = 120_000L
         private const val POLICY = "https://unity.com/legal/privacy-policy"
 
         fun askForAds(host: Activity, answered: () -> Unit) {
             Sheet.Builder(host).setTitle("Ads on this phone")
-                .setMessage("Videos add drive time, and a small banner appears at the end of this page. Neither is ever shown in the car.\n\n$WHAT_IS_SENT\n\n" +
+                .setMessage("Videos add drive time, and a small banner appears at the bottom of the home page. Neither is ever shown in the car.\n\n$WHAT_IS_SENT\n\n" +
                     "Without ads no hours are added. You can turn them off at any time under Settings, Drive time. The hours you have stay.")
                 .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); answered() }
                 .setNegativeButton("Not now", null)

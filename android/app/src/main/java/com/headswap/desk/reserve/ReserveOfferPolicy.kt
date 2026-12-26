@@ -9,13 +9,14 @@ internal enum class Video { IDLE, LOADING, READY, NONE, OFFLINE }
 internal object ReserveOfferPolicy {
     enum class Act { ALLOW, WATCH, FREE, AGAIN, WAIT, FULL }
     data class Offer(val act: Act, val label: String, val detail: String)
+    private const val ADD = "Add ${ReservePolicy.VIDEO / HOUR} hours"
 
     fun offer(adsAllowed: Boolean, video: Video, left: Long, freeWait: Long): Offer {
         val low = left < ReservePolicy.LOW
         return when {
-            !ReservePolicy.hasRoom(left) -> Offer(Act.FULL, "", "You can add more from ${(ReservePolicy.MAX - ReservePolicy.VIDEO) / HOUR} hours down.")
-            !adsAllowed -> Offer(Act.ALLOW, "Add drive time", "One video adds ${ReservePolicy.VIDEO / HOUR} hours.")
-            video == Video.READY -> Offer(Act.WATCH, "Watch a video", "It adds ${ReservePolicy.VIDEO / HOUR} hours.")
+            !ReservePolicy.hasRoom(left) -> Offer(Act.FULL, "", "You can add more when less than ${(ReservePolicy.MAX - ReservePolicy.VIDEO) / HOUR} hours are left.")
+            !adsAllowed -> Offer(Act.ALLOW, ADD, "Watch one video on the phone.")
+            video == Video.READY -> Offer(Act.WATCH, ADD, "Watch one video on the phone.")
             video == Video.OFFLINE -> Offer(Act.AGAIN, "Try again", "The phone is offline. A video needs the internet.")
             video == Video.NONE && low && freeWait <= 0 -> Offer(Act.FREE, "Take ${ReservePolicy.FREE / HOUR} free hours",
                 "There is no video right now. The hours are free once a day.")

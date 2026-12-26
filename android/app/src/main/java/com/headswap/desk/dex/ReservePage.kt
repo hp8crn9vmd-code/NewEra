@@ -38,7 +38,8 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         status.show(R.drawable.ic_clock, if (left > 0) DesktopSetupViews.Tone.PROGRESS else DesktopSetupViews.Tone.WARNING, text, "Add more on the home page.")
         val allowed = PhoneAds.allowed(activity)
         if (shown != allowed) { shown = allowed; ads.control.isChecked = allowed }
-        card.footer(PhoneAds.trouble?.takeIf { allowed }?.let { "Last answer of the ad service: $it" }.orEmpty())
+        val answers = listOfNotNull(PhoneAds.trouble, PhoneAds.bannerTrouble).takeIf { allowed }.orEmpty()
+        card.footer(if (answers.isEmpty()) "" else "Last answer of the ad service: ${answers.joinToString("\n")}")
         return text
     }
 }

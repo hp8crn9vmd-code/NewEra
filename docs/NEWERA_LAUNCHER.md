@@ -1,6 +1,6 @@
 # NewEra Launcher
 
-NewEra Launcher is a second car screen inside the NewEra app. Choose it on the phone under **Car screen**. Nothing else needs to be installed, and it is updated together with NewEra.
+NewEra Launcher is a second car screen inside the NewEra app. Choose it on the phone under **Settings → Car screen**. Nothing else needs to be installed, and it is updated together with NewEra.
 
 ![Home page with six equal cards](ui/launcher-home.png)
 
@@ -22,7 +22,7 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 
 The map and phone apps that Android already uses are taken over the first time. The apps that stood in the dock up to 0.0.42 move to Home.
 
-The car screen has no page for settings. They are on the phone, under **Arrange this screen**: the six cards, whether the map opens after connecting, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
+The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the six cards, whether the map opens after connecting, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
 
 ## How it looks
 

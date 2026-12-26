@@ -71,7 +71,7 @@ For Android Desktop, components and DeX via Shizuku, you choose the video qualit
 3. **Activate.** Grant desktop access once over **Wi-Fi** (wireless debugging pairing code), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing, and with **Stay activated** NewEra brings the access back by itself after a restart.
 4. **Connect.** Open CarLife or CarLink on the head unit, plug in the USB cable and tap **Connect**. Turn on **Connection options → Connect automatically** to leave out the tap.
 
-The home screen shows one state with one button, the car screen and how NewEra connects (USB, Wi-Fi or Automatic). Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
+The home screen shows how much drive time is left, one state with one button, and how NewEra connects (USB, Wi-Fi or Automatic). The car screen is chosen under **Settings → Car screen**. Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
 
 Full setup guide: [INSTALL.md](INSTALL.md)
 
@@ -105,7 +105,7 @@ To sign a release locally, put `storeFile`, `storePassword`, `keyAlias` and `key
 
 ## For component developers
 
-Independent launchers appear in the **Profile** list on the home screen. They run on the Android Desktop engine, while the parent display, system navigation, input and CarLife stay with NewEra. Authors build and sign their own APKs.
+Independent launchers appear in the list under **Settings → Car screen**. They run on the Android Desktop engine, while the parent display, system navigation, input and CarLife stay with NewEra. Authors build and sign their own APKs.
 
 [Developer guide](sdk/desktop-panel-v1/DEVELOPER-GUIDE.md) · [SDK reference](sdk/desktop-panel-v1/README.md) · [API boundaries](docs/DESKTOP-COMPONENT-API.md)
 
