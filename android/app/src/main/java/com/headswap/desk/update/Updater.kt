@@ -55,6 +55,9 @@ object Updater {
     /** Bytes of the running download. */
     @Volatile var downloaded = 0L
         private set
+    /** The version that was loaded while another app was in front. */
+    @Volatile var ready: String? = null
+        private set
     @Volatile private var worker: Thread? = null
     /** Asked by the user. The interrupt that carries it does not last: a blocked read ends with an error and clears it. */
     @Volatile private var cancelled = false
@@ -91,16 +94,9 @@ object Updater {
         if (announce) toast(app, UiText.res(R.string.upd_status_checking))
         Thread({
             try {
-                // /releases/latest omits prereleases. Follow pagination using only the fixed repository host.
-                var rel: UpdateLogic.Release? = null
-                var installed: String? = null
-                ReleaseFeed.pages { page ->
-                    rel = UpdateLogic.newestInPage(page, rel)
-                    installed = installed ?: UpdateLogic.notesOf(page, BuildConfig.VERSION_NAME)
-                }
-                val found = rel
-                p.save(found)
-                installed?.let { p.saveInstalledNotes(BuildConfig.VERSION_NAME, it) }
+                val found = newest { notes -> p.saveInstalledNotes(BuildConfig.VERSION_NAME, notes) }
+                // The answer without a description never replaces the same release with one.
+                if (found?.tag != p.release()?.tag || found?.notes?.isNotEmpty() == true) p.save(found)
                 p.lastCheck = System.currentTimeMillis()
                 p.answeredAt = p.lastCheck
                 AppLog.i("NewEra updates: ${found?.tag ?: "no matching release"}, installed ${BuildConfig.VERSION_NAME}")
@@ -122,8 +118,30 @@ object Updater {
         }, "desktop-update-check").start()
     }
 
-    private fun reason(e: Exception): String = when (e) {
-        is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException -> "no internet connection."
+    /** The newest release with a NewEra APK. If the list is refused or unreadable, its page on github.com names it as well. */
+    private fun newest(installedNotes: (String) -> Unit): UpdateLogic.Release? {
+        try {
+            var rel: UpdateLogic.Release? = null
+            // Prereleases count too, so the list is read and not only the latest release.
+            ReleaseFeed.pages { page ->
+                rel = UpdateLogic.newestInPage(page, rel)
+                UpdateLogic.notesOf(page, BuildConfig.VERSION_NAME)?.let(installedNotes)
+                rel == null
+            }
+            return rel
+        } catch (e: Exception) {
+            val rel = runCatching { ReleaseFeed.latest() }.getOrNull() ?: throw e
+            AppLog.i("NewEra updates: the list of releases failed (${e.message}), the latest is ${rel.tag}", ui = false)
+            return rel
+        }
+    }
+
+    internal fun reason(e: Exception): String = when {
+        e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException -> "no internet connection."
+        e is GitHubAnswer -> if (e.status == 403 || e.status == 429) "GitHub gets too many questions from this network. Try again later." else "GitHub answered with error ${e.status}. Try again later."
+        e is javax.net.ssl.SSLException -> "the secure connection to GitHub failed. Check the date and the time of the phone."
+        e is java.io.IOException && "ENOSPC" in e.toString() -> "there is not enough free storage on the phone."
+        e is java.io.IOException -> "the connection was interrupted. Try again."
         else -> e.message ?: e.javaClass.simpleName
     }
 
@@ -170,15 +188,21 @@ object Updater {
     fun install(act: Activity, rel: UpdateLogic.Release): Boolean {
         if (!begin(Step.DOWNLOADING)) return false
         downloaded = 0
+        ready = null
         cancelled = false
         val app = act.applicationContext
         worker = Thread({
             try {
-                val apk = SelfUpdate.download(app, rel) { downloaded = it }
-                check(!cancelled) { "Download cancelled." }
+                val apk = SelfUpdate.download(app, rel, { cancelled }) { downloaded = it }
+                check(!cancelled) { ResumingDownload.CANCELLED }
                 AppLog.i("NewEra update ${rel.version} downloaded and verified")
                 main.post {
                     if (cancelled) return@post
+                    if (!inFront()) {
+                        // Android lets nothing open from the background. The file waits: the next tap on Install finds it.
+                        ready = rel.version
+                        return@post
+                    }
                     try {
                         val target = if (!act.isFinishing && !act.isDestroyed) act else app
                         val intent = ComponentPackages.installerIntent(app, apk)
@@ -201,6 +225,12 @@ object Updater {
             }
         }, "newera-update-download").also { it.start() }
         return true
+    }
+
+    private fun inFront(): Boolean {
+        val state = android.app.ActivityManager.RunningAppProcessInfo()
+        android.app.ActivityManager.getMyMemoryState(state)
+        return state.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     private fun toast(ctx: Context, text: UiText) {

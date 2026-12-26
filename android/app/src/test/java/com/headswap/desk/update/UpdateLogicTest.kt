@@ -60,6 +60,23 @@ class UpdateLogicTest {
         assertNull(UpdateLogic.Release.fromTag("v0.0.1", "HeadSwap-Desktop-0.0.1.apk"))
     }
 
+    @Test fun thePageOfTheLatestReleaseNamesItWhenTheListIsRefused() {
+        assertEquals("$owner/releases/download/v0.0.50/${desktop("0.0.50")}", UpdateLogic.releaseAt("$owner/releases/tag/v0.0.50")?.apkUrl)
+        assertNull(UpdateLogic.releaseAt("$owner/releases/tag/emulator-v1.0.0"))
+        assertNull(UpdateLogic.releaseAt("https://github.com/SadykovIV/headswap_desk/releases/tag/v0.0.50"))
+        assertNull(UpdateLogic.releaseAt("$owner/releases"))
+        assertNull(UpdateLogic.releaseAt(null))
+    }
+
+    @Test fun aFailureIsExplainedInPlainWords() {
+        assertTrue("too many questions" in Updater.reason(GitHubAnswer(403)))
+        assertTrue("503" in Updater.reason(GitHubAnswer(503)))
+        assertEquals("no internet connection.", Updater.reason(java.net.UnknownHostException("api.github.com")))
+        assertTrue("storage" in Updater.reason(java.io.IOException("write failed: ENOSPC (No space left on device)")))
+        assertTrue("interrupted" in Updater.reason(java.net.SocketException("Software caused connection abort")))
+        assertTrue("date" in Updater.reason(javax.net.ssl.SSLHandshakeException("Chain validation failed")))
+    }
+
     @Test fun untrustedUrlIsNotOffered() {
         val release = release("0.0.2", desktop("0.0.2"))
         release.getJSONArray("assets").getJSONObject(0).put("browser_download_url", "$owner/releases/download/v0.0.1/${desktop("0.0.1")}")

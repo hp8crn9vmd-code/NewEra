@@ -2,6 +2,7 @@ package com.headswap.desk.update
 
 import android.content.Context
 import android.content.pm.PackageManager
+import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
 import java.io.File
 import java.security.MessageDigest
@@ -14,6 +15,7 @@ import java.security.MessageDigest
 internal object SelfUpdate {
     const val MAX_BYTES = 200L * 1024 * 1024
     private const val STEP = 256L * 1024
+    private const val SPARE_BYTES = 20L * 1024 * 1024
     private const val TEMP_PREFIX = "newera-"
     private const val APK = ".apk"
 
@@ -25,7 +27,7 @@ internal object SelfUpdate {
 
     fun sumsUrl(rel: UpdateLogic.Release) = "https://github.com/${UpdateLogic.REPO}/releases/download/${rel.tag}/SHA256SUMS.txt"
 
-    fun download(ctx: Context, rel: UpdateLogic.Release, progress: (Long) -> Unit): PreparedComponent {
+    fun download(ctx: Context, rel: UpdateLogic.Release, cancelled: () -> Boolean, progress: (Long) -> Unit): PreparedComponent {
         val sums = ComponentPackages.fetch(sumsUrl(rel)) { it.readNBytes(64 * 1024).toString(Charsets.UTF_8) }
         val expected = checkNotNull(checksumFor(sums, rel.apkName)) { "The release has no checksum for ${rel.apkName}." }
         // The installer was closed the last time: the same file, checked again, is as good as a new download.
@@ -33,27 +35,14 @@ internal object SelfUpdate {
             runCatching { check(sha256(file) == expected); return verify(ctx, file, rel) }
             file.delete()
         }
+        // Android keeps a copy of its own while it installs.
+        check(ctx.cacheDir.usableSpace > rel.bytes * 2 + SPARE_BYTES) { "There is not enough free storage on the phone." }
         val temp = File.createTempFile(TEMP_PREFIX, APK, ctx.cacheDir)
         try {
-            val sha = ComponentPackages.fetch(rel.apkUrl) { input ->
-                val hash = MessageDigest.getInstance("SHA-256")
-                var count = 0L
-                var last = -1L
-                temp.outputStream().use { out ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        check(!Thread.currentThread().isInterrupted) { "Download cancelled." }
-                        val size = input.read(buffer)
-                        if (size < 0) break
-                        count += size
-                        check(count <= MAX_BYTES) { "The APK is larger than expected." }
-                        out.write(buffer, 0, size)
-                        hash.update(buffer, 0, size)
-                        if (count / STEP != last) { last = count / STEP; progress(count) }
-                    }
-                }
-                hex(hash)
-            }
+            var shown = -1L
+            val load = ResumingDownload(MAX_BYTES, cancelled = cancelled) { offset, read -> ComponentPackages.fetch(rel.apkUrl, offset, read) }
+            val sha = load.into(temp) { count -> if (count / STEP != shown) { shown = count / STEP; progress(count) } }
+            if (load.interruptions > 0) AppLog.i("NewEra update: the download went on after ${load.interruptions} interruptions", ui = false)
             check(sha == expected) { "The downloaded APK doesn't match the release checksum." }
             val apk = verify(ctx, temp, rel)
             return apk.copy(file = ComponentPackages.keepVerified(ctx, temp, sha))

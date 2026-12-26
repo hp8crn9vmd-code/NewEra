@@ -56,7 +56,8 @@ internal class UpdatesPage(private val activity: Activity, private val ui: Deskt
                 "Android asks before it installs the update.", busy = true)
             step == Updater.Step.CHECKING -> status.show(R.drawable.ic_refresh, DesktopSetupViews.Tone.PROGRESS, "Checking…", "$installed is installed.", busy = true)
             error != null -> status.show(R.drawable.ic_alert, DesktopSetupViews.Tone.WARNING, "That didn't work", error.get(activity))
-            release != null -> status.show(R.drawable.ic_download, DesktopSetupViews.Tone.PROGRESS, "Version ${release.version} is available",
+            release != null -> status.show(R.drawable.ic_download, DesktopSetupViews.Tone.PROGRESS,
+                "Version ${release.version} is " + if (Updater.ready == release.version) "downloaded" else "available",
                 if (locked) "Disconnect from the car to install it." else "You have version ${BuildConfig.VERSION_NAME}.")
             prefs.answeredAt > 0 -> status.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "NewEra is up to date",
                 "$installed. Checked ${UpdateLogic.ago(prefs.answeredAt, System.currentTimeMillis())}.")

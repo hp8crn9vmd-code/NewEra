@@ -53,6 +53,12 @@ object UpdateLogic {
         return false
     }
 
+    /** The release a page of github.com belongs to: https://github.com/hp8crn9vmd-code/NewEra/releases/tag/v0.0.50. */
+    fun releaseAt(address: String?): Release? {
+        val start = "https://github.com/$REPO/releases/tag/"
+        return if (address?.startsWith(start) == true) Release.fromTag(address.removePrefix(start)) else null
+    }
+
     /** Include published prereleases. Upstream HeadSwap or a renamed APK is not an update. */
     fun newestInPage(page: JSONArray, previous: Release? = null): Release? {
         var best = previous
