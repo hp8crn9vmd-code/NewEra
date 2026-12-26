@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.NewEra.Phone" parent="Theme.Headswap.Dex" />
     <style name="Theme.Headswap" parent="android:Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
@@ -18,7 +17,7 @@
         <item name="android:textColorPrimary">@color/on</item>
         <item name="android:textColorSecondary">@color/on2</item>
         <item name="android:textColor">@color/on</item>
-        <item name="android:fontFamily">@font/golos</item>
+        <item name="android:fontFamily">@font/nl_text</item>
         <item name="android:alertDialogTheme">@style/Theme.Headswap.Dialog</item>
     </style>
 
@@ -26,6 +25,6 @@
     <style name="Theme.Headswap.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
         <item name="android:colorAccent">@color/acc_dlg</item>
         <item name="android:textColor">?android:attr/textColorPrimary</item>
-        <item name="android:fontFamily">@font/golos</item>
+        <item name="android:fontFamily">@font/nl_text</item>
     </style>
 </resources>

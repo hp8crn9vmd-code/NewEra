@@ -15,16 +15,17 @@ The pictures are drawn from the code of the app with example apps. They are not 
 
 ## One design language
 
-The launcher, the phone app and Android Desktop speak the same language since the redesign after 0.0.43. Its model is a printed list: large headings, short lines, boxes to tick.
+The launcher, the phone app and Android Desktop share one look: rounded cards on a deep blue ground, and light blue for what is active. It is the look of 0.0.43, made consistent. The gray design with lines and capitals of 0.0.44 and 0.0.45 was given up at the wish of the project owner.
 
 | Rule | Where it is kept |
 |---|---|
-| Two themes, charcoal and light gray, with the same drawing. The phone app follows Android, the launcher has its own choice, Android Desktop is always dark | `Palette` in the launcher; `DesktopSetupViews.look`; `InterfaceDesign` |
-| Every word has a contrast of at least 4.5:1 on its ground, in both themes | `PaletteTest`, `DesktopLayoutPolicyTest` |
-| Orange is the only color. It marks the next step or a tick, one thing at a time, and never carries a word | `PaletteTest` checks that all other colors are gray |
-| A fine line from edge to edge separates two sections. No cards, no shadows, no gradients | `DesktopSetupViews.section` and `card`, `HomePage`, `RuledGrid` |
-| Headings are bold capitals, everything else is regular. One font, Barlow | `nl_barlow` |
-| One small square means yes everywhere: a switch that is on, a chosen value, a permission that is given, a step that is done | `TickBox` |
+| One palette for all three. The ground, two steps of surface, one outline | `Palette.DARK` in the launcher; `InterfaceDesign` and `NewEraPalette` take their colors from it; `PaletteTest` compares it with `colors.xml` |
+| Every word has a contrast of at least 4.5:1 on every surface, and at least 7:1 for names on the cards of the launcher | `PaletteTest`, `IconTintTest`, `InterfaceDesignTest` |
+| Light blue marks what is active or comes next. Green, yellow and red only say how something stands: done, needed, failed or ending | `InterfaceDesign`, `DesktopSetupViews.Tone` |
+| Cards in the colors of the apps are equally dark, so that all six weigh the same | `IconTint.tone` works in OKLab, where equal lightness looks equal; `IconTintTest` |
+| One corner for cards (22 dp), another for buttons and messages (15 dp). No shadows, no lines around cards | `Ui`, `InterfaceDesign` |
+| App icons have the same outline and size everywhere | `UniformIcon` |
+| One font in two weights, Golos Text | `nl_text`, `Ui.font` |
 
 ## Phone app
 
@@ -46,10 +47,10 @@ The launcher, the phone app and Android Desktop speak the same language since th
 | After two refusals Android no longer asks for a permission, and "Allow" did nothing | It leads to the app settings of Android, and the page for wireless head units says what to allow there |
 | The settings of the launcher looked like another app, and a checklist repeated them | The same rows as everywhere else, under **Car screen → Arrange this screen** |
 | A screen reader heard the name of a switch, but not the line below it | It hears both |
-| Every page was a stack of rounded boxes in a slightly different dark blue, also on a phone with a light theme | Sections with a line between them, light or dark as the phone is |
-| The state of the connection was a small line beside a round icon | It is the headline of the first page. "Connected" is ticked |
-| Four colors for states: green, yellow, red and blue | The headline says it. Connect is orange, Disconnect is not |
-| An icon before every row of the settings | The names are enough, and they start on one line |
+| Icons before the rows of the settings floated without a common edge | Each stands on a plate of the same size, so the names start on one line |
+| "Allow" and "Check" were words at the end of a row and did not look like something to tap | They look like small buttons. Yellow is needed, blue is a choice, a tick is done |
+| Headings of groups had the color of links and buttons | They are quiet. Blue is only what can be tapped or is active |
+| The dialogs for the PIN, the Wi-Fi network and the custom values each had their own fields and margins | One field, one margin, large enough for a finger |
 
 ## NewEra Launcher
 
@@ -59,8 +60,8 @@ The launcher, the phone app and Android Desktop speak the same language since th
 
 | Weakness | Change |
 |---|---|
-| Cards of different kinds and sizes: map, music, phone, weather, recent apps. The driver had to read the page | Six equal places, one app in each. The map is first, the phone below it |
-| Which cards appear, their order, their width, four layouts and Android widgets had to be arranged | Four places to fill with a tap. Nothing else to arrange |
+| Cards of different kinds and sizes: map, music, phone, weather, recent apps. The driver had to read the page | Six equal cards, one app on each. The map is first, the phone below it |
+| Which cards appear, their order, their width, four layouts and Android widgets had to be arranged | Four cards to fill with a tap. Nothing else to arrange |
 | The dock was a second place for favorite apps | The bar shows the apps that are open. One tap goes from one to another |
 | Two buttons, Home and Apps, one of them always without use | One button that changes: all apps on Home, Home everywhere else |
 | An app could be left, but not closed | A cross beside the button, only while an app is open |
@@ -69,6 +70,9 @@ The launcher, the phone app and Android Desktop speak the same language since th
 | A tap on the page with all apps did nothing, and on its first opening icons could stand in the wrong place | The list receives the tap, and counts its columns before it draws. Tests touch every place through the window |
 | Buttons of 48 to 56 dp. At 128 DPI that is 38 to 45 pixels | 72 dp, and the whole launcher is drawn larger on screens with a low density |
 | Questions were gray boxes of Android | They look like the rest of the launcher |
+| Cards in the colors of the apps were of different brightness, and yellow or orange ones looked muddy | Every card is equally dark, and the color is quieter |
+| The bar was a box with its own gradient and corners at the edge of the screen | It stands on the ground of the page and ends where the cards end |
+| Icons had the shape that each app gave them | One outline and size, as in Android Desktop |
 
 ## Android Desktop
 
@@ -80,7 +84,7 @@ The launcher, the phone app and Android Desktop speak the same language since th
 |---|---|
 | Suggested apps in the dock repeated apps of the page beside it | They appear only while an app is open, where they save a step |
 | An app could be left, but not closed | A cross above Home, only while an app is open, as in the launcher |
-| Blue gradients and rounded plates of its own | The colors, the font and the lines of the launcher. App icons keep their colors here |
+| Gradients and blue tones of its own | The flat surfaces, colors, font and symbols of the launcher |
 
 ## Where a rule was not followed to the letter
 

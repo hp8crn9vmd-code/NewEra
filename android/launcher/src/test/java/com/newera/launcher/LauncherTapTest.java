@@ -202,8 +202,8 @@ public class LauncherTapTest {
         }
         assertEquals("The phone is below the map", cards.get(0).getLeft(), cards.get(1).getLeft());
         assertTrue(cards.get(1).getTop() >= cards.get(0).getBottom());
-        assertTrue("They fill the screen but for the lines between them", cards.get(0).getWidth() * 3 >= home.getWidth() - 6
-                && cards.get(0).getHeight() * 2 >= home.getHeight() - 4);
+        assertTrue("They fill the screen but for the gaps between them", cards.get(0).getWidth() * 3 >= home.getWidth() * .93f
+                && cards.get(0).getHeight() * 2 >= home.getHeight() * .9f);
     }
 
     @Test public void anEmptyCardAsksForItsApp() {

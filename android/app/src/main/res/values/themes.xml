@@ -1,19 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- What NewEra draws on the car screen: always dark, in the colors of the launcher. -->
+    <!-- NewEra on the phone and on the car screen: the colors, font and dialogs of the launcher, dark in light mode too. -->
     <style name="Theme.Headswap.Dex" parent="NlTheme.NewEraLauncher">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-    </style>
-    <!-- NewEra on the phone: the same language, light or dark as the phone is. -->
-    <style name="Theme.NewEra.Phone" parent="NlTheme.NewEraLauncher.Light">
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:forceDarkAllowed">false</item>
     </style>
     <!-- The theme follows the system one (DayNight); colors come from values/colors.xml and values-night/colors.xml -->
     <style name="Theme.Headswap" parent="android:Theme.DeviceDefault.DayNight">
@@ -33,7 +25,7 @@
         <item name="android:textColorPrimary">@color/on</item>
         <item name="android:textColorSecondary">@color/on2</item>
         <item name="android:textColor">@color/on</item>
-        <item name="android:fontFamily">@font/golos</item>
+        <item name="android:fontFamily">@font/nl_text</item>
         <item name="android:alertDialogTheme">@style/Theme.Headswap.Dialog</item>
     </style>
 
@@ -55,6 +47,6 @@
     <style name="Theme.Headswap.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
         <item name="android:colorAccent">@color/acc_dlg</item>
         <item name="android:textColor">?android:attr/textColorPrimary</item>
-        <item name="android:fontFamily">@font/golos</item>
+        <item name="android:fontFamily">@font/nl_text</item>
     </style>
 </resources>

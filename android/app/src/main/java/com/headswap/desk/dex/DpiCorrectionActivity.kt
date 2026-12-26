@@ -7,6 +7,7 @@ import android.view.View
 import com.headswap.desk.R
 import com.headswap.desk.desktop.DesktopAppCatalog
 import com.newera.launcher.apps.EnglishLabels
+import com.newera.launcher.apps.UniformIcon
 import java.util.concurrent.Executors
 
 /** Apps that look too large on the car screen. The list starts empty and shows installed apps only. */
@@ -70,7 +71,8 @@ class DpiCorrectionActivity : Activity() {
 
     private fun label(pkg: String): String = installed[pkg] ?: pkg
 
-    private fun icon(pkg: String) = runCatching { packageManager.getApplicationIcon(pkg) }.getOrDefault(packageManager.defaultActivityIcon)
+    private fun icon(pkg: String) = UniformIcon.of(runCatching { packageManager.getApplicationIcon(pkg) }
+        .getOrDefault(packageManager.defaultActivityIcon), resources, ui.dp(40))
 
     private fun render() {
         // An app that was removed from the phone keeps its choice for a reinstall, but there is nothing to show for it.
@@ -85,8 +87,8 @@ class DpiCorrectionActivity : Activity() {
             }
         }
         when (inventory) {
-            Inventory.FAILED -> ui.action(apps.rows, "Couldn't read the installed apps", "Tap to try again") { loadInventory() }
-            else -> ui.action(apps.rows, "Add an app…") { chooseApp() }.enabled = inventory == Inventory.READY
+            Inventory.FAILED -> ui.action(apps.rows, "Couldn't read the installed apps", "Tap to try again", R.drawable.ic_refresh) { loadInventory() }
+            else -> ui.action(apps.rows, "Add app", icon = R.drawable.ic_plus) { chooseApp() }.enabled = inventory == Inventory.READY
         }
     }
 

@@ -2,11 +2,11 @@
 
 NewEra Launcher is a second car screen inside the NewEra app. Choose it on the phone under **Car screen**. Nothing else needs to be installed, and it is updated together with NewEra.
 
-![Home page with six equal places](ui/launcher-home.png)
+![Home page with six equal cards](ui/launcher-home.png)
 
 ## What it shows
 
-- **Home:** six places of exactly the same size, one app in each, with only a fine line between them. The map is at the top left with the phone below it, where a driver on the left reaches them first. The other four are for the apps of your choice. A wide screen has three columns, a high one has two.
+- **Home:** six cards of exactly the same size, one app on each. The map is at the top left with the phone below it, where a driver on the left reaches them first. The other four are for the apps of your choice. A wide screen has three columns, a high one has two.
 - **Bar:** one button at the start, then the apps that are open in the car, and the time with the date. This is the only clock.
 - **All apps:** every app NewEra can open. The page has no title and no search field, so all of it is for the apps. The search is in the bar.
 
@@ -18,23 +18,23 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 
 **The open apps stay in the bar** in the order in which they were opened, and the one in front is marked. Open the phone, then another app, then all apps: a tap on the phone in the bar goes back to it, normally at the page where it was left. The bar holds eight apps; the one not used for the longest time makes room. Hold an icon to take it off the bar without closing the app. A new connection to the car starts with an empty bar.
 
-**To fill or change a place,** tap an empty one, or hold any of them. **Leave empty** is a choice too and is kept. Holding an app on the page with all apps puts it in the first empty place; if there is none, the launcher asks which app it should replace. An app never has two places.
+**To fill or change a card,** tap an empty one, or hold any of them. **Leave empty** is a choice too and is kept. Holding an app on the page with all apps puts it on the first empty card; if there is none, the launcher asks which app it should replace. An app never has two cards.
 
 The map and phone apps that Android already uses are taken over the first time. The apps that stood in the dock up to 0.0.42 move to Home.
 
-The car screen has no page for settings. They are on the phone, under **Arrange this screen**: the six places, whether the map opens after connecting, the theme (dark or light), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better in a place of its own.
+The car screen has no page for settings. They are on the phone, under **Arrange this screen**: the six cards, whether the map opens after connecting, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
 
 ## How it looks
 
-- **Two themes with the same drawing:** light letters on charcoal, and dark letters on light gray. Dark is the first choice.
-- **Lines instead of boxes.** Nothing is filled or shaded; a fine line from edge to edge separates one thing from the next.
-- **Names on Home are bold capitals,** everything else is regular. The font is Barlow.
-- **Orange is the only color and marks one thing:** the button at the start. Orange never carries a word, because orange letters would be hard to read on both grounds.
-- **Icons have no color.** An app that offers a symbol for themed icons is shown with it; any other icon is drawn in shades of gray.
+- **Six rounded cards on a deep blue ground.** Each takes the color of the icon on it, so an app is found by color before its name is read. All cards are equally dark whatever the color, so none stands out (`IconTint`). An icon without a color gets a plain card, and an empty card stays behind the others.
+- **Every icon has the same outline and size.** An app that only has a bare symbol gets a plate behind it (`UniformIcon`).
+- **Light blue marks what is active:** the app in front, and what the knob of the car has chosen. Nothing else on the page has this color.
+- **The bar has no box around it.** It stands on the ground of the page, and its first button and the time end where the cards end.
+- **Two themes:** Dark, and Night, which is dimmer. The font is Golos Text.
 
-![The light theme](ui/launcher-light.png)
+The phone app and Android Desktop use the same colors, the same font and the same outline for icons (`Palette`, `InterfaceDesign`).
 
-The phone app and Android Desktop use the same colors and the same font. On the phone they follow Android's light or dark theme.
+The gray design of 0.0.44 and 0.0.45, with lines instead of cards and a light theme, is gone. Who had chosen the light theme gets Dark.
 
 ## Opening apps
 
@@ -50,7 +50,7 @@ Head units often have a low density: at 1280 × 720 and 128 DPI, the default of 
 
 ## Data on the phone
 
-The launcher stores which app stands in which place. The open apps are kept in memory only and are forgotten when the car is disconnected or the launcher ends. Nothing is sent: the launcher asks for no permission and makes no connection to the internet. The first start after 0.0.42 deletes what earlier versions stored: the list of the apps opened last, the town for the weather, and the Android widgets.
+The launcher stores which app stands on which card. The open apps are kept in memory only and are forgotten when the car is disconnected or the launcher ends. Nothing is sent: the launcher asks for no permission and makes no connection to the internet. The first start after 0.0.42 deletes what earlier versions stored: the list of the apps opened last, the town for the weather, and the Android widgets.
 
 ## English only
 

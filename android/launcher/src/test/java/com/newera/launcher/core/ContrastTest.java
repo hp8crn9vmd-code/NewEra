@@ -18,13 +18,23 @@ public class ContrastTest {
         assertEquals(4.48, Contrast.ratio(0xff777777, 0xffffffff), 0.01);
     }
 
+    /** Every text color stays readable on every surface of the shipped palette. */
+    @Test public void paletteTextMeetsAaOnEverySurface() throws Exception {
+        Map<String, Integer> colors = palette();
+        for (String text : new String[]{"text", "text_muted", "accent"})
+            for (String surface : new String[]{"bg", "surface", "surface_high"}) {
+                double ratio = Contrast.ratio(colors.get(text), colors.get(surface));
+                assertTrue(text + " on " + surface + " = " + ratio, ratio >= Contrast.AA_TEXT);
+            }
+    }
+
     static Map<String, Integer> palette() throws Exception {
         Path file = Path.of("src/main/res/values/colors.xml");
         Matcher m = Pattern.compile("<color name=\"nl_(\\w+)\">#([0-9A-Fa-f]{8})</color>").matcher(Files.readString(file));
         Map<String, Integer> colors = new HashMap<>();
         while (m.find()) colors.put(m.group(1), (int) Long.parseLong(m.group(2), 16));
-        for (String name : new String[]{"bg", "surface", "line", "text", "text_muted", "accent", "on_accent"})
-            assertTrue(name, colors.containsKey(name) && colors.containsKey("light_" + name));
+        for (String name : new String[]{"text", "text_muted", "accent", "bg", "surface", "surface_high"})
+            assertTrue(name, colors.containsKey(name));
         return colors;
     }
 }

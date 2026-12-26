@@ -24,7 +24,13 @@ public final class IconCache {
     private final PendingIconLoads<ImageView> pending = new PendingIconLoads<>();
     private boolean closed;
 
-    public IconCache(Context context) { this.context = context.getApplicationContext(); }
+    /** Large enough for a card of Home, small enough to keep many. */
+    private final int size;
+
+    public IconCache(Context context) {
+        this.context = context.getApplicationContext();
+        size = Math.max(96, Math.min(192, Math.round(112 * context.getResources().getDisplayMetrics().density)));
+    }
 
     /** Delay before a view whose request found the worker queue full asks again. */
     static final long OVERLOAD_RETRY_MS = 250L;
@@ -56,7 +62,7 @@ public final class IconCache {
                     // Leave the icon empty and allow a later request to retry.
                 }
             }
-            Drawable result = icon;
+            Drawable result = icon == null ? null : UniformIcon.of(icon, context.getResources(), size);
             main.post(() -> {
                 if (closed) return;
                 var waiting = pending.complete(key, ticket);

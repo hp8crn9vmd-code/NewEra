@@ -1,30 +1,33 @@
 package com.newera.launcher.core;
 
 /**
- * One gray ground, one ink, fine lines between the parts, and a single orange that marks one thing at a time.
- * There are two of them, the dark one for a car at night and the light one for the day; no free color choice.
- * Both match colors.xml (checked by a test). Text and muted text keep WCAG AA (4.5:1) on the ground, and so does
- * the ink on the orange. The orange itself never carries words.
+ * The colors of everything that NewEra shows, on the phone and in the car: a deep blue ground, surfaces that rise from
+ * it in two steps, and one light blue for what is active. NIGHT is a dimmer variant for driving at night. There is no
+ * free color choice. DARK matches colors.xml (checked by a test). Text, muted text and the accent keep WCAG AA (4.5:1)
+ * on every surface, also on the cards in the colors of the apps ({@link IconTint}).
  */
-public record Palette(String id, int bg, int surface, int line, int text, int textMuted, int accent, int onAccent) {
+public record Palette(String id, int bg, int surface, int surfaceHigh, int outline,
+                      int text, int textMuted, int accent, int onAccent) {
 
     public static final Palette DARK = new Palette("dark",
-            0xff3a3a3a, 0xff464646, 0xff858585, 0xffe3e3e3, 0xffb4b4b4, 0xfff25511, 0xff1e1e1e);
+            0xff0e141b, 0xff19222c, 0xff273440, 0xff3b4b59,
+            0xffeef2f7, 0xffabb9c8, 0xffa9cdf2, 0xff0c1a28);
 
-    public static final Palette LIGHT = new Palette("light",
-            0xffd6d6d6, 0xffcacaca, 0xff8a8a8a, 0xff2d2d2d, 0xff505050, 0xfff25511, 0xff1e1e1e);
+    public static final Palette NIGHT = new Palette("night",
+            0xff070b10, 0xff10161d, 0xff1a232c, 0xff2a3641,
+            0xffc6ccd3, 0xff8c99a7, 0xff88a7c6, 0xff0a141e);
 
-    public static final Palette[] ALL = {DARK, LIGHT};
+    public static final Palette[] ALL = {DARK, NIGHT};
 
-    /** Unknown, missing and retired ids ("night") fall back to DARK, the default. */
+    /** Unknown, missing and retired ids ("light") fall back to DARK, the default. */
     public static Palette of(String id) {
         for (Palette p : ALL) if (p.id.equals(id)) return p;
         return DARK;
     }
 
-    /** The mark of a touch: the ink, seen through. */
-    public int press() { return text & 0x00ffffff | 0x2e000000; }
+    /** The answer to a touch: the accent, seen through. */
+    public int accentDim() { return accent & 0x00ffffff | 0x33000000; }
 
     /** Every surface that text may sit on. */
-    public int[] textSurfaces() { return new int[]{bg, surface}; }
+    public int[] textSurfaces() { return new int[]{bg, surface, surfaceHigh}; }
 }

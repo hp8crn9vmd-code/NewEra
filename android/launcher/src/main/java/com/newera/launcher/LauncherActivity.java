@@ -160,7 +160,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         prefs = new Prefs(this);
         prefs.tidy();
         Ui.setPalette(prefs.palette());
-        setTheme(Ui.theme());
         super.onCreate(state);
         getWindow().setDecorFitsSystemWindows(false);
         Ui.applyWindow(getWindow());
@@ -370,13 +369,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         mainArea.addView(divider,new FrameLayout.LayoutParams(1,1));
         Ui.visible(divider,false);
 
-        status = Ui.text(this, "", 20, false, R.color.nl_bg);
+        status = Ui.text(this, "", 18, false, R.color.nl_text);
         status.setMaxLines(3);
         status.setGravity(Gravity.CENTER_VERTICAL);
         int pad = Ui.dp(this, 14);
         status.setPadding(Ui.dp(this, 20), pad, Ui.dp(this, 20), pad);
-        // Ink and ground change places, so a message stands out without a color of its own.
-        status.setBackground(Ui.rounded(Ui.palette().text(), Ui.dp(this, Ui.RADIUS_DP)));
+        status.setBackground(Ui.bar(this));
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         statusParams.setMargins(pad, pad, pad, pad);
         mainArea.addView(status, statusParams);
@@ -662,9 +660,9 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             return;
         }
         dividerHorizontal = catalogApplied.left() > 0;
-        // A 48 dp touch band drawn as a 24 dp strip; the drawer has no padding of its own.
+        // A 48 dp touch band drawn as a 24 dp strip; the extra area lies over the drawer's padding.
         int size=Ui.dp(this,com.newera.launcher.core.CatalogDividerBand.TOUCH_DP);
-        int offset=Ui.dp(this,com.newera.launcher.core.CatalogDividerBand.catalogOffsetDp(0));
+        int offset=Ui.dp(this,com.newera.launcher.core.CatalogDividerBand.catalogOffsetDp(AppDrawer.PADDING_DP));
         int inset=size-Ui.dp(this,com.newera.launcher.core.CatalogDividerBand.VISUAL_DP);
         var p= new FrameLayout.LayoutParams(-1,-1);
         if(dividerHorizontal)p.leftMargin=offset;else p.topMargin=offset;
