@@ -4,6 +4,46 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DesktopAvTimelineTest {
+    /** The pictures of the first moment, after which the sound delay is known. Returns the time after them. */
+    private fun DesktopAvTimeline.settle(from: Long, clock: (Long) -> Unit, age: Long = 0): Long {
+        var at = from
+        repeat(11) {
+            clock(at)
+            frame(at - age, true, 30)!!.apply { assertTrue(begin()); written() }
+            at += 40_000
+        }
+        clock(at)
+        drainDueAudio()
+        return at
+    }
+    @Test fun theLateFirstPictureDoesNotKeepTheSoundBehind() {
+        var now = 1_000_000L
+        val heard = mutableListOf<Long>()
+        val t = DesktopAvTimeline({ now }) { _, bytes, _ -> heard += now - java.nio.ByteBuffer.wrap(bytes).long }
+        t.reset(true)
+        var picture = 0
+        repeat(200) { tick ->
+            if (tick % 2 == 0) {
+                val age = listOf(380_000L, 340_000L, 260_000L, 160_000L).getOrElse(picture++) { 100_000L }
+                t.frame(now - age, true, 25)!!.apply { assertTrue(begin()); written() }
+            }
+            t.pcm(3, java.nio.ByteBuffer.allocate(8).putLong(now).array(), now)
+            now += 20_000
+        }
+        assertTrue(t.diagnostics(), t.diagnostics().contains("audioTargetMs=100 "))
+        assertTrue("$heard", heard.size > 170 && heard.drop(5).all { it == 100_000L })
+    }
+    @Test fun aSinglePictureIsEnoughForTheSound() {
+        var now = 1_000_000L
+        val heard = mutableListOf<Int>()
+        val t = DesktopAvTimeline({ now }) { _, bytes, _ -> heard += bytes[0].toInt() }
+        t.reset(true)
+        t.frame(now - 60_000, true, 30)!!.apply { assertTrue(begin()); written() }
+        repeat(50) { t.pcm(3, byteArrayOf(it.toByte()), now); now += 20_000 }
+        assertTrue(t.diagnostics().contains("audioTargetMs=60 "))
+        assertEquals((heard.first()..46).toList(), heard)
+        assertTrue(heard.first() <= 20)
+    }
     @Test fun slowerEncoderCanStartAndReestablishItsBaselineWithoutReplayingStaleFrames() {
         var now = 1_000_000L
         val t = DesktopAvTimeline({ now }) { _, _, _ -> }
@@ -28,7 +68,7 @@ class DesktopAvTimelineTest {
             samples += java.nio.ByteBuffer.wrap(bytes).int
         }
         t.reset(true)
-        t.frame(now - 20_000, true, 30)!!.apply { assertTrue(begin()); written() }
+        t.settle(now, { now = it }, age = 20_000)
         repeat(60_000) { tick ->
             now += 10_000
             val camera = tick % 1000 in 700..799
@@ -65,7 +105,7 @@ class DesktopAvTimelineTest {
         val sent = mutableListOf<Int>()
         val t = DesktopAvTimeline({ now }, { 100 }) { _, bytes, _ -> sent += bytes[0].toInt() }
         t.reset(true)
-        t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
+        t.settle(now, { now = it })
         t.pcm(3, byteArrayOf(7), now)
         now += 99_000
         t.drainDueAudio()
@@ -79,7 +119,7 @@ class DesktopAvTimelineTest {
         val heard = mutableListOf<Int>()
         val t = DesktopAvTimeline({ now }) { _, bytes, ttl -> assertTrue(ttl > 0); heard += bytes[0].toInt() }
         t.reset(true)
-        t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
+        t.settle(now, { now = it })
         val blocked = t.frame(now, false, 30)!!
         assertTrue(blocked.begin())
         val waiting = t.frame(now, false, 30)!!
@@ -100,10 +140,11 @@ class DesktopAvTimelineTest {
         var now = 1_000_000L
         val sent = mutableListOf<Long>()
         val t = DesktopAvTimeline({ now }) { _, _, _ -> sent += now }
-        t.reset(true); val f = t.frame(now, true, 30)!!
-        assertTrue(f.begin()); t.pcm(3, byteArrayOf(1), now)
-        now += 90_000; assertTrue(sent.isEmpty()); f.written()
-        assertEquals(listOf(now), sent)
+        t.reset(true)
+        t.settle(now, { now = it }, age = 90_000)
+        t.pcm(3, byteArrayOf(1), now)
+        now += 80_000; t.drainDueAudio(); assertTrue(sent.isEmpty())
+        now += 10_000; t.drainDueAudio(); assertEquals(listOf(now), sent)
         repeat(40) { now += 20_000; t.pcm(3, byteArrayOf(1), now) }
         assertTrue(sent.size in 34..38)
     }
@@ -113,13 +154,16 @@ class DesktopAvTimelineTest {
         t.reset(true)
         repeat(70) { now += 20_000; t.pcm(3, byteArrayOf(it.toByte()), now) }
         assertTrue(heard.isEmpty())
-        t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
-        assertTrue(heard.isNotEmpty() && heard.all { it >= 62 })
+        repeat(21) {
+            t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
+            now += 20_000; t.pcm(3, byteArrayOf((70 + it).toByte()), now)
+        }
+        assertTrue("$heard", heard.isNotEmpty() && heard.all { it >= 80 })
     }
     @Test fun receiverTrimIsOptionalBoundedAndDoesNotReplayOldAudioOnChange() {
         var now = 2_000_000L; var trim = 1500; val heard = mutableListOf<Int>()
         val t = DesktopAvTimeline({ now }, { trim }) { _, b, _ -> heard += b[0].toInt() }
-        t.reset(true); t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
+        t.reset(true); t.settle(now, { now = it })
         repeat(75) { t.pcm(3, byteArrayOf(it.toByte()), now); now += 20_000 }
         assertTrue(heard.isEmpty()); t.pcm(3, byteArrayOf(75), now); assertEquals(listOf(0), heard)
         trim = 0; now += 20_000

@@ -27,6 +27,9 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     private var trim = 0L
     private var lag = 0L
     private var audioLag = 0L
+    private var firstWritten: Long? = null
+    private val firstLags = ArrayDeque<Long>()
+    private var soundReady = false
     private var expiredVideo = 0L
     private var skippedAudio = 0L
     // Allow ordinary codec/transport latency plus jitter. A fixed cutoff measured from
@@ -39,6 +42,7 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     @Synchronized fun reset(active: Boolean) {
         epoch++; lastPicture = null; decoding = false; needKey = false
         projecting = active; lag = 0; audioLag = 0; clearAudio()
+        firstWritten = null; firstLags.clear(); soundReady = false
     }
 
     /** The camera or the HU's own screen replaces the picture: video starts over, the music keeps its timeline. */
@@ -79,10 +83,12 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
                     else {
                         val sample = (now - pts).coerceAtLeast(0)
                         lag = if (lastPicture == null || sample > lag) sample else (7 * lag + sample) / 8
-                        // The first picture sets the sound delay for the whole projection. Holding the sound to
-                        // follow every slow picture would insert silence into continuous playback.
-                        if (lastPicture == null) audioLag = lag
                         lastPicture = pts
+                        if (!soundReady) {
+                            if (firstWritten == null) firstWritten = now
+                            if (firstLags.size == SETTLE_PICTURES) firstLags.removeFirst()
+                            firstLags.addLast(sample)
+                        }
                     }
                     flush(now)
                 }
@@ -104,15 +110,31 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
         return true
     }
 
+    /**
+     * The first pictures set the sound delay for the whole projection. Holding the sound to follow every slow picture
+     * would insert silence into continuous playback. The very first one is late, because the encoder has just started:
+     * taken alone, it kept the sound behind the picture until the end.
+     */
+    private fun soundMayStart(now: Long): Boolean {
+        if (!projecting || soundReady) return true
+        val first = firstWritten ?: return false
+        if (now - first < SETTLE) return false
+        audioLag = firstLags.sorted()[firstLags.size / 2]
+        firstLags.clear()
+        soundReady = true
+        return true
+    }
+
     private fun drop() { audioBytes -= audio.removeFirst().bytes.size; skippedAudio++ }
     private fun flush(now: Long) {
+        val mayStart = soundMayStart(now)
         while (audio.isNotEmpty()) {
             val first = audio.first()
             val remaining = first.pts + audioLag + trim + AUDIO_SLACK - now
             if (remaining <= 0) { drop(); continue }
-            // The sound waits for the first picture. After that it follows the capture clock, also while a large
+            // The sound waits for the first pictures. After that it follows the capture clock, also while a large
             // frame or a replacement key frame is pending.
-            if (projecting && lastPicture == null) break
+            if (!mayStart) break
             if (first.pts + audioLag + trim > now) break
             audio.removeFirst(); audioBytes -= first.bytes.size
             emit(first.chan, first.bytes, (remaining + 999) / 1000)
@@ -122,6 +144,8 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     companion object {
         private const val MAX_FRAME_AGE = 500_000L
         private const val AUDIO_SLACK = 150_000L
+        private const val SETTLE = 400_000L
+        private const val SETTLE_PICTURES = 5
         private const val MAX_BYTES = 128 * 1024
         private const val MAX_PACKETS = 96
     }

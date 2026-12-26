@@ -356,10 +356,15 @@ class TransportTest {
             val beforeMs = System.currentTimeMillis()
             val capturedUs = System.nanoTime() / 1000
             assertTrue(session.sendVideoAt(byteArrayOf(0, 0, 0, 1, 0x65, 1), capturedUs))
-            assertTrue(session.sendAudioAt(Ch.MEDIA, 0x00030006, byteArrayOf(1, 2), capturedUs))
+            // The sound follows once its delay behind the picture is known.
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (packets.none { it.first == Ch.MEDIA } && System.nanoTime() < until) {
+                assertTrue(session.sendAudioAt(Ch.MEDIA, 0x00030006, byteArrayOf(1, 2), System.nanoTime() / 1000))
+                Thread.sleep(20)
+            }
             val afterMs = System.currentTimeMillis()
             val video = packets.single { it.first == Ch.VIDEO }.second
-            val audio = packets.single { it.first == Ch.MEDIA }.second
+            val audio = packets.first { it.first == Ch.MEDIA }.second
             assertTrue(Wire.u32(video, 4).toLong() in (beforeMs / 1000 - 1)..(afterMs / 1000 + 1))
             val audioEpoch = Wire.u32(audio, 4).toLong() and 0xffffffffL
             val expected = beforeMs and 0xffffffffL
