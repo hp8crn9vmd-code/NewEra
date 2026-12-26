@@ -6,10 +6,12 @@
         <exclude domain="sharedpref" path="car_wifi.xml" />
         <exclude domain="sharedpref" path="desktop_usage.xml" />
         <exclude domain="sharedpref" path="launcher_usage.xml" />
+        <exclude domain="sharedpref" path="drive_time.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="car_wifi.xml" />
         <exclude domain="sharedpref" path="desktop_usage.xml" />
         <exclude domain="sharedpref" path="launcher_usage.xml" />
+        <exclude domain="sharedpref" path="drive_time.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -11,15 +11,33 @@ Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the 
 | No internet or no video to watch | 2 hours in advance when less than 2 are left. Until a video has paid them back there are no more for 24 hours |
 | Hours in advance | come off the next videos: after one advance the next video adds 4 hours instead of 6. A video always adds at least 2; what is still owed comes off the one after it |
 | The count | runs on whether or not the phone is in the car |
-| A running trip | is never cut off; after a stop of less than an hour it starts again |
+| A running trip | is never cut off; after a stop of less than an hour it starts again. Once 3 hours have gone by without any time left only a stop of less than 10 minutes, such as a loose cable, still counts as the same trip |
 
 - Nothing of the ad packages starts before the user allowed ads. The manifest takes away their automatic start and the permission for interest topics.
 - NewEra answers "no" to the use of interests (`setGDPRConsent(false)`, `setCCPA(true)`). The ad networks still receive technical data such as the model of the phone, its advertising ID and its network address.
 - Videos and the banner are shown only on the home page, while no car is connected or being connected. No connection starts behind a video.
 - The banner stands at the bottom of the screen and the page ends above it. The place opens only when an ad has come. LevelPlay asks for the next banner only while this one can be seen.
 - Hours in advance are offered once ads are allowed, when the phone is offline or the service has no video, does not answer or refuses.
-- The hours are kept on the phone. A changed date does not change them until the phone restarts.
 - Debug builds ask for no ads and count no time.
+
+## What keeps the count honest
+
+There is no server and no account, so the phone itself has to keep the count. The rules are in `ReservePolicy.kt`, and `ReservePolicyTest` tries each of these ways around them.
+
+| Attempt | What happens |
+| --- | --- |
+| Remove NewEra or clear its data | The count goes on. The same numbers stand in Android's settings (`newera_drive_time`), which outlive the app |
+| Copy the record of another phone, or change it | It carries a seal that fits one phone only. A record that does not fit proves that the first hours were used: 0 hours |
+| Change the date | Nothing changes until the phone restarts. After that the date counts as well, but it can only take hours away |
+| Set the date back and restart | The time the phone ran is written down every 5 minutes while NewEra is open or active, and is taken off all the same. When the network tells the date, the time in between is too |
+| Set the date ahead to get the next hours in advance | The wait goes by the time the phone ran and by the date of the network only |
+| Go offline or block the ads | 2 hours in 24 hours, and the next video pays them back |
+| Stop NewEra during a trip, or drive only short trips | The last sign of a trip is at most 5 minutes old, and the time gone by without hours adds up |
+| Copy the app's data to another phone | It is left out of backups and transfers |
+
+- The record is written as soon as NewEra may stay activated; without that permission the running activation writes it while no car is connected. It holds numbers only: the hours, two moments and the seal. It is never sent. `adb shell settings delete global newera_drive_time` removes it.
+- `device_check.py` removes and installs NewEra on real Android 13, 15 and 17 and compares the count.
+- Not prevented, because only a server could: a factory reset, a rooted phone, deleting the record from a computer, a changed build of this open source code, and older versions, which count by their own rules.
 
 ## Identifiers
 

@@ -32,14 +32,14 @@ class ReserveOfferPolicyTest {
             assertTrue(offer.detail.endsWith("."))
             assertEquals(offer.act == Act.FULL, offer.label.isEmpty())
         }
-        assertEquals("There is no video right now. 2 hours in advance again in 2 h.", ReserveOfferPolicy.offer(true, Video.NONE, 0, 0, 61 * 60_000L).detail)
+        assertEquals("There is no video right now.\n2 hours in advance again in 2 h.", ReserveOfferPolicy.offer(true, Video.NONE, 0, 0, 61 * 60_000L).detail)
     }
 
     /** What the button promises is what the account then gets. */
     @Test fun theButtonSaysWhatItReallyAdds() {
         val now = ReservePolicy.Moment(1, HOUR, HOUR)
         for (owed in listOf(0L, 2 * HOUR, 4 * HOUR, 10 * HOUR)) {
-            val account = ReservePolicy.Account(0, now, null, owed)
+            val account = ReservePolicy.Account(0, now, owed)
             val video = ReserveOfferPolicy.offer(true, Video.READY, 0, owed, 0)
             assertEquals(ReservePolicy.afterVideo(account, now).balance, video.adds)
             assertEquals("Add ${video.adds / HOUR} hours", video.label)

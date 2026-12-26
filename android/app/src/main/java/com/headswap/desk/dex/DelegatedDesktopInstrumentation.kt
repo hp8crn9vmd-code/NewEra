@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.annotation.Keep
 import com.headswap.desk.AppLog
 import com.headswap.desk.cluster.CarLifeForegroundGuidance
+import com.headswap.desk.reserve.DriveReserve
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -183,10 +184,19 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             Log.i(DelegatedDesktopAccess.LOG_TAG, "READY protocol=1 uid=${Process.myUid()} pid=${Process.myPid()} permissions=${permissions.joinToString(",")} playbackAudio=$requestAudio panelControl=$panelReady")
             runCatching { sendStatus(0, Bundle().apply { putString("headswap_access", "ready") }) }
             var unattended = PhoneActivationStatus.quiet(context)
+            var turn = 0
             // USB detach and producer/service shutdown must never count this latch down.
             while (!stop.await(5, TimeUnit.SECONDS)) {
                 check(DelegatedDesktopAccess.hasPermissions(context)) { "Desktop permissions were revoked" }
                 activationToken?.let(ShellPanelClient::reconnect)
+                runCatching {
+                    if (turn++ % 12 == 0 && DriveReserve.recordDue(context)) try { // Once a minute.
+                        automation.adoptShellPermissionIdentity(*(permissions + WirelessDebugging.PERMISSION).toTypedArray())
+                        DriveReserve.writeRecord(context)
+                    } finally {
+                        automation.adoptShellPermissionIdentity(*permissions.toTypedArray())
+                    }
+                }.onFailure { AppLog.i("drive time: the activation could not keep it, ${it.javaClass.simpleName}", false) }
                 DelegatedInputGateway.refreshImeRoutes()
                 writeHeartbeat(true)
                 // A page would continue the activation when it opens. After a restart there is none.

@@ -25,7 +25,7 @@ internal object ReserveOfferPolicy {
             video == Video.READY -> Offer(Act.WATCH, "Add ${adds / HOUR} hours", watch, adds)
             video == Video.IDLE || video == Video.LOADING -> Offer(Act.WAIT, "Looking for a video…", "It adds ${adds / HOUR} hours.")
             left >= ReservePolicy.LOW -> Offer(Act.AGAIN, again, if (video == Video.OFFLINE) "$why A video needs the internet." else why)
-            wait > 0 -> Offer(Act.AGAIN, again, "$why $lent again in ${ReservePolicy.text((wait + HOUR - 1) / HOUR * HOUR)}.")
+            wait > 0 -> Offer(Act.AGAIN, again, "$why\n$lent again in ${ReservePolicy.text((wait + HOUR - 1) / HOUR * HOUR)}.")
             else -> Offer(Act.ADVANCE, "Take $lent", "$why\nThe next video then adds ${ReservePolicy.videoAdds(owed + ReservePolicy.ADVANCE) / HOUR} hours.",
                 ReservePolicy.ADVANCE)
         }

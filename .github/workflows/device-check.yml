@@ -72,7 +72,7 @@ jobs:
     with:
       name: update
       api: '["33", "35"]'
-      command: update --from 0.0.49 --to 0.0.50
+      command: update --from 0.0.50 --to 0.0.51
 
   check:
     needs: build
@@ -97,7 +97,7 @@ jobs:
             command: offer --apk apks/old.apk
           - name: measure
             api: '["33", "35"]'
-            command: measure --release 0.0.50 --apk apks/candidate.apk
+            command: measure --release 0.0.51 --apk apks/candidate.apk
     uses: ./.github/workflows/device-run.yml
     with:
       name: ${{ matrix.name }}

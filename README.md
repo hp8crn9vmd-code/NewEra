@@ -56,7 +56,7 @@ Every car screen is included. More about the launcher: [NewEra Launcher](docs/NE
 
 ## Drive time and ads
 
-NewEra needs **drive time** to start a connection. It begins with 6 hours, once, which run from the first trip on, whether or not you drive. A video on the phone adds 6 hours, up to 30. Without the internet or a video to watch you can take 2 hours in advance when less than 2 are left. The next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. A trip that has begun is never cut off, and after a stop of less than an hour it starts again even with no time left.
+NewEra needs **drive time** to start a connection. It begins with 6 hours, once, which run from the first trip on, whether or not you drive. A video on the phone adds 6 hours, up to 30. Without the internet or a video to watch you can take 2 hours in advance when less than 2 are left. The next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. A trip that has begun is never cut off, and after a stop of less than an hour it starts again, for 3 hours even with no time left. The count belongs to the phone: it goes on when NewEra is removed and installed again.
 
 Ads appear only on the phone, never in the car, and only after you allowed them. More, including what the ad service receives: [docs/ADS.md](docs/ADS.md).
 

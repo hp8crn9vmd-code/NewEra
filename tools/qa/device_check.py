@@ -370,6 +370,21 @@ def pairing(screen):
     return instrument("wireless-pairing", pairing_port=port, code=code, connect_port=connect)
 
 
+def drive_time(args):
+    """The hours at the beginning come once, also for a NewEra that was removed and installed again."""
+    record = "settings get global newera_drive_time"
+    shell(f"settings delete global newera_drive_time; pm clear {PACKAGE}")
+    shell(f"pm grant {PACKAGE} android.permission.WRITE_SECURE_SETTINGS")
+    first, text = instrument("drive-time")
+    before = shell(record)
+    adb("uninstall", PACKAGE)
+    kept = shell(record)
+    print(f"    in Android's settings: {before}; without NewEra: {'the same' if kept == before else kept}")
+    adb("install", "-t", args.apk[0])
+    second, more = instrument("drive-time", again=1)
+    return first and second and kept == before != "null", f"{text}\n\n{more}"
+
+
 def probes(args, out):
     adb("install", "-t", args.apk[0])
     adb("install", "-t", args.tests)
@@ -398,6 +413,8 @@ def probes(args, out):
         shell("logcat -c", check=False)
         results["wireless-pairing"], text = pairing(Screen(out))
         (out / "wireless-pairing.txt").write_text(text + "\n\n" + shell("logcat -d -t 3000", check=False))
+        results["drive-time"], text = drive_time(args)
+        (out / "drive-time.txt").write_text(text)
     (out / "probes.json").write_text(json.dumps(results, indent=1))
     print("RESULT " + json.dumps(results))
     return 0 if all(results.values()) else 1
