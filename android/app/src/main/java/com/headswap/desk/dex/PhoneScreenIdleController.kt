@@ -1,6 +1,5 @@
 package com.headswap.desk.dex
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.KeyguardManager
 import android.database.ContentObserver
@@ -11,15 +10,12 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
-import android.view.GestureDetector
 import android.view.Display
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityNodeInfo
 import com.headswap.desk.AppLog
 
 /** Tracks this phone window's idle time and hands hardware OFF requests to the existing panel lease. */
@@ -46,7 +42,7 @@ internal class PhoneScreenIdleController(
     private var keepAwakeOwned = false
     private var keepAwakeWasSet = false
     private var lastFocusReport = ""
-    private var curtain: CurtainView? = null
+    private var curtain: PhoneCurtainView? = null
     private var manualOutsideTimer = false
     private var savedBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     private data class BarAppearance(val statusColor: Int, val navColor: Int, val dividerColor: Int,
@@ -102,7 +98,7 @@ internal class PhoneScreenIdleController(
 
     /** Called only by this phone Activity, never by the CarLife touch path. */
     fun onUserInteraction() {
-        // Activity dispatches this callback before CurtainView sees a tap. A single tap must not wake it.
+        // Activity dispatches this callback before PhoneCurtainView sees a tap. A single tap must not wake it.
         if (eligible()) apply(policy.onUserInteraction(now(), panelBusy() || panelOff()))
         else apply(policy.refresh(false, now(), timeoutMs))
     }
@@ -141,6 +137,7 @@ internal class PhoneScreenIdleController(
     }
 
     private fun eligible(): Boolean {
+        if (prefs.phoneScreenMode == PhoneIdleMode.CURTAIN && PhoneCurtain.available(activity)) return false
         if (!started || activity.isFinishing || activity.isDestroyed || activity.display?.displayId != Display.DEFAULT_DISPLAY ||
             !prefs.desktopPanelControl || (!isEnabled() && !manualOutsideTimer) || !isConnected()) return false
         if (Build.VERSION.SDK_INT >= 35) presentation?.observe()
@@ -193,7 +190,7 @@ internal class PhoneScreenIdleController(
             savedAccessibility += child to child.importantForAccessibility
             child.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
-        val view = CurtainView(activity, ::dismiss)
+        val view = PhoneCurtainView(activity, "NewEra black screen. Double-tap to return.", "Return to NewEra", ::dismiss)
         curtain = view
         decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         view.requestFocus()
@@ -248,46 +245,15 @@ internal class PhoneScreenIdleController(
         }
     }
 
-    private class CurtainView(activity: Activity, private val wake: () -> Unit) : View(activity) {
-        private val detector = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(event: MotionEvent): Boolean = true
-            override fun onDoubleTap(event: MotionEvent): Boolean = true
-            override fun onDoubleTapEvent(event: MotionEvent): Boolean {
-                // Keep the curtain as touch target until the second finger is up.
-                if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
-                return true
-            }
-        })
-
-        init {
-            setBackgroundColor(Color.BLACK)
-            isClickable = true
-            isFocusableInTouchMode = true
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-            contentDescription = "NewEra black screen. Double-tap to return."
-        }
-
-        @SuppressLint("ClickableViewAccessibility") // Physical single taps are intentionally swallowed; accessibility ACTION_CLICK still works.
-        override fun onTouchEvent(event: MotionEvent): Boolean { detector.onTouchEvent(event); return true }
-
-        override fun performClick(): Boolean {
-            super.performClick()
-            wake()
-            return true
-        }
-
-        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
-            super.onInitializeAccessibilityNodeInfo(info)
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, "Return to NewEra"))
-        }
-    }
-
     private fun now(): Long = SystemClock.uptimeMillis()
     companion object {
         // Main thread only. Reuse the resumed primary HeadSwap window and its existing eligibility checks.
         private var phoneWindow: PhoneScreenIdleController? = null
-        fun phoneCurtainVisible(): Boolean? = phoneWindow?.isCurtainVisible
+        fun phoneCurtainVisible(): Boolean? =
+            (if (overlay()) PhoneCurtain.current?.shown else null) ?: phoneWindow?.isCurtainVisible
+        private fun overlay() = PhoneCurtain.current?.let { it.shown || it.ready() } == true
         fun setPhoneCurtain(show: Boolean): Boolean {
+            if (overlay()) return PhoneCurtain.current?.show(show) == true
             val window = phoneWindow ?: return false
             if (!window.prefs.desktopPanelControl || window.prefs.phoneScreenMode != PhoneIdleMode.CURTAIN) return false
             if (show) return window.showNow(manualCurtain = true)

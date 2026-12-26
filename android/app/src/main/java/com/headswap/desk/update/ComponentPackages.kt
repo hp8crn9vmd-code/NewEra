@@ -38,6 +38,8 @@ internal object ComponentPackages {
         error("Too many GitHub redirects.")
     }
 
+    fun kept(ctx: Context, sha: String): File? = File(dir(ctx), "$sha.apk").takeIf { it.isFile }
+
     /** Puts a fully verified APK where the system installer can read it through [installerIntent]. */
     fun keepVerified(ctx: Context, file: File, sha: String): File {
         val final = File(dir(ctx), "$sha.apk")

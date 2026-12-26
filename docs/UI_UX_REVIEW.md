@@ -55,6 +55,11 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 | The dialogs for the PIN, the Wi-Fi network and the custom values each had their own fields and margins | One field with a frame, one margin, large enough for a finger |
 | Lists looked brown on some phones. Dark orange was used in the picture of the launcher and behind warning signs, and the dialogs of Android have colors of their own | Clear colors, neutral plates and sheets of our own. What a phone maker had done to the old dialogs could not be checked here |
 | A switch looked different on each phone | NewEra draws it: green is on |
+| Resolution, scaling and quality were numbers: 128 DPI, 8 Mbps | Names that say what happens: Automatic, Smaller, Larger; Smooth, Balanced, Best. A value of one's own is still possible |
+| The page of the instrument cluster had two switches and did not say whether anything reaches the car | Its first card says what the car shows now or what is missing, and one button leads on. The rules are in `ClusterStatusPolicy` and tested |
+| Updates were one line that asked for a download without saying what for | The installed version, the time of the last check, what is new, and the progress of the download on one page |
+| Help was a button for the log | A quick check lists faults first and suggestions after them, each with a way to the fix (`HealthCheckPolicy`, tested). Eight answers to common questions follow |
+| The phone went dark only while NewEra was open | With the permission to display over other apps, the black page covers every app. It goes away for a call |
 
 ## NewEra Launcher
 
@@ -99,5 +104,6 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 
 - Nothing here has been seen on a real phone or in a car. The pictures and the tests run on a computer.
 - The device tests (`qa/FirstRunProbe`, `qa/DesktopSettingsProbe`) follow the new screens and compile. Their checks of names and layout were run on a computer, but the tests themselves need an emulator or a phone.
+- The black page over other apps, the sample turn, and the turns of Google Maps and Waze: the rules are tested and the windows were opened in a simulated Android, not on a phone.
 - Closing an app with the cross: the rules are tested, and the call and its permission were checked in the code of Android 15, but no app has been closed on a phone yet.
 - Reach, glare, reading distance and the knob of a real head unit need a test drive.

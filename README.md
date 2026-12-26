@@ -26,12 +26,13 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 - **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, six large cards for your apps and a bar with the open apps at the bottom.
 - **One way to connect.** Plug in the cable and tap **Connect**: NewEra recognises CarLife and CarLink by itself. CarLink asks once for the PIN on the car screen. CarLink has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless head unit.
-- **Audio over CarLife.** Music and navigation prompts play through the car's speakers, with automatic audio/video sync and an optional manual offset.
+- **Sound in the car.** Music, navigation prompts, videos and games play through the car's speakers, with an equalizer, automatic audio/video sync and an optional manual offset.
 - **Keyboard on the head unit.** The system keyboard opens inside the app window on the car screen, even with the phone's panel off.
-- **Instrument cluster and HUD.** Current track info, the next maneuver and the street name are sent to compatible clusters and HUDs.
+- **Instrument cluster and HUD.** Current track info, the next maneuver and the street name are sent to compatible clusters and HUDs. The maneuver comes from Google Maps, Waze, Yandex Navigator and other apps that show it in their notification. Google Maps and Waze have not been tested in a car yet.
 - **Resume where you left off.** Playback pauses when USB disconnects and can resume once video and audio are back.
-- **Per-app DPI correction** keeps maps and navigation readable on the head unit without changing the phone's own scaling.
-- **Phone screen.** NewEra can dim the phone screen or turn its panel off while projecting. Double-tap to wake it.
+- **A size for each app.** Make one app larger or smaller on the car screen, without changing the others or the phone.
+- **Phone screen.** NewEra can turn the phone's panel off or cover every app with a black page while projecting. Double-tap to wake it.
+- **Help that finds the fault.** A quick check lists what is missing and leads straight to the fix.
 - **Signed release builds in CI.** The head-unit authentication key is injected at build time and never stored in the source.
 
 ## Screenshots
@@ -55,7 +56,7 @@ Every car screen is included. There are no ads and no time limits. More about th
 
 New installs use **Android Desktop** at the size the car asks for, and the interface follows it (128 DPI at 1280 × 720). Updates keep your car screen and settings.
 
-For Android Desktop, components and DeX via Shizuku, you choose the maximum bitrate (8 Mbps by default). The frame rate then adapts to the head unit and the link. The DeX fallback over built-in ADB uses the legacy video stream.
+For Android Desktop, components and DeX via Shizuku, you choose the video quality (Balanced by default, up to 8 Mbps). The frame rate then adapts to the head unit and the link. The DeX fallback over built-in ADB uses the legacy video stream.
 
 ## Getting started
 

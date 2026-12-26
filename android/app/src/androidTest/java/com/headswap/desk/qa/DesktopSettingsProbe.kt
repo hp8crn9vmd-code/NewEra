@@ -264,7 +264,7 @@ internal object DesktopSettingsProbe {
                 check(root.navigation("Method").isShown)
                 root.navigation("Back").performClick()
                 root.navigation("Updates").performClick()
-                check(root.navigation("Check for updates").isShown)
+                check(root.nodes().any { it.isShown && it is android.widget.Button && it.text.toString() == "Check for updates" })
                 root.navigation("Back").performClick()
                 root.navigation("Help").performClick()
                 check(root.navigation("Run setup again").isShown)

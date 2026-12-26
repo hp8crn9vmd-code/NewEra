@@ -86,7 +86,6 @@ open class DexSetupActivity : Activity() {
     private lateinit var activationFailure: LinearLayout
     private lateinit var newCodeButton: Button
     private lateinit var updateNotice: DesktopSetupViews.Row
-    private lateinit var updateRow: DesktopSetupViews.Row
     private lateinit var connectionCard: DesktopSetupViews.Card
     private lateinit var activationHowTo: DesktopSetupViews.Card
     private var finishShown: Boolean? = null
@@ -133,6 +132,10 @@ open class DexSetupActivity : Activity() {
     private lateinit var phoneCurtainButton: Button
     private lateinit var idleModeChoice: DesktopSetupViews.Row
     private lateinit var idleTimeoutChoice: DesktopSetupViews.Row
+    private lateinit var overlayRow: DesktopSetupViews.Row
+    private lateinit var clusterPage: ClusterPage
+    private lateinit var updatesPage: UpdatesPage
+    private lateinit var helpPage: HelpPage
     private val phoneIdle by lazy {
         PhoneScreenIdleController(this,
             isEnabled = { when (prefs.phoneIdleMode) {
@@ -222,8 +225,6 @@ open class DexSetupActivity : Activity() {
     private lateinit var equalizerRow: DesktopSetupViews.Row
     private lateinit var audioCard: DesktopSetupViews.Card
     private lateinit var panelControlChoice: DesktopSetupViews.Toggle
-    private lateinit var navigationChoice: DesktopSetupViews.Toggle
-    private lateinit var streetNamesChoice: DesktopSetupViews.Toggle
     private lateinit var phoneScreenCard: DesktopSetupViews.Card
     private lateinit var dpiAppsButton: DesktopSetupViews.Row
     private lateinit var code: EditText
@@ -416,7 +417,8 @@ open class DexSetupActivity : Activity() {
         transitional = screenBusy || armed || deferredConnect || restartAt != 0L || workerBusy.get() ||
             permissionAction != null || shizukuPermissionToken != null || activationStopPending ||
             PhonePairingService.active || phoneLaunchCommitted ||
-            connectionButtonState == DesktopConnectionButtonPolicy.State.CONNECTING,
+            connectionButtonState == DesktopConnectionButtonPolicy.State.CONNECTING ||
+            com.headswap.desk.update.Updater.step != com.headswap.desk.update.Updater.Step.IDLE,
     )
 
     private val shizukuReceived = Shizuku.OnBinderReceivedListener {
@@ -569,8 +571,7 @@ open class DexSetupActivity : Activity() {
         main.post { if (!isFinishing) maybeAutoReactivate() }
         if (wizardStep) wizardProfileAvailable = DesktopOnboardingActivity.profileAvailable(this, prefs)
         renderAccessControls()
-        navigationChoice.control.isChecked = clusterPrefs.metaNavi
-        streetNamesChoice.control.isChecked = clusterPrefs.metaNaviStreetNames
+        clusterPage.refreshChoices()
         phoneIdle.onStart()
         renderAutoConnect()
     }
@@ -781,7 +782,9 @@ open class DexSetupActivity : Activity() {
         }
         statusLogButton = ui.button(connection, "Send log", DesktopSetupViews.Emphasis.QUIET) { LogShare.shareLog(this) }.apply { visibility = View.GONE }
         phoneScreenButton = ui.button(connection, "Turn off phone screen") { togglePhoneScreen() }
-        phoneCurtainButton = ui.button(connection, "Dim phone screen") { phoneIdle.showNow(manualCurtain = true) }
+        phoneCurtainButton = ui.button(connection, "Dim phone screen") {
+            if (PhoneCurtain.current?.show(true) != true) phoneIdle.showNow(manualCurtain = true)
+        }
         phoneScreenHint = ui.text(connection, "", 13f)
 
         // One line each, and only while there is something to do. The next step itself is the button above.
@@ -795,9 +798,9 @@ open class DexSetupActivity : Activity() {
         promptsNotice.summary("The instrument cluster needs notification access")
         updateNotice = ui.notice(notices.rows, R.drawable.ic_download, DesktopSetupViews.Tone.PROGRESS,
             { com.headswap.desk.update.Updater.banner(this)?.let { com.headswap.desk.update.Updater.dismiss(this, it.version) }; renderUpdateBanner() }) {
-            com.headswap.desk.update.Updater.start(this)
+            openPage("updates")
         }
-        updateNotice.summary("Tap to install")
+        updateNotice.summary("See what's new and install it")
 
         carScreenCard = ui.card(home)
         // The car screen follows these settings at once, so they stay available during a connection.
@@ -849,24 +852,50 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildAppSettings() {
-        val updates = settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh)
-        val update = ui.card(updates, footer = "Each update is checked before Android installs it: its checksum, its package and its signature.").rows
-        updateRow = ui.action(update, "Check for updates") {
-            if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
-            else com.headswap.desk.update.Updater.check(this, manual = true)
+        updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh)) { renderAccessControls() }
+        helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_heart),
+            fix = ::fix, open = ::openPage, setup = {
+                prefs.initialSetupInProgress = false
+                setupResumeScheduled = false
+                startActivity(Intent(this, DesktopOnboardingActivity::class.java))
+            }, sendLog = { LogShare.shareLog(this) })
+    }
+
+    private fun openPage(id: String) {
+        openSettings(true)
+        settingsNavigator.open(id)
+        renderAccessControls()
+    }
+
+    private fun healthFacts() = HealthCheckPolicy.Facts(
+        activated = DesktopAccess.activationSetupComplete(this),
+        notifications = PhonePairingService.notificationBlock(this, needsCode = true) == null,
+        usbDebuggingMissing = DesktopUsbDebugging.required(this) && DesktopUsbDebugging.state(this) == DesktopUsbDebuggingPolicy.State.DISABLED,
+        wirelessNotSetUp = WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI && !WirelessCarLife.hasConfiguredCar(this),
+        wirelessPermissionMissing = WirelessPrefs(this).enabled && WirelessCarLife.hasConfiguredCar(this) && WirelessCarLife.missingPermissions(this).isNotEmpty(),
+        soundError = DesktopAudioState.error?.takeIf { prefs.useDelegated && prefs.usbPlaybackAudio },
+        soundNextTime = prefs.useDelegated && prefs.usbPlaybackAudio && !DesktopAudioAccess.hasPermission(this),
+        mayStayActivated = PhoneGrantPolicy.Grant.STAY_ACTIVATED in missingGrants,
+        directionsWithoutAccess = clusterPrefs.metaNavi && !hasNotificationAccess(),
+        darkWithoutOverlay = prefs.useDesktopService && prefs.desktopPanelControl && prefs.phoneScreenMode == PhoneIdleMode.CURTAIN && !Settings.canDrawOverlays(this),
+        unrestrictedBattery = DesktopOnboardingActivity.batteryExempt(this),
+        batterySaver = getSystemService(android.os.PowerManager::class.java).isPowerSaveMode,
+        update = com.headswap.desk.update.Updater.available(this)?.version)
+
+    private fun fix(item: HealthCheckPolicy.Item) {
+        when (item) {
+            HealthCheckPolicy.Item.ACTIVATION -> openPage("activation")
+            HealthCheckPolicy.Item.NOTIFICATIONS, HealthCheckPolicy.Item.USB_DEBUGGING -> openPage("permissions")
+            HealthCheckPolicy.Item.WIRELESS_SETUP, HealthCheckPolicy.Item.WIRELESS_PERMISSION -> startActivity(Intent(this, WirelessSetupActivity::class.java))
+            HealthCheckPolicy.Item.SOUND, HealthCheckPolicy.Item.SOUND_NEXT_TIME -> openPage("audio")
+            HealthCheckPolicy.Item.STAY_ACTIVATED -> grantSheet.ask(listOf(PhoneGrantPolicy.Grant.STAY_ACTIVATED))
+            HealthCheckPolicy.Item.DIRECTIONS -> openPage("cluster")
+            HealthCheckPolicy.Item.DARK_PHONE -> RestrictedSettings.request(this, RestrictedSettings.Access.OVERLAY)
+            HealthCheckPolicy.Item.BATTERY -> DesktopOnboardingActivity.requestBatteryExemption(this)
+            HealthCheckPolicy.Item.BATTERY_SAVER -> openNotificationSettings(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS), Settings.ACTION_SETTINGS,
+                "Turn off the battery saver in the settings of the phone.")
+            HealthCheckPolicy.Item.UPDATE -> openPage("updates")
         }
-        ui.toggle(update, "Check automatically", com.headswap.desk.update.UpdatePrefs(this).enabled, "When NewEra opens") { on ->
-            com.headswap.desk.update.UpdatePrefs(this).enabled = on
-            if (on) com.headswap.desk.update.Updater.maybeCheck(this)
-        }
-        val maintenance = settingsNavigator.subpage("maintenance", "Help", "Setup and logs", R.drawable.ic_report)
-        val help = ui.card(maintenance).rows
-        ui.navigation(help, "Run setup again", "Car screen, permissions and activation") {
-            prefs.initialSetupInProgress = false
-            setupResumeScheduled = false
-            startActivity(Intent(this, DesktopOnboardingActivity::class.java))
-        }
-        ui.action(help, "Send log", "Shares what happened with the person who helps you") { LogShare.shareLog(this) }
     }
 
     private fun buildDisplaySettings() {
@@ -952,7 +981,8 @@ open class DexSetupActivity : Activity() {
             val modes = listOf(PhoneIdleMode.PANEL, PhoneIdleMode.CURTAIN)
             ui.choose("How to turn it off", listOf(
                 DesktopSetupViews.Option(PhoneIdleMode.PANEL.label, "The screen is really off"),
-                DesktopSetupViews.Option(PhoneIdleMode.CURTAIN.label, "A black page of NewEra, which has to stay open. Works on every phone")),
+                DesktopSetupViews.Option(PhoneIdleMode.CURTAIN.label, if (Settings.canDrawOverlays(this)) "A black page over every app. Works on every phone"
+                    else "A black page while NewEra is open. Works on every phone")),
                 modes.indexOf(prefs.phoneScreenMode)) { index ->
                 prefs.phoneScreenMode = modes[index]
                 phoneIdle.refresh()
@@ -970,21 +1000,15 @@ open class DexSetupActivity : Activity() {
                 renderPhoneScreenControl()
             }
         }
+        overlayRow = ui.navigation(phoneScreenCard.rows, "Allow over other apps", "Now it goes dark only while NewEra is open") {
+            RestrictedSettings.request(this, RestrictedSettings.Access.OVERLAY)
+        }
 
         val hud = settingsNavigator.subpage("cluster", "Instrument cluster", "", R.drawable.ic_gauge)
-        val prompts = ui.card(hud, footer = "Only cars whose instrument cluster or HUD asks for navigation show these. Allow notification access for NewEra, and notifications for your navigation app.").rows
-        navigationChoice = ui.toggle(prompts, "Navigation prompts", clusterPrefs.metaNavi, "The next turn and its distance") {
-            clusterPrefs.metaNavi = it
-            renderAccessControls()
-        }
-        streetNamesChoice = ui.toggle(prompts, "Street names", clusterPrefs.metaNaviStreetNames, "The street of the next turn. Experimental") {
-            clusterPrefs.metaNaviStreetNames = it
-        }
-        ui.navigation(prompts, "Notifications of your apps", "Opens Android's settings") {
-            openNotificationSettings(Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS),
-                Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS,
+        clusterPage = ClusterPage(this, ui, hud, clusterPrefs, ::hasNotificationAccess, notificationSettings = {
+            openNotificationSettings(Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS), Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS,
                 "Open app notification settings on the phone and allow notifications for your navigation app.")
-        }
+        }) { renderAccessControls() }
     }
 
     private fun idleLabel(timeout: PhoneIdleTimeout) = if (timeout == PhoneIdleTimeout.SYSTEM) timeout.label else "After ${timeout.label}"
@@ -1040,7 +1064,7 @@ open class DexSetupActivity : Activity() {
 
     private fun renderSettingsOverview() {
         if (!::settingsNavigator.isInitialized || settingsPage.visibility != View.VISIBLE) return
-        settingsNavigator.summary("cluster", if (clusterPrefs.metaNavi) "Navigation prompts on" else "Navigation prompts off")
+        settingsNavigator.summary("cluster", clusterPage.render())
         val listener = hasNotificationAccess()
         val battery = DesktopOnboardingActivity.batteryExempt(this)
         val notificationBlock = PhonePairingService.notificationBlock(this, needsCode = true)
@@ -1881,16 +1905,9 @@ open class DexSetupActivity : Activity() {
         notices.visible((0 until notices.rows.childCount).any { notices.rows.getChildAt(it).visibility == View.VISIBLE })
         if (!settingsShown) return
         val available = com.headswap.desk.update.Updater.available(this)
-        val checking = com.headswap.desk.update.Updater.step == com.headswap.desk.update.Updater.Step.CHECKING
-        val state = when {
-            checking -> "Checking…"
-            available != null -> "Version ${available.version} is available"
-            else -> "Version ${BuildConfig.VERSION_NAME}"
-        }
-        settingsNavigator.summary("updates", state)
-        updateRow.title(if (available != null) "Install version ${available.version}" else "Check for updates")
-        updateRow.summary(if (checking) "Checking…" else "Version ${BuildConfig.VERSION_NAME} is installed")
-        updateRow.enabled = !checking
+        settingsNavigator.summary("updates", if (available != null) "Version ${available.version} is available" else "Version ${BuildConfig.VERSION_NAME}")
+        updatesPage.render(locked = accessChoiceLocked())
+        helpPage.render { HealthCheckPolicy.check(healthFacts()) }
     }
 
     private fun renderActivationPage(activationUi: DesktopActivationUiPolicy.Status, activationInProgress: Boolean) {
@@ -1955,6 +1972,7 @@ open class DexSetupActivity : Activity() {
         val controlled = desktop && prefs.desktopPanelControl
         idleModeChoice.visible(controlled)
         idleTimeoutChoice.visible(controlled)
+        overlayRow.visible(controlled && prefs.phoneScreenMode == PhoneIdleMode.CURTAIN && !Settings.canDrawOverlays(this))
         phoneScreenCard.footer(when {
             DexState.phoneScreenError != null -> DexState.phoneScreenError.orEmpty()
             !desktop -> "Not available with Samsung DeX over Wi-Fi debugging. Use Shizuku or another car screen."

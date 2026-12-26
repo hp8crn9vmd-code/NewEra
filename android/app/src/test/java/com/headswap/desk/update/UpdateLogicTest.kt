@@ -102,4 +102,31 @@ class UpdateLogicTest {
         assertFalse(UpdateLogic.shouldCheck(true, retry, now + UpdateLogic.RETRY_MS - 1))
         assertTrue(UpdateLogic.shouldCheck(true, retry, now + UpdateLogic.RETRY_MS))
     }
+
+    @Test fun keepsTheDescriptionAndTheSizeOfTheRelease() {
+        val item = release("0.0.47", desktop("0.0.47")).put("body", "- **Sound:** better")
+        item.getJSONArray("assets").getJSONObject(0).put("size", 17_543_366)
+        val rel = UpdateLogic.newestInPage(page(item, release("0.0.46", desktop("0.0.46")).put("body", JSONObject.NULL)))!!
+        assertEquals("- **Sound:** better", rel.notes)
+        assertEquals("17 MB", UpdateLogic.megabytes(rel.bytes))
+        assertEquals("", UpdateLogic.newestInPage(page(release("0.0.46", desktop("0.0.46")).put("body", JSONObject.NULL)))!!.notes)
+        assertEquals("- **Sound:** better", UpdateLogic.notesOf(page(item), "0.0.47"))
+        assertNull(UpdateLogic.notesOf(page(item), "0.0.46"))
+    }
+
+    @Test fun readsTheListOfARelease() {
+        val notes = "# NewEra 0.0.47 — title\n\nAn introduction.\n\n- **Sound:** all apps\n  play in the **car**.\n* See `Settings` and [help](https://example.com).\n- **No name.** Text\n"
+        assertEquals(listOf(UpdateLogic.Note("Sound", "All apps play in the car."), UpdateLogic.Note("", "See Settings and help."),
+            UpdateLogic.Note("No name", "Text")), UpdateLogic.whatsNew(notes))
+        assertEquals(emptyList<UpdateLogic.Note>(), UpdateLogic.whatsNew(""))
+    }
+
+    @Test fun saysHowLongAgo() {
+        val minute = 60_000L
+        assertEquals("just now", UpdateLogic.ago(5_000, 40_000))
+        assertEquals("1 minute ago", UpdateLogic.ago(0, minute))
+        assertEquals("3 hours ago", UpdateLogic.ago(0, 200 * minute))
+        assertEquals("2 days ago", UpdateLogic.ago(0, 50 * 60 * minute))
+        assertEquals("a clock that was set back", "just now", UpdateLogic.ago(10 * minute, 0))
+    }
 }

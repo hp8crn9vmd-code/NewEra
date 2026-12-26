@@ -384,6 +384,9 @@ internal class DesktopSetupViews(private val context: Context) {
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (emphasis == Emphasis.PRIMARY) 16 else 8) })
     }
 
+    /** More room above a button that stands directly under a [status]. */
+    fun Button.underStatus() = apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16) }
+
     /** Restyles a button in place; [fill] overrides the primary color (e.g. red for Disconnect). */
     fun Button.setEmphasis(emphasis: Emphasis, fill: Int? = null) {
         val color = when (emphasis) {
@@ -503,6 +506,14 @@ internal class DesktopSetupViews(private val context: Context) {
         val (row, title, detail) = rowShell(parent, label, summary, icon?.let { plate(it) })
         row.asButton(label, action)
         return Row(row, title, detail).also { it.summary(summary) }
+    }
+
+    /** Something to read, not to tap: a short name and what it means. */
+    fun note(parent: LinearLayout, title: String, text: String) {
+        val block = column().apply { setPadding(dp(16), dp(12), dp(16), dp(12)) }
+        parent.addView(block, LinearLayout.LayoutParams(-1, -2))
+        if (title.isNotEmpty()) text(block, title, 15f, true).setPadding(0, 0, 0, 0)
+        if (text.isNotEmpty()) text(block, text, 14f).setPadding(0, if (title.isEmpty()) 0 else dp(4), 0, 0)
     }
 
     /** An installed app with its own icon. Without an [action] the row only carries the [control]s at its end. */
@@ -661,11 +672,12 @@ internal class DesktopSetupViews(private val context: Context) {
 
     /** The track or the thumb of a switch, drawn here so that it looks the same on every phone. */
     private fun switchPart(width: Int, inset: Int, on: Int, off: Int) = android.graphics.drawable.StateListDrawable().apply {
-        fun pill(color: Int) = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
+        // A layer keeps its inset to itself. An InsetDrawable reports it, and the switch then moves the track by it.
+        fun pill(color: Int) = android.graphics.drawable.LayerDrawable(arrayOf(GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(SWITCH_HEIGHT) / 2f
             setSize(width - 2 * inset, dp(SWITCH_HEIGHT) - 2 * inset)
-        }, inset)
+        })).apply { setLayerInset(0, inset, inset, inset, inset) }
         addState(intArrayOf(android.R.attr.state_checked), pill(on))
         addState(intArrayOf(), pill(off))
     }
