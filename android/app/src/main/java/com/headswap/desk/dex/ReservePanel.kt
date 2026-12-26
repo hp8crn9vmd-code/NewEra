@@ -32,6 +32,8 @@ internal class ReservePanel(
     home: LinearLayout,
     /** The home page is seen, and nothing is connected or being connected. */
     private val parked: () -> Boolean,
+    /** The car is involved, whatever page is open. */
+    private val connected: () -> Boolean,
     /** Nothing can start without more time, so this is the one thing to do on the page. */
     private val needed: () -> Boolean,
     /** Hours came in after there were none. */
@@ -51,7 +53,11 @@ internal class ReservePanel(
     private var banner: LevelPlayBannerAdView? = null
     private var bannerAgainAt = 0L
     private var bannerSince = 0L
+    /** An ad came for this [banner]. */
+    private var bannerLoaded = false
     private var bannerShown = false
+    private var bannerFailures = 0
+    private val dropLater = Runnable { dropBanner() }
 
     /** What can be done now. The main button shows it when there is no time left. */
     var offer = look()
@@ -75,16 +81,19 @@ internal class ReservePanel(
 
     /** The page ends where the banner begins, so nothing is covered. */
     private fun showBanner(on: Boolean) {
+        if (bannerShown != on) banner?.let { if (on) it.resumeAutoRefresh() else it.pauseAutoRefresh() }
         bannerShown = on
-        slot.visibility = if (on) View.VISIBLE else View.GONE
+        slot.visibility = if (on) View.VISIBLE else if (banner != null) View.INVISIBLE else View.GONE
         val page = page ?: return
         val params = page.layoutParams as FrameLayout.LayoutParams
         val room = if (on) ui.dp(BannerPolicy.HEIGHT_DP) + slot.paddingTop else 0
         if (params.bottomMargin != room) { params.bottomMargin = room; page.layoutParams = params }
     }
 
-    fun resume() { active = true; resumedAt = SystemClock.elapsedRealtime(); DriveReserve.forget(host); refresh() }
-    fun pause() { active = false; clearBanner() }
+    fun resume() { slot.removeCallbacks(dropLater); active = true; resumedAt = SystemClock.elapsedRealtime(); DriveReserve.forget(host); refresh() }
+    /** The ad stays for a quick return: a new one costs the service another search, and often there is none. */
+    fun pause() { active = false; showBanner(false); slot.postDelayed(dropLater, BannerPolicy.KEEP_MS) }
+    fun close() { slot.removeCallbacks(dropLater); dropBanner() }
 
     private fun free() = active && !host.isFinishing && !host.isDestroyed && parked() && !DriveReserve.showing &&
         host.display?.displayId == Display.DEFAULT_DISPLAY
@@ -111,7 +120,11 @@ internal class ReservePanel(
         show(button, offer.act != Act.FULL)
         val enabled = offer.act != Act.WAIT
         if (button.isEnabled != enabled) button.isEnabled = enabled
-        if (free && PhoneAds.allowed(host) && PhoneAds.ready) loadBanner() else clearBanner()
+        when {
+            connected() || !PhoneAds.allowed(host) -> dropBanner()
+            free && PhoneAds.ready -> loadBanner()
+            else -> showBanner(false)
+        }
     }
 
     fun act() {
@@ -122,7 +135,7 @@ internal class ReservePanel(
             Act.WATCH -> Sheet.Builder(host).setTitle("Only while parked")
                 .setMessage("Watch the video to its end to add ${offer.adds / ReservePolicy.HOUR} hours. It may play sound on the phone.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("I'm parked") { _, _ -> if (free()) { clearBanner(); PhoneAds.show(host); refresh() } }.show()
+                .setPositiveButton("I'm parked") { _, _ -> if (free()) { showBanner(false); PhoneAds.show(host); refresh() } }.show()
             Act.ADVANCE -> { DriveReserve.takeAdvance(host); refresh() }
             Act.AGAIN -> { PhoneAds.again(); refresh() }
             Act.WAIT, Act.FULL -> Unit
@@ -132,9 +145,10 @@ internal class ReservePanel(
     private fun set(view: TextView, value: String) { if (view.text.toString() != value) view.text = value }
     private fun show(view: View, on: Boolean) { val next = if (on) View.VISIBLE else View.GONE; if (view.visibility != next) view.visibility = next }
 
-    private fun clearBanner() {
+    private fun dropBanner() {
         val old = banner ?: return
         banner = null
+        bannerLoaded = false
         showBanner(false)
         slot.removeAllViews()
         old.destroy()
@@ -142,7 +156,10 @@ internal class ReservePanel(
 
     private fun loadBanner() {
         val now = SystemClock.elapsedRealtime()
-        banner?.let { if (BannerPolicy.silent(bannerShown, now - bannerSince)) noBanner(null, "no answer"); return }
+        banner?.let {
+            if (bannerLoaded) showBanner(true) else if (BannerPolicy.silent(false, now - bannerSince)) noBanner(null, "no answer")
+            return
+        }
         val page = page ?: return
         if (now < bannerAgainAt) return
         if (!BannerPolicy.fits((page.parent as View).width / host.resources.displayMetrics.density)) return noBanner(null, "the screen is too narrow")
@@ -153,7 +170,12 @@ internal class ReservePanel(
             view.setBannerListener(object : LevelPlayBannerAdViewListener {
                 // The place opens only for an ad that is there: no hole, and no jump for nothing.
                 override fun onAdLoaded(adInfo: LevelPlayAdInfo) = host.runOnUiThread {
-                    if (banner === view && !bannerShown) { showBanner(true); PhoneAds.bannerReady() }
+                    if (banner === view && !bannerLoaded) {
+                        bannerLoaded = true
+                        bannerFailures = 0
+                        PhoneAds.bannerReady()
+                        if (free()) showBanner(true) else view.pauseAutoRefresh()
+                    }
                 }
                 override fun onAdDisplayed(adInfo: LevelPlayAdInfo) = Unit
                 override fun onAdLoadFailed(error: LevelPlayAdError) = failed(view, error, false)
@@ -170,13 +192,13 @@ internal class ReservePanel(
     }
 
     private fun failed(view: LevelPlayBannerAdView, error: LevelPlayAdError, couldNotBeShown: Boolean) = host.runOnUiThread {
-        if (banner === view && !BannerPolicy.stays(bannerShown, couldNotBeShown)) noBanner(error.getErrorCode(), error.getErrorMessage())
+        if (banner === view && !BannerPolicy.stays(bannerLoaded, couldNotBeShown)) noBanner(error.getErrorCode(), error.getErrorMessage())
     }
 
     private fun noBanner(code: Int?, message: String) {
-        bannerAgainAt = SystemClock.elapsedRealtime() + BannerPolicy.AGAIN_MS
+        bannerAgainAt = SystemClock.elapsedRealtime() + BannerPolicy.again(++bannerFailures)
         PhoneAds.bannerFailed(code, message)
-        clearBanner()
+        dropBanner()
     }
 
     companion object {

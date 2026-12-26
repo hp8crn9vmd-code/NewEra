@@ -125,6 +125,16 @@ object AdsStartProbe {
                 probe.runOnMainSync {
                     check(view.isShown && view.childCount > 0 && view.getChildAt(0).height > 0) { "$answer, but its place stayed empty" }
                     answer += ", ${view.getChildAt(0).width} x ${view.getChildAt(0).height} on the page"
+                    // The home page is left and comes back: the same ad stands there again.
+                    view.pauseAutoRefresh()
+                    (view.parent as View).visibility = View.INVISIBLE
+                }
+                Thread.sleep(3_000)
+                probe.runOnMainSync { (view.parent as View).visibility = View.VISIBLE; view.resumeAutoRefresh() }
+                Thread.sleep(1_000)
+                probe.runOnMainSync {
+                    check(view.isShown && view.childCount > 0 && view.getChildAt(0).height > 0) { "$answer, but it was gone after a pause" }
+                    answer += ", still there after a pause"
                 }
             }
         } finally {

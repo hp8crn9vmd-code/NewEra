@@ -622,6 +622,7 @@ open class DexSetupActivity : Activity() {
     }
 
     override fun onDestroy() {
+        reservePanel?.close()
         settingsTrip.cancel()
         closeDiscovery()
         closePin()
@@ -817,6 +818,7 @@ open class DexSetupActivity : Activity() {
                 homePage.visibility == View.VISIBLE && !setupRemaining && !CarLifeState.running && !DexState.running && !BridgeService.alive &&
                     !PhonePairingService.active && !phoneLaunchCommitted && !monitorBridge
             },
+            connected = { CarLifeState.running || DexState.running || BridgeService.alive },
             needed = { homeAction == PhoneHomeActionPolicy.Action.ADD_TIME },
             timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() },
             explain = { openPage("reserve") })
