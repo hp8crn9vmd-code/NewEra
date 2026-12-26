@@ -25,6 +25,8 @@ android {
         versionName = "0.0.50"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
+        // Devices with Android 13 or later: ARM, and x86_64 for tablets with it and the emulator of Android Studio.
+        ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         // Head-unit RSA key for CarLife authentication: never committed. CI passes the repository secret MY as
         // CARLIFE_HU_AUTH_KEY; HeadUnitKey installs it with HuAuth.configure before the first session.
         val huAuthKey = System.getenv("CARLIFE_HU_AUTH_KEY")?.trim().orEmpty()
@@ -75,8 +77,15 @@ android {
             // Activation reaches its private files through ShellBridgeProvider (shell UID only),
             // so the release does not need run-as.
             isDebuggable = false
-            isMinifyEnabled = false
+            // Leaves out the unused parts of the libraries, nothing of NewEra itself: see proguard-rules.pro.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+            // -Pprobe: the same release for the probes of tools/qa/device_check.py, signed like their test APK.
+            if (providers.gradleProperty("probe").isPresent) {
+                proguardFile("proguard-probe.pro")
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 

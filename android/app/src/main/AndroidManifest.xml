@@ -82,6 +82,7 @@
         android:handleProfiling="false" />
 
     <application
+        android:name="com.headswap.desk.NewEraApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -90,10 +91,12 @@
         android:enableOnBackInvokedCallback="false"
         android:theme="@style/Theme.Headswap.Dex">
 
-        <!-- Ads start only after the user allowed them: reserve/PhoneAds.kt starts this part then. -->
+        <!-- Ads start only after the user allowed them: reserve/PhoneAds.kt starts the first part then,
+             and NewEraApp.kt lets the second open when it is needed. -->
         <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup"
             android:exported="false" tools:node="merge">
             <meta-data android:name="com.unity3d.services.core.configuration.AdsSdkInitializer" tools:node="remove" />
+            <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
         </provider>
 
         <activity android:name=".dex.PhonePanelWakeActivity" android:exported="false"
