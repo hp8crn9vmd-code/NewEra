@@ -55,6 +55,12 @@ class Screen:
     def show(self, name):
         self.count += 1
         nodes = self.nodes()
+        for label, x, y, package, _ in nodes:
+            if package == "android" and label == "Wait":
+                shell(f"input tap {x} {y}")
+                time.sleep(2)
+                nodes = self.nodes()
+                break
         (self.out / f"{self.count:02d}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
         print(f"--- {self.count:02d} {name}")
         for label, _, _, package, enabled in nodes:
@@ -99,7 +105,8 @@ def prepare():
     shell(f"mkdir -p {PREFS.rsplit('/', 1)[0]}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>"
           f"<map><boolean name=\"initial_setup_auto_pending\" value=\"false\" /><boolean name=\"initial_setup_completed\" value=\"true\" />"
           f"</map>' > {PREFS}; chown {owner}:{owner} {PREFS}; chmod 660 {PREFS}")
-    shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+    # A slow emulator reports that its own launcher hangs, and that message covers the screen.
+    shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
 
 
 def update(args, out):
@@ -116,7 +123,7 @@ def update(args, out):
     screen.show("updates")
     screen.tap(r"^Install", wait=15)
     result = 1
-    for step in range(30):
+    for step in range(14):
         time.sleep(3)
         nodes = screen.show("installing")
         labels = " | ".join(n[0] for n in nodes)
