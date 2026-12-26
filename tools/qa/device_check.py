@@ -219,6 +219,8 @@ def one_update(args, screen, allowed):
     print(f"=== {'PASS' if done else 'FAIL'} installed now: {installed()}")
     events = shell("logcat -d -b events,main,system", check=False)
     (screen.out / f"logcat-{'allowed' if allowed else 'first'}.txt").write_text(events)
+    # Whether the installed version found the new one at all: that depends on GitHub, which limits questions per address.
+    print("\n".join(line[:230] for line in events.splitlines() if "NewEra update" in line) or "NewEra said nothing about updates")
     wanted = r"am_kill|am_proc_died|am_proc_start|wm_(create|finish|destroy)_activity|wm_restart|PackageInstaller|InstallStart|InstallStag|StorageManager.*(kill|op)|Killing"
     lines = [line for line in events.splitlines() if re.search(wanted, line) and re.search(r"newera|packageinstaller|InstallS|PackageInst|ettings", line)]
     print("\n".join(line[:230] for line in lines[-70:]))
