@@ -7,7 +7,7 @@ class DesktopAvTimelineTest {
     /** The pictures of the first moment, after which the sound delay is known. Returns the time after them. */
     private fun DesktopAvTimeline.settle(from: Long, clock: (Long) -> Unit, age: Long = 0): Long {
         var at = from
-        repeat(11) {
+        repeat(26) {
             clock(at)
             frame(at - age, true, 30)!!.apply { assertTrue(begin()); written() }
             at += 40_000
@@ -22,9 +22,10 @@ class DesktopAvTimelineTest {
         val t = DesktopAvTimeline({ now }) { _, bytes, _ -> heard += now - java.nio.ByteBuffer.wrap(bytes).long }
         t.reset(true)
         var picture = 0
-        repeat(200) { tick ->
+        repeat(230) { tick ->
             if (tick % 2 == 0) {
-                val age = listOf(380_000L, 340_000L, 260_000L, 160_000L).getOrElse(picture++) { 100_000L }
+                // On a busy phone it takes more than half a second until the encoder runs freely.
+                val age = (400_000L - 20_000L * picture++).coerceAtLeast(100_000L)
                 t.frame(now - age, true, 25)!!.apply { assertTrue(begin()); written() }
             }
             t.pcm(3, java.nio.ByteBuffer.allocate(8).putLong(now).array(), now)
@@ -39,10 +40,10 @@ class DesktopAvTimelineTest {
         val t = DesktopAvTimeline({ now }) { _, bytes, _ -> heard += bytes[0].toInt() }
         t.reset(true)
         t.frame(now - 60_000, true, 30)!!.apply { assertTrue(begin()); written() }
-        repeat(50) { t.pcm(3, byteArrayOf(it.toByte()), now); now += 20_000 }
+        repeat(80) { t.pcm(3, byteArrayOf(it.toByte()), now); now += 20_000 }
         assertTrue(t.diagnostics().contains("audioTargetMs=60 "))
-        assertEquals((heard.first()..46).toList(), heard)
-        assertTrue(heard.first() <= 20)
+        assertEquals((heard.first()..76).toList(), heard)
+        assertTrue(heard.first() <= 50)
     }
     @Test fun slowerEncoderCanStartAndReestablishItsBaselineWithoutReplayingStaleFrames() {
         var now = 1_000_000L
@@ -154,11 +155,11 @@ class DesktopAvTimelineTest {
         t.reset(true)
         repeat(70) { now += 20_000; t.pcm(3, byteArrayOf(it.toByte()), now) }
         assertTrue(heard.isEmpty())
-        repeat(21) {
+        repeat(55) {
             t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
             now += 20_000; t.pcm(3, byteArrayOf((70 + it).toByte()), now)
         }
-        assertTrue("$heard", heard.isNotEmpty() && heard.all { it >= 80 })
+        assertTrue("$heard", heard.isNotEmpty() && heard.all { it >= 110 })
     }
     @Test fun receiverTrimIsOptionalBoundedAndDoesNotReplayOldAudioOnChange() {
         var now = 2_000_000L; var trim = 1500; val heard = mutableListOf<Int>()

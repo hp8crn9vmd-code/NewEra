@@ -112,8 +112,8 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
 
     /**
      * The first pictures set the sound delay for the whole projection. Holding the sound to follow every slow picture
-     * would insert silence into continuous playback. The very first one is late, because the encoder has just started:
-     * taken alone, it kept the sound behind the picture until the end.
+     * would insert silence into continuous playback. The very first ones are late, because the encoder has just started:
+     * taken alone, they kept the sound behind the picture until the end. So the last pictures of the first second count.
      */
     private fun soundMayStart(now: Long): Boolean {
         if (!projecting || soundReady) return true
@@ -144,7 +144,7 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     companion object {
         private const val MAX_FRAME_AGE = 500_000L
         private const val AUDIO_SLACK = 150_000L
-        private const val SETTLE = 400_000L
+        private const val SETTLE = 1_000_000L
         private const val SETTLE_PICTURES = 5
         private const val MAX_BYTES = 128 * 1024
         private const val MAX_PACKETS = 96
