@@ -22,7 +22,7 @@ android {
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
         versionCode = 109
-        versionName = "0.0.53"
+        versionName = "0.0.53-full"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         // Devices with Android 13 or later: ARM, and x86_64 for tablets with it and the emulator of Android Studio.
@@ -77,8 +77,8 @@ android {
             // Activation reaches its private files through ShellBridgeProvider (shell UID only),
             // so the release does not need run-as.
             isDebuggable = false
-            // Leaves out the unused parts of the libraries, nothing of NewEra itself: see proguard-rules.pro.
-            isMinifyEnabled = true
+            // TEST BUILD ONLY, not for main: nothing is left out, to compare the banner with the shrunk 0.0.53.
+            isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
             // -Pprobe: the same release for the probes of tools/qa/device_check.py, signed like their test APK.

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/eloquent-shannon-g8hdh1]
   pull_request:
 
 permissions:
