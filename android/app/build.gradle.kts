@@ -71,6 +71,7 @@ android {
     }
 
     buildTypes {
+        debug { applicationIdSuffix = ".unitytest" }
         release {
             // Activation reaches its private files through ShellBridgeProvider (shell UID only),
             // so the release does not need run-as.
@@ -145,6 +146,7 @@ val verifyCarLinkPro = tasks.register<VerifyDigest>("verifyCarLinkPro") {
 tasks.named("preBuild") { dependsOn(verifyCarLinkPro) }
 
 dependencies {
+    debugImplementation("com.unity3d.ads:unity-ads:4.22.0")
     implementation(project(":desktop-panel-sdk"))
     // NewEra Launcher, the second built-in car screen.
     implementation(project(":launcher"))

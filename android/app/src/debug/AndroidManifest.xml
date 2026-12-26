@@ -4,6 +4,14 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application>
+        <activity android:name=".UnityTestActivity" android:exported="true"
+            android:label="NewEra Ads Test" android:resizeableActivity="false"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".BridgeService"
             android:exported="false"
