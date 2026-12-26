@@ -67,6 +67,9 @@ internal object PhonePairingPromptPolicy {
 
     const val FRESH_PAIRING_MS = 120_000L
 
+    /** Android confirms a code before it has stored the new key. Until then the key is refused, but no new code is needed. */
+    fun keyStillBeingStored(sincePairingMs: Long): Boolean = sincePairingMs in 0 until 15_000L
+
     /** Delay before the optional code entry reappears while a saved/fresh pairing reconnects. */
     fun savedRetryGraceMs(sincePairingMs: Long): Long =
         if (sincePairingMs in 0 until FRESH_PAIRING_MS) 45_000L else 8_000L

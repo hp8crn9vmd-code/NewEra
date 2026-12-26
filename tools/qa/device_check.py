@@ -220,7 +220,8 @@ def one_update(args, screen, allowed):
     events = shell("logcat -d -b events,main,system", check=False)
     (screen.out / f"logcat-{'allowed' if allowed else 'first'}.txt").write_text(events)
     # Whether the installed version found the new one at all: that depends on GitHub, which limits questions per address.
-    print("\n".join(line[:230] for line in events.splitlines() if "NewEra update" in line) or "NewEra said nothing about updates")
+    said = [index for index, line in enumerate(events.splitlines()) if "NewEra update" in line]
+    print("\n".join(line[:230] for index in said for line in events.splitlines()[index:index + 2]) or "NewEra said nothing about updates")
     wanted = r"am_kill|am_proc_died|am_proc_start|wm_(create|finish|destroy)_activity|wm_restart|PackageInstaller|InstallStart|InstallStag|StorageManager.*(kill|op)|Killing"
     lines = [line for line in events.splitlines() if re.search(wanted, line) and re.search(r"newera|packageinstaller|InstallS|PackageInst|ettings", line)]
     print("\n".join(line[:230] for line in lines[-70:]))
@@ -425,7 +426,10 @@ def activation(args, out):
 
     def allow_what_android_asks():
         for _ in range(3):
-            if not re.search("permission", front(), re.I) or not screen.tap(r"^(Allow|ALLOW)$", wait=4):
+            if not re.search("permission", front(), re.I):
+                return
+            if not screen.tap(r"^(Allow|ALLOW)$", wait=15):
+                print(f"    nothing to allow: {front()}, {[node[0] for node in screen.nodes()]}")
                 return
             time.sleep(1.5)
 

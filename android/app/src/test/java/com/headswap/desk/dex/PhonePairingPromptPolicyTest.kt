@@ -138,4 +138,11 @@ class PhonePairingPromptPolicyTest {
         org.junit.Assert.assertEquals(45_000L, PhonePairingPromptPolicy.savedRetryGraceMs(5_000L))
         org.junit.Assert.assertEquals(8_000L, PhonePairingPromptPolicy.savedRetryGraceMs(Long.MAX_VALUE))
     }
+
+    @org.junit.Test fun aKeyRefusedRightAfterItsCodeNeedsNoSecondCode() {
+        org.junit.Assert.assertTrue(PhonePairingPromptPolicy.keyStillBeingStored(0L))
+        org.junit.Assert.assertTrue(PhonePairingPromptPolicy.keyStillBeingStored(14_999L))
+        org.junit.Assert.assertFalse("the key was removed in Android", PhonePairingPromptPolicy.keyStillBeingStored(15_000L))
+        org.junit.Assert.assertFalse("a pairing of an earlier day", PhonePairingPromptPolicy.keyStillBeingStored(Long.MAX_VALUE))
+    }
 }

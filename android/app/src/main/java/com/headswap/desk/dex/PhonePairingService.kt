@@ -336,9 +336,10 @@ class PhonePairingService : Service() {
                     when {
                         error is DesktopActivationCoordinator.PairingRequired -> pairWithNotification()
                         error is DexAccessException && !dispatched && PhonePairingPromptPolicy.canRetryWithCode(error.reason) ->
-                            if (error.reason in setOf(DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED))
-                                pairWithNotification("Android no longer accepts the saved pairing.")
-                            else waitForSavedConnectionOrCode()
+                            if (error.reason !in setOf(DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED))
+                                waitForSavedConnectionOrCode()
+                            else if (PhonePairingPromptPolicy.keyStillBeingStored(sincePairing())) Thread.sleep(500)
+                            else pairWithNotification("Android no longer accepts the saved pairing.")
                         error is DesktopPreparationException && error.canPair && !dispatched ->
                             waitForSavedConnectionOrCode()
                         else -> throw error
@@ -363,6 +364,8 @@ class PhonePairingService : Service() {
             }
         }
     }
+
+    private fun sincePairing(): Long = if (pairedAt < 0) Long.MAX_VALUE else SystemClock.elapsedRealtime() - pairedAt
 
     private fun ensureDiscovery() {
         if (discovery != null || !discoveryAllowed()) return
@@ -429,7 +432,7 @@ class PhonePairingService : Service() {
         val deadline = now + if (unattended) 45_000L else CODE_TIMEOUT_MS
         // Android needs a few seconds to announce the debugging port (longer right after pairing).
         // Only if it stays silent is the optional code entry shown again.
-        val sincePairing = if (pairedAt < 0) Long.MAX_VALUE else now - pairedAt
+        val sincePairing = sincePairing()
         val promptAt = now + PhonePairingPromptPolicy.savedRetryGraceMs(sincePairing)
         var prompted = false
         update(if (sincePairing < PhonePairingPromptPolicy.FRESH_PAIRING_MS) "Paired. Connecting to wireless debugging…"
