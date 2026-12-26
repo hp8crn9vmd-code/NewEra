@@ -171,10 +171,13 @@ internal object AvPlayoutProbe {
                 val data = Wire.dataInner(CarlifeAudio.MEDIA_DATA, 0, pcm)
                 if (paced) timeline.pcm(Ch.MEDIA, data, capture) else wire.sendTimed(Ch.MEDIA, data, 150)
             }
+            // A slow receiver shows the last flash late. Wait for it, a little longer than for the sound.
+            val shownUntil = us() + 3_000_000
+            while (synchronized(flashes) { flashes.size } < 6 && us() < shownUntil) SystemClock.sleep(20)
             SystemClock.sleep(250)
             errors.get()?.let { throw it }
             synchronized(tones) { synchronized(flashes) {
-                check(tones.size == 6 && flashes.size == 6) { "Markers audio=${tones.size}, decoded=${flashes.size}, ${timeline.diagnostics()}" }
+                check(tones.size == 6 && flashes.size == 6) { "Markers audio=${tones.size}, decoded=${flashes.size} of ${decoded.get()} pictures, waiting=${frames.size}, ${timeline.diagnostics()}" }
                 return Markers(arrivals.zip(tones) { v, a -> (v - a) / 1000 }, flashes.zip(tones) { v, a -> (v - a) / 1000 })
             } }
         } finally {

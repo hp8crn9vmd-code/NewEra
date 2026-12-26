@@ -90,12 +90,18 @@ class Screen:
                 time.sleep(2)
                 nodes = self.nodes()
                 break
-        (self.out / f"{self.count:02d}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
         print(f"--- {self.count:02d} {name}")
-        self.picture(name)
+        self.shoot(name)
         for label, _, _, package, enabled in nodes:
             print(f"    [{package.rsplit('.', 1)[-1]}]{'' if enabled else ' (off)'} {label[:160]}")
         return nodes
+
+    def shoot(self, name):
+        """The screen as a picture. Android 13 gives none of a page that asks for the screen lock."""
+        picture = adb("exec-out", "screencap", "-p", binary=True, check=False)
+        if picture.startswith(b"\x89PNG"):
+            (self.out / f"{self.count:02d}-{name}.png").write_bytes(picture)
+            self.picture(name)
 
     def picture(self, name):
         """Temporary: the picture in the log."""
@@ -435,6 +441,10 @@ def activation(args, out):
     time.sleep(2)
     step("NewEra asks for its notifications first", re.search("permission", front(), re.I))
     allow_what_android_asks()
+    if any(node[0] == "Automatic restoration" for node in screen.nodes()):
+        screen.show("before-android-pages")  # Android 17
+        screen.tap(r"^Allow and continue$")
+        time.sleep(1)
     screen.show("developer-options-are-off")
     screen.tap(r"^Open About phone$")
     time.sleep(3)
@@ -467,6 +477,9 @@ def activation(args, out):
     screen.tap(r"^Wireless debugging$", wait=10)
     time.sleep(2)
     screen.tap(r"^Pair device with pairing code$", wait=15)
+    for name in ("window-1", "window-2", "window-3"):
+        time.sleep(0.5)
+        screen.shoot(name)
     code = None
     if until(lambda: any(re.fullmatch(r"\d{6}", node[0]) for node in screen.nodes())) is not None:
         code = next((node[0] for node in screen.nodes() if re.fullmatch(r"\d{6}", node[0])), None)
@@ -476,10 +489,7 @@ def activation(args, out):
     shell("cmd statusbar expand-notifications")
     time.sleep(2)
     screen.show("shade")
-    if not screen.tap(r"^(?i:Type the code)$", wait=5):
-        # A shade that holds more than one opens this one only a little.
-        screen.tap(r"^Enter the 6 digits$", wait=3)
-        screen.tap(r"^(?i:Type the code)$", wait=5)
+    step("The shade offers the place to type", screen.tap(r"^(?i:Type the code)$", wait=8))
     time.sleep(1)
     shell(f"input text {code or '000000'}")
     screen.show("typed")
@@ -509,7 +519,7 @@ def activation(args, out):
     log = shell("logcat -d -s NewEra:* AndroidRuntime:E", check=False)
     (out / "activation.txt").write_text(log)
     print("\n".join(line[:260] for line in log.splitlines() if not re.search(r"\bat [\w.$]+\(", line))[-9000:])
-    return 0 if all(steps) and len(steps) == 9 else 1
+    return 0 if all(steps) and len(steps) == 10 else 1
 
 
 def main():

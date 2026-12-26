@@ -18,6 +18,7 @@ internal class PairingStageTracker {
     private var port: Int? = null
     private var used: Int? = null
     private var windowAt = 0L
+    private var onSince: Long? = null
 
     /** Android closes the window after a code it refused. The next one has another port. */
     @Synchronized fun windowUsed() { used = port; shown = null }
@@ -27,10 +28,13 @@ internal class PairingStageTracker {
         val windowPort = announced.takeIf { it != used }
         val newWindow = windowPort != null && windowPort != port
         if (windowPort != null) { port = windowPort; windowAt = now }
+        val on = if (debugging == true) onSince ?: now else null
+        onSince = on
         val stage = when {
             // The announcement may pause while the digits are being typed. That must not disturb.
             windowPort != null || shown == PairingStage.ENTER_CODE && now - windowAt < WINDOW_GONE_MS -> PairingStage.ENTER_CODE
-            debugging == false -> PairingStage.TURN_ON
+            // Until the network is allowed, Android turns the switch on and off again by itself.
+            debugging == false || shown == PairingStage.TURN_ON && on != null && now - on < STEADY_MS -> PairingStage.TURN_ON
             else -> PairingStage.OPEN_CODE
         }
         val before = shown
@@ -39,7 +43,10 @@ internal class PairingStageTracker {
             alert = newWindow || before == null || stage.ordinal > before.ordinal)
     }
 
-    private companion object { const val WINDOW_GONE_MS = 8_000L }
+    private companion object {
+        const val WINDOW_GONE_MS = 8_000L
+        const val STEADY_MS = 1_000L
+    }
 }
 
 /** The words for a stage. With a saved pairing a new code is only the second way. */

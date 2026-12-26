@@ -12,10 +12,19 @@ class PairingStageTrackerTest {
     @Test fun eachStageComesToTheFrontOnceAsThePersonReachesIt() {
         assertEquals(Look(PairingStage.TURN_ON, changed = true, alert = true), tracker.look(false, null, 0))
         assertEquals(Look(PairingStage.TURN_ON, changed = false, alert = false), tracker.look(false, null, 300))
-        assertEquals(Look(PairingStage.OPEN_CODE, changed = true, alert = true), tracker.look(true, null, 600))
-        assertEquals(Look(PairingStage.OPEN_CODE, changed = false, alert = false), tracker.look(true, null, 900))
-        assertEquals(Look(PairingStage.ENTER_CODE, changed = true, alert = true), tracker.look(true, 40_001, 1200))
-        repeat(20) { assertEquals(Look(PairingStage.ENTER_CODE, changed = false, alert = false), tracker.look(true, 40_001, 1500L + it * 300)) }
+        assertEquals(Look(PairingStage.TURN_ON, changed = false, alert = false), tracker.look(true, null, 600))
+        assertEquals(Look(PairingStage.OPEN_CODE, changed = true, alert = true), tracker.look(true, null, 1_600))
+        assertEquals(Look(PairingStage.OPEN_CODE, changed = false, alert = false), tracker.look(true, null, 1_900))
+        assertEquals(Look(PairingStage.ENTER_CODE, changed = true, alert = true), tracker.look(true, 40_001, 2_200))
+        repeat(20) { assertEquals(Look(PairingStage.ENTER_CODE, changed = false, alert = false), tracker.look(true, 40_001, 2_500L + it * 300)) }
+    }
+
+    /** Android asks about the network first and turns the switch back meanwhile. */
+    @Test fun aSwitchThatJumpsBackIsNotAnnounced() {
+        tracker.look(false, null, 0)
+        val unchanged = Look(PairingStage.TURN_ON, changed = false, alert = false)
+        for ((on, now) in listOf(true to 300L, true to 600L, false to 900L, true to 5_000L, true to 5_900L)) assertEquals(unchanged, tracker.look(on, null, now))
+        assertEquals(Look(PairingStage.OPEN_CODE, changed = true, alert = true), tracker.look(true, null, 6_000))
     }
 
     @Test fun everyNewWindowIsAnnounced() {

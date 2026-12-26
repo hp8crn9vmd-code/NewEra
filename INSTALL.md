@@ -33,7 +33,7 @@ On first launch, choose **Wi-Fi**, **Shizuku** or **From computer** right on the
 4. **The code:** tap the words **Wireless debugging**, then **Pair device with pairing code**. As soon as the window with the code is open, a notification of NewEra comes up: type the 6 digits there, or in the app itself using split screen. Keep the window open until then. NewEra never reads the code by itself.
 5. NewEra activates, comes back and offers **Allow all**. With a saved pairing, a new code is usually not needed. If Android no longer accepts the key, NewEra asks for a new code within the same attempt. Until the launch is handed to Android, you can stop the attempt with **Cancel activation**, even with notifications turned off.
 
-On Android 17, the first time you enable automatic restoration, a separate explanation of network debugging appears. Tap **Allow and activate** to prepare restoration together with activation. **Cancel** neither enables this mode nor starts activation. Once you have agreed, the dialog is not shown again.
+On Android 17, the first time you enable automatic restoration, a separate explanation of network debugging appears. Tap **Allow and continue** to prepare restoration together with activation. **Cancel** neither enables this mode nor starts activation. Once you have agreed, the dialog is not shown again.
 
 If the main debugging port doesn't respond, that doesn't mean the pairing is lost. Keep Wi-Fi and **Wireless debugging** on: NewEra keeps looking for the current address and port using the saved key. A new code is optional; enter one only if you opened a new pairing dialog in Android. Don't remove the saved pairing because of a single connection error.
 

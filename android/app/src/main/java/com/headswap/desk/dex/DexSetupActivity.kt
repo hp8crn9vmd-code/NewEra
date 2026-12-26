@@ -1454,7 +1454,10 @@ open class DexSetupActivity : Activity() {
             askForNotifications { beginPhoneActivation() }
             return
         }
-        when (val step = activationBlocker()) {
+        val step = activationBlocker()
+        // Asked before Android's pages, so that nothing interrupts the way through them.
+        if (step != null && restorationToAllow()) { allowRestoration(); return }
+        when (step) {
             ActivationStepsPolicy.Step.DEVELOPER_OPTIONS -> {
                 ActivationHelp.developerOptions(this, { settingsTrip.start(step, *ActivationHelp.aboutPhone) }) { renderAccessControls(); beginPhoneActivation() }
                 return
@@ -1473,17 +1476,21 @@ open class DexSetupActivity : Activity() {
             showState("Access needs updating", "New features need extra permissions. End the current access below, then activate again.")
             return
         }
-        if (independentRecoveryApplicable() && !prefs.independentRecoveryWithoutWifi) {
-            Sheet.Builder(this).setTitle("Automatic restoration")
-                .setMessage("To restore after USB disconnects, NewEra will enable network ADB debugging for previously authorized keys. It is reachable over network interfaces, without TLS. This mode stays on until normal ADB mode is restored or the phone reboots.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Allow and activate") { _, _ ->
-                    if (canStartPhoneActivation()) {
-                        prefs.independentRecoveryWithoutWifi = true
-                        startNotificationActivation(openSettings = activationNeedsDebugSettings())
-                    }
-                }.show()
-        } else startNotificationActivation(openSettings = activationNeedsDebugSettings())
+        if (restorationToAllow()) allowRestoration() else startNotificationActivation(openSettings = activationNeedsDebugSettings())
+    }
+
+    private fun restorationToAllow() = independentRecoveryApplicable() && !prefs.independentRecoveryWithoutWifi
+
+    private fun allowRestoration() {
+        Sheet.Builder(this).setTitle("Automatic restoration")
+            .setMessage("To restore after USB disconnects, NewEra will enable network ADB debugging for previously authorized keys. It is reachable over network interfaces, without TLS. This mode stays on until normal ADB mode is restored or the phone reboots.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Allow and continue") { _, _ ->
+                if (canStartPhoneActivation()) {
+                    prefs.independentRecoveryWithoutWifi = true
+                    beginPhoneActivation()
+                }
+            }.show()
     }
 
     private fun mayNotify() = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -1491,7 +1498,9 @@ open class DexSetupActivity : Activity() {
     private fun askForNotifications(then: () -> Unit) {
         notificationsAsked = true
         pairingPermissionAction = then
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_PAIRING_NOTIFICATIONS)
+        // Android 17 asks about the local network as well. Together, neither of them interrupts the way later.
+        requestPermissions(if (hasNetworkPermission()) arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+            else arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.ACCESS_LOCAL_NETWORK), REQUEST_PAIRING_NOTIFICATIONS)
     }
 
     /** Activation opens Wireless debugging when a code is needed or nobody but the user can turn it on; otherwise it runs silently. */

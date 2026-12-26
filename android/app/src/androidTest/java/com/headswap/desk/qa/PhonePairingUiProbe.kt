@@ -39,6 +39,7 @@ internal object PhonePairingUiProbe {
             check(!PhonePairingService.submitCode(context, firstAttempt, "12x"))
             check(PhonePairingService.replyAttempt() == firstAttempt && currentService(test) === firstService)
             result.putBoolean("emptyAppReplyKeepsSameAttempt", true)
+            check(notice.group != manager.activeNotifications.first { it.id == 71 }.notification.group) { "Android would fold the code away" }
             val action = notice.actions.single()
             val input = action.remoteInputs.single()
             result.putBoolean("inlineReply", input.allowFreeFormInput)

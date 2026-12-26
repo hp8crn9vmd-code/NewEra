@@ -602,7 +602,7 @@ class PhonePairingService : Service() {
         if (inAppOnly) notifications.cancel(CODE_ID) else if (repost) {
             if (postedPrompt != token) PairingContinuationStore.save(this, checkNotNull(replyToken), token, attemptStarted)
             notifications.notify(CODE_ID, codeNotification(title, (shown.notes + text).joinToString("\n"), look.stage.takesCode,
-                alert = look.alert || other || again))
+                alert = look.alert || other || again, windowOpen = look.stage == PairingStage.ENTER_CODE))
             postedPrompt = token
             postedFor = shown
         }
@@ -625,12 +625,13 @@ class PhonePairingService : Service() {
         .setLargeIcon(BrandArtwork.bitmap(resources))
         .setContentTitle("NewEra activation")
         .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
-        .setContentIntent(openApp(this)).setOnlyAlertOnce(true).setOngoing(true)
+        .setContentIntent(openApp(this)).setOnlyAlertOnce(true).setOngoing(true).setGroup(PROGRESS_CHANNEL)
         .setVisibility(Notification.VISIBILITY_SECRET)
         .apply { if (!dispatched) addAction(Notification.Action.Builder(null, "Cancel", serviceAction(CANCEL, 2, false)).build()) }
         .build()
 
-    private fun codeNotification(title: String, text: String, allowReply: Boolean, alert: Boolean = false): Notification {
+    private fun codeNotification(title: String, text: String, allowReply: Boolean, alert: Boolean = false,
+        windowOpen: Boolean = false): Notification {
         val promptToken = codeGate?.token()
         val settings = PendingIntent.getActivity(this, 8, wirelessDebuggingIntent(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CODE_CHANNEL)
@@ -638,7 +639,10 @@ class PhonePairingService : Service() {
             .setLargeIcon(BrandArtwork.bitmap(resources))
             .setContentTitle(title)
             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(settings).setOngoing(true).setOnlyAlertOnce(!alert)
+            // Any other page would close Android's window, and its code with it.
+            .setContentIntent(settings.takeUnless { windowOpen }).setOngoing(true).setOnlyAlertOnce(!alert)
+            // Android folds notifications of one app together, and the place to type disappears. A group of its own prevents it.
+            .setGroup(CODE_CHANNEL)
             .setVisibility(Notification.VISIBILITY_SECRET)
             .apply {
                 if (allowReply && promptToken != null) {
