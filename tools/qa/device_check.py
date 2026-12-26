@@ -376,9 +376,12 @@ def probes(args, out):
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
-        results[name], text = instrument(name, 180 if name == "ads-start" else 100)
+        results[name], text = instrument(name, 260 if name == "ads-start" else 100)
         log = shell("logcat -d -t 3000", check=False)
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
+        if "banner=none" in text:
+            told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]
+            print("\n".join("    " + line[:330] for line in told[-25:]))
         if not results[name]:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwapVDM|System.err) *:", line)][-12:]

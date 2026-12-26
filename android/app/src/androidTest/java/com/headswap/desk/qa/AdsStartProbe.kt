@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -49,6 +50,7 @@ object AdsStartProbe {
             var answer = "no answer"
             probe.runOnMainSync {
                 AppInitializer.getInstance(app).initializeComponent(AdsSdkInitializer::class.java)
+                LevelPlay.setAdaptersDebug(true)
                 LevelPlay.init(app, LevelPlayInitRequest.Builder(DEMO_APP).build(), object : LevelPlayInitListener {
                     override fun onInitSuccess(configuration: LevelPlayConfiguration) { answer = "started"; answered.countDown() }
                     override fun onInitFailed(error: LevelPlayInitError) { answer = "${error.errorCode} ${error.errorMessage}"; answered.countDown() }
@@ -57,7 +59,15 @@ object AdsStartProbe {
             answered.await(60, TimeUnit.SECONDS)
             check(answer == "started") { answer }
             result.putString("video", video(probe)) // The demo may have no ad: the answer counts, not the ad.
-            result.putString("banner", banner(probe))
+            // Often there is no banner for an emulator, so it is asked for as often as a minute allows.
+            val until = SystemClock.elapsedRealtime() + 60_000
+            var tries = 0
+            var banner: String
+            do {
+                if (tries++ > 0) Thread.sleep(2_000)
+                banner = banner(probe)
+            } while (banner.startsWith("none") && SystemClock.elapsedRealtime() < until)
+            result.putString("banner", "$banner (try $tries)")
             // This is how Android itself reaches it for a waiting job.
             WorkManager.getInstance(app).cancelAllWorkByTag("probe").result.get(20, TimeUnit.SECONDS)
             check(database.exists()) { "The database of the ads did not open" }
