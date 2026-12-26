@@ -201,6 +201,7 @@ open class DexSetupActivity : Activity() {
         sw.isChecked = on
         autoConnectReverting = false
     }
+    private var reservePanel: ReservePanel? = null
     private lateinit var homePage: ScrollView
     private lateinit var settingsPage: ScrollView
     private lateinit var settingsNavigator: DesktopSettingsNavigator
@@ -283,6 +284,7 @@ open class DexSetupActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             if (!visible) return
+            reservePanel?.refresh()
             phoneIdle.refresh()
 
             if (activationStopPending || permissionAction != null) {
@@ -573,12 +575,14 @@ open class DexSetupActivity : Activity() {
         renderAccessControls()
         clusterPage.refreshChoices()
         phoneIdle.onStart()
+        reservePanel?.resume()
         renderAutoConnect()
     }
 
 
 
     override fun onPause() {
+        reservePanel?.pause()
         phoneIdle.onStop()
         super.onPause()
     }
@@ -787,6 +791,13 @@ open class DexSetupActivity : Activity() {
         }
         phoneScreenHint = ui.text(connection, "", 13f)
 
+        if (!wizardStep && !com.headswap.desk.BuildConfig.DEBUG) {
+            reservePanel = ReservePanel(this, ui, home) {
+                homePage.visibility == View.VISIBLE && !CarLifeState.running && !DexState.running &&
+                    !BridgeService.alive && !PhonePairingService.active && !screenBusy && !monitorBridge
+            }
+        }
+
         // One line each, and only while there is something to do. The next step itself is the button above.
         notices = ui.card(home)
         setupNotice = ui.notice(notices.rows, R.drawable.ic_alert, DesktopSetupViews.Tone.WARNING, null) { openRequiredSetup() }
@@ -830,6 +841,7 @@ open class DexSetupActivity : Activity() {
         autoConnectRow = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb, icon = R.drawable.ic_plug) { checked ->
             if (!autoConnectReverting) applyAutoConnectSetting(checked)
         }
+        reservePanel?.attachBanner(home)
         // Only a head unit that asked for a PIN has something to forget.
         forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time", R.drawable.ic_close) { confirmForgetPairing() }
     }
@@ -1103,6 +1115,7 @@ open class DexSetupActivity : Activity() {
         if (open && settingsPage.visibility != View.VISIBLE) settingsNavigator.open(null)
         homePage.visibility = if (open) View.GONE else View.VISIBLE
         settingsPage.visibility = if (open) View.VISIBLE else View.GONE
+        reservePanel?.refresh()
         setTitle(if (open) "Settings" else "NewEra")
         // Settings widgets are skipped while hidden; bring them up to date before they are seen.
         if (open && ::connectButton.isInitialized) renderAccessControls()
@@ -2147,6 +2160,11 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun beginConnect(explicit: Boolean) {
+        if (!BridgeService.alive && !com.headswap.desk.DriveReserve.allowed(this) && !wizardStep) {
+            if (explicit) reservePanel?.prompt()
+            showIdle()
+            return
+        }
         if (!visible || endingComputerAccess || phoneLaunchCommitted || PhonePairingService.active) return
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, prefs.accessMode)) {
             if (explicit) showBackendHandoff(prefs.accessMode)
@@ -2408,6 +2426,11 @@ open class DexSetupActivity : Activity() {
 
     private fun scanUsb(retryPermission: Boolean) {
         if (!visible || stopped || !armed || WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) return
+        if (!com.headswap.desk.DriveReserve.allowed(this)) {
+            cancelContinuation()
+            showIdle()
+            return
+        }
         if (prefs.useDesktopService && !DesktopAccess.isReady(this)) {
             cancelContinuation()
             showAccessSetup()

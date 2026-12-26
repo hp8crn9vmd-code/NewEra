@@ -62,8 +62,8 @@ object Actions {
 
     @Synchronized fun hasManualConnectionRequest() = manualRequest
     @Synchronized fun clearManualConnectionRequest() { manualRequest = false }
-    @Synchronized fun mayStart(ctx: Context): Boolean = CarLifeState.running || manualRequest ||
-        DexPrefs(ctx).autoConnectUsb && !autoConnect.stopped
+    @Synchronized fun mayStart(ctx: Context): Boolean = com.headswap.desk.DriveReserve.allowed(ctx) &&
+        (CarLifeState.running || manualRequest || DexPrefs(ctx).autoConnectUsb && !autoConnect.stopped)
 
     private const val USB_PERMISSION_TOKEN = "headswap.usb.permission.token"
 

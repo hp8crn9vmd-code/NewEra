@@ -86,6 +86,10 @@ object WirelessCarLife {
 
     /** Also used by the explicit notification action; never grants permissions itself. */
     fun startReady(context: Context, explicit: Boolean = true): Boolean {
+        if (!com.headswap.desk.DriveReserve.allowed(context)) {
+            CarLifeState.status = "Recharge Drive Reserve on your phone while parked"
+            return false
+        }
         if (!explicit && !Actions.mayStart(context)) return false
         val reason = unavailableReason(context)
         if (reason != null) {

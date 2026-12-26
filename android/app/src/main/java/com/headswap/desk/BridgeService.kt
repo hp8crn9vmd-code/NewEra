@@ -378,6 +378,12 @@ class BridgeService : Service() {
             }
             return
         }
+        if (session == null && host == null && !DriveReserve.allowed(this)) {
+            CarLifeState.status = "Recharge Drive Reserve on your phone while parked"
+            Actions.onUsbStartFailed(CarLifeState.status)
+            finish()
+            return
+        }
         // auto start via the car's Bluetooth: handled before the session check; with a running session only the flag is
         // needed
         if (session == null && com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(this)) {
