@@ -429,7 +429,12 @@ def activation(args, out):
                 return
             time.sleep(1.5)
 
+    print("the system:", *(f"{name}={shell('getprop ' + name)}" for name in ("ro.build.type", "ro.adb.secure", "service.adb.tcp.port", "persist.adb.tcp.port")))
+    shell("settings put global verifier_verify_adb_installs 0", check=False)
     adb("install", args.apk[0])
+    if int(shell("getprop ro.build.version.sdk")) >= 36:
+        # Android holds notifications back in the first two minutes after a start.
+        until(lambda: float(shell("cat /proc/uptime").split()[0]) > 210, 210)
     shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
     shell("settings put global adb_wifi_enabled 0; settings put global development_settings_enabled 0; locksettings set-pin 1234", check=False)
     wait_for_network()

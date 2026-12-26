@@ -70,6 +70,7 @@ public final class ManualAccessLauncher {
                 check(appUid.equals(Integer.toString(uid)), "NewEra didn't confirm its identity. Update NewEra and repeat the command.");
                 boolean newActivation = activate(uid, options, phoneRequestToken);
                 if (newActivation && openApp) {
+                    closeShade();
                     try {
                         String opened = run(5000, "am", "start", "--user", "current", "--display", "0", "-n", ManualAccessPolicy.ACTIVITY);
                         if (opened.contains("Error:") || opened.contains("Exception")) throw new IOException("Activity launch rejected");
@@ -313,6 +314,11 @@ public final class ManualAccessLauncher {
     }
 
     private static String[] bridge(java.util.List<String> arguments) { return arguments.toArray(new String[0]); }
+
+    /** The code is often typed in the open shade, and NewEra would come back unseen behind it. */
+    static void closeShade() {
+        try { run(5000, "cmd", "statusbar", "collapse"); } catch (Exception ignored) { }
+    }
 
     private static String run(long timeoutMs, String... command) throws Exception {
         return new String(readCommand(timeoutMs, COMMAND_LIMIT, false, command), StandardCharsets.UTF_8);

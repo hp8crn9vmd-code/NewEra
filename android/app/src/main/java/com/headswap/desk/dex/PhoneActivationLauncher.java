@@ -102,6 +102,7 @@ public final class PhoneActivationLauncher {
     private static String[] shell(List<String> arguments) { return arguments.toArray(new String[0]); }
 
     private static void openSetup() {
+        ManualAccessLauncher.closeShade();
         try { command(null, "am", "start", "--user", "current", "--display", "0", "-n", ManualAccessPolicy.ACTIVITY); }
         catch (Exception ignored) { }
     }

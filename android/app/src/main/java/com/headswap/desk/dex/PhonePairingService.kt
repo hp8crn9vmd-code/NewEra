@@ -6,6 +6,7 @@ import carlife.phone.session.Handshake
 import carlife.phone.session.ProtocolHandshake
 import carlife.phone.session.OutCmd
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -679,7 +680,9 @@ class PhonePairingService : Service() {
         codeGate?.cancel()
         waitingCode = false
         notifications.cancel(CODE_ID)
-        if (failure != null && !cancelled) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure)
+        if (failure != null && !cancelled) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
+            // Somebody who has just typed the code still looks at Android's page.
+            alert = !unattended && !inFront())
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -825,9 +828,11 @@ class PhonePairingService : Service() {
         }
         private fun openApp(context: Context) = PendingIntent.getActivity(context, 7,
             Intent(context, DexSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        private fun notifyResult(context: Context, text: String) {
+        private fun inFront(): Boolean = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState).importance <=
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        private fun notifyResult(context: Context, text: String, alert: Boolean = false) {
             createChannels(context)
-            context.getSystemService(NotificationManager::class.java).notify(RESULT_ID, Notification.Builder(context, PROGRESS_CHANNEL)
+            context.getSystemService(NotificationManager::class.java).notify(RESULT_ID, Notification.Builder(context, if (alert) CODE_CHANNEL else PROGRESS_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_headswap)
                 .setLargeIcon(BrandArtwork.bitmap(context.resources)).setContentTitle("NewEra")
                 .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))

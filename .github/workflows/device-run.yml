@@ -11,6 +11,10 @@ on:
         description: Android versions as a JSON list
         type: string
         required: true
+      target:
+        description: The kind of system. google_apis_playstore is locked like a phone in a shop
+        type: string
+        default: google_apis
       command:
         type: string
         required: true
@@ -41,7 +45,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ inputs.target }}
           arch: x86_64
           profile: pixel_6
           cores: 4

@@ -88,7 +88,12 @@ jobs:
             api: '["33", "35", "37.0"]'
             command: probes --apk apks/release.apk --tests apks/release-tests.apk
           - name: activation
-            api: '["33", "35", "37.0"]'
+            api: '["33", "35"]'
+            command: activation --apk apks/release.apk
+          # NewEra restores its access on Android 17 only where debugging asks for a key, as on every phone in a shop.
+          - name: activation
+            api: '["37.0"]'
+            target: google_apis_playstore
             command: activation --apk apks/release.apk
           - name: offer
             api: '["33", "35"]'
@@ -100,4 +105,5 @@ jobs:
     with:
       name: ${{ matrix.name }}
       api: ${{ matrix.api }}
+      target: ${{ matrix.target || 'google_apis' }}
       command: ${{ matrix.command }}
