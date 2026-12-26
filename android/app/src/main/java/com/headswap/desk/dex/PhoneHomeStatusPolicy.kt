@@ -9,7 +9,7 @@ import com.headswap.desk.link.car.CarLifeConnectionMode
  * It always agrees with the button below it, because both come from the same [Action].
  */
 internal object PhoneHomeStatusPolicy {
-    enum class Kind { CONNECTED, WORKING, PROBLEM, SETUP, NOTE, READY }
+    enum class Kind { CONNECTED, WORKING, PROBLEM, SETUP, TIME, NOTE, READY }
 
     /** Something the connection or the activation has to say right now. */
     data class Message(val heading: String, val detail: String)
@@ -24,8 +24,10 @@ internal object PhoneHomeStatusPolicy {
      * session, so a deliberate stop never reads as an error.
      */
     fun view(action: Action, failed: Boolean, stopped: Boolean, message: Message?, missing: List<Item>,
-        mode: CarLifeConnectionMode, automatic: Boolean): View = when {
+        mode: CarLifeConnectionMode, automatic: Boolean, offer: String? = null): View = when {
         action == Action.DISCONNECT -> View(Kind.CONNECTED, "Connected", message?.detail.orEmpty())
+        // Older than any failure of a connection: trying again could not help.
+        action == Action.ADD_TIME -> View(Kind.TIME, "No drive time left", offer ?: "A new connection needs some.")
         failed && !stopped -> of(Kind.PROBLEM, message) ?: View(Kind.PROBLEM, "Couldn't connect", "Tap Connect to try again.")
         action == Action.CANCEL -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Connecting…", "")
         action == Action.ACTIVATING -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Activating…", "")

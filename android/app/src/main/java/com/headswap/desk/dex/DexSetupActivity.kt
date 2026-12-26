@@ -40,6 +40,7 @@ import com.headswap.desk.aa.InterfaceSize
 import com.headswap.desk.aa.PictureQuality
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.OldData
+import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.component.DesktopComponentEntry
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.MainActivity
@@ -201,6 +202,8 @@ open class DexSetupActivity : Activity() {
         sw.isChecked = on
         autoConnectReverting = false
     }
+    private var reservePanel: ReservePanel? = null
+    private var reservePage: ReservePage? = null
     private lateinit var homePage: ScrollView
     private lateinit var settingsPage: ScrollView
     private lateinit var settingsNavigator: DesktopSettingsNavigator
@@ -283,6 +286,7 @@ open class DexSetupActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             if (!visible) return
+            reservePanel?.refresh()
             phoneIdle.refresh()
 
             if (activationStopPending || permissionAction != null) {
@@ -573,12 +577,14 @@ open class DexSetupActivity : Activity() {
         renderAccessControls()
         clusterPage.refreshChoices()
         phoneIdle.onStart()
+        reservePanel?.resume()
         renderAutoConnect()
     }
 
 
 
     override fun onPause() {
+        reservePanel?.pause()
         phoneIdle.onStop()
         super.onPause()
     }
@@ -773,6 +779,7 @@ open class DexSetupActivity : Activity() {
             when (homeAction) {
                 PhoneHomeActionPolicy.Action.DISCONNECT, PhoneHomeActionPolicy.Action.CANCEL -> stop()
                 PhoneHomeActionPolicy.Action.CONNECT -> beginConnect(explicit = true)
+                PhoneHomeActionPolicy.Action.ADD_TIME -> { reservePanel?.act(); requestRender() }
                 PhoneHomeActionPolicy.Action.FINISH_SETUP -> openRequiredSetup()
                 // With nothing left to do by hand, one tap is enough.
                 PhoneHomeActionPolicy.Action.ACTIVATE -> if (prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
@@ -786,6 +793,14 @@ open class DexSetupActivity : Activity() {
             if (PhoneCurtain.current?.show(true) != true) phoneIdle.showNow(manualCurtain = true)
         }
         phoneScreenHint = ui.text(connection, "", 13f)
+
+        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, home,
+            parked = {
+                homePage.visibility == View.VISIBLE && !setupRemaining && !CarLifeState.running && !DexState.running && !BridgeService.alive &&
+                    !PhonePairingService.active && !phoneLaunchCommitted && !monitorBridge
+            },
+            mainButton = { homeAction == PhoneHomeActionPolicy.Action.ADD_TIME },
+            timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() })
 
         // One line each, and only while there is something to do. The next step itself is the button above.
         notices = ui.card(home)
@@ -832,6 +847,7 @@ open class DexSetupActivity : Activity() {
         }
         // Only a head unit that asked for a PIN has something to forget.
         forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time", R.drawable.ic_close) { confirmForgetPairing() }
+        reservePanel?.attachBanner(home)
     }
 
     private fun confirmForgetPairing() {
@@ -852,6 +868,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildAppSettings() {
+        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive time", "", R.drawable.ic_clock)) { renderAccessControls() }
         updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh)) { renderAccessControls() }
         helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_heart),
             fix = ::fix, open = ::openPage, setup = {
@@ -869,6 +886,7 @@ open class DexSetupActivity : Activity() {
 
     private fun healthFacts() = HealthCheckPolicy.Facts(
         activated = DesktopAccess.activationSetupComplete(this),
+        noDriveTime = !DriveReserve.allowed(this),
         notifications = PhonePairingService.notificationBlock(this, needsCode = true) == null,
         usbDebuggingMissing = DesktopUsbDebugging.required(this) && DesktopUsbDebugging.state(this) == DesktopUsbDebuggingPolicy.State.DISABLED,
         wirelessNotSetUp = WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI && !WirelessCarLife.hasConfiguredCar(this),
@@ -885,6 +903,7 @@ open class DexSetupActivity : Activity() {
     private fun fix(item: HealthCheckPolicy.Item) {
         when (item) {
             HealthCheckPolicy.Item.ACTIVATION -> openPage("activation")
+            HealthCheckPolicy.Item.DRIVE_TIME -> openSettings(false)
             HealthCheckPolicy.Item.NOTIFICATIONS, HealthCheckPolicy.Item.USB_DEBUGGING -> openPage("permissions")
             HealthCheckPolicy.Item.WIRELESS_SETUP, HealthCheckPolicy.Item.WIRELESS_PERMISSION -> startActivity(Intent(this, WirelessSetupActivity::class.java))
             HealthCheckPolicy.Item.SOUND, HealthCheckPolicy.Item.SOUND_NEXT_TIME -> openPage("audio")
@@ -1103,6 +1122,7 @@ open class DexSetupActivity : Activity() {
         if (open && settingsPage.visibility != View.VISIBLE) settingsNavigator.open(null)
         homePage.visibility = if (open) View.GONE else View.VISIBLE
         settingsPage.visibility = if (open) View.VISIBLE else View.GONE
+        reservePanel?.refresh()
         setTitle(if (open) "Settings" else "NewEra")
         // Settings widgets are skipped while hidden; bring them up to date before they are seen.
         if (open && ::connectButton.isInitialized) renderAccessControls()
@@ -1907,6 +1927,7 @@ open class DexSetupActivity : Activity() {
         val available = com.headswap.desk.update.Updater.available(this)
         settingsNavigator.summary("updates", if (available != null) "Version ${available.version} is available" else "Version ${BuildConfig.VERSION_NAME}")
         updatesPage.render(locked = accessChoiceLocked())
+        reservePage?.let { settingsNavigator.summary("reserve", it.render()) }
         helpPage.render { HealthCheckPolicy.check(healthFacts()) }
     }
 
@@ -2076,8 +2097,9 @@ open class DexSetupActivity : Activity() {
         connectionButtonState = state
         val activationBusy = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
         homeAction = PhoneHomeActionPolicy.action(state, activationBusy,
-            DesktopAccess.activationSetupComplete(this), setupRemaining)
-        connectButton.updateText(homeAction.label)
+            DesktopAccess.activationSetupComplete(this), setupRemaining, DriveReserve.allowed(this) || reservePanel == null)
+        val offer = reservePanel?.offer?.takeIf { homeAction == PhoneHomeActionPolicy.Action.ADD_TIME }
+        connectButton.updateText(offer?.label ?: homeAction.label)
         val fill = when (homeAction) {
             PhoneHomeActionPolicy.Action.DISCONNECT -> NewEraPalette.dangerFill
             PhoneHomeActionPolicy.Action.CANCEL -> NewEraPalette.surfaceRaised
@@ -2090,19 +2112,20 @@ open class DexSetupActivity : Activity() {
         val failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED
         val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage,
             if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) setupMissing() else emptyList(),
-            WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb)
+            WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb, offer?.detail)
         when (shown.kind) {
             PhoneHomeStatusPolicy.Kind.CONNECTED -> R.drawable.ic_check to DesktopSetupViews.Tone.SUCCESS
             PhoneHomeStatusPolicy.Kind.WORKING -> R.drawable.ic_car to DesktopSetupViews.Tone.PROGRESS
             PhoneHomeStatusPolicy.Kind.PROBLEM -> R.drawable.ic_alert to DesktopSetupViews.Tone.ATTENTION
             PhoneHomeStatusPolicy.Kind.SETUP -> R.drawable.ic_power to DesktopSetupViews.Tone.WARNING
+            PhoneHomeStatusPolicy.Kind.TIME -> R.drawable.ic_clock to DesktopSetupViews.Tone.WARNING
             PhoneHomeStatusPolicy.Kind.NOTE, PhoneHomeStatusPolicy.Kind.READY -> R.drawable.ic_car to DesktopSetupViews.Tone.PROGRESS
         }.let { (icon, tone) -> homeStatus.show(icon, tone, shown.heading, shown.detail, shown.kind == PhoneHomeStatusPolicy.Kind.WORKING) }
         val logVisibility = if (shown.offersLog) View.VISIBLE else View.GONE
         if (statusLogButton.visibility != logVisibility) statusLogButton.visibility = logVisibility
-        connectButton.isEnabled = homeAction.enabled && !phoneLaunchCommitted && !PhonePairingService.active &&
+        connectButton.isEnabled = homeAction.enabled && offer?.act != com.headswap.desk.reserve.ReserveOfferPolicy.Act.WAIT && !phoneLaunchCommitted && !PhonePairingService.active &&
             (homeAction.stopsSession || !accessChoiceLocked())
-        connectButton.contentDescription = homeAction.label
+        connectButton.contentDescription = connectButton.text
         connectButton.tooltipText = null
     }
 
@@ -2148,6 +2171,8 @@ open class DexSetupActivity : Activity() {
 
     private fun beginConnect(explicit: Boolean) {
         if (!visible || endingComputerAccess || phoneLaunchCommitted || PhonePairingService.active) return
+        // The last minute may have run out since the button was drawn; the page then offers more.
+        if (!BridgeService.alive && !wizardStep && !DriveReserve.allowed(this)) { showIdle(); return }
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, prefs.accessMode)) {
             if (explicit) showBackendHandoff(prefs.accessMode)
             else showState("End the previous activation", "Tap “End access” under Settings → Activation. Then open NewEra again to connect with ${accessLabel(prefs.accessMode)}.")
@@ -2408,6 +2433,11 @@ open class DexSetupActivity : Activity() {
 
     private fun scanUsb(retryPermission: Boolean) {
         if (!visible || stopped || !armed || WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) return
+        if (!DriveReserve.allowed(this)) {
+            cancelContinuation()
+            showIdle()
+            return
+        }
         if (prefs.useDesktopService && !DesktopAccess.isReady(this)) {
             cancelContinuation()
             showAccessSetup()

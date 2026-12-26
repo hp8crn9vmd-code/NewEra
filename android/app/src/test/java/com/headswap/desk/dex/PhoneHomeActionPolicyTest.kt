@@ -15,6 +15,9 @@ class PhoneHomeActionPolicyTest {
         assertEquals(Action.FINISH_SETUP, PhoneHomeActionPolicy.action(State.IDLE, false, false, true))
         assertEquals(Action.ACTIVATE, PhoneHomeActionPolicy.action(State.IDLE, false, false, false))
         assertEquals(Action.CONNECT, PhoneHomeActionPolicy.action(State.IDLE, false, true, true))
+        assertEquals(Action.ADD_TIME, PhoneHomeActionPolicy.action(State.IDLE, false, true, false, driveTime = false))
+        assertEquals("activation comes first", Action.ACTIVATE, PhoneHomeActionPolicy.action(State.IDLE, false, false, false, driveTime = false))
+        assertEquals("a running trip can be ended", Action.DISCONNECT, PhoneHomeActionPolicy.action(State.CONNECTED, false, true, false, driveTime = false))
         assertFalse(Action.ACTIVATING.enabled)
         assertTrue(Action.DISCONNECT.stopsSession)
     }

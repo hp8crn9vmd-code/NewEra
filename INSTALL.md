@@ -95,6 +95,10 @@ In a macOS or Linux terminal, keep the single quotes.
 
 If the connection drops earlier and the log shows a USB read or write error, check that the cable supports data and try another USB port. The Private HU timer only explains the normal end of its own test session.
 
+## Drive time
+
+A connection needs drive time. The home page shows how much is left. Tap **Add drive time**, allow ads once and watch a video while parked: it adds 6 hours, up to 30. If there is no video, NewEra offers 6 free hours once a day when less than 6 are left. Ads can be turned off under **Settings → Drive time**; the hours you have stay.
+
 ## Settings and updates
 
 The home screen shows one state with one button, the car screen and the connection. Everything else is under the gear. Each row of the settings says how it is set now.
