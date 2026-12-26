@@ -8,6 +8,8 @@ internal object IndependentRecoveryPolicy {
     data class Record(val boot: Int, val port: Int, val owned: Boolean, val daemon: Daemon?, val phase: Phase)
     data class Device(val runtime: String, val persistent: String, val listenAddresses: String, val daemon: Daemon)
     data class Selection(val port: Int, val startListener: Boolean)
+    /** This phone's debugging belongs to something else, and nothing was changed. The activation goes on without the restoration. */
+    class Unavailable(message: String) : IllegalStateException(message)
 
     fun requested(sdk: Int, delegated: Boolean, desktopMode: Int, enabled: Boolean): Boolean =
         sdk >= 37 && delegated && desktopMode != DesktopModePolicy.SAMSUNG_DEX && enabled
@@ -15,7 +17,7 @@ internal object IndependentRecoveryPolicy {
     private fun port(value: String): Int {
         if (value.isEmpty() || value == "0" || value == "-1") return 0
         return value.toIntOrNull()?.takeIf { it in 1..65535 }
-            ?: error("Unknown TCP debugging configuration. Setting not changed.")
+            ?: throw Unavailable("Unknown TCP debugging configuration. Setting not changed.")
     }
 
     fun effectivePort(device: Device): Int = port(device.runtime.ifEmpty { device.persistent })
@@ -30,13 +32,11 @@ internal object IndependentRecoveryPolicy {
     }
 
     fun select(device: Device): Selection {
-        check(device.listenAddresses.isEmpty()) { "A different debugging address configuration was found. NewEra won't change it." }
+        if (device.listenAddresses.isNotEmpty()) throw Unavailable("A different debugging address configuration was found. NewEra won't change it.")
         val existing = effectivePort(device)
         if (existing > 0) return Selection(existing, false)
         // A disabled runtime override must not overwrite a persistent owner's configuration.
-        check(port(device.persistent) == 0 && device.listenAddresses.isEmpty()) {
-            "A different network debugging configuration was found. NewEra won't change it."
-        }
+        if (port(device.persistent) != 0) throw Unavailable("A different network debugging configuration was found. NewEra won't change it.")
         return Selection(PORT, true)
     }
 

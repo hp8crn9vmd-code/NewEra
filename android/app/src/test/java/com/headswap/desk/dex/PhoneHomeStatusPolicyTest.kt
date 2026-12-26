@@ -63,4 +63,12 @@ class PhoneHomeStatusPolicyTest {
         assertEquals(failed.heading, view(Action.ACTIVATE, message = failed).heading)
         assertEquals("Activation needed", view(Action.ACTIVATE).heading)
     }
+
+    @Test fun onlyARecentFailureOfTheActivationIsStillNews() {
+        assertTrue(PhoneHomeStatusPolicy.recent(1_000, 1_000))
+        assertTrue(PhoneHomeStatusPolicy.recent(1_000, 600_999))
+        assertFalse(PhoneHomeStatusPolicy.recent(1_000, 601_000))
+        assertFalse("the phone has restarted since", PhoneHomeStatusPolicy.recent(9_000_000, 60_000))
+        assertFalse("no attempt", PhoneHomeStatusPolicy.recent(0, 60_000))
+    }
 }

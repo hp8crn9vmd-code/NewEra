@@ -71,6 +71,8 @@ open class DexSetupActivity : Activity() {
     private lateinit var homeStatus: DesktopSetupViews.Status
     /** What the connection or the activation has to say; null while there is nothing but the usual next step. */
     private var stateMessage: PhoneHomeStatusPolicy.Message? = null
+    /** Why the last activation did not work. It stays on the home page until the next one. */
+    private var activationProblem: PhoneHomeStatusPolicy.Message? = null
     private lateinit var statusLogButton: Button
     private lateinit var notices: DesktopSetupViews.Card
     private lateinit var setupNotice: DesktopSetupViews.Row
@@ -641,6 +643,7 @@ open class DexSetupActivity : Activity() {
         }
         fun page(content: LinearLayout): ScrollView = ScrollView(this).apply {
             isFillViewport = true
+            defaultFocusHighlightEnabled = false // Android would shade the whole page after a key press.
             content.isFocusableInTouchMode = true
             addView(ui.readableWidth(content))
             frame.addView(this, FrameLayout.LayoutParams(-1, -1))
@@ -1671,6 +1674,7 @@ open class DexSetupActivity : Activity() {
             return true
         }
         val attempt = PhonePairingService.snapshot
+        activationProblem = null
         if (PhonePairingService.active) {
             phoneLaunchCommitted = attempt.phase == PhonePairingService.Phase.DISPATCHED
             showState("Activation on the phone", attempt.message, busy = true)
@@ -1721,6 +1725,7 @@ open class DexSetupActivity : Activity() {
             return false
         }
         if (attempt.phase == PhonePairingService.Phase.FAILED || attempt.phase == PhonePairingService.Phase.CANCELLED) {
+            if (attempt.phase == PhonePairingService.Phase.FAILED) activationProblem = notCompleted(attempt.message)
             val key = "service:${attempt.attempt}:${attempt.phase}:${attempt.message}"
             if (force || phoneStatusSeen != key) {
                 phoneStatusSeen = key
@@ -1740,6 +1745,8 @@ open class DexSetupActivity : Activity() {
             }
             return false
         }
+        if (status.phase == PhoneActivationStatus.Phase.FAILED &&
+            PhoneHomeStatusPolicy.recent(status.startedElapsedMs, SystemClock.elapsedRealtime())) activationProblem = notCompleted(status.message)
         val key = "${status.phase}:${status.startedElapsedMs}:${status.message}"
         when (status.phase) {
             PhoneActivationStatus.Phase.PENDING -> {
@@ -1751,7 +1758,7 @@ open class DexSetupActivity : Activity() {
                 phoneStatusSeen = key
                 phoneLaunchCommitted = false
                 cancelContinuation()
-                showState("Activation not completed", status.message)
+                show(notCompleted(status.message), busy = false)
                 return true
             }
             PhoneActivationStatus.Phase.READY, PhoneActivationStatus.Phase.IDLE -> {
@@ -1760,6 +1767,8 @@ open class DexSetupActivity : Activity() {
         }
         return false
     }
+
+    private fun notCompleted(reason: String) = PhoneHomeStatusPolicy.Message("Activation not completed", reason)
 
     private fun showShizukuSetup(status: DexPrivilegeAccess.Status, denied: Boolean = false) {
         setup.visibility = View.GONE
@@ -1834,7 +1843,8 @@ open class DexSetupActivity : Activity() {
         else -> DesktopSetupViews.Tone.WARNING
     }
 
-    private fun recoveryExplanation(status: DesktopActivationUiPolicy.Status): String = when (status.recovery) {
+    private fun recoveryExplanation(status: DesktopActivationUiPolicy.Status): String = if (restorationToAllow())
+        "Without Wi-Fi, the car screen may not come back after the cable is unplugged." else when (status.recovery) {
         DesktopActivationUiPolicy.Recovery.NEEDS_SETUP -> "Restoring the car screen after a disconnect is not set up yet. Activate again to check it."
         DesktopActivationUiPolicy.Recovery.UNVERIFIED -> "The next connection will show whether the car screen comes back by itself."
         DesktopActivationUiPolicy.Recovery.NOT_REQUIRED, DesktopActivationUiPolicy.Recovery.READY -> ""
@@ -2167,7 +2177,8 @@ open class DexSetupActivity : Activity() {
             with(ui) { connectButton.setEmphasis(DesktopSetupViews.Emphasis.PRIMARY, fill) }
         }
         val failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED
-        val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage,
+        val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage ?: activationProblem.takeIf {
+                homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP || homeAction == PhoneHomeActionPolicy.Action.ACTIVATE },
             if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) setupMissing() else emptyList(),
             WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb, offer?.detail)
         when (shown.kind) {

@@ -336,8 +336,15 @@ def pairing(screen):
     # Up to Android 14 the page opens only after the settings themselves have been opened once.
     shell("am start -W -a android.settings.SETTINGS", check=False)
     time.sleep(3)
-    print("    " + shell("am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS", check=False).replace("\n", " "))
-    time.sleep(3)
+    for _ in range(5):  # The page stays switched off until the settings have noticed the change above.
+        opened = shell("am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS", check=False)
+        print("    " + opened.replace("\n", " "))
+        time.sleep(3)
+        if "Disabled" not in opened:
+            break
+        shell("settings put global development_settings_enabled 0; settings put global development_settings_enabled 1", check=False)
+        shell("am start -W -a android.settings.SETTINGS", check=False)
+        time.sleep(4)
     for _ in range(12):
         if any(node[0] == "Wireless debugging" for node in screen.nodes()):
             break
@@ -499,13 +506,31 @@ def activation(args, out):
     screen.show("the-code")
     shell("cmd statusbar expand-notifications")
     time.sleep(2)
-    screen.show("shade")
+    if not any(node[0].lower() == "type the code" for node in screen.show("shade")):
+        # Below other notifications this one is folded. A tap brings it up again over the window, which has to stay open.
+        screen.tap(r"^Enter the 6 digits$", wait=5)
+        for name in ("up-again-1", "up-again-2"):
+            time.sleep(1)
+            screen.shoot(name)
+        step("A tap on the folded notification keeps the window with the code open", any(node[0] == code for node in screen.nodes()))
+        shell("cmd statusbar expand-notifications")
+        time.sleep(2)
+        labels = screen.nodes()
+        folded = next((index for index, node in enumerate(labels) if node[0] == "Enter the 6 digits"), len(labels))
+        arrow = next((node for node in labels[folded:folded + 6] if node[0] == "Expand"), None)
+        if arrow:
+            shell(f"input tap {arrow[1]} {arrow[2]}")
+            time.sleep(1)
     step("The shade offers the place to type", screen.tap(r"^(?i:Type the code)$", wait=8))
     time.sleep(1)
     shell(f"input text {code or '000000'}")
     screen.show("typed")
     shell("input keyevent KEYCODE_ENTER")
-    took = until(lambda: any("Allow everything?" == node[0] for node in screen.nodes()), 100)
+    # Reading the screen would take away what NewEra needs for a moment, so its own words tell when it is done.
+    took = until(lambda: re.search(r"ACTIVATION (ready|failed)|phase=FAILED", shell("logcat -d -s NewEra:*", check=False)), 100)
+    if took is not None:
+        time.sleep(4)
+        took = until(lambda: any("Allow everything?" == node[0] for node in screen.nodes()), 20)
     screen.show("activated")
     step("Activated, NewEra is back and offers the rest", took is not None and PACKAGE in front(), f"after {took} s, {front()}")
     screen.tap(r"^Allow all$", wait=5)
@@ -530,7 +555,7 @@ def activation(args, out):
     log = shell("logcat -d -s NewEra:* AndroidRuntime:E", check=False)
     (out / "activation.txt").write_text(log)
     print("\n".join(line[:260] for line in log.splitlines() if not re.search(r"\bat [\w.$]+\(", line))[-9000:])
-    return 0 if all(steps) and len(steps) == 10 else 1
+    return 0 if all(steps) and len(steps) >= 10 else 1
 
 
 def main():

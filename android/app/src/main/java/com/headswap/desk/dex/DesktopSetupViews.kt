@@ -178,6 +178,7 @@ internal class DesktopSetupViews(private val context: Context) {
         return ScrollView(context).apply {
             setBackgroundColor(NewEraPalette.background)
             isFillViewport = true
+            defaultFocusHighlightEnabled = false // Android would shade the whole page after a key press.
             addView(readableWidth(content))
             setOnApplyWindowInsetsListener { view, insets ->
                 val safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() or

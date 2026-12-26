@@ -189,6 +189,9 @@ class PhonePairingService : Service() {
                 }
                 if (worker == null) stopSelf()
             }
+            // By then the shade is closed, and the notification comes up over Android's window again.
+            BRING_UP -> if (worker == null) stopSelf()
+                else main.postDelayed({ postAttempt { presentCode(asked = true, again = true) } }, 700)
             CANCEL -> {
                 if (worker == null) stopSelf()
                 else cancelAttempt(intent.getStringExtra(TOKEN))
@@ -643,8 +646,9 @@ class PhonePairingService : Service() {
             .setLargeIcon(BrandArtwork.bitmap(resources))
             .setContentTitle(title)
             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
-            // Any other page would close Android's window, and its code with it.
-            .setContentIntent(settings.takeUnless { windowOpen }).setOngoing(true).setOnlyAlertOnce(!alert)
+            // Any other page would close Android's window, and its code with it. Below other notifications this one is folded:
+            // a tap then brings it up again, with the place to type.
+            .setContentIntent(if (windowOpen) serviceAction(BRING_UP, 3, false) else settings).setOngoing(true).setOnlyAlertOnce(!alert)
             // Android folds notifications of one app together, and the place to type disappears. A group of its own prevents it.
             .setGroup(CODE_CHANNEL)
             .setVisibility(Notification.VISIBILITY_SECRET)
@@ -733,6 +737,7 @@ class PhonePairingService : Service() {
 
         private const val START = "com.headswap.desk.activation.START"
         private const val REPLY = "com.headswap.desk.activation.REPLY"
+        private const val BRING_UP = "com.headswap.desk.activation.BRING_UP"
         private const val CANCEL = "com.headswap.desk.activation.CANCEL"
         private const val FORCE_PAIR = "force_pair"
         private const val IN_APP_ONLY = "in_app_only"
