@@ -81,8 +81,8 @@ internal object PhonePairingUiProbe {
             test.runOnMainSync {
                 PhonePairingService::class.java.getDeclaredMethod("finish", String::class.java).apply { isAccessible = true }
                     .invoke(firstService, null)
-                PhonePairingService::class.java.getDeclaredMethod("update", String::class.java).apply { isAccessible = true }
-                    .invoke(firstService, "stale instance A")
+                PhonePairingService::class.java.getDeclaredMethod("update", String::class.java, PhonePairingService.Phase::class.java)
+                    .apply { isAccessible = true }.invoke(firstService, "stale instance A", PhonePairingService.Phase.CHECKING)
             }
             SystemClock.sleep(500)
             check(PhonePairingService.active) { "Old cancel stopped the new attempt" }

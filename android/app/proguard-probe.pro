@@ -2,4 +2,7 @@
 -keep class kotlin.** { *; }
 -keep class kotlinx.coroutines.** { *; }
 -keep class androidx.startup.AppInitializer { *; }
--keep class com.unity3d.mediation.LevelPlayInitRequest* { *; }
+-keep class androidx.work.WorkManager { *; }
+-keep class androidx.work.Operation { *; }
+-keep class com.unity3d.mediation.LevelPlay* { *; }
+-keep class com.unity3d.mediation.rewarded.LevelPlay* { *; }

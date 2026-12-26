@@ -438,12 +438,16 @@ def activation(args, out):
     screen.show("developer-options-are-off")
     screen.tap(r"^Open About phone$")
     time.sleep(3)
-    row = next((node for node in screen.show("about-phone") if node[0] == "Build number"), None)
-    if step("About phone shows the Build number without a search", row):
-        shell(f"for i in 1 2 3 4 5 6 7; do input tap {row[1]} {row[2]}; done")
-        time.sleep(2)
-        screen.show("after-seven-taps")
-        shell("input text 1234; input keyevent KEYCODE_ENTER")
+    (out / "about-phone.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    # The running clock on this page keeps uiautomator from reading it. The build number is the last row, and it is only
+    # there without scrolling because NewEra opened the page at it.
+    width, height = map(int, re.search(r"(\d+)x(\d+)", shell("wm size")).groups())
+    shell(f"for i in 1 2 3 4 5 6 7; do input tap {width // 3} {int(height * 0.92)}; done")
+    time.sleep(2)
+    screen.show("after-seven-taps")
+    shell("input text 1234; input keyevent KEYCODE_ENTER")
+    if not step("About phone opened at the build number", until(lambda: shell("settings get global development_settings_enabled") == "1", 10)):
+        return 1
     # From here on nobody touches the phone until the page with the switch is open.
     took = until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()) and "ettings" in front(), 30)
     allow_what_android_asks()
