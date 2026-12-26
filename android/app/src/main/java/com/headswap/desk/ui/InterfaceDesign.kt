@@ -1,19 +1,31 @@
 package com.headswap.desk.ui
 
+import com.newera.launcher.core.Contrast
 import com.newera.launcher.core.Palette
 
 /** Shared, testable visual rules. No Android dependencies, so CI can verify the geometry. */
 internal object InterfaceDesign {
-    // The car's desktop is always dark. Its colors are those of the launcher.
+    // The phone, Android Desktop and the launcher have the same colors.
     val BACKGROUND = Palette.DARK.bg
     val SURFACE = Palette.DARK.surface
-    val OUTLINE = Palette.DARK.line
+    val SURFACE_RAISED = Palette.DARK.surfaceHigh
+    val OUTLINE = Palette.DARK.outline
     val TEXT = Palette.DARK.text
     val MUTED = Palette.DARK.textMuted
-    /** For one mark at a time, never for text. */
     val ACCENT = Palette.DARK.accent
-    /** A square with slightly soft corners, everywhere. */
-    const val RADIUS_DP = 6
+    // What a state means. These never decorate.
+    val SUCCESS = 0xff7ad6ae.toInt()
+    val WARNING = 0xfff4cb85.toInt()
+    val DANGER = 0xffffaba5.toInt()
+    val DANGER_FILL = 0xffa82c34.toInt()
+    /** The corner of buttons and messages; cards are rounder. */
+    const val RADIUS_DP = 15
+    const val CARD_RADIUS_DP = 22
+
+    /** The readable one of a dark and a white ink for a filled button. */
+    fun foreground(fill: Int): Int =
+        if (Contrast.ratio(Palette.DARK.onAccent, fill) >= Contrast.ratio(-1, fill)) Palette.DARK.onAccent else -1
+
     const val PHONE_TARGET_DP = 48
     const val CAR_TARGET_DP = 76
 

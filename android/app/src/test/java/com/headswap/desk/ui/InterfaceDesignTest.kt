@@ -1,9 +1,23 @@
 package com.headswap.desk.ui
 
+import com.newera.launcher.core.Contrast
 import org.junit.Assert.*
 import org.junit.Test
 
 class InterfaceDesignTest {
+    @Test fun buttonsAreReadable() {
+        for (fill in listOf(InterfaceDesign.ACCENT, InterfaceDesign.DANGER_FILL, InterfaceDesign.SURFACE_RAISED))
+            assertTrue(Integer.toHexString(fill), Contrast.ratio(fill, InterfaceDesign.foreground(fill)) >= Contrast.AA_TEXT)
+        assertEquals("White on red", -1, InterfaceDesign.foreground(InterfaceDesign.DANGER_FILL))
+    }
+
+    @Test fun statesAreReadableOnEverySurface() {
+        for (color in listOf(InterfaceDesign.TEXT, InterfaceDesign.MUTED, InterfaceDesign.ACCENT,
+            InterfaceDesign.SUCCESS, InterfaceDesign.WARNING, InterfaceDesign.DANGER))
+            for (surface in listOf(InterfaceDesign.BACKGROUND, InterfaceDesign.SURFACE, InterfaceDesign.SURFACE_RAISED))
+                assertTrue(Integer.toHexString(color), Contrast.ratio(color, surface) >= Contrast.AA_TEXT)
+    }
+
     @Test fun standardCarRailMeetsTarget() {
         assertEquals(InterfaceDesign.Rail(76, 76), InterfaceDesign.carRail(480, 800, 76))
         assertEquals(InterfaceDesign.Rail(76, 76), InterfaceDesign.carRail(800, 480, 76))

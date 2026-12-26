@@ -32,7 +32,7 @@ fun Context.dp(v: Number): Int = (v.toFloat() * resources.displayMetrics.density
 
 fun Context.clr(id: Int): Int = getColor(AppTheme.res(id))
 
-fun Context.sans(weight: Int = 400): Typeface = Typeface.create(resources.getFont(R.font.golos), weight, false)
+fun Context.sans(weight: Int = 400): Typeface = Typeface.create(resources.getFont(com.newera.launcher.R.font.nl_text), weight, false)
 
 fun Context.mono(): Typeface = resources.getFont(R.font.jetbrains_mono)
 

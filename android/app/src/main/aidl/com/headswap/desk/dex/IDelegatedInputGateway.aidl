@@ -19,4 +19,6 @@ interface IDelegatedInputGateway {
     IVdmDesktopSession openVdmSession(IBinder producerLifetime, IBinder parentToken);
     /** Protocol 20: ends the app in front on a registered child. Its package, or null if nothing was closed. */
     @nullable String closeChildApp(int displayId, IBinder token);
+    /** Protocol 21: the task in front on a registered child, see FrontTask. Empty if there is none, null if unknown. */
+    @nullable String[] childFront(int displayId, IBinder token);
 }

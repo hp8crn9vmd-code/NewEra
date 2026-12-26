@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.ui.InterfaceDesign
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
@@ -104,7 +105,7 @@ class DriveDeckFullscreenActivity : Activity() {
         val entry = packageManager.queryIntentActivities(launch, 0).firstOrNull {
             val info = it.activityInfo
             info.name == component.className && info.packageName == component.packageName &&
-                info.exported && info.enabled && info.applicationInfo.enabled &&
+                info.canBeStarted() &&
                 (info.permission == null || checkSelfPermission(info.permission) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         } ?: run { goHome(); return }
         target = component
@@ -183,7 +184,7 @@ class DriveDeckFullscreenActivity : Activity() {
         setImageResource(icon)
         val circle = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(0xD93A3A3A.toInt())
+            setColor(0xD9212932.toInt())
             setStroke(dp(1), 0x66FFFFFF)
         }
         val visualInset = ((overlayDiameter() - dp(48)) / 2).coerceAtLeast(0)

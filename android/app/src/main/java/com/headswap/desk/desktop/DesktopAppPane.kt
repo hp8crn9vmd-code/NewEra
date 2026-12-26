@@ -15,6 +15,8 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
+import com.headswap.desk.dex.FrontTask
+import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.embed.FullscreenSlotBusyException
 import com.headswap.desk.embed.GuidancePaneVisibility
@@ -40,6 +42,7 @@ internal class DesktopAppPane(
     private val motionQueue = com.headswap.desk.shared.MotionDispatchBuffer(work)
     private val inputTiming = com.headswap.desk.dex.DesktopInputDiagnostics("child-pane")
     private val uid = Process.myUid()
+    private val handover = AppHandover()
     @Volatile private var current: Output? = null
     private var wanted: DesktopAppCatalog.Entry? = null
     private var fromPanel = false
@@ -316,11 +319,7 @@ internal class DesktopAppPane(
                         main.post { if (!output.retired && request == serial) onOpened() }
                         return@execute
                     }
-                    try { openOnDashboard(output, entry, serial, dashboard, newWindow = false) }
-                    catch (error: Exception) {
-                        Log.w(TAG, "Opening ${entry.key} the other way", error)
-                        openOnDashboard(output, entry, serial, dashboard, newWindow = true)
-                    }
+                    open(output, Attempt(entry, serial, dashboard, front(output)))
                     return@execute
                 }
                 if (publicLaunch) {
@@ -336,15 +335,17 @@ internal class DesktopAppPane(
                 val target = ComponentName(entry.packageName, entry.className)
                 val info = pm.getActivityInfo(target, 0)
                 val permission = info.permission
-                check(info.enabled && info.exported && info.applicationInfo.enabled &&
+                check(info.canBeStarted() &&
                     (permission == null || pm.checkPermission(permission, activity.packageName) == PackageManager.PERMISSION_GRANTED))
                 val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(entry.packageName)
                 check(pm.queryIntentActivities(intent, 0).any { it.activityInfo?.name == entry.className })
                 configure(output, parent, entry.packageName, width, height)
                 if (request != serial || output.retired) return@execute
-                EmbeddedSessionRegistry.launch(uid, output.handle, entry.packageName, entry.className)
-                output.appPackage = entry.packageName
-                main.post { if (!output.retired && request == serial) onOpened() }
+                if (fullscreenDriveDeck) {
+                    EmbeddedSessionRegistry.launch(uid, output.handle, entry.packageName, entry.className)
+                    output.appPackage = entry.packageName
+                    main.post { if (!output.retired && request == serial) onOpened() }
+                } else open(output, Attempt(entry, serial, null, front(output)))
             } catch (error: Exception) {
                 if (fullscreenDriveDeck && error is FullscreenSlotBusyException && retry < 10) {
                     main.postDelayed({
@@ -353,57 +354,102 @@ internal class DesktopAppPane(
                     return@execute
                 }
                 if (notificationTicket != null) Log.w(TAG, "Notification launch failed: ${error.javaClass.simpleName}")
-                else Log.w(TAG, "Cannot open ${entry.key} on the owned desktop", error)
+                else report(entry, "refused", error)
                 main.post {
                     if (!output.retired && request == serial) {
                         if (fullscreenDriveDeck) { wanted = null; request++ } else home()
-                        onError("“${entry.label}” could not be opened on the car screen.")
+                        onError("“${entry.label}” $NOT_OPENED")
                     }
                 }
             }
         }
     }
 
-    private fun openOnDashboard(output: Output, entry: DesktopAppCatalog.Entry, serial: Long,
-        dashboard: DashboardLaunch, newWindow: Boolean) {
+    /** One tap on an app. [before]: what was in front in this window when it was made. */
+    private inner class Attempt(val entry: DesktopAppCatalog.Entry, val serial: Long, val dashboard: DashboardLaunch?,
+        val before: FrontTask?) {
         val target = ComponentName(entry.packageName, entry.className)
-        output.dashboardTarget = null
-        EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle, dashboard.provider, target, newWindow) {
-            !output.retired && request == serial && dashboard.current()
+        fun current(output: Output) = !output.retired && request == serial && dashboard?.current?.invoke() != false
+    }
+
+    private fun front(output: Output): FrontTask? =
+        runCatching { EmbeddedSessionRegistry.front(output.handle) }.getOrNull()
+
+    private fun state(output: Output, entry: DesktopAppCatalog.Entry): Int? =
+        runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
+
+    private fun open(output: Output, attempt: Attempt) {
+        try { start(output, attempt, newWindow = false) }
+        catch (error: Exception) {
+            if (!attempt.current(output)) throw error
+            report(attempt.entry, "first way refused", error)
+            start(output, attempt, newWindow = true)
         }
-        output.appPackage = entry.packageName
-        awaitApp(output, entry, serial, dashboard, newWindow, SystemClock.elapsedRealtime())
+    }
+
+    private fun start(output: Output, attempt: Attempt, newWindow: Boolean) {
+        val current = { attempt.current(output) }
+        output.dashboardTarget = null
+        when {
+            attempt.dashboard != null -> EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle,
+                attempt.dashboard.provider, attempt.target, newWindow, current)
+            newWindow -> EmbeddedSessionRegistry.launchInNewTask(activity, output.handle, attempt.target, current)
+            else -> EmbeddedSessionRegistry.launch(uid, output.handle, attempt.entry.packageName, attempt.entry.className)
+        }
+        output.appPackage = attempt.entry.packageName
+        awaitApp(output, attempt, newWindow, SystemClock.elapsedRealtime())
     }
 
     /** The driver sees the app when it is there, or is told that it is not. A tap never ends in silence. */
-    private fun awaitApp(output: Output, entry: DesktopAppCatalog.Entry, serial: Long,
-        dashboard: DashboardLaunch, newWindow: Boolean, since: Long) {
-        if (output.retired || request != serial || output.handle <= 0) return
-        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
-        when (AppPlacement.step(state, SystemClock.elapsedRealtime() - since, lastWay = newWindow)) {
+    private fun awaitApp(output: Output, attempt: Attempt, newWindow: Boolean, since: Long) {
+        val entry = attempt.entry
+        if (output.retired || request != attempt.serial || output.handle <= 0) return
+        val state = state(output, entry)
+        val handedOver = state in 0..1 && handover.came(entry.packageName, attempt.before, front(output))
+        when (AppPlacement.step(state, SystemClock.elapsedRealtime() - since, lastWay = newWindow, handedOver = handedOver,
+            covered = attempt.dashboard != null)) {
             AppPlacement.Step.OPENED -> {
-                output.dashboardTarget = ComponentName(entry.packageName, entry.className)
-                main.post { if (!output.retired && request == serial) onOpened() }
+                if (attempt.dashboard != null) output.dashboardTarget = attempt.target
+                main.post { if (!output.retired && request == attempt.serial) onOpened() }
+                work.schedule({ settle(output, attempt) }, AppPlacement.SETTLE_MS, TimeUnit.MILLISECONDS)
             }
-            AppPlacement.Step.WAIT -> work.schedule({ awaitApp(output, entry, serial, dashboard, newWindow, since) },
+            AppPlacement.Step.WAIT -> work.schedule({ awaitApp(output, attempt, newWindow, since) },
                 AppPlacement.POLL_MS, TimeUnit.MILLISECONDS)
             AppPlacement.Step.OTHER_WAY -> {
-                Log.w(TAG, "${entry.key} is not on the car screen yet; opening it the other way")
-                runCatching { openOnDashboard(output, entry, serial, dashboard, newWindow = true) }
-                    .onFailure { Log.w(TAG, "Cannot open ${entry.key}", it); failed(output, entry, serial) }
+                report(entry, "not on the car screen yet, trying the other way")
+                runCatching { start(output, attempt, newWindow = true) }
+                    .onFailure { report(entry, "second way refused", it); failed(output, attempt, NOT_OPENED) }
             }
             AppPlacement.Step.FAILED -> {
-                Log.w(TAG, "${entry.key} did not appear on the car screen")
-                failed(output, entry, serial)
+                report(entry, "did not appear on the car screen, something else in front=${front(output)?.isEmpty == false}")
+                failed(output, attempt, NOT_OPENED)
             }
         }
     }
 
-    private fun failed(output: Output, entry: DesktopAppCatalog.Entry, serial: Long) {
+    /** An app that crashes or ends at once would leave the driver in front of an empty window. */
+    private fun settle(output: Output, attempt: Attempt) {
+        if (output.retired || request != attempt.serial || output.handle <= 0) return
+        val state = state(output, attempt.entry)
+        if (state != 0) return
+        val front = front(output)
+        handover.came(attempt.entry.packageName, attempt.before, front)
+        if (!AppPlacement.leftEmpty(state, front)) return
+        report(attempt.entry, "ended right after it was opened")
+        failed(output, attempt, ENDED)
+    }
+
+    /** Why an app did not open, for the log that the driver may send. Apps that open are not written down. */
+    private fun report(entry: DesktopAppCatalog.Entry, what: String, error: Throwable? = null) {
+        val reason = error?.let { ": ${it.javaClass.simpleName}: ${it.message?.take(300)}" }.orEmpty()
+        com.headswap.desk.AppLog.i("APP NOT OPENED: ${entry.key} (Android ${android.os.Build.VERSION.SDK_INT}): $what$reason", false)
+    }
+
+    private fun failed(output: Output, attempt: Attempt, what: String) {
         main.post {
-            if (!output.retired && request == serial) {
+            if (!output.retired && request == attempt.serial) {
                 home()
-                onError("“${entry.label}” could not be opened on the car screen.")
+                onError("“${attempt.entry.label}” $what")
             }
         }
     }
@@ -465,8 +511,9 @@ internal class DesktopAppPane(
                 // Back at an app's root can remove its last task, leaving the child display empty.
                 work.schedule({
                     if (!output.retired) {
-                        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
-                        if (state == 0 || (fullscreenDriveDeck && state == 1)) {
+                        val state = state(output, entry)
+                        val gone = state == 0 && (fullscreenDriveDeck || !handover.standsIn(entry.packageName, front(output)))
+                        if (gone || (fullscreenDriveDeck && state == 1)) {
                             main.post { if (!output.retired && request == serial) home() }
                         }
                     }
@@ -513,6 +560,8 @@ internal class DesktopAppPane(
 
     private companion object {
         const val TAG = "HeadSwapDesktopPane"
+        const val NOT_OPENED = "could not be opened on the car screen."
+        const val ENDED = "closed by itself."
         val main = Handler(Looper.getMainLooper())
         val work = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "headswap-desktop-pane").apply { isDaemon = true }

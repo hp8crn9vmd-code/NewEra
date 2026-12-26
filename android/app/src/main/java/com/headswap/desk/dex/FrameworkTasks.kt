@@ -20,8 +20,13 @@ internal object FrameworkTasks {
     fun identified(tasks: List<ActivityManager.RunningTaskInfo>): List<DelegatedDesktopPolicy.Task>? = tasks.map { task ->
         val identity = FrameworkTaskIdentityReader.read(task) ?: return null
         DelegatedDesktopPolicy.Task(identity.displayId, identity.userId, task.baseActivity?.packageName,
-            task.topActivity?.packageName, task.taskId)
+            task.topActivity?.packageName, task.taskId, rootPackage(task) ?: task.baseActivity?.packageName,
+            task.topActivity?.let { "${it.flattenToShortString()}#${task.numActivities}" })
     }
+
+    /** A first page that only leads on to another app is gone at once. The task still tells who started it. */
+    private fun rootPackage(task: ActivityManager.RunningTaskInfo): String? =
+        runCatching { task.baseIntent.component?.packageName }.getOrNull()
 
     /** Ends a task like swiping it away from the recent apps. Android checks REMOVE_TASKS on this call. */
     fun remove(taskId: Int): Boolean = runCatching {

@@ -20,8 +20,8 @@ public final class Ui {
 
     /** Minimum touch target for every interactive control (audit). */
     public static final int MIN_TOUCH_DP = 48;
-    /** The slightly rounded corner of a box: the main button, Close, an empty place, a message. */
-    public static final int RADIUS_DP = 6;
+    /** One corner for every card, another for the buttons and messages. */
+    public static final int CARD_RADIUS_DP = 22, RADIUS_DP = 15;
 
     /** Announce a custom clickable view as a button, optionally naming what a tap does. */
     public static void asButton(View view, CharSequence clickLabel) {
@@ -50,17 +50,13 @@ public final class Ui {
     public static int color(Context context, int id) {
         if (id == R.color.nl_bg) return palette.bg();
         if (id == R.color.nl_surface) return palette.surface();
-        if (id == R.color.nl_line) return palette.line();
+        if (id == R.color.nl_surface_high) return palette.surfaceHigh();
+        if (id == R.color.nl_outline) return palette.outline();
         if (id == R.color.nl_text) return palette.text();
         if (id == R.color.nl_text_muted) return palette.textMuted();
         if (id == R.color.nl_accent) return palette.accent();
         if (id == R.color.nl_on_accent) return palette.onAccent();
         return context.getColor(id);
-    }
-
-    /** The theme of the active palette, for dialogs and menus. To be set before the first view is made. */
-    public static int theme() {
-        return palette == com.newera.launcher.core.Palette.LIGHT ? R.style.NlTheme_NewEraLauncher_Light : R.style.NlTheme_NewEraLauncher;
     }
 
     /** Window background and system bar colors for the active palette. */
@@ -135,53 +131,39 @@ public final class Ui {
         });
     }
 
-    /** A fine line between two parts of the screen, one physical pixel at least. */
-    public static int hairline(Context context) { return Math.max(1, dp(context, 1)); }
-
-    private static final android.graphics.Paint LINE = new android.graphics.Paint();
-
-    public static void line(android.graphics.Canvas canvas, Context context, int x, int y, int length, boolean down) {
-        LINE.setColor(palette.line());
-        int thick = hairline(context);
-        canvas.drawRect(x, y, down ? x + thick : x + length, down ? y + length : y + thick, LINE);
+    /** A bar that stands beside an app, at another edge of the screen. */
+    public static Drawable bar(Context context) {
+        GradientDrawable bar = rounded(palette.surface(), dp(context, RADIUS_DP));
+        bar.setStroke(Math.max(1, dp(context, 1)), palette.outline());
+        return bar;
     }
 
-    /** A small square like the one before an entry of a list: orange when it is the one that counts, else empty. */
-    public static Drawable box(Context context, boolean filled) {
-        GradientDrawable box = rounded(filled ? palette.accent() : 0, dp(context, RADIUS_DP));
-        if (!filled) box.setStroke(Math.max(2, dp(context, 2)), palette.textMuted());
-        return box;
-    }
-
-    /** A button of the bar that is such a box; the finger may touch the whole cell. */
-    public static Drawable boxButton(Context context, boolean filled, int marginDp) {
+    /** A main button of the bar has a surface of its own, a little larger than the icons of the apps beside it. */
+    public static Drawable dockMain(Context context, int marginDp) {
         int margin = dp(context, marginDp);
-        return new RippleDrawable(ColorStateList.valueOf(filled ? 0x33000000 : palette.press()),
-                new Square(box(context, filled), margin), new Square(rounded(0xffffffff, dp(context, RADIUS_DP)), margin));
+        float radius = dp(context, RADIUS_DP);
+        return new RippleDrawable(ColorStateList.valueOf(palette.accentDim()),
+                new Square(rounded(palette.surfaceHigh(), radius), margin), new Square(rounded(0xffffffff, radius), margin));
     }
 
-    /** Shows what the knob or a keyboard chose, around a box. */
-    public static Drawable boxFocus(Context context, int marginDp) {
-        GradientDrawable ring = rounded(0, dp(context, RADIUS_DP + 4));
-        ring.setStroke(dp(context, 3), palette.text());
-        return new Square(focused(ring), dp(context, marginDp - 6));
+    /** Shows what the knob or a keyboard chose, around such a button. */
+    public static Drawable dockMainFocus(Context context, int marginDp) {
+        return new Square(focused(ring(context, RADIUS_DP + 3)), dp(context, marginDp - 4));
     }
 
-    /** Shows what the knob or a keyboard chose: a frame inside the edge. */
-    public static Drawable focusRing(Context context) {
-        return new android.graphics.drawable.InsetDrawable(focused(ring(context)), dp(context, 5));
-    }
+    /** Shows what the knob or a keyboard chose: a ring inside the edge. */
+    public static Drawable focusRing(Context context, float radiusDp) { return focused(ring(context, radiusDp)); }
 
-    private static GradientDrawable ring(Context context) {
-        GradientDrawable ring = rounded(0, dp(context, RADIUS_DP));
-        ring.setStroke(dp(context, 3), palette.text());
+    private static GradientDrawable ring(Context context, float radiusDp) {
+        GradientDrawable ring = rounded(0, dp(context, radiusDp));
+        ring.setStroke(dp(context, 3), palette.accent());
         return ring;
     }
 
     private static Drawable focused(Drawable ring) {
-        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused},ring);
-        states.addState(new int[]{},new android.graphics.drawable.ColorDrawable(0));
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, ring);
+        states.addState(new int[]{}, rounded(0, 0));
         return states;
     }
 
@@ -196,32 +178,43 @@ public final class Ui {
         }
     }
 
+    /** The open apps and the smaller buttons. The one in use stands on a surface. */
     public static Drawable dockControl(Context context) {
-        return new android.graphics.drawable.LayerDrawable(new Drawable[]{pressable(0), focusRing(context)});
+        float radius = dp(context, RADIUS_DP);
+        android.graphics.drawable.StateListDrawable fill = new android.graphics.drawable.StateListDrawable();
+        fill.addState(new int[]{android.R.attr.state_focused}, ring(context, RADIUS_DP));
+        fill.addState(new int[]{android.R.attr.state_selected}, rounded(palette.surfaceHigh(), radius));
+        fill.addState(new int[]{}, rounded(0, radius));
+        // The surface keeps clear of the edges of the bar. The target is the whole cell.
+        int margin = dp(context, 6);
+        return new RippleDrawable(ColorStateList.valueOf(palette.accentDim()),
+                new Square(fill, margin), new Square(rounded(0xffffffff, radius), margin));
     }
 
-    /** Lies over the tile that the knob or a keyboard chose. For a finger the tile itself answers. */
+    /** Shows the tile that the knob or a keyboard chose. For a finger the tile itself answers. */
     public static Drawable tileSelector(Context context) {
-        android.graphics.drawable.StateListDrawable selector=new android.graphics.drawable.StateListDrawable();
-        selector.addState(new int[]{android.R.attr.state_pressed},new android.graphics.drawable.ColorDrawable(0));
-        selector.addState(new int[]{},new android.graphics.drawable.InsetDrawable(ring(context),dp(context,5)));
+        android.graphics.drawable.StateListDrawable selector = new android.graphics.drawable.StateListDrawable();
+        selector.addState(new int[]{android.R.attr.state_pressed}, rounded(0, 0));
+        selector.addState(new int[]{}, ring(context, 18));
         return selector;
     }
 
-    /** A flat part of the page that answers a touch in the ink. */
-    public static Drawable pressable(float radiusPx) {
-        return new RippleDrawable(ColorStateList.valueOf(palette.press()), null, rounded(0xffffffff, radiusPx));
+    /** Background with a touch ripple; mask matches the rounded shape. */
+    public static Drawable pressable(Context context, int fillColor, float radiusPx) {
+        return new RippleDrawable(ColorStateList.valueOf(palette.accentDim()),
+                fillColor == 0 ? null : rounded(fillColor, radiusPx), rounded(0xffffffff, radiusPx));
     }
 
-    private static Typeface regular, bold;
+    private static Typeface plain, strong;
 
-    /** Barlow has two weights here: names and the time are bold, everything else is regular. */
-    public static Typeface font(Context context, boolean strong) {
-        if (regular == null) {
-            regular = context.getResources().getFont(R.font.nl_barlow_regular);
-            bold = context.getResources().getFont(R.font.nl_barlow_bold);
+    /** Golos Text in two weights: names, the time and titles are strong, everything else is regular. */
+    public static Typeface font(Context context, boolean bold) {
+        if (plain == null) {
+            Typeface family = context.getResources().getFont(R.font.nl_text);
+            strong = Typeface.create(family, 600, false);
+            plain = Typeface.create(family, 400, false);
         }
-        return strong ? bold : regular;
+        return bold ? strong : plain;
     }
 
     public static TextView text(Context context, CharSequence value, float sp, boolean bold, int colorId) {
@@ -240,7 +233,7 @@ public final class Ui {
         button.setImageResource(icon);
         button.setImageTintList(ColorStateList.valueOf(color(context, R.color.nl_text)));
         button.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        button.setBackground(pressable(dp(context, RADIUS_DP)));
+        button.setBackground(pressable(context, 0, dp(context, 14)));
         button.setContentDescription(context.getString(labelId));
         button.setTooltipText(context.getString(labelId));
         int pad = dp(context, 10);
@@ -251,26 +244,9 @@ public final class Ui {
     }
 
     public static void setActive(ImageButton button, boolean active) {
+        Context context = button.getContext();
+        button.setImageTintList(ColorStateList.valueOf(color(context, active ? R.color.nl_accent : R.color.nl_text)));
         button.setSelected(active);
-        button.setForeground(active ? new Mark(button.getContext()) : null);
-    }
-
-    /** A short thick line at the lower edge: this is the one that you see. */
-    static final class Mark extends Drawable {
-        private final android.graphics.Paint paint = new android.graphics.Paint();
-        private final int width, height;
-        Mark(Context context) {
-            paint.setColor(palette.text());
-            width = dp(context, 34);
-            height = dp(context, 4);
-        }
-        @Override public void draw(android.graphics.Canvas canvas) {
-            float left = getBounds().exactCenterX() - width / 2f;
-            canvas.drawRect(left, getBounds().bottom - height, left + width, getBounds().bottom, paint);
-        }
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); }
-        @Override @SuppressWarnings("deprecation") public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     public static void visible(View view, boolean visible) { view.setVisibility(visible ? View.VISIBLE : View.GONE); }

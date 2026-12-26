@@ -49,6 +49,7 @@ import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.api.ProfileContract
 import com.headswap.desk.dex.DexPrefs
+import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.ui.InterfaceDesign
 import com.headswap.desk.dex.DelegatedPanelAccess
 import com.headswap.desk.dex.DesktopConnectionState
@@ -65,7 +66,7 @@ import java.util.concurrent.Executors
 class AndroidDesktopActivity : Activity() {
     private lateinit var grid: GridView
     private lateinit var status: TextView
-    private val strong by lazy { Typeface.create(resources.getFont(com.newera.launcher.R.font.nl_barlow), 700, false) }
+    private val strong by lazy { com.newera.launcher.ui.Ui.font(this, true) }
     private lateinit var railClock: TextClock
     private lateinit var catalogEmpty: TextView
     private lateinit var launchFeedback: TextView
@@ -421,16 +422,16 @@ class AndroidDesktopActivity : Activity() {
         adapter.notifyDataSetChanged()
     }
 
-    private fun fill(color: Int, outline: Int) = GradientDrawable().apply {
+    private fun fill(color: Int, outline: Int? = null) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(InterfaceDesign.RADIUS_DP).toFloat()
-        setStroke(dp(1).coerceAtLeast(1), outline)
+        outline?.let { setStroke(dp(1).coerceAtLeast(1), it) }
     }
 
     /** [quiet] draws nothing until the button is pressed, chosen or opening. */
     private fun touchSurface(dock: Boolean = false, quiet: Boolean = dock): StateListDrawable {
-        fun shape(active: Boolean) = if (active) fill(InterfaceDesign.SURFACE, InterfaceDesign.TEXT)
-            else fill(Color.TRANSPARENT, InterfaceDesign.OUTLINE)
+        fun shape(active: Boolean) = if (active) fill(InterfaceDesign.SURFACE_RAISED, InterfaceDesign.ACCENT)
+            else fill(InterfaceDesign.SURFACE)
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), shape(true))
             addState(intArrayOf(android.R.attr.state_selected), shape(true))
@@ -508,7 +509,7 @@ class AndroidDesktopActivity : Activity() {
     /** One line above the apps, which takes no space when there is nothing to say. */
     private fun showStatus(message: String?, failure: Boolean = false) {
         status.text = message.orEmpty()
-        status.setTextColor(if (failure) InterfaceDesign.TEXT else InterfaceDesign.MUTED)
+        status.setTextColor(if (failure) InterfaceDesign.DANGER else InterfaceDesign.MUTED)
         status.visibility = if (message == null) View.GONE else View.VISIBLE
     }
 
@@ -551,12 +552,7 @@ class AndroidDesktopActivity : Activity() {
         val buttonHeight = geometry.itemHeight
         sidebar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(InterfaceDesign.BACKGROUND)
-            // The fine line between the dock and the apps.
-            foreground = android.graphics.drawable.LayerDrawable(arrayOf(android.graphics.drawable.ColorDrawable(InterfaceDesign.OUTLINE))).apply {
-                setLayerGravity(0, Gravity.END or Gravity.FILL_VERTICAL)
-                setLayerWidth(0, dp(1).coerceAtLeast(1))
-            }
+            setBackgroundColor(InterfaceDesign.SURFACE)
         }
         rail = ListView(this).apply {
             adapter = railAdapter
@@ -627,7 +623,7 @@ class AndroidDesktopActivity : Activity() {
             visibility = View.GONE
             gravity = Gravity.CENTER
             textSize = 20f
-            background = fill(InterfaceDesign.BACKGROUND, InterfaceDesign.OUTLINE)
+            background = fill(InterfaceDesign.SURFACE_RAISED, InterfaceDesign.OUTLINE)
             setPadding(dp(24), dp(14), dp(24), dp(14))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             isClickable = false
@@ -829,7 +825,7 @@ class AndroidDesktopActivity : Activity() {
                     val activity = info.activityInfo ?: return@mapNotNull null
                     DesktopAppCatalog.Entry(activity.packageName, activity.name,
                         runCatching { names.of(info) }.getOrDefault(activity.packageName),
-                        enabled = activity.enabled && activity.applicationInfo.enabled, exported = activity.exported)
+                        enabled = activity.canBeStarted(), exported = activity.exported)
                 }
                 val all = DesktopAppCatalog.select(candidates, packageName)
                 val purpose = runCatching { drivingRoles() }.getOrDefault(emptyMap())
@@ -958,7 +954,7 @@ class AndroidDesktopActivity : Activity() {
         autoOpenPanel = false
         pane.closeShown { closed ->
             // Not showError: another app may be opening already, and this message is not about it.
-            if (!closed && visible && ownsDisplay()) showFeedback("$label could not be closed", InterfaceDesign.TEXT, 8_000)
+            if (!closed && visible && ownsDisplay()) showFeedback("$label could not be closed", InterfaceDesign.DANGER, 8_000)
         }
     }
 
@@ -1371,7 +1367,7 @@ class AndroidDesktopActivity : Activity() {
             val info = it.activityInfo ?: return@mapNotNull null
             if (!info.permission.isNullOrBlank() && checkSelfPermission(info.permission) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 return@mapNotNull null
-            if (!info.enabled || !info.applicationInfo.enabled || !info.exported) return@mapNotNull null
+            if (!info.canBeStarted()) return@mapNotNull null
             // Category aliases may be different from the public launcher Activity. The child
             // contract deliberately accepts launcher entries only; resolve that same app's
             // declared launcher instead of widening the privileged launch surface.
@@ -1405,7 +1401,7 @@ class AndroidDesktopActivity : Activity() {
         launching = null
         paintLaunch()
         // Report failure without stealing focus, replacing the current app or moving the page.
-        showFeedback(message, InterfaceDesign.TEXT, 8_000)
+        showFeedback(message, InterfaceDesign.DANGER, 8_000)
         if (entries.isEmpty()) showStatus(message, failure = true)
     }
 

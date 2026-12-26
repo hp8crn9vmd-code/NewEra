@@ -28,7 +28,7 @@ internal object AppPicker {
         val loader = Executors.newSingleThreadExecutor()
         val icons = LruCache<String, Drawable>(128)
         val content = ui.column()
-        val search = ui.field("Search…")
+        val search = ui.field("Search apps")
         content.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(ui.dp(20), 0, ui.dp(20), 0) })
         var shown: List<App?> = emptyList()
         val adapter = object : BaseAdapter() {

@@ -1,5 +1,7 @@
 package com.headswap.desk.desktop
 
+import com.headswap.desk.dex.FrontTask
+
 /** Unknown task state can result from ActivityManager overload. It never grants input, media or
  * foreground authorization; it only keeps a previously observed, still-owned window alive. */
 internal object PanelPlacement {
@@ -21,16 +23,48 @@ internal object AppPlacement {
 
     const val POLL_MS = 200L
     const val PATIENCE_MS = 2_500L
+    /** An app that ends by itself does so in its first moments. */
+    const val SETTLE_MS = 3_000L
 
-    /** [state] of the app on the car screen: 2 in front, 1 under a page of another app (a sign-in, for
-     * example), 0 not there, anything else unknown. An unknown state never hides an app that may be there. */
-    fun step(state: Int?, waitedMs: Long, lastWay: Boolean): Step = when {
-        state == 2 -> Step.OPENED
+    /**
+     * [state] of the app on the car screen: 2 in front, 1 there but not in front, 0 not there, anything else unknown.
+     * [handedOver]: the page in front is there because of this app, see [AppHandover].
+     * [covered]: a launcher is in front meanwhile, so there is time to ask again. Without one an unknown state
+     * opens the window at once. In both cases an unknown state never hides an app that may be there.
+     */
+    fun step(state: Int?, waitedMs: Long, lastWay: Boolean, handedOver: Boolean = false, covered: Boolean = true): Step = when {
+        state == 2 || handedOver -> Step.OPENED
+        state !in 0..1 && !covered -> Step.OPENED
         waitedMs < PATIENCE_MS -> Step.WAIT
         state != 0 -> Step.OPENED
         lastWay -> Step.FAILED
         else -> Step.OTHER_WAY
     }
+
+    /** The app is gone and nothing else is in its window. Another page there may be the one the app led to. */
+    fun leftEmpty(state: Int?, front: FrontTask?): Boolean = state == 0 && front?.isEmpty == true
+}
+
+/**
+ * Some icons only lead on to another app: a web app opens the browser, an assistant opens the search app. Android then
+ * lists that other app on the car screen and not the one that was tapped, which is not a failed launch.
+ */
+internal class AppHandover {
+    /** Tapped app to the app that came for it. A later tap may lead to the very page that is in front already. */
+    private val receivers = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Whether the page in front came with this launch of [app]. [before]: what was in front before it. */
+    fun came(app: String, before: FrontTask?, now: FrontTask?): Boolean {
+        if (now == null || now.isEmpty) return false
+        if (standsIn(app, now)) return true
+        if (before == null || (before.taskId == now.taskId && before.page == now.page)) return false
+        now.shown?.let { receivers[app] = it }
+        return true
+    }
+
+    /** Whether the page in front belongs to [app]: its own task, or the app that it led to earlier. */
+    fun standsIn(app: String, now: FrontTask?): Boolean =
+        now != null && !now.isEmpty && (now.owner == app || (now.shown != null && now.shown == receivers[app]))
 }
 
 /** What is in front while a launcher with its own app pages is selected. */

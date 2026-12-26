@@ -120,7 +120,6 @@ class DesktopLayoutPolicyTest {
             assertTrue(Contrast.ratio(InterfaceDesign.TEXT, surface) >= Contrast.AA_TEXT)
             assertTrue(Contrast.ratio(InterfaceDesign.MUTED, surface) >= Contrast.AA_TEXT)
         }
-        // Orange is a mark on the ground, never a letter.
         assertTrue(Contrast.ratio(InterfaceDesign.ACCENT, InterfaceDesign.BACKGROUND) >= 3.0)
     }
 }

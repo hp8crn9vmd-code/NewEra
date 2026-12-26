@@ -11,7 +11,16 @@ internal object EmbeddedDisplayPolicy {
     // One 2x navigator plus one ordinary tile, even at the full parent dimensions.
     const val MAX_TOTAL_PIXELS = 10_368_000L
     private val packagePattern = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
-    private val classPattern = Regex("\\.?[a-zA-Z_$][a-zA-Z0-9_$]*(\\.[a-zA-Z_$][a-zA-Z0-9_$]*)*")
+    // Every letter that Android allows in a class name, not only the English ones. The name of an app icon may be an
+    // alias, which is no class at all: a part of it may begin with a digit or hold a hyphen.
+    private const val NAME = "[-$0-9A-Z_a-z\\u00a1-\\u167f\\u1681-\\u1fff\\u2010-\\u2027\\u2030-\\u205e\\u2060-\\u2fff" +
+        "\\u3001-\\ud7ff\\ue000-\\uffef\\x{10000}-\\x{10ffff}]+"
+    // Never read as an option of a command: no hyphen at the very beginning.
+    private val classPattern = Regex("(?!-)\\.?$NAME(\\.$NAME)*")
+    private val fullClassPattern = Regex("(?!-)$NAME(\\.$NAME)+")
+
+    /** Full class name of an activity or alias. */
+    fun isFullClassName(className: String): Boolean = fullClassPattern.matches(className)
 
     fun supportsChildren(mode: Int): Boolean =
         mode == DesktopModePolicy.ANDROID_DESKTOP || mode == DesktopModePolicy.DRIVEDECK

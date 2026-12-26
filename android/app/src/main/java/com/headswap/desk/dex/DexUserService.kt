@@ -563,6 +563,14 @@ class DexUserService private constructor(private val context: Context, private v
         }
     }
 
+    override fun childFront(childToken: IBinder): Array<String>? {
+        enforceClient()
+        val read = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
+            checkNotNull(runtime).childFrontQuery(checkNotNull(requireChild(childToken).second.display).display.displayId)
+        } ?: return null
+        return DesktopReadDeadline.call({ observations.execute(it); true }, INPUT_TIMEOUT_MS, { null }, read)
+    }
+
     override fun closeChildApp(childToken: IBinder): String? {
         enforceClient()
         val close = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
@@ -1063,6 +1071,12 @@ class DexUserService private constructor(private val context: Context, private v
             val (manager, getTasks) = taskQuery ?: return -1
             val tasks = readTasks(manager, getTasks, id) ?: return -1
             return DelegatedDesktopPolicy.taskState(id, userId, packageName, true, tasks)
+        }
+
+        override fun childFrontQuery(id: Int): () -> Array<String>? = {
+            taskQuery?.let { (manager, getTasks) ->
+                DelegatedDesktopPolicy.front(id, userId, true, readTasks(manager, getTasks, id))?.encode()
+            }
         }
 
         // Check both identities rather than trusting an OEM's display filter.

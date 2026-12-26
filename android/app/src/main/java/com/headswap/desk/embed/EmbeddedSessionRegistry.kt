@@ -20,9 +20,11 @@ import com.headswap.desk.cluster.ShellManeuverSample
 import com.headswap.desk.cluster.YandexGuidanceCard
 import com.headswap.desk.aa.DesktopGeometryPolicy
 import com.headswap.desk.dex.DesktopModePolicy
+import com.headswap.desk.dex.FrontTask
 import com.headswap.desk.dex.EmbeddedDisplayPolicy
 import com.headswap.desk.dex.IDexUserService
 import com.headswap.desk.dex.DesktopTouchState
+import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.shared.DesktopRenderPolicy
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
@@ -290,8 +292,8 @@ internal object EmbeddedSessionRegistry {
             val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(target.packageName)
             check(activity.packageManager.queryIntentActivities(launcher, 0).any {
                 val info = it.activityInfo
-                info.packageName == target.packageName && info.name == target.className && info.enabled &&
-                    info.applicationInfo.enabled && info.exported && info.permission.isNullOrEmpty() &&
+                info.packageName == target.packageName && info.name == target.className && info.canBeStarted() &&
+                    info.permission.isNullOrEmpty() &&
                     DesktopComponentPolicy.supportsIsolatedTask(info.launchMode, info.documentLaunchMode,
                         info.flags and ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
             }) { "The app doesn't support an independent task in the panel window" }
@@ -312,14 +314,11 @@ internal object EmbeddedSessionRegistry {
         requireCurrent()
         check(EmbeddedGatewayPolicy.allowsLauncherPackage(target.packageName, activity.packageName) &&
             target.packageName != provider.packageName)
-        val info = pm.queryIntentActivities(query, 0).mapNotNull { it.activityInfo }.firstOrNull {
-            it.packageName == target.packageName && it.name == target.className && it.enabled &&
-                it.exported && it.applicationInfo.enabled && it.permission.isNullOrEmpty()
-        } ?: error("The app is unavailable on the desktop")
-        // Some Android versions do not copy all launch attributes onto an exported alias.
-        val declared = info.targetActivity?.let { pm.getActivityInfo(ComponentName(target.packageName, it), 0) } ?: info
-        check(declared.enabled && declared.applicationInfo.enabled &&
-            declared.applicationInfo.uid == info.applicationInfo.uid)
+        // The activity behind an alias is not looked up: it may be switched off while its alias works.
+        check(pm.queryIntentActivities(query, 0).mapNotNull { it.activityInfo }.any {
+            it.packageName == target.packageName && it.name == target.className && it.canBeStarted() &&
+                it.permission.isNullOrEmpty()
+        }) { "The app is unavailable on the desktop" }
         if (newWindow) {
             launchHostChild(activity, handle, target, { _, _ -> requireCurrent() }) {
                 query.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -331,6 +330,15 @@ internal object EmbeddedSessionRegistry {
             activity.display?.displayId ?: -1, lease.parent.displayId, lease.displayId)
         requireCurrent()
         launch(Process.myUid(), handle, target.packageName, target.className)
+    }
+
+    /** The second way for an app of Android Desktop: a task of its own, started as the ordinary host UID. */
+    fun launchInNewTask(activity: Activity, handle: Int, target: ComponentName, stillCurrent: () -> Boolean) {
+        launchHostChild(activity, handle, target, { _, _ -> check(stillCurrent()) { "Another app was chosen" } }) {
+            check(EmbeddedGatewayPolicy.allowsLauncherPackage(target.packageName, activity.packageName))
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(target.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        }
     }
 
     private fun launchHostChild(activity: Activity, handle: Int, target: ComponentName,
@@ -402,6 +410,12 @@ internal object EmbeddedSessionRegistry {
         if (lease.packageName == null) return 0 // A newly created owned display has no app task yet.
         if (lease.packageName != packageName) return 0 // Only the app explicitly launched into this lease is tracked.
         return activeCall(lease) { it.childTaskState(lease.token, packageName) }
+    }
+    /** What is in front in this window, whoever it is. null if unknown. For the host alone, never for a companion. */
+    internal fun front(handle: Int): FrontTask? {
+        val lease = active(Process.myUid(), handle)
+        if (lease.packageName == null) return FrontTask.NOTHING
+        return FrontTask.decode(activeCall(lease) { it.childFront(lease.token) })
     }
     /** Ends the app in front in this window. Its package, or null if nothing was closed. */
     fun closeApp(uid: Int, handle: Int): String? {

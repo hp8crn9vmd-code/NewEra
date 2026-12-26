@@ -3,6 +3,10 @@ package com.newera.launcher.ui;
 import android.content.Context;
 import android.content.ComponentName;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -50,7 +54,7 @@ public final class DockBar extends LinearLayout {
 
     /** A second tap this soon was meant for the picture that the first one saw. */
     private static final long CHANGE_MS = 300;
-    private static final int CELL_DP = 72, GLYPH_DP = 30, APP_DP = 40, BOX_MARGIN_DP = 12, BOX_GLYPH_DP = 26;
+    private static final int CELL_DP = 72, GLYPH_DP = 28, APP_DP = 44, MAIN_MARGIN_DP = 9;
 
     public final ImageButton start, close;
     private final ImageButton search, back, split, more;
@@ -72,17 +76,16 @@ public final class DockBar extends LinearLayout {
         super(context);
         this.icons = icons;
         this.actions = actions;
-        start = control(R.drawable.nl_apps, R.string.nl_dock_apps, v -> start(), BOX_GLYPH_DP);
-        start.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.palette().onAccent()));
+        start = control(R.drawable.nl_apps, R.string.nl_dock_apps, v -> start());
         start.setOnLongClickListener(v -> { actions.apps(); return true; });
-        close = control(R.drawable.nl_close, R.string.nl_dock_close, v -> actions.closeApp(), BOX_GLYPH_DP);
-        for (ImageButton box : new ImageButton[]{start, close}) {
-            box.setBackground(Ui.boxButton(context, box == start, BOX_MARGIN_DP));
-            box.setForeground(Ui.boxFocus(context, BOX_MARGIN_DP));
+        close = control(R.drawable.nl_close, R.string.nl_dock_close, v -> actions.closeApp());
+        for (ImageButton main : new ImageButton[]{start, close}) {
+            main.setBackground(Ui.dockMain(context, MAIN_MARGIN_DP));
+            main.setForeground(Ui.dockMainFocus(context, MAIN_MARGIN_DP));
         }
         openApps = new LinearLayout(context);
         openApps.setGravity(Gravity.CENTER_VERTICAL);
-        hint = Ui.text(context, context.getString(R.string.nl_dock_empty), 18, false, R.color.nl_text_muted);
+        hint = Ui.text(context, context.getString(R.string.nl_dock_empty), 16, false, R.color.nl_text_muted);
         hint.setMaxLines(2);
         horizontalScroll = new HorizontalScrollView(context);
         horizontalScroll.setHorizontalScrollBarEnabled(false);
@@ -100,8 +103,8 @@ public final class DockBar extends LinearLayout {
         clock = new LinearLayout(context);
         clock.setOrientation(VERTICAL);
         clock.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-        clock.setPadding(Ui.dp(context, 12), 0, Ui.dp(context, 18), 0);
-        time = Ui.text(context, "", 30, true, R.color.nl_text);
+        clock.setPadding(Ui.dp(context, 12), 0, Ui.dp(context, 14), 0);
+        time = Ui.text(context, "", 26, true, R.color.nl_text);
         time.setFontFeatureSettings("tnum");
         time.setSingleLine();
         date = Ui.text(context, "", 15, false, R.color.nl_text_muted);
@@ -117,18 +120,18 @@ public final class DockBar extends LinearLayout {
         removeAllViews();
         horizontalScroll.removeAllViews();
         verticalScroll.removeAllViews();
-        setBackgroundColor(Ui.palette().bg());
+        paintGround();
         setOrientation(vertical ? VERTICAL : HORIZONTAL);
         setGravity(vertical ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
-        // The box of the main button stands exactly under the symbols and names of the page.
-        int pad = Ui.dp(getContext(), 12);
+        // The main button and the time end where the cards of Home end.
+        int pad = Ui.dp(getContext(), HomePage.MARGIN_DP - MAIN_MARGIN_DP);
         setPadding(vertical ? 0 : pad, vertical ? pad : 0, vertical ? 0 : pad, vertical ? pad : 0);
         openApps.setOrientation(vertical ? VERTICAL : HORIZONTAL);
         for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).setLayoutParams(cell());
         addView(start, cell());
-        // The two boxes belong together, so they stand closer than the cells around them.
+        // The two belong together, so they stand closer than the cells around them.
         LayoutParams beside = cell();
-        if (vertical) beside.topMargin = -Ui.dp(getContext(), 10); else beside.leftMargin = -Ui.dp(getContext(), 10);
+        if (vertical) beside.topMargin = -Ui.dp(getContext(), 8); else beside.leftMargin = -Ui.dp(getContext(), 8);
         addView(close, beside);
         int gap = Ui.dp(getContext(), 8);
         openApps.setPadding(vertical ? 0 : gap, vertical ? gap : 0, 0, 0);
@@ -145,15 +148,9 @@ public final class DockBar extends LinearLayout {
         refreshHint();
     }
 
-    /** A fine line parts the bar from the page. A bar at another edge has lines all around. */
-    @Override protected void dispatchDraw(Canvas canvas) {
-        super.dispatchDraw(canvas);
-        Ui.line(canvas, getContext(), 0, 0, getWidth(), false);
-        if (!edgeMode) return;
-        int line = Ui.hairline(getContext());
-        Ui.line(canvas, getContext(), 0, getHeight() - line, getWidth(), false);
-        Ui.line(canvas, getContext(), 0, 0, getHeight(), true);
-        Ui.line(canvas, getContext(), getWidth() - line, 0, getHeight(), true);
+    /** Below the page the bar has its ground. At another edge it stands beside an app and has a surface. */
+    private void paintGround() {
+        if (edgeMode) setBackground(Ui.bar(getContext())); else setBackgroundColor(Ui.palette().bg());
     }
 
     private void start() {
@@ -198,15 +195,13 @@ public final class DockBar extends LinearLayout {
         popup.show();
     }
 
-    private ImageButton control(int icon, int label, OnClickListener click) { return control(icon, label, click, GLYPH_DP); }
-
-    private ImageButton control(int icon, int label, OnClickListener click, int glyphDp) {
+    private ImageButton control(int icon, int label, OnClickListener click) {
         ImageButton button = Ui.iconButton(getContext(), icon, label);
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setBackground(Ui.dockControl(getContext()));
         button.setFocusable(true);
         button.setOnClickListener(click);
-        pad(button, glyphDp);
+        pad(button, GLYPH_DP);
         return button;
     }
 
@@ -228,7 +223,7 @@ public final class DockBar extends LinearLayout {
 
     public void setCatalogAvailable(boolean available, boolean active) { catalogAvailable = available; catalogActive = active; }
 
-    public void setEdgeAvailable(boolean available, boolean active) { edgeAvailable = available; edgeMode = active; }
+    public void setEdgeAvailable(boolean available, boolean active) { edgeAvailable = available; if (edgeMode != active) { edgeMode = active; paintGround(); } }
 
     public void setWorkspacesAvailable(boolean available) { workspacesAvailable = available; }
 
@@ -256,12 +251,11 @@ public final class DockBar extends LinearLayout {
         shown = List.copyOf(entries);
         openApps.removeAllViews();
         for (AppEntry entry : shown) {
-            ImageView button = new AppIcon(getContext(), .08f);
+            ImageView button = new ImageView(getContext());
             pad(button, APP_DP);
             button.setScaleType(ImageView.ScaleType.FIT_CENTER);
             button.setBackground(Ui.dockControl(getContext()));
             button.setFocusable(true);
-            button.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             button.setContentDescription(entry.label);
             button.setTooltipText(entry.label);
             Ui.asButton(button, null);
@@ -302,7 +296,7 @@ public final class DockBar extends LinearLayout {
             View button = openApps.getChildAt(i);
             boolean front = shown.get(i).component.equals(frontApp);
             button.setSelected(front);
-            button.setForeground(front ? new Ui.Mark(getContext()) : null);
+            button.setForeground(front ? new FrontMark(getContext()) : null);
             button.setStateDescription(front ? getContext().getString(R.string.nl_dock_in_front) : null);
             // Seven or eight apps can be wider than a small screen.
             if (front) button.post(() -> button.requestRectangleOnScreen(new android.graphics.Rect(0, 0, button.getWidth(), button.getHeight())));
@@ -331,5 +325,23 @@ public final class DockBar extends LinearLayout {
         more.setContentDescription(getContext().getString(R.string.nl_dock_more)
                 + (normalized > 0 ? ", " + normalized + " " + getContext().getString(R.string.nl_dock_notifications) : ""));
         return true;
+    }
+
+    /** A short line at the lower edge, below the icon of the app in front. */
+    private static final class FrontMark extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int width, height;
+        FrontMark(Context context) {
+            paint.setColor(Ui.palette().accent());
+            width = Ui.dp(context, 26);
+            height = Ui.dp(context, 4);
+        }
+        @Override public void draw(Canvas canvas) {
+            float left = getBounds().exactCenterX() - width / 2f, bottom = getBounds().bottom;
+            canvas.drawRoundRect(left, bottom - height, left + width, bottom + height, height, height, paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
+        @Override @SuppressWarnings("deprecation") public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

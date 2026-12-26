@@ -35,6 +35,7 @@ public final class AppDrawer extends LinearLayout {
     private final LinearLayout searchBar;
     private final LinearLayout resizeControls;
     private final android.widget.SeekBar ratioSlider;
+    public static final int PADDING_DP = 16;
     static final int DISCRETE_STEP = 50;
     static final long DISCRETE_SETTLE_MS = 600L;
     private final Runnable discreteCommit = this::commitDiscreteRatio;
@@ -57,19 +58,21 @@ public final class AppDrawer extends LinearLayout {
         setFocusableInTouchMode(true);
         setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
         setBackgroundColor(Ui.palette().bg());
+        int pad = Ui.dp(context, PADDING_DP);
+        setPadding(pad, pad, pad, 0);
 
         LinearLayout bar = searchBar = new LinearLayout(context);
         Ui.visible(bar, false);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(Ui.dp(context, 24), Ui.dp(context, 6), Ui.dp(context, 12), Ui.dp(context, 6));
+        bar.setBackground(Ui.rounded(Ui.palette().surface(), Ui.dp(context, 26)));
+        bar.setPadding(Ui.dp(context, 16), 0, Ui.dp(context, 8), 0);
         ImageView glass = new ImageView(context);
         glass.setImageResource(R.drawable.nl_search);
         glass.setImageTintList(ColorStateList.valueOf(Ui.color(context, R.color.nl_text_muted)));
         glass.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        bar.addView(glass, new LayoutParams(Ui.dp(context, 28), Ui.dp(context, 28)));
+        bar.addView(glass, new LayoutParams(Ui.dp(context, 24), Ui.dp(context, 24)));
         resizeControls = new LinearLayout(context);
         resizeControls.setOrientation(VERTICAL);
-        resizeControls.setPadding(Ui.dp(context, 24), Ui.dp(context, 12), Ui.dp(context, 24), 0);
         ratioLabel = Ui.text(context,"",14,false,R.color.nl_text);
         ratioSlider = new android.widget.SeekBar(context);
         ratioSlider.setMax(500);
@@ -108,7 +111,7 @@ public final class AppDrawer extends LinearLayout {
         search.setHint(R.string.nl_apps_search_hint);
         search.setHintTextColor(Ui.color(context, R.color.nl_text_muted));
         search.setTextColor(Ui.color(context, R.color.nl_text));
-        search.setTextSize(22);
+        search.setTextSize(19);
         search.setTypeface(Ui.font(context, false));
         search.setSingleLine();
         search.setShowSoftInputOnFocus(false);
@@ -121,20 +124,26 @@ public final class AppDrawer extends LinearLayout {
         search.setBackground(null);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        search.setPadding(Ui.dp(context, 28), Ui.dp(context, 12), 0, Ui.dp(context, 12));
+        search.setPadding(Ui.dp(context, 12), Ui.dp(context, 12), 0, Ui.dp(context, 12));
         bar.addView(search, new LayoutParams(0, -2, 1));
         android.widget.ImageButton clear = Ui.iconButton(context, R.drawable.nl_close, R.string.nl_apps_search_clear);
         clear.setOnClickListener(v -> { if (search.length() > 0) search.setText(""); else closeSearch(); });
         bar.addView(clear, new LayoutParams(Ui.dp(context, Ui.MIN_TOUCH_DP), Ui.dp(context, Ui.MIN_TOUCH_DP)));
         addView(bar, new LayoutParams(-1, -2));
 
-        empty = Ui.text(context, context.getString(R.string.nl_apps_empty), 20, false, R.color.nl_text_muted);
-        empty.setPadding(Ui.dp(context, 24), Ui.dp(context, 28), 0, 0);
+        empty = Ui.text(context, context.getString(R.string.nl_apps_empty), 18, false, R.color.nl_text_muted);
+        empty.setPadding(Ui.dp(context, 8), Ui.dp(context, 24), 0, 0);
         Ui.visible(empty, false);
         addView(empty);
 
-        grid = new RuledGrid(context);
+        grid = new GridView(context);
         grid.setAdapter(adapter);
+        grid.setVerticalSpacing(Ui.dp(context, 4));
+        grid.setHorizontalSpacing(0);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setClipToPadding(false);
+        grid.setPadding(0, 0, 0, Ui.dp(context, 12));
+        grid.setSelector(Ui.tileSelector(context));
         grid.setOnItemClickListener((parent, view, position, id) -> {
             dismissSearchInput();
             open.accept(adapter.getItem(position));
@@ -231,15 +240,10 @@ public final class AppDrawer extends LinearLayout {
         Ui.visible(empty, matches.isEmpty() && !query.isEmpty());
     }
 
-    @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
-        super.dispatchDraw(canvas);
-        if (grid.getTop() > 0) Ui.line(canvas, getContext(), 0, grid.getTop() - Ui.hairline(getContext()), getWidth(), false);
-    }
-
     /** The columns are known before the grid measures its tiles. Later it would keep tiles of the old width. */
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int width = MeasureSpec.getSize(widthSpec);
-        if (width > 0) grid.setNumColumns(DashboardGeometry.columns(width, Ui.dp(getContext(), AppTile.WIDTH_DP), 10));
+        int inner = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+        if (inner > 0) grid.setNumColumns(DashboardGeometry.columns(inner, Ui.dp(getContext(), 136), 10));
         super.onMeasure(widthSpec, heightSpec);
     }
 

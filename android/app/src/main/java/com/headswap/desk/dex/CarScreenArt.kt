@@ -6,7 +6,8 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
-import com.newera.launcher.core.Palette
+import com.headswap.desk.ui.InterfaceDesign
+import com.newera.launcher.core.IconTint
 
 /** A small drawing of a car screen, so that a choice shows what it does. Drawn on a 160 x 90 grid. */
 internal class CarScreenArt(val kind: Kind) : Drawable() {
@@ -24,32 +25,31 @@ internal class CarScreenArt(val kind: Kind) : Drawable() {
         val save = canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
         canvas.scale(bounds.width() / 160f, bounds.height() / 90f)
-        canvas.part(0f, 0f, 160f, 90f, FRAME, 5f)
-        canvas.part(2f, 2f, 156f, 86f, GROUND, 4f)
+        canvas.part(0f, 0f, 160f, 90f, FRAME, 9f)
+        canvas.part(2f, 2f, 156f, 86f, GROUND, 7f)
         when (kind) {
             Kind.ANDROID_DESKTOP -> {
-                canvas.part(26f, 2f, 1.5f, 86f, FRAME, 0f)
-                for (i in 0..3) canvas.part(8f, 11f + i * 19f, 12f, 12f, if (i == 0) Palette.DARK.accent else APPS[i], 2f)
+                canvas.part(6f, 6f, 20f, 78f, InterfaceDesign.SURFACE, 5f)
+                for (i in 0..3) canvas.part(10f, 11f + i * 18f, 12f, 12f, APPS[i], 4f)
                 for (row in 0..1) for (column in 0..3) {
                     val x = 38f + column * 29f
                     val y = 13f + row * 36f
-                    canvas.part(x, y, 20f, 20f, APPS[(row * 4 + column + 2) % APPS.size], 3f)
+                    canvas.part(x, y, 20f, 20f, APPS[(row * 4 + column + 2) % APPS.size], 7f)
                     canvas.part(x + 2f, y + 24f, 16f, 3f, LINE, 1.5f)
                 }
             }
             Kind.LAUNCHER -> {
-                val look = Palette.DARK
                 for (column in 0..2) for (row in 0..1) {
-                    val x = 9f + column * 52f
-                    val y = 8f + row * 35f
-                    canvas.part(x, y, 7f, 7f, look.text, 1.5f)
-                    canvas.part(x, y + 17f, floatArrayOf(24f, 30f, 20f, 27f, 33f, 22f)[column * 2 + row], 5f, look.text, 1f)
+                    val x = 7f + column * 49.5f
+                    val y = 7f + row * 32f
+                    val color = APPS[column * 2 + row]
+                    canvas.part(x, y, 47f, 29.5f, IconTint.tone(PANEL, color, .06), 5f)
+                    canvas.part(x + 17f, y + 5f, 13f, 13f, color, 4f)
+                    canvas.part(x + 14f, y + 21.5f, 19f, 3f, LINE, 1.5f)
                 }
-                for (x in floatArrayOf(54f, 106f)) canvas.part(x, 2f, 1f, 70f, look.line, 0f)
-                for (y in floatArrayOf(36.5f, 72f)) canvas.part(2f, y, 156f, 1f, look.line, 0f)
-                canvas.part(9f, 76f, 9f, 9f, look.accent, 1.5f)
-                for (i in 0..2) canvas.part(27f + i * 14f, 77f, 7f, 7f, look.textMuted, 1.5f)
-                canvas.part(134f, 78f, 17f, 5f, look.text, 1f)
+                canvas.part(8f, 73f, 11f, 11f, RAISED, 3.5f)
+                for (i in 0..2) canvas.part(26f + i * 14f, 74f, 9f, 9f, APPS[i * 2 % APPS.size], 3f)
+                canvas.part(135f, 76f, 17f, 4f, LINE, 2f)
             }
             Kind.SAMSUNG_DEX -> {
                 canvas.part(14f, 9f, 74f, 50f, PANEL, 4f)
@@ -76,11 +76,11 @@ internal class CarScreenArt(val kind: Kind) : Drawable() {
     @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     private companion object {
-        val FRAME = Palette.DARK.line
-        val GROUND = Palette.DARK.bg
-        const val PANEL = 0xff555555.toInt()
-        const val RAISED = 0xff6e6e6e.toInt()
-        val LINE = Palette.DARK.textMuted
-        val APPS = intArrayOf(0xffc9c9c9.toInt(), 0xff9d9d9d.toInt(), 0xffb4b4b4.toInt(), 0xffe3e3e3.toInt(), 0xffa8a8a8.toInt())
+        val FRAME = InterfaceDesign.OUTLINE
+        val GROUND = InterfaceDesign.BACKGROUND
+        val PANEL = InterfaceDesign.SURFACE_RAISED
+        val RAISED = InterfaceDesign.OUTLINE
+        val LINE = InterfaceDesign.MUTED
+        val APPS = intArrayOf(0xff66b58f.toInt(), 0xff6f9fd8.toInt(), 0xffe0a85e.toInt(), 0xffd97f7a.toInt(), 0xff9a86d6.toInt(), 0xff5fb3bd.toInt())
     }
 }

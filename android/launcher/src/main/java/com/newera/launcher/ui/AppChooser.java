@@ -14,16 +14,19 @@ import com.newera.launcher.apps.IconCache;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Chooses an app on the car screen, from the same list as on the page of all apps. */
+/** Chooses an app on the car screen by its icon, at the size of the app list. */
 public final class AppChooser {
     private AppChooser() {}
 
     /** @param empty offers to leave the place empty; the choice is then null */
     public static void show(Context context, IconCache icons, int title, List<AppEntry> apps, boolean empty, Consumer<AppEntry> chosen) {
-        GridView grid = new RuledGrid(context);
+        GridView grid = new GridView(context);
         grid.setNumColumns(GridView.AUTO_FIT);
-        grid.setColumnWidth(Ui.dp(context, AppTile.WIDTH_DP));
-        grid.setPadding(0, Ui.dp(context, 12), 0, 0);
+        grid.setColumnWidth(Ui.dp(context, 128));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setSelector(Ui.tileSelector(context));
+        int pad = Ui.dp(context, 12);
+        grid.setPadding(pad, pad, pad, 0);
         grid.setAdapter(new BaseAdapter() {
             @Override public int getCount() { return apps.size(); }
             @Override public AppEntry getItem(int position) { return apps.get(position); }

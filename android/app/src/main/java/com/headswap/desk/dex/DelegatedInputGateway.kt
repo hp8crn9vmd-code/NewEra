@@ -248,6 +248,16 @@ internal class DelegatedInputGateway(context: Context,
         }
     }
 
+    override fun childFront(displayId: Int, token: IBinder): Array<String>? {
+        synchronized(this) {
+            requireActive()
+            requireTrustedDisplay(displayId)
+            check(registry.requireDisplay(displayId, token).parent != null) { "A widget display was expected" }
+        }
+        return DelegatedDesktopPolicy.front(displayId, context.applicationInfo.uid / 100000,
+            DelegatedDesktopAccess.hasPermissions(context), readTasks())?.encode()
+    }
+
     @Suppress("DEPRECATION")
     private fun readTasks(): List<DelegatedDesktopPolicy.Task>? = runCatching {
         FrameworkTasks.identified(context.getSystemService(ActivityManager::class.java).getRunningTasks(100))

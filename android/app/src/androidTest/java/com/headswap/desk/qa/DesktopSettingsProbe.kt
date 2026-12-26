@@ -120,7 +120,7 @@ internal object DesktopSettingsProbe {
 
     private fun checkLayout(context: Context, widthDp: Int, fontScale: Float) {
         val config = Configuration(context.resources.configuration).apply { this.fontScale = fontScale }
-        val ui = DesktopSetupViews(ContextThemeWrapper(context.createConfigurationContext(config), R.style.Theme_NewEra_Phone))
+        val ui = DesktopSetupViews(ContextThemeWrapper(context.createConfigurationContext(config), R.style.Theme_Headswap_Dex))
         val root = ui.column().apply { setPadding(ui.dp(16), 0, ui.dp(16), 0) }
         val rows = ui.card(root, "Instrument cluster", "Only cars whose instrument cluster asks for navigation show these.").rows
         val longLabel = "Navigation prompts on the instrument cluster"

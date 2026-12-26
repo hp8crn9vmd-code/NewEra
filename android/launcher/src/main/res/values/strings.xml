@@ -29,7 +29,7 @@
 
     <!-- Apps -->
     <string name="nl_apps_search">Search apps</string>
-    <string name="nl_apps_search_hint">Search apps…</string>
+    <string name="nl_apps_search_hint">Search apps</string>
     <string name="nl_apps_search_clear">Clear search</string>
     <string name="nl_action_dismiss">Dismiss</string>
     <string name="nl_apps_empty">No apps match.</string>
@@ -75,11 +75,11 @@
     <string name="nl_action_cancel">Cancel</string>
     <string name="nl_action_ok">OK</string>
 
-    <!-- Home: six apps -->
-    <string name="nl_card_add">Add an app…</string>
-    <string name="nl_card_choose">App for this place</string>
-    <string name="nl_card_choose_map">Choose a map…</string>
-    <string name="nl_card_choose_phone">Choose a phone app…</string>
+    <!-- Home: six cards -->
+    <string name="nl_card_add">Add an app</string>
+    <string name="nl_card_choose">App for this card</string>
+    <string name="nl_card_choose_map">Choose a map</string>
+    <string name="nl_card_choose_phone">Choose a phone app</string>
     <string name="nl_card_change">change the app</string>
     <string name="nl_card_empty">Leave empty</string>
     <string name="nl_card_added">%1$s is on Home now</string>

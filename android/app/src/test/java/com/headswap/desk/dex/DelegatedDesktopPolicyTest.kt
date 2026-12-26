@@ -101,6 +101,33 @@ class DelegatedDesktopPolicyTest {
     private fun open(display: Int, app: String?, id: Int, user: Int = 0, top: String? = app) =
         DelegatedDesktopPolicy.Task(display, user, app, top, id)
 
+    @Test fun theFrontOfOneDisplayIsNeverTakenFromAnother() {
+        fun front(vararg tasks: DelegatedDesktopPolicy.Task) = DelegatedDesktopPolicy.front(42, 0, true, tasks.toList())
+        val phone = open(0, "com.example.map", 1)
+        assertEquals(FrontTask.NOTHING, front())
+        assertEquals(FrontTask.NOTHING, front(phone, open(43, "com.example.map", 2), open(42, "com.example.map", 3, user = 10)))
+        assertEquals(5, front(phone, open(42, "com.example.music", 5), open(42, "com.example.map", 6))?.taskId)
+        assertNull("Not allowed to look", DelegatedDesktopPolicy.front(42, 0, false, emptyList()))
+        assertNull("The list was not read", DelegatedDesktopPolicy.front(42, 0, true, null))
+        assertNull("A task without a number", front(open(42, "com.example.map", -1)))
+        assertThrows(IllegalArgumentException::class.java) { DelegatedDesktopPolicy.front(0, 0, true, emptyList()) }
+    }
+
+    @Test fun theFrontTaskTellsWhoStartedItAfterItsFirstPageIsGone() {
+        val web = DelegatedDesktopPolicy.Task(42, 0, "com.example.browser", "com.example.browser", 7,
+            rootPackage = "com.example.webapp", page = "com.example.browser/.Web#1")
+        assertEquals(FrontTask(7, "com.example.webapp", "com.example.browser", "com.example.browser/.Web#1"),
+            DelegatedDesktopPolicy.front(42, 0, true, listOf(web)))
+    }
+
+    @Test fun theFrontTaskSurvivesTheWayBetweenTheProcesses() {
+        for (task in listOf(FrontTask.NOTHING, FrontTask(7, "a.b", "c.d", "c.d/.Main#2"), FrontTask(0, null, null, null)))
+            assertEquals(task, FrontTask.decode(task.encode()))
+        assertNull(FrontTask.decode(null))
+        for (bad in listOf(arrayOf("7"), arrayOf("x", "a.b", "a.b", ""), arrayOf("-1", "a.b", "a.b", ""), arrayOf("7", "a", "b", "c", "d")))
+            assertNull(FrontTask.decode(bad))
+    }
+
     @Test fun closingEndsOnlyTheAppInFrontOnThisOneDisplay() {
         fun closed(vararg tasks: DelegatedDesktopPolicy.Task) = AppClosePolicy.tasks(42, 0, app, tasks.toList()).map { it.taskId }
         val phone = open(0, "com.example.map", 1)

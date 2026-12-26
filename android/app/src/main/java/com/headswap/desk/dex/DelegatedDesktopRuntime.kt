@@ -103,7 +103,7 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
         require(id > 0) { "Launching on the main display is not allowed" }
         val pm = context.packageManager
         val info = pm.getActivityInfo(component, 0)
-        check(info.enabled && info.applicationInfo.enabled && (info.exported || ownActivity &&
+        check(info.canBeStarted() || (info.applicationInfo.enabled && ownActivity &&
             info.applicationInfo.uid == context.applicationInfo.uid && component.packageName == context.packageName)) {
             "The desktop app is disabled or doesn't allow external launch"
         }
@@ -112,7 +112,7 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
                 .setPackage(component.packageName), 0)
             check(candidates.any { it.activityInfo?.let { candidate ->
                 candidate.packageName == component.packageName && candidate.name == component.className &&
-                    candidate.exported && candidate.enabled && candidate.applicationInfo.enabled
+                    candidate.canBeStarted()
             } == true }) { "The widget only accepts an available app from the launcher list" }
         }
         // Android Desktop resumes the app's task like a launcher (including its current page).
@@ -142,6 +142,11 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
         check(id > 0) { "Closing an app on the main display is not allowed" }
         val token = inputLeases[id] ?: return { null }
         return { inputGateway.closeChildApp(id, token) }
+    }
+    override fun childFrontQuery(id: Int): () -> Array<String>? {
+        check(id > 0) { "Checking the main display is not allowed" }
+        val token = inputLeases[id] ?: return { null }
+        return { inputGateway.childFront(id, token) }
     }
     override fun childTaskQuery(id: Int, packageName: String): () -> Int {
         check(id > 0) { "Checking the main display is not allowed" }

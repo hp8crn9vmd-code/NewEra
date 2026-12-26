@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 35, application = android.app.Application.class, qualifiers = "w1024dp-h320dp-mdpi")
 public class AppCardTest {
-    /** A place on a very low screen, where the name stands beside the symbol. */
+    /** A card on a very low screen, where the name stands beside the icon. */
     private static TextView name(String label, int width, int height) {
         Context context = RuntimeEnvironment.getApplication();
         AppCard card = new AppCard(context, new IconCache(context), R.string.nl_card_add, R.drawable.nl_plus, () -> { }, () -> { });
@@ -37,9 +37,9 @@ public class AppCardTest {
     @Test public void aLongNameOnALowScreenIsNotCut() {
         TextView name = name("Weather & Radar", 341, 128);
         Layout layout = name.getLayout();
-        assertEquals(2, layout.getLineCount());
-        for (int line = 0; line < 2; line++) assertEquals("cut in line " + line, 0, layout.getEllipsisCount(line));
-        assertTrue("both lines are inside the place", layout.getHeight() <= name.getHeight() && name.getTop() >= 0 && name.getBottom() <= 128);
+        assertTrue(layout.getLineCount() <= 2);
+        for (int line = 0; line < layout.getLineCount(); line++) assertEquals("cut in line " + line, 0, layout.getEllipsisCount(line));
+        assertTrue("the name is inside the card", layout.getHeight() <= name.getHeight() && name.getTop() >= 0 && name.getBottom() <= 128);
     }
 
     @Test public void aShortNameKeepsItsLineAndSize() {

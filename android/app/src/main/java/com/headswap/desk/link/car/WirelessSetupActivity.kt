@@ -78,8 +78,8 @@ class WirelessSetupActivity : Activity() {
         }
 
         val phone = ui.card(content, "On this phone").rows
-        wifiState = ui.navigation(phone, "Wi-Fi") { openSettings(Settings.Panel.ACTION_WIFI) }
-        bluetoothState = ui.navigation(phone, "Bluetooth") { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        wifiState = ui.navigation(phone, "Wi-Fi", icon = R.drawable.ic_wifi) { openSettings(Settings.Panel.ACTION_WIFI) }
+        bluetoothState = ui.navigation(phone, "Bluetooth", icon = R.drawable.ic_bluetooth) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
         updateStatus()
     }
 
@@ -101,7 +101,7 @@ class WirelessSetupActivity : Activity() {
     private fun showNearby(units: List<WirelessTarget>) {
         if (!::nearbyCard.isInitialized || units.isEmpty() && nearbyCard.rows.childCount == 0) return
         nearbyCard.rows.removeAllViews()
-        for (unit in units) ui.navigation(nearbyCard.rows, NearbyHeadUnits.name(unit)) { connect(unit) }
+        for (unit in units) ui.navigation(nearbyCard.rows, NearbyHeadUnits.name(unit), icon = R.drawable.ic_car) { connect(unit) }
         nearbyCard.visible(units.isNotEmpty())
     }
 
@@ -137,17 +137,17 @@ class WirelessSetupActivity : Activity() {
         val bluetoothOn = runCatching { getSystemService(android.bluetooth.BluetoothManager::class.java).adapter?.isEnabled == true }.getOrDefault(true)
         when {
             connected && CarLifeState.carLink && CarLifeState.videoMode == null ->
-                status.show("Connecting", CarLifeState.status)
-            connected -> status.show("Connected", "Over Wi-Fi.", finished = true)
-            next == Next.USE_WIFI -> status.show("Wi-Fi is not used", "NewEra connects over USB now.")
-            next == Next.ALLOW -> status.show("One permission is needed", "Android has to allow nearby devices and the local network.")
-            next == Next.ALLOW_IN_SETTINGS -> status.show("One permission is needed", "In the app settings, open Permissions and allow Nearby devices.")
-            CarLinkState.note != null -> status.show("Couldn't connect", CarLinkState.note.orEmpty())
-            next == Next.CHOOSE && !bluetoothOn -> status.show("Bluetooth is off", "Turn it on, so that NewEra can find your head unit.")
-            next == Next.CHOOSE -> status.show("Looking for your head unit", "Open CarLife or CarLink on it. If it doesn't appear here, choose its Bluetooth device.")
-            refusal != null -> status.show("Not ready yet", refusal)
-            progress != null -> status.show("Connecting", progress)
-            else -> status.show("Ready to connect", "Turn on Wi-Fi and Bluetooth, and open CarLife or CarLink on the head unit.")
+                status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Connecting", CarLifeState.status)
+            connected -> status.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "Connected", "Over Wi-Fi.")
+            next == Next.USE_WIFI -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.NEUTRAL, "Wi-Fi is not used", "NewEra connects over USB now.")
+            next == Next.ALLOW -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "One permission is needed", "Android has to allow nearby devices and the local network.")
+            next == Next.ALLOW_IN_SETTINGS -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "One permission is needed", "In the app settings, open Permissions and allow Nearby devices.")
+            CarLinkState.note != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Couldn't connect", CarLinkState.note.orEmpty())
+            next == Next.CHOOSE && !bluetoothOn -> status.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Bluetooth is off", "Turn it on, so that NewEra can find your head unit.")
+            next == Next.CHOOSE -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Looking for your head unit", "Open CarLife or CarLink on it. If it doesn't appear here, choose its Bluetooth device.")
+            refusal != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Not ready yet", refusal)
+            progress != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Connecting", progress)
+            else -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Ready to connect", "Turn on Wi-Fi and Bluetooth, and open CarLife or CarLink on the head unit.")
         }
         if (nextButton.text.toString() != next.label) nextButton.text = next.label
         nextButton.isEnabled = next != Next.CONNECT || refusal == null

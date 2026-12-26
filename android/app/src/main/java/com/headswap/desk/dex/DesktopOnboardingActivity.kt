@@ -47,7 +47,7 @@ class DesktopOnboardingActivity : Activity() {
         setContentView(scroll)
         val y = positions.getOrNull(step) ?: 0
         if (y > 0) scroll.post { scroll.scrollTo(0, y) }
-        ui.title(body, "Set up NewEra")
+        ui.brandHeader(body, "Set up NewEra")
         ui.stepper(body, STEPS, step)
         when (step) {
             0 -> carScreens(body)
@@ -70,20 +70,21 @@ class DesktopOnboardingActivity : Activity() {
 
     /** The choice itself is on the page: a picture, a name and one line for each car screen. */
     private fun carScreens(parent: LinearLayout) {
-        intro(parent, "Choose your car screen", "You can change it at any time.", open = true)
-        val rows = ui.group(parent)
+        intro(parent, "Choose your car screen", "You can change it at any time.")
+        val rows = ui.card(parent).rows
         for (profile in DesktopProfilePicker.list(this, prefs.desktopMode, ::choiceUnlocked, ::applyProfile)) {
             ui.screenChoice(rows) { profile.choose() }.apply {
                 show(profile.name, profile.detail, profile.art)
                 chosen(profile.selected)
             }
         }
-        if (!profileAvailable()) ui.text(parent, "This car screen isn't available on this phone. Choose another one.", 16f, true)
+        if (!profileAvailable()) ui.text(parent, "This car screen isn't available on this phone. Choose another one.", 14f)
+            .setTextColor(NewEraPalette.warning)
     }
 
-    /** [open]: what follows belongs to it, without a line between. */
-    private fun intro(parent: LinearLayout, heading: String, detail: String, open: Boolean = false) {
-        ui.text(ui.section(parent, heading).apply { if (open) setPadding(paddingLeft, paddingTop, paddingRight, ui.dp(4)) }, detail, 16f)
+    private fun intro(parent: LinearLayout, heading: String, detail: String) {
+        ui.text(parent, heading, 20f, true).apply { isAccessibilityHeading = true; setPadding(ui.dp(4), ui.dp(20), 0, 0) }
+        ui.text(parent, detail, 15f).setPadding(ui.dp(4), ui.dp(4), 0, 0)
     }
 
     private fun profileAvailable() = profileAvailable(this, prefs)
