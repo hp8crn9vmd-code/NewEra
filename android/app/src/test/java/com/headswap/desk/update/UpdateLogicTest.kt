@@ -11,7 +11,7 @@ import org.junit.Test
 class UpdateLogicTest {
     // Use the published naming convention, with the companion first as in a multi-APK release.
     private val owner = "https://github.com/hp8crn9vmd-code/NewEra"
-    private fun desktop(v: String) = "NewEra-$v-com.newera.app.apk"
+    private fun desktop(v: String) = "NewEra-$v-${com.headswap.desk.BuildConfig.APPLICATION_ID}.apk"
     private fun release(v: String, vararg files: String, draft: Boolean = false, repo: String = owner) =
         JSONObject().put("tag_name", "v$v").put("draft", draft).put("prerelease", true).put("assets",
             JSONArray().apply { files.forEach { name ->
