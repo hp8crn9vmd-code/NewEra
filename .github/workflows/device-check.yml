@@ -1,0 +1,44 @@
+name: Device check
+
+# Installs NewEra on a real Android system and uses it: the update inside the app, start time and memory.
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/device-check.yml'
+      - 'tools/qa/device_check.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [33, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Update from the installed release
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 tools/qa/device_check.py update --from 0.0.49 --to 0.0.50 --out device-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-check-${{ matrix.api }}
+          path: device-check
