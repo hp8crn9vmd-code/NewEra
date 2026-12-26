@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.SweepGradient
+import android.graphics.Typeface
 import android.view.View
 import com.headswap.desk.reserve.ReservePolicy
 import com.newera.launcher.ui.Ui
@@ -12,24 +13,39 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The drive time as an instrument: a dial from 0 to 30 hours with a line for each hour and a figure for each video, and
- * what is left in its middle. [offered] is what the button below would add; the dial shows it as a faint part of the arc.
+ * The Drive Reserve as an instrument: an arc of brushed platinum with one part for each video that fits, and in it the
+ * time that is left and what it means. The arc and the figure are the same fact, so nothing else on the page repeats it.
  */
-internal class ReserveGauge(context: Context, private val left: () -> Long, private val offered: () -> Long) : View(context) {
+internal class ReserveGauge(context: Context, private val left: () -> Long, private val allowed: () -> Boolean) : View(context) {
     private val density = resources.displayMetrics.density
     private val scaled = density * resources.configuration.fontScale
-    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeWidth = 7 * density }
-    private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    private val figure = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.font(context, true) }
-    private val word = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.font(context, false); textAlign = Paint.Align.CENTER }
-    /** The figure and the offer in the last picture. */
-    private var drawn: Pair<String, Long>? = null
+    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeWidth = 11 * density }
+    private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = density; strokeCap = Paint.Cap.ROUND }
+    private val figure = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL); textAlign = Paint.Align.CENTER }
+    private val word = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.font(context, false); textAlign = Paint.Align.CENTER; letterSpacing = 0.2f }
+    private var metal: SweepGradient? = null
+    /** The figure and the word below it in the last picture. */
+    private var drawn: Pair<String, State>? = null
     private val second = object : Runnable {
         override fun run() {
             // While no trip runs the time stands still, and so does the picture.
-            if ((ReservePolicy.clock(left()) to offered()) != drawn) { describe(); invalidate() }
-            postDelayed(this, (left() % 1000).let { if (it == 0L) 1000 else it })
+            val time = left()
+            if (ReservePolicy.clock(time) to state(time) != drawn) { describe(); invalidate() }
+            postDelayed(this, (time % 1000).let { if (it == 0L) 1000 else it })
         }
+    }
+
+    /** What the time that is left means. */
+    enum class State(val words: String, val color: Int) {
+        FULL("FULL ACCESS", MINT), ENDING("ENDS SOON", NewEraPalette.warning),
+        /** The time is over, and the trip that has begun goes on. */
+        TRIP("UNTIL THIS TRIP ENDS", NewEraPalette.warning), PAUSED("ACCESS PAUSED", NewEraPalette.warning)
+    }
+    private fun state(time: Long) = when {
+        time >= ReservePolicy.HOUR -> State.FULL
+        time > 0 -> State.ENDING
+        allowed() -> State.TRIP
+        else -> State.PAUSED
     }
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES; describe() }
@@ -41,113 +57,115 @@ internal class ReserveGauge(context: Context, private val left: () -> Long, priv
     }
 
     private fun describe() {
-        val text = "${ReservePolicy.text(left())} left of ${ReservePolicy.MAX / ReservePolicy.HOUR} hours"
+        val time = left()
+        val text = "Drive Reserve, ${ReservePolicy.text(time)} left of ${ReservePolicy.MAX / ReservePolicy.HOUR} hours. ${state(time).words.lowercase().replaceFirstChar { it.uppercase() }}"
         if (contentDescription != text) contentDescription = text
+    }
+
+    /** The line below the arc stands on this height, measured from the middle of the circle. */
+    private fun footing(width: Int): Float {
+        word.textSize = WORD_SP * scaled
+        return maxOf(width / 2f * sin(Math.toRadians(BELOW.toDouble())).toFloat(), width * 0.235f - word.ascent())
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec).coerceAtMost((WIDTH_DP * density).toInt())
-        // The dial is open below, so the circle does not need its whole height.
-        setMeasuredDimension(width, (width / 2f * (1 + sin(Math.toRadians(BELOW.toDouble())).toFloat()) + 8 * density).toInt())
+        // The arc is open below, so the circle does not need its whole height.
+        val footing = footing(width)
+        setMeasuredDimension(width, (width / 2f + footing + word.descent() + 2 * density).toInt())
     }
 
-    /** Brushed platinum: dark where the time begins, light where it stands. */
-    private fun metal(middle: Float, end: Float) = SweepGradient(middle, middle,
-        intArrayOf(METAL_DARK, NewEraPalette.accent, NewEraPalette.accent, METAL_DARK, METAL_DARK),
-        floatArrayOf(0f, end, end + 0.04f, end + 0.08f, 1f)).apply {
-        setLocalMatrix(Matrix().apply { setRotate(180f - BELOW, middle, middle) })
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        // Every part is polished on its own: light at its ends, darker in between.
+        val whole = 360f
+        val from = CAP / whole
+        val part = (180f + 2 * BELOW) / PARTS / whole
+        val colors = IntArray(2 * PARTS + 1) { if (it % 2 == 0) PLATINUM else STEEL }
+        val at = FloatArray(2 * PARTS + 1) { from + part * it / 2 + if (it % 2 == 1) part * 0.12f * (if (it % 4 == 1) 1 else -1) else 0f }
+        metal = SweepGradient(w / 2f, w / 2f, colors, at).apply { setLocalMatrix(Matrix().apply { setRotate(180f - BELOW - CAP, w / 2f, w / 2f) }) }
     }
 
     override fun onDraw(canvas: Canvas) {
         val time = left()
-        val offer = offered()
-        val low = time < ReservePolicy.HOUR
+        val state = state(time)
+        val low = state != State.FULL
         val part = time.toFloat() / ReservePolicy.MAX
-        val middle = width / 2f
-        val radius = middle - arc.strokeWidth / 2 - 2 * density
-        fun angle(at: Float) = 180f - BELOW + (180f + 2 * BELOW) * at
-        fun x(at: Float, r: Float) = middle + cos(Math.toRadians(angle(at).toDouble())).toFloat() * r
-        fun y(at: Float, r: Float) = middle + sin(Math.toRadians(angle(at).toDouble())).toFloat() * r
-        fun part(from: Float, to: Float) = canvas.drawArc(middle - radius, middle - radius, middle + radius, middle + radius,
-            angle(from), maxOf(angle(to) - angle(from), 0.1f), false, arc)
+        val x = width / 2f
+        val y = width / 2f
+        val start = 180f - BELOW
+        val sweep = 180f + 2 * BELOW
 
-        arc.shader = null
-        arc.color = NewEraPalette.surfaceRaised
-        part(0f, 1f)
-        if (offer > 0) {
-            arc.color = NewEraPalette.outline
-            part(part, ((time + offer).toFloat() / ReservePolicy.MAX).coerceAtMost(1f))
-        }
-        if (time > 0) {
-            if (low) arc.color = NewEraPalette.warning else arc.shader = metal(middle, maxOf((180f + 2 * BELOW) * part / 360f, 0.01f))
-            part(0f, part)
+        val outer = width / 2f - density
+        for (i in 0..TICKS) {
+            val at = i.toFloat() / TICKS
+            val angle = Math.toRadians((start + sweep * at).toDouble())
+            val dx = cos(angle).toFloat(); val dy = sin(angle).toFloat()
+            tick.color = if (at <= part && time > 0) NewEraPalette.textSecondary else NewEraPalette.outline
+            canvas.drawLine(x + dx * (outer - 7 * density), y + dy * (outer - 7 * density), x + dx * outer, y + dy * outer, tick)
         }
 
-        val hours = (ReservePolicy.MAX / ReservePolicy.HOUR).toInt()
-        val each = (ReservePolicy.VIDEO / ReservePolicy.HOUR).toInt()
-        val outer = radius - arc.strokeWidth / 2 - 7 * density
-        word.textSize = 11 * density * resources.configuration.fontScale.coerceAtMost(1.15f)
-        word.letterSpacing = 0f
-        for (hour in 0..hours) {
-            val at = hour.toFloat() / hours
-            val main = hour % each == 0
-            val reached = at <= part && time > 0
-            tick.color = if (reached) NewEraPalette.textSecondary else NewEraPalette.outline
-            tick.strokeWidth = (if (main) 2f else 1f) * density
-            val inner = outer - (if (main) 8 else 5) * density
-            canvas.drawLine(x(at, inner), y(at, inner), x(at, outer), y(at, outer), tick)
-            if (main) {
-                word.color = NewEraPalette.textSecondary
-                val r = outer - 20 * density
-                canvas.drawText(hour.toString(), x(at, r), y(at, r) - (word.ascent() + word.descent()) / 2, word)
-            }
+        val radius = outer - 21 * density
+        // The round ends reach into the gaps, so these are measured from the middle of the ends.
+        val end = Math.toDegrees((arc.strokeWidth / 2 / radius).toDouble()).toFloat()
+        val gap = 2 * end + 2.2f
+        val length = (sweep - 2 * end - gap * (PARTS - 1)) / PARTS
+        for (i in 0 until PARTS) {
+            val from = start + end + i * (length + gap)
+            arc.shader = null
+            arc.color = EMPTY
+            canvas.drawArc(x - radius, y - radius, x + radius, y + radius, from, length, false, arc)
+            val filled = (part * PARTS - i).coerceIn(0f, 1f)
+            if (filled <= 0f) continue
+            arc.color = NewEraPalette.warning // Opaque, as the metal takes its alpha from here.
+            if (!low) arc.shader = metal
+            canvas.drawArc(x - radius, y - radius, x + radius, y + radius, from, maxOf(length * filled, 0.5f), false, arc)
         }
 
-        // The hours and minutes are what counts; the seconds only show that the time runs.
+        val room = 2 * (radius - arc.strokeWidth / 2) - 26 * density
         val text = ReservePolicy.clock(time)
-        drawn = text to offer
-        val large = text.dropLast(3)
-        val small = text.takeLast(2)
-        val room = 2 * (outer - 34 * density)
+        drawn = text to state
         figure.color = if (low) NewEraPalette.warning else NewEraPalette.textPrimary
-        var size = 50 * scaled
-        fun wide(): Float { figure.textSize = size; val a = span(large); figure.textSize = size * SMALL; return a + size * 0.14f + span(small) }
-        wide().let { if (it > room) size *= room / it }
-        val base = middle + size * 0.30f
-        var at = middle - wide() / 2
-        figure.textSize = size
-        at = put(canvas, large, at, base)
-        figure.textSize = size * SMALL
-        figure.color = NewEraPalette.textSecondary
-        put(canvas, small, at + size * 0.14f, base)
-
-        word.textSize = 11 * scaled
-        word.letterSpacing = 0.18f
-        word.color = NewEraPalette.textSecondary
-        val wordRoom = room * 0.8f
-        word.measureText(BELOW_TEXT).let { if (it > wordRoom) word.textSize *= wordRoom / it }
-        canvas.drawText(BELOW_TEXT, middle, base + 12 * density - word.ascent(), word)
-    }
-
-    /** Every digit gets the same room, so the figure stands still while the seconds run. */
-    private fun space(c: Char) = if (c == ':') figure.measureText(":") * 1.1f else figure.measureText("0")
-    private fun span(text: String) = text.fold(0f) { sum, c -> sum + space(c) }
-    private fun put(canvas: Canvas, text: String, from: Float, base: Float): Float {
-        var at = from
+        figure.textSize = 46 * scaled
+        // Every digit gets the same room, so the figure stands still while the seconds run.
+        var digit = figure.measureText("0")
+        var colon = figure.measureText(":") * 1.1f
+        val wide = text.count { it != ':' } * digit + text.count { it == ':' } * colon
+        if (wide > room) { val fit = room / wide; figure.textSize *= fit; digit *= fit; colon *= fit }
+        val capital = figure.textSize * 0.71f
+        val base = y - 3 * density + capital / 2
+        var at = x - (text.count { it != ':' } * digit + text.count { it == ':' } * colon) / 2
         for (c in text) {
-            val space = space(c)
-            canvas.drawText(c.toString(), at + (space - figure.measureText(c.toString())) / 2, if (c == ':') base - figure.textSize * 0.06f else base, figure)
+            val space = if (c == ':') colon else digit
+            canvas.drawText(c.toString(), at + space / 2, if (c == ':') base - figure.textSize * 0.07f else base, figure)
             at += space
         }
-        return at
+
+        say(canvas, "DRIVE RESERVE", x, base - capital - 15 * density, NewEraPalette.textSecondary, room * 0.86f)
+        say(canvas, "TIME REMAINING", x, base + 13 * density + WORD_SP * scaled * 0.75f, NewEraPalette.textSecondary, room * 0.86f)
+        say(canvas, state.words, x, y + footing(width), state.color, room * 0.9f)
+    }
+
+    private fun say(canvas: Canvas, words: String, x: Float, base: Float, color: Int, room: Float) {
+        word.textSize = WORD_SP * scaled
+        word.measureText(words).let { if (it > room) word.textSize *= room / it }
+        word.color = color
+        // The space after the last letter belongs to nobody.
+        canvas.drawText(words, x + word.letterSpacing * word.textSize / 2, base, word)
     }
 
     private companion object {
         const val WIDTH_DP = 276
-        /** How far the dial reaches below its middle, in degrees. */
-        const val BELOW = 24f
-        const val SMALL = 0.44f
-        const val BELOW_TEXT = "REMAINING"
-        val METAL_DARK = 0xFF7E858F.toInt()
+        /** How far the arc reaches below the middle, in degrees. */
+        const val BELOW = 27f
+        const val TICKS = 60
+        const val WORD_SP = 11
+        /** Room for the round end before the first part, in degrees. */
+        const val CAP = 6f
+        val PARTS = (ReservePolicy.MAX / ReservePolicy.VIDEO).toInt()
+        val PLATINUM = 0xFFE3E9EF.toInt()
+        val STEEL = 0xFF8D99A6.toInt()
+        /** Seen through like the glass below it. */
+        val EMPTY = 0x29C8D2DC
+        val MINT = 0xFFA6CDBB.toInt()
     }
 }

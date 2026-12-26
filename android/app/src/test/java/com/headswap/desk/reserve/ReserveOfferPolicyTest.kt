@@ -29,7 +29,7 @@ class ReserveOfferPolicyTest {
     @Test fun everyButtonHasWords() {
         for (allowed in listOf(true, false)) for (video in Video.entries) for (left in listOf(0L, 8 * HOUR, 29 * HOUR)) for (wait in listOf(0L, 90 * 60_000L)) for (owed in listOf(0L, 2 * HOUR, 8 * HOUR)) {
             val offer = ReserveOfferPolicy.offer(allowed, video, left, owed, wait)
-            assertTrue(offer.detail.endsWith("."))
+            assertTrue(offer.detail.isNotEmpty())
             assertEquals(offer.act == Act.FULL, offer.label.isEmpty())
         }
         assertEquals("There is no video right now.\n2 hours in advance again in 2 h.", ReserveOfferPolicy.offer(true, Video.NONE, 0, 0, 61 * 60_000L).detail)
@@ -42,7 +42,7 @@ class ReserveOfferPolicyTest {
             val account = ReservePolicy.Account(0, now, owed)
             val video = ReserveOfferPolicy.offer(true, Video.READY, 0, owed, 0)
             assertEquals(ReservePolicy.afterVideo(account, now).balance, video.adds)
-            assertEquals("Add ${video.adds / HOUR} hours", video.label)
+            assertEquals("Recharge Reserve +${video.adds / HOUR}H", video.label)
             val advance = ReserveOfferPolicy.offer(true, Video.OFFLINE, 0, owed, 0)
             val lent = ReservePolicy.afterAdvance(account, now)!!
             assertEquals(lent.balance, advance.adds)

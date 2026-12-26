@@ -9,12 +9,14 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.headswap.desk.R
 import com.headswap.desk.reserve.BannerPolicy
 import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReserveOfferPolicy
 import com.headswap.desk.reserve.ReserveOfferPolicy.Act
 import com.headswap.desk.reserve.ReservePolicy
+import com.headswap.desk.ui.InterfaceDesign
 import com.newera.launcher.ui.Sheet
 import com.unity3d.mediation.LevelPlayAdError
 import com.unity3d.mediation.LevelPlayAdInfo
@@ -23,7 +25,7 @@ import com.unity3d.mediation.banner.LevelPlayBannerAdView
 import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
 
 /**
- * The drive time on the home page of the phone, in a card of its own: the dial, and below it what can be added. The dial
+ * The Drive Reserve at the head of the home page: the name of NewEra, the dial, and below it what can be added. The dial
  * stays during a trip, the button is gone as soon as the car is involved. The banner stands at the bottom of the screen.
  */
 internal class ReservePanel(
@@ -34,8 +36,6 @@ internal class ReservePanel(
     private val parked: () -> Boolean,
     /** The car is involved, whatever page is open. */
     private val connected: () -> Boolean,
-    /** Nothing can start without more time, so this is the one thing to do on the page. */
-    private val needed: () -> Boolean,
     /** Hours came in after there were none. */
     private val timeAdded: () -> Unit,
     /** The page with the rules. */
@@ -44,8 +44,10 @@ internal class ReservePanel(
     private val place = ui.column().apply { visibility = View.GONE }
     private val button: Button
     private val detail: TextView
-    private var filled = false
-    private val slot = FrameLayout(host).apply { visibility = View.GONE; setBackgroundColor(ui.background); setPadding(0, ui.dp(8), 0, 0) }
+    private var shown: ReserveOfferPolicy.Offer? = null
+    /** The head of the card, with room for one control. */
+    val head: LinearLayout
+    private val slot = FrameLayout(host).apply { visibility = View.GONE; setPadding(0, ui.dp(8), 0, 0) }
     private var page: View? = null
     private var active = false
     private var resumedAt = 0L
@@ -65,11 +67,13 @@ internal class ReservePanel(
 
     init {
         val card = ui.section(home)
-        ui.cardHeader(card, "Drive time", explain)
-        val gauge = ReserveGauge(host, { DriveReserve.left(host) }) { if (place.visibility == View.VISIBLE) offer.adds else 0L }
+        head = ui.wordmark(card)
+        val gauge = ReserveGauge(host, { DriveReserve.left(host) }) { DriveReserve.allowed(host) }
+        gauge.tooltipText = "How it works"
+        gauge.setOnClickListener { explain() }
         card.addView(gauge, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ui.dp(8) })
         card.addView(place, LinearLayout.LayoutParams(-1, -2))
-        button = ui.button(place, "") { act() }
+        button = ui.button(place, "", DesktopSetupViews.Emphasis.PRIMARY) { act() }
         detail = ui.text(place, "", 13f).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(8), 0, 0) }
     }
 
@@ -113,13 +117,7 @@ internal class ReservePanel(
             wasAllowed = allowed
         }
         show(place, parked())
-        val fill = needed()
-        if (fill != filled) { filled = fill; with(ui) { button.setEmphasis(if (fill) DesktopSetupViews.Emphasis.PRIMARY else DesktopSetupViews.Emphasis.SECONDARY) } }
-        set(detail, offer.detail)
-        set(button, offer.label)
-        show(button, offer.act != Act.FULL)
-        val enabled = offer.act != Act.WAIT
-        if (button.isEnabled != enabled) button.isEnabled = enabled
+        if (shown != offer) { shown = offer; say(offer) }
         when {
             connected() || !PhoneAds.allowed(host) -> dropBanner()
             free && PhoneAds.ready -> loadBanner()
@@ -142,7 +140,19 @@ internal class ReservePanel(
         }
     }
 
-    private fun set(view: TextView, value: String) { if (view.text.toString() != value) view.text = value }
+    private fun say(offer: ReserveOfferPolicy.Offer) {
+        // Platinum is what adds hours now. Anything else is quiet.
+        val adds = offer.act == Act.ALLOW || offer.act == Act.WATCH || offer.act == Act.ADVANCE
+        with(ui) { button.setEmphasis(if (adds) DesktopSetupViews.Emphasis.PRIMARY else DesktopSetupViews.Emphasis.SECONDARY, InterfaceDesign.PLATINUM) }
+        button.text = if (adds) ui.signed(offer.label, R.drawable.ic_bolt, button.currentTextColor, 20) else offer.label
+        button.contentDescription = offer.label
+        button.isEnabled = offer.act != Act.WAIT
+        show(button, offer.act != Act.FULL)
+        val plain = offer.act == Act.FULL || offer.act == Act.ALLOW || offer.act == Act.WATCH
+        detail.text = if (plain) ui.signed(offer.detail, R.drawable.ic_shield, detail.currentTextColor, 16) else offer.detail
+        detail.contentDescription = offer.detail
+    }
+
     private fun show(view: View, on: Boolean) { val next = if (on) View.VISIBLE else View.GONE; if (view.visibility != next) view.visibility = next }
 
     private fun dropBanner() {
@@ -188,6 +198,7 @@ internal class ReservePanel(
             slot.visibility = View.INVISIBLE
             slot.addView(view, FrameLayout.LayoutParams(ui.dp(BannerPolicy.WIDTH_DP), ui.dp(BannerPolicy.HEIGHT_DP), Gravity.CENTER_HORIZONTAL))
             view.loadAd()
+            PhoneAds.bannerAsked()
         } catch (e: Exception) { noBanner(null, e.toString()) }
     }
 
@@ -206,8 +217,8 @@ internal class ReservePanel(
 
         fun askForAds(host: Activity, answered: () -> Unit) {
             Sheet.Builder(host).setTitle("Ads on this phone")
-                .setMessage("Videos add drive time, and a small banner appears at the bottom of the home page. Neither is ever shown in the car.\n\n$WHAT_IS_SENT\n\n" +
-                    "Without ads no hours are added. You can turn them off at any time under Settings, Drive time. The hours you have stay.")
+                .setMessage("Videos recharge the Drive Reserve, and a small banner appears at the bottom of the home page. Neither is ever shown in the car.\n\n$WHAT_IS_SENT\n\n" +
+                    "Without ads no hours are added. You can turn them off at any time under Settings, Drive Reserve. The hours you have stay.")
                 .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); answered() }
                 .setNegativeButton("Not now", null)
                 .setNeutralButton("Privacy policy") { _, _ -> openPolicy(host) }.show()

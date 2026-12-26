@@ -637,7 +637,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildView() {
-        val frame = FrameLayout(this).apply { setBackgroundColor(ui.background) }
+        val frame = FrameLayout(this).apply { background = com.headswap.desk.ui.GlassGround() }
         window.drawBehindBars()
         frame.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
@@ -785,12 +785,21 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildHome(home: LinearLayout) {
-        settingsButton = ui.iconButton(ui.brandHeader(home, "NewEra"), R.drawable.ic_settings, "Settings") {
+        // The Drive Reserve carries the name of NewEra, so the page needs no title of its own.
+        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, home,
+            parked = {
+                homePage.visibility == View.VISIBLE && !setupRemaining && !CarLifeState.running && !DexState.running && !BridgeService.alive &&
+                    !PhonePairingService.active && !phoneLaunchCommitted && !monitorBridge
+            },
+            connected = { CarLifeState.running || DexState.running || BridgeService.alive },
+            timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() },
+            explain = { openPage("reserve") })
+        settingsButton = ui.iconButton(reservePanel?.head ?: ui.brandHeader(home, "NewEra"), R.drawable.ic_settings, "Settings") {
             RestrictedSettings.hideNotice(this) // Its list says what is missing, so the dot has done its work.
             openSettings(true)
         }
 
-        // First what can be done now, then how long it may go on. How to connect is chosen once, so it is in Settings.
+        // How to connect is chosen once, so it is in Settings.
         val connection = ui.section(home)
         homeStatus = ui.status(connection)
         connectButton = ui.button(connection, "Connect", DesktopSetupViews.Emphasis.PRIMARY) {
@@ -798,7 +807,7 @@ open class DexSetupActivity : Activity() {
             when (homeAction) {
                 PhoneHomeActionPolicy.Action.DISCONNECT, PhoneHomeActionPolicy.Action.CANCEL -> stop()
                 PhoneHomeActionPolicy.Action.CONNECT -> beginConnect(explicit = true)
-                PhoneHomeActionPolicy.Action.ADD_TIME -> Unit // The card of the drive time has the button.
+                PhoneHomeActionPolicy.Action.ADD_TIME -> Unit // The Drive Reserve has the button.
                 PhoneHomeActionPolicy.Action.FINISH_SETUP -> openRequiredSetup()
                 // With nothing left to do by hand, one tap is enough.
                 PhoneHomeActionPolicy.Action.ACTIVATE -> if (prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
@@ -812,16 +821,6 @@ open class DexSetupActivity : Activity() {
             if (PhoneCurtain.current?.show(true) != true) phoneIdle.showNow(manualCurtain = true)
         }
         phoneScreenHint = ui.text(connection, "", 13f)
-
-        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, home,
-            parked = {
-                homePage.visibility == View.VISIBLE && !setupRemaining && !CarLifeState.running && !DexState.running && !BridgeService.alive &&
-                    !PhonePairingService.active && !phoneLaunchCommitted && !monitorBridge
-            },
-            connected = { CarLifeState.running || DexState.running || BridgeService.alive },
-            needed = { homeAction == PhoneHomeActionPolicy.Action.ADD_TIME },
-            timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() },
-            explain = { openPage("reserve") })
 
         // One line, and only while there is something to do that no button above does.
         notices = ui.card(home)
@@ -898,7 +897,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildAppSettings() {
-        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive time", "", R.drawable.ic_clock)) { renderAccessControls() }
+        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock)) { renderAccessControls() }
         updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh)) { renderAccessControls() }
         helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_heart),
             fix = ::fix, open = ::openPage, setup = {
@@ -2186,7 +2185,8 @@ open class DexSetupActivity : Activity() {
         }
         if (connectFill != fill) {
             connectFill = fill
-            with(ui) { connectButton.setEmphasis(DesktopSetupViews.Emphasis.PRIMARY, fill) }
+            val quiet = homeAction == PhoneHomeActionPolicy.Action.CANCEL
+            with(ui) { connectButton.setEmphasis(if (quiet) DesktopSetupViews.Emphasis.SECONDARY else DesktopSetupViews.Emphasis.PRIMARY, fill) }
         }
         val failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED
         val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage ?: activationProblem.takeIf {

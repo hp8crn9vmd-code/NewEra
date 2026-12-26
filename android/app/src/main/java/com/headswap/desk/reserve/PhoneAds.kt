@@ -47,6 +47,7 @@ internal object PhoneAds {
     /** The same for the banner. A video that comes says nothing about it. */
     var bannerTrouble: String? = null
         private set
+    private var bannerState = "not asked yet"
     private var ad: LevelPlayRewardedAd? = null
     private var since = 0L
     private var attempt = 0
@@ -60,6 +61,7 @@ internal object PhoneAds {
         ad = null
         video = Video.IDLE
         bannerTrouble = null
+        bannerState = "not asked yet"
     }
 
     /** Called again and again while the home page is in front. [wanted]: there is room for another video. */
@@ -160,7 +162,13 @@ internal object PhoneAds {
     }
 
     fun bannerFailed(code: Int?, message: String) { bannerTrouble = answer("banner", code, message) }
-    fun bannerReady() { bannerTrouble = null; AppLog.i("ads: banner ready", ui = false) }
+    fun bannerAsked() { bannerState = "asked, no answer yet" }
+    fun bannerReady() { bannerTrouble = null; bannerState = "came"; AppLog.i("ads: banner ready", ui = false) }
+
+    /** What is known of both now. It always says something: a missing line would leave open whether a banner was asked for. */
+    fun answers() = listOf(
+        trouble ?: when (video) { Video.IDLE -> "video · not asked yet"; Video.READY -> "video · came"; else -> "video · asked, no answer yet" },
+        bannerTrouble ?: "banner · $bannerState")
 
     private fun answer(stage: String, code: Int?, message: String): String {
         val text = listOfNotNull(stage, code?.toString(), ReserveOfferPolicy.clean(message).ifEmpty { null }).joinToString(" · ")

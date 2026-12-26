@@ -23,9 +23,9 @@ import com.headswap.desk.reserve.ReservePolicy.Account
 import com.headswap.desk.reserve.ReservePolicy.Moment
 import com.headswap.desk.reserve.ReservePolicy.Trip
 
-/** Keeps the drive time on this phone. The rules are in [ReservePolicy]. */
+/** Keeps the Drive Reserve on this phone. The rules are in [ReservePolicy]. */
 internal object DriveReserve {
-    const val EMPTY = "No drive time left. Park, then add some in NewEra on the phone."
+    const val EMPTY = "The Drive Reserve is empty. Park, then recharge it in NewEra on the phone."
     private const val PREFS = "drive_time"
     private const val CHANNEL = "drive_time"
     private const val NOTIF_ID = 41
@@ -140,12 +140,12 @@ internal object DriveReserve {
     /** The car asked for a connection and got none. Without a word on the phone that would look like a fault. */
     fun remind(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Drive time", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Drive Reserve", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(c, NOTIF_ID, Intent(c, DexSetupActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         nm.notify(NOTIF_ID, Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_stat_headswap)
-            .setLargeIcon(BrandArtwork.bitmap(c.resources)).setContentTitle("No drive time left")
-            .setContentText("Park, then tap here to add some.").setContentIntent(open).setOnlyAlertOnce(true).setAutoCancel(true).build())
+            .setLargeIcon(BrandArtwork.bitmap(c.resources)).setContentTitle("The Drive Reserve is empty")
+            .setContentText("Park, then tap here to recharge it.").setContentIntent(open).setOnlyAlertOnce(true).setAutoCancel(true).build())
     }
     fun forget(c: Context) = c.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
 }

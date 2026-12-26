@@ -28,7 +28,7 @@ internal object HealthCheckPolicy {
 
     fun check(facts: Facts): List<Finding> = buildList {
         if (!facts.activated) add(Finding(Item.ACTIVATION, "NewEra isn't activated", "Without it no app opens on the car screen"))
-        if (facts.noDriveTime) add(Finding(Item.DRIVE_TIME, "No drive time left", "No connection starts until you add some on the home page"))
+        if (facts.noDriveTime) add(Finding(Item.DRIVE_TIME, "The Drive Reserve is empty", "No connection starts until you recharge it on the home page"))
         if (!facts.notifications) add(Finding(Item.NOTIFICATIONS, "NewEra notifications are off", "They show the activation and take the code"))
         if (facts.usbDebuggingMissing) add(Finding(Item.USB_DEBUGGING, "USB debugging is off", "The chosen way of activation needs it"))
         if (facts.wirelessNotSetUp) add(Finding(Item.WIRELESS_SETUP, "No wireless head unit yet", "You chose Wi-Fi, but no car is set up"))

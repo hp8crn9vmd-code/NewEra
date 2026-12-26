@@ -1,4 +1,4 @@
-# Ads and drive time
+# Ads and the Drive Reserve
 
 Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the phone only. The code is in `android/app/src/main/java/com/headswap/desk/reserve` and `dex/ReservePanel.kt`.
 
@@ -51,10 +51,12 @@ They are in `PhoneAds.kt`, are part of every APK and are not secret.
 
 ## When no ads come
 
-**Settings → Drive time** shows the last answer of the ad service about the video and about the banner, and the log holds all of them in lines that begin with `ads:`.
+**Settings → Drive Reserve** shows the last answer of the ad service about the video and about the banner, and the log holds all of them in lines that begin with `ads:`.
 
 | Answer | Meaning |
 | --- | --- |
+| `video · came`, `banner · came` | An ad is there |
+| `not asked yet` | The home page has not asked: the car is involved, the setup is not finished, the service has not started, or there is no room for a video |
 | `video · 509`, `1024` or `1058`, `banner · 606` | The networks were asked and have no ad right now |
 | `video · 626` | The ad unit is unknown: compare it with the dashboard |
 | `start · …` | The service refused the app: compare the app key, and see whether the app and the account are approved |
