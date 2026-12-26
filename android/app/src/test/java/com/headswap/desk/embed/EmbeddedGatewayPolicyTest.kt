@@ -98,13 +98,23 @@ class EmbeddedGatewayPolicyTest {
         EmbeddedGatewayPolicy.requireComponent("org.example.maps", "org.example.ui.Main\$Directions")
     }
 
+    @Test fun everyNameThatAndroidInstallsCanBeOpened() {
+        for (cls in listOf("org.example.Icon2.1", "org.example.Main-Dark", "org.example.alias.2024",
+            "org.example.\u0413\u043b\u0430\u0432\u043d\u0430\u044f", "o.\u4e3b\u9875", "a.\u0627", "o.\ud83d\ude97", "o.a\$b._c")) {
+            EmbeddedGatewayPolicy.requireComponent("org.example.maps", cls)
+            assertTrue(cls, com.headswap.desk.dex.EmbeddedDisplayPolicy.launchCommand(9, 8, 0, "org.example.maps", cls)
+                .last() == "org.example.maps/$cls")
+        }
+    }
+
     @Test fun componentArgumentsCannotContainOptionsOrImplicitTargets() {
         for (pkg in listOf("", " org.example.maps", "org.example.maps ", "--user", "org.example/maps",
             "org.example;id", "org.example\nother")) {
             rejected { EmbeddedGatewayPolicy.requireComponent(pkg, "org.example.Main") }
         }
         for (cls in listOf("", ".Main", "Main", "org.example/.Main", "org.example.Main --display 0",
-            "org.example.Main;id", "org.example.Main\nother")) {
+            "org.example.Main;id", "org.example.Main\nother", "org.example.Main\u00a0x", "org.example.Main\u2028x",
+            "org.example.Main\u3000x", "org.example.\ud83d", "-org.example.Main", "org..Main", "org.example.")) {
             rejected { EmbeddedGatewayPolicy.requireComponent("org.example.maps", cls) }
         }
     }

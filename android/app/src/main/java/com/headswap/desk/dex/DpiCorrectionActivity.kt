@@ -53,7 +53,7 @@ class DpiCorrectionActivity : Activity() {
                 val candidates = packageManager.queryIntentActivities(query, 0).mapNotNull { result ->
                     val info = result.activityInfo ?: return@mapNotNull null
                     DesktopAppCatalog.Entry(info.packageName, info.name, runCatching { names.of(result) }.getOrDefault(info.packageName),
-                        info.enabled && info.applicationInfo.enabled, info.exported)
+                        info.canBeStarted(), info.exported)
                 }
                 DesktopAppCatalog.select(candidates, packageName).distinctBy { it.packageName }
                     .associate { it.packageName to it.label }

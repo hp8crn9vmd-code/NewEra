@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.SystemClock
 import com.headswap.desk.component.api.IDesktopPanelSession
 import com.headswap.desk.component.api.ProfileContract
+import com.headswap.desk.dex.canBeStarted
 
 /** Handed directly to one panel. No exported service, arbitrary intents, display IDs or shell calls. */
 internal class PanelLaunchSession(
@@ -210,17 +211,18 @@ internal class PanelLaunchSession(
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(target.packageName)
         return app.packageManager.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0)).any {
             val info = it.activityInfo
-            if (info.packageName != target.packageName || info.name != target.className || !info.enabled ||
-                !info.applicationInfo.enabled || !info.exported || !info.permission.isNullOrEmpty()) return@any false
-            val declared = info.targetActivity?.let { name ->
-                try { app.packageManager.getActivityInfo(ComponentName(target.packageName, name), 0) }
-                catch (_: PackageManager.NameNotFoundException) { return@any false }
-            } ?: info
+            if (info.packageName != target.packageName || info.name != target.className || !info.canBeStarted() ||
+                !info.permission.isNullOrEmpty()) return@any false
             // Always launch the public alias itself. A chrome provider may request a singleton:
             // its open window then continues on the car screen, like in Android Desktop.
-            declared.enabled && declared.applicationInfo.uid == info.applicationInfo.uid &&
-                (entry.profileChrome || DesktopComponentPolicy.supportsIsolatedTask(declared.launchMode, declared.documentLaunchMode,
-                    declared.flags and ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0))
+            if (entry.profileChrome) return@any true
+            // An alias works while the activity behind it is switched off, and Android does not describe that one.
+            val declared = info.targetActivity?.let { name ->
+                try { app.packageManager.getActivityInfo(ComponentName(target.packageName, name), 0) }
+                catch (_: PackageManager.NameNotFoundException) { null }
+            } ?: info
+            DesktopComponentPolicy.supportsIsolatedTask(declared.launchMode, declared.documentLaunchMode,
+                declared.flags and ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
         }
     }
 }

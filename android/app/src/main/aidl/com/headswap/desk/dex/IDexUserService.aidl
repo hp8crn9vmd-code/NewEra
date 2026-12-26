@@ -48,6 +48,8 @@ interface IDexUserService {
     @nullable String[] readShizukuGuidanceWithRoad(int displayId) = 26;
     /** Protocol 20: ends the app in front on a live child display. Its package, or null if nothing was closed. */
     @nullable String closeChildApp(IBinder childToken) = 27;
+    /** Protocol 21: the task in front on a live child display, see FrontTask. Empty if there is none, null if unknown. */
+    @nullable String[] childFront(IBinder childToken) = 28;
     // Reserved destroy transaction from the official Shizuku UserService sample.
     void destroy() = 16777114;
 }

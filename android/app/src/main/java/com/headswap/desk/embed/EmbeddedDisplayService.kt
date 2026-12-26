@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.os.Process
 import android.view.Surface
 import com.headswap.desk.dex.DesktopModePolicy
+import com.headswap.desk.dex.canBeStarted
 
 /** Narrow, signature-protected bridge to the existing session, never a privilege bootstrap. */
 class EmbeddedDisplayService : Service() {
@@ -60,14 +61,14 @@ class EmbeddedDisplayService : Service() {
             require(EmbeddedGatewayPolicy.allowsLauncherPackage(packageName, this@EmbeddedDisplayService.packageName)) { "The app can't be embedded" }
             val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
             val candidates = packageManager.queryIntentActivities(launcher, 0)
-                .map { it.activityInfo }.filter { it.packageName == packageName && it.exported && it.enabled && it.applicationInfo.enabled }
+                .map { it.activityInfo }.filter { it.packageName == packageName && it.canBeStarted() }
             val preferred = packageManager.getLaunchIntentForPackage(packageName)?.component
             val selected = candidates.firstOrNull { it.name == preferred?.className }
                 ?: candidates.firstOrNull() ?: throw IllegalArgumentException("The app has no available main screen")
             val component = android.content.ComponentName(selected.packageName, selected.name)
             EmbeddedGatewayPolicy.requireComponent(component.packageName, component.className)
             val activity = packageManager.getActivityInfo(component, 0)
-            require(activity.exported && activity.enabled && activity.applicationInfo.enabled) { "App unavailable" }
+            require(activity.canBeStarted()) { "App unavailable" }
             require(activity.permission == null || packageManager.checkPermission(activity.permission,
                 this@EmbeddedDisplayService.packageName) == PackageManager.PERMISSION_GRANTED) { "No permission to launch the app" }
             EmbeddedSessionRegistry.launch(uid, handle, component.packageName, component.className)

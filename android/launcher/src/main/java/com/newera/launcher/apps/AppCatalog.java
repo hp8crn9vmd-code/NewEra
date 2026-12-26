@@ -39,7 +39,9 @@ public final class AppCatalog {
         EnglishLabels english = new EnglishLabels(context, labels);
         for (ResolveInfo match : matches) {
             ActivityInfo info = match.activityInfo;
-            if (info == null || !info.exported || !info.enabled || info.applicationInfo == null ||
+            // info.enabled is no reason to leave an app out: it repeats the manifest, where an app that lets people
+            // choose its icon ships the other icons switched off. Android lists only what is switched on now.
+            if (info == null || !info.exported || info.applicationInfo == null ||
                     !info.applicationInfo.enabled || !TextUtils.isEmpty(info.permission) ||
                     info.packageName.equals(context.getPackageName()) || EXCLUDED.contains(info.packageName)) continue;
             ComponentName component = new ComponentName(info.packageName, info.name);

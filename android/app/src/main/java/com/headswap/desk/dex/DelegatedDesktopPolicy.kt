@@ -32,7 +32,9 @@ internal object DelegatedDesktopPolicy {
         } else Component(appPackage, DesktopModePolicy.ANDROID_HOME_CLASS, true)
     }
 
-    data class Task(val displayId: Int, val userId: Int, val basePackage: String?, val topPackage: String?, val taskId: Int = -1)
+    /** [rootPackage]: the app that was started. [page]: which page of the task is shown. */
+    data class Task(val displayId: Int, val userId: Int, val basePackage: String?, val topPackage: String?,
+        val taskId: Int = -1, val rootPackage: String? = basePackage, val page: String? = topPackage)
 
     /** null means unavailable/filtered, not an empty display. Never examine another display or user. */
     fun taskState(id: Int, userId: Int, packageName: String, permitted: Boolean, tasks: List<Task>?): Int {
@@ -48,6 +50,33 @@ internal object DelegatedDesktopPolicy {
             packageName == "ru.yandex.yandexmaps" && foreground == "ru.yandex.yandexnavi" -> -1
             owned.any { it.basePackage == packageName || it.topPackage == packageName } -> 1
             else -> 0
+        }
+    }
+
+    /** What is in front on this one display. null means unavailable, never an empty display. */
+    fun front(id: Int, userId: Int, permitted: Boolean, tasks: List<Task>?): FrontTask? {
+        require(id > 0) { "Checking the main display is not allowed" }
+        if (!permitted || tasks == null) return null
+        val task = tasks.firstOrNull { it.displayId == id && it.userId == userId } ?: return FrontTask.NOTHING
+        return if (task.taskId < 0) null else FrontTask(task.taskId, task.rootPackage, task.topPackage, task.page)
+    }
+}
+
+/** The task in front on one display of the car: which app was started, which app and page are shown. */
+internal data class FrontTask(val taskId: Int, val owner: String?, val shown: String?, val page: String?) {
+    val isEmpty: Boolean get() = taskId < 0
+
+    fun encode(): Array<String> =
+        if (isEmpty) emptyArray() else arrayOf(taskId.toString(), owner.orEmpty(), shown.orEmpty(), page.orEmpty())
+
+    companion object {
+        val NOTHING = FrontTask(-1, null, null, null)
+
+        fun decode(raw: Array<String>?): FrontTask? {
+            if (raw == null) return null
+            if (raw.isEmpty()) return NOTHING
+            val id = raw.takeIf { it.size == 4 }?.get(0)?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+            return FrontTask(id, raw[1].ifEmpty { null }, raw[2].ifEmpty { null }, raw[3].ifEmpty { null })
         }
     }
 }

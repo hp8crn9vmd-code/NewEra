@@ -38,7 +38,13 @@ The gray design of 0.0.44 and 0.0.45, with lines instead of cards and a light th
 
 ## Opening apps
 
-A tap opens the app on the car screen, without a question. An app that is open on the phone continues in the car, like in Android Desktop. The launcher stays in front with “Opening …” until the app has really come. If the first way of starting it does not work, NewEra tries a second one, and only then says that the app could not be opened. A tap made while the car screen is still being prepared is kept for a few seconds.
+A tap opens the app on the car screen, without a question. An app that is open on the phone continues in the car, like in Android Desktop. The launcher stays in front with “Opening …” until the app has really come. If the first way of starting it does not work, NewEra tries a second one, and only then says that the app could not be opened. An app that ends by itself in its first three seconds is reported too, so an empty window never stays. A tap made while the car screen is still being prepared is kept for a few seconds.
+
+**Which apps are listed.** Every icon that Android lists at this moment. The state in an app's manifest is not used: an app that lets people choose its icon ships the other icons switched off there. The name of the entry may hold any letter that Android allows, also a hyphen or a digit at the start of a part (`EmbeddedDisplayPolicy`).
+
+**An icon may only lead on to another app.** A web app opens the browser, an assistant opens the search app. Android then lists that other app on the car screen and not the one that was tapped. NewEra compares what is in front before and after the tap (`AppHandover`), so such an app counts as open, and Back inside it does not lead Home.
+
+**What cannot be opened.** Some apps refuse a second screen or need the phone itself. Films and banking apps often protect their picture, and Android then shows a black page on any screen that is not the phone's. NewEra cannot and does not change that. If an app does not open, the log in **Settings → Help** says why (`APP NOT OPENED`); apps that open are not written down.
 
 When the open app ends by itself, for example with Back on its first page, the launcher is in front again and the app leaves the bar (`CAP_APP_STATUS` of the desktop panel SDK). The host tells only that the app area is empty, not which app is in it. So if Back on the first page of one app uncovers another, the mark stays with the app opened last until the next tap.
 

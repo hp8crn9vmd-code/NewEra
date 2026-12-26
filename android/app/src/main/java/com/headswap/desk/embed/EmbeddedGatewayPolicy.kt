@@ -11,7 +11,6 @@ object EmbeddedGatewayPolicy {
     const val MAX_LEASES = 2
 
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
-    private val classPattern = Regex("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+")
 
     /** Activity export/permission checks still apply; only the two desktop hosts cannot embed themselves. */
     fun allowsLauncherPackage(targetPackage: String, headSwapPackage: String): Boolean =
@@ -47,7 +46,7 @@ object EmbeddedGatewayPolicy {
 
     /** Accepts full class names, including classes whose namespace differs from the APK package. */
     fun requireComponent(packageName: String, className: String) {
-        require(packagePattern.matches(packageName) && classPattern.matches(className)) {
+        require(packagePattern.matches(packageName) && EmbeddedDisplayPolicy.isFullClassName(className)) {
             "Expected an explicit package and full activity class name"
         }
     }

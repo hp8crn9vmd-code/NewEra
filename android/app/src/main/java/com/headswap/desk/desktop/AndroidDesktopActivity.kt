@@ -49,6 +49,7 @@ import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.api.ProfileContract
 import com.headswap.desk.dex.DexPrefs
+import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.ui.InterfaceDesign
 import com.headswap.desk.dex.DelegatedPanelAccess
 import com.headswap.desk.dex.DesktopConnectionState
@@ -824,7 +825,7 @@ class AndroidDesktopActivity : Activity() {
                     val activity = info.activityInfo ?: return@mapNotNull null
                     DesktopAppCatalog.Entry(activity.packageName, activity.name,
                         runCatching { names.of(info) }.getOrDefault(activity.packageName),
-                        enabled = activity.enabled && activity.applicationInfo.enabled, exported = activity.exported)
+                        enabled = activity.canBeStarted(), exported = activity.exported)
                 }
                 val all = DesktopAppCatalog.select(candidates, packageName)
                 val purpose = runCatching { drivingRoles() }.getOrDefault(emptyMap())
@@ -1366,7 +1367,7 @@ class AndroidDesktopActivity : Activity() {
             val info = it.activityInfo ?: return@mapNotNull null
             if (!info.permission.isNullOrBlank() && checkSelfPermission(info.permission) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 return@mapNotNull null
-            if (!info.enabled || !info.applicationInfo.enabled || !info.exported) return@mapNotNull null
+            if (!info.canBeStarted()) return@mapNotNull null
             // Category aliases may be different from the public launcher Activity. The child
             // contract deliberately accepts launcher entries only; resolve that same app's
             // declared launcher instead of widening the privileged launch surface.
