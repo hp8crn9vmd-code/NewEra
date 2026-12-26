@@ -14,6 +14,7 @@ import carlinkpro.sdk.WirelessTarget
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.R
 import com.headswap.desk.dex.DesktopSetupViews
+import com.headswap.desk.dex.PermissionAnswer
 import com.headswap.desk.link.carlink.CarLinkLauncher
 import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.link.carlink.HeadUnitPin
@@ -21,7 +22,7 @@ import com.headswap.desk.link.carlink.NearbyHeadUnits
 
 /** Configuration only. The foreground BridgeService owns all connection resources. */
 class WirelessSetupActivity : Activity() {
-    private enum class Next(val label: String) { USE_WIFI("Use Wi-Fi"), ALLOW("Allow"), CHOOSE("Choose head unit"), CONNECT("Connect"), DISCONNECT("Disconnect") }
+    private enum class Next(val label: String) { USE_WIFI("Use Wi-Fi"), ALLOW("Allow"), ALLOW_IN_SETTINGS("Open app settings"), CHOOSE("Choose head unit"), CONNECT("Connect"), DISCONNECT("Disconnect") }
 
     private lateinit var ui: DesktopSetupViews
     private lateinit var status: DesktopSetupViews.Status
@@ -35,6 +36,8 @@ class WirelessSetupActivity : Activity() {
     private lateinit var bluetoothState: DesktopSetupViews.Row
     private var next = Next.CONNECT
     private var asked = false
+    /** Android does not ask any more, so only its settings can allow what is missing. */
+    private var onlyInSettings = false
     private val main = Handler(Looper.getMainLooper())
     private var afterPermission: (() -> Unit)? = null
     private var pinDialog: AlertDialog? = null
@@ -83,7 +86,7 @@ class WirelessSetupActivity : Activity() {
     private fun act() {
         when (next) {
             Next.USE_WIFI -> { WirelessPrefs(this).enabled = true; updateStatus() }
-            Next.ALLOW -> withPermissions { updateStatus() }
+            Next.ALLOW, Next.ALLOW_IN_SETTINGS -> withPermissions { updateStatus() }
             Next.CHOOSE -> withPermissions { CarPairing.start(this) }
             Next.CONNECT -> withPermissions { WirelessCarLife.startReady(this); updateStatus() }
             Next.DISCONNECT -> { com.headswap.desk.ui.Actions.stopBridge(this); updateStatus() }
@@ -119,10 +122,13 @@ class WirelessSetupActivity : Activity() {
         nearby.run(!isFinishing && prefs.enabled && !CarLifeState.running)
         if (CarLifeState.running) showNearby(emptyList())
         val refusal = WirelessCarLife.unavailableReason(this)
+        val permissionsMissing = WirelessCarLife.missingPermissions(this).isNotEmpty()
+        if (!permissionsMissing) onlyInSettings = false
         next = when {
             connected -> Next.DISCONNECT
             !prefs.enabled -> Next.USE_WIFI
-            WirelessCarLife.missingPermissions(this).isNotEmpty() ||
+            onlyInSettings -> Next.ALLOW_IN_SETTINGS
+            permissionsMissing ||
                 !asked && chosen == null && CarLinkLauncher.missingPermissions(this).isNotEmpty() -> Next.ALLOW
             prefs.mode == CarLifeConnectionMode.AUTO && !WirelessCarLife.hasConfiguredCar(this) -> Next.CHOOSE
             else -> Next.CONNECT
@@ -135,6 +141,7 @@ class WirelessSetupActivity : Activity() {
             connected -> status.show("Connected", "Over Wi-Fi.", finished = true)
             next == Next.USE_WIFI -> status.show("Wi-Fi is not used", "NewEra connects over USB now.")
             next == Next.ALLOW -> status.show("One permission is needed", "Android has to allow nearby devices and the local network.")
+            next == Next.ALLOW_IN_SETTINGS -> status.show("One permission is needed", "In the app settings, open Permissions and allow Nearby devices.")
             CarLinkState.note != null -> status.show("Couldn't connect", CarLinkState.note.orEmpty())
             next == Next.CHOOSE && !bluetoothOn -> status.show("Bluetooth is off", "Turn it on, so that NewEra can find your head unit.")
             next == Next.CHOOSE -> status.show("Looking for your head unit", "Open CarLife or CarLink on it. If it doesn't appear here, choose its Bluetooth device.")
@@ -174,7 +181,9 @@ class WirelessSetupActivity : Activity() {
         }
         // Asked together, so that the search doesn't need a second question. A refused search blocks nothing else.
         val missing = CarLinkLauncher.missingPermissions(this)
-        if (missing.isEmpty() || asked && WirelessCarLife.missingPermissions(this).isEmpty()) { action(); return }
+        val needed = WirelessCarLife.missingPermissions(this)
+        if (missing.isEmpty() || asked && needed.isEmpty()) { action(); return }
+        if (onlyInSettings && needed.isNotEmpty()) { PermissionAnswer.openSettings(this); return }
         asked = true
         afterPermission = action
         requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
@@ -185,7 +194,10 @@ class WirelessSetupActivity : Activity() {
         if (requestCode != REQUEST_PERMISSIONS) return
         val next = afterPermission
         afterPermission = null
-        if (WirelessCarLife.missingPermissions(this).isEmpty()) next?.invoke()
+        val needed = WirelessCarLife.missingPermissions(this)
+        // No answer at all means that the question was interrupted.
+        if (grantResults.isNotEmpty()) onlyInSettings = PermissionAnswer.onlyInSettings(this, needed)
+        if (needed.isEmpty()) next?.invoke()
         updateStatus()
     }
 

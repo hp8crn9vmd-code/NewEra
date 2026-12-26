@@ -27,7 +27,9 @@ What the review was measured against:
 | Alphabetical order put the calculator before the map | Navigation, phone, music and messages come first, by what Android and the apps declare. Everything keeps a fixed place, so the hand learns it |
 | Free places in the dock were empty | While an app is open, up to three suggested apps below a thin line: the last one used, then those usually opened at this time of day. An app that stays keeps its place |
 | Pausing music meant leaving the map | A music button in the dock with the album cover: one tap pauses or plays. It appears only while a player is active and there is room |
-| Nothing showed which app is open, or whether a tap was received | A bar marks the open app, or Home on the app page. The tapped app stays lit while it opens. Back is dimmed where it has nothing to do |
+| Nothing showed which app is open, or whether a tap was received | A bar marks the open app, or Home on the app page. The tapped app stays lit while it opens |
+| An app could be left, but not closed (changed after 0.0.44) | A cross directly above Home closes the app in front, like swiping it away from the recent apps of the phone, and shows the app page. The other open apps stay open. If Android does not close it, a line says so |
+| Back stood dimmed on the app page, where it has nothing to do | Back and the cross are there only while an app is open, each always in the same place |
 | Errors and "Opening" moved the page or covered the map's instructions at the top | One message at the bottom, over the page |
 | The dock menu had small rows and could not be used with the head unit's knob | A dialog with 64 dp rows that the knob can operate |
 

@@ -132,6 +132,7 @@ class DesktopOnboardingActivity : Activity() {
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == DesktopPermissionList.REQUEST) DesktopPermissionList.answered(this, permissions)
         if (requestCode == DesktopPermissionList.REQUEST && step == 1) render()
     }
     @Suppress("DEPRECATION") override fun onBackPressed() { if (step > 0) moveTo(step - 1) else closeSetup() }

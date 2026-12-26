@@ -10,7 +10,9 @@ class InterfaceDesignTest {
     }
 
     @Test fun tinyReceiverKeepsWorkspaceAndRailSpace() {
-        assertEquals(InterfaceDesign.Rail(50, 40), InterfaceDesign.carRail(150, 120, 76))
+        assertEquals(InterfaceDesign.Rail(50, 30), InterfaceDesign.carRail(150, 120, 76))
+        for (height in 4..400) assertTrue("Back, Close, Home and one app at $height",
+            4 * InterfaceDesign.carRail(800, height, 76).itemHeight <= height)
         assertEquals(InterfaceDesign.Rail(1, 1), InterfaceDesign.carRail(1, 1, 76))
     }
 
