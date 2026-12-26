@@ -310,6 +310,44 @@ internal class DesktopSetupViews(private val context: Context) {
         return Status(row, title, detail, sign, progress, this)
     }
 
+    /** One step of a way with several: its number until it is done. */
+    class StepRow(private val row: Row, private val title: TextView, private val number: TextView, private val check: ImageView,
+        private val ui: DesktopSetupViews) {
+        fun update(state: ActivationStepsPolicy.State, detail: String) {
+            val done = state == ActivationStepsPolicy.State.DONE
+            val now = state == ActivationStepsPolicy.State.NOW
+            row.summary(if (state == ActivationStepsPolicy.State.LATER) "" else detail)
+            number.visibility = if (done) View.INVISIBLE else View.VISIBLE
+            check.visibility = if (done) View.VISIBLE else View.INVISIBLE
+            number.setTextColor(if (now) InterfaceDesign.foreground(NewEraPalette.accent) else ui.secondary)
+            (number.background as GradientDrawable).setColor(if (now) NewEraPalette.accent else NewEraPalette.surfaceRaised)
+            title.setTextColor(if (state == ActivationStepsPolicy.State.LATER) ui.secondary else ui.primary)
+        }
+    }
+
+    fun step(parent: LinearLayout, index: Int, label: String): StepRow {
+        val holder = android.widget.FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(14) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        val number = TextView(context).apply {
+            text = index.toString()
+            textSize = 14f
+            gravity = Gravity.CENTER
+            typeface = strong
+            includeFontPadding = false
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        }
+        holder.addView(number, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val check = sign(com.headswap.desk.R.drawable.ic_check, NewEraPalette.success)
+        holder.addView(check, android.widget.FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        val (row, title, detail) = rowShell(parent, label, "", holder)
+        row.minimumHeight = dp(56)
+        row.contentDescription = label
+        row.isFocusable = true
+        return StepRow(Row(row, title, detail), title, number, check, this)
+    }
+
     /** Instructions as numbered steps, each on its own line. */
     fun steps(parent: LinearLayout, vararg steps: String) {
         steps.forEachIndexed { index, step ->

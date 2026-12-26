@@ -38,16 +38,16 @@ public final class ManualAccessLauncher {
 
     /** Same bounded activation used by the explicitly requested, detached phone bootstrap. */
     public static int run(String[] args) {
-        return run(args, null);
+        return run(args, null, true);
     }
 
     /** Private receipt identity follows this phone bootstrap into its new app process. */
-    static int runPhone(String[] args, String phoneRequestToken) {
+    static int runPhone(String[] args, String phoneRequestToken, boolean openApp) {
         if (!PhoneActivationPolicy.validToken(phoneRequestToken)) throw new IllegalArgumentException("Invalid phone activation request");
-        return run(args, phoneRequestToken);
+        return run(args, phoneRequestToken, openApp);
     }
 
-    private static int run(String[] args, String phoneRequestToken) {
+    private static int run(String[] args, String phoneRequestToken, boolean openApp) {
         int result = 0;
         try {
             ManualAccessPolicy.Options options = ManualAccessPolicy.Options.parse(args);
@@ -69,7 +69,7 @@ public final class ManualAccessLauncher {
                 String appUid = run(8000, bridge(ShellBridgePolicy.readArguments(uid, ShellBridgePolicy.UID))).trim();
                 check(appUid.equals(Integer.toString(uid)), "NewEra didn't confirm its identity. Update NewEra and repeat the command.");
                 boolean newActivation = activate(uid, options, phoneRequestToken);
-                if (newActivation) {
+                if (newActivation && openApp) {
                     try {
                         String opened = run(5000, "am", "start", "--user", "current", "--display", "0", "-n", ManualAccessPolicy.ACTIVITY);
                         if (opened.contains("Error:") || opened.contains("Exception")) throw new IOException("Activity launch rejected");

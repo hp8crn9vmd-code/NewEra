@@ -1,0 +1,127 @@
+package com.headswap.desk.dex
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.provider.Settings
+import com.flyfishxu.kadb.Kadb
+import com.headswap.desk.AppLog
+import com.headswap.desk.cluster.ClusterNavigationListener
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * What the user can allow in one go after reading the list. Every command is fixed, names this package only and carries
+ * nothing that came from outside. Android's own pages for the same things stay reachable one by one.
+ */
+internal object PhoneGrantPolicy {
+    enum class Grant(val title: String, val reason: String) {
+        STAY_ACTIVATED("Stay activated", "After a restart or an update, NewEra turns on Wireless debugging and activates itself. Paired devices no longer expire after 7 days"),
+        NOTIFICATION_ACCESS("Notification access", "Navigation prompts on the instrument cluster and HUD"),
+        OVERLAY("Display over other apps", "Darkens the phone over any app while the car shows NewEra"),
+        BATTERY("Unrestricted battery", "Keeps the connection alive in the background"),
+        NEARBY("Bluetooth and nearby devices", "Connects to a wireless head unit"),
+        LOCAL_NETWORK("Local network", "Finds the phone and the head unit on the local network"),
+        INSTALL("Install updates", "Installs verified updates of NewEra"),
+    }
+
+    private const val PREFIX = "android.permission."
+    val nearby = listOf("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "NEARBY_WIFI_DEVICES").map(PREFIX::plus)
+    const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+
+    fun offered(sdk: Int): List<Grant> = Grant.entries.filter { it != Grant.LOCAL_NETWORK || sdk >= 37 }
+
+    fun commands(grant: Grant, uid: Int): List<String> {
+        require(uid >= 10000 && uid % 100000 >= 10000) { "Invalid application UID" }
+        val user = uid / 100000
+        val app = ManualAccessPolicy.PACKAGE
+        fun permission(name: String) = "pm grant --user $user $app $name"
+        fun operation(name: String) = "cmd appops set --user $user $app $name allow"
+        // Android holds these back for an app that was installed from a file, until its own switch is on.
+        val restricted = operation("ACCESS_RESTRICTED_SETTINGS")
+        return when (grant) {
+            Grant.STAY_ACTIVATED -> listOf(permission(WirelessDebugging.PERMISSION))
+            Grant.NOTIFICATION_ACCESS -> listOf(restricted,
+                "cmd notification allow_listener $app/com.headswap.desk.cluster.ClusterNavigationListener $user")
+            Grant.OVERLAY -> listOf(restricted, operation("SYSTEM_ALERT_WINDOW"))
+            Grant.BATTERY -> listOf("cmd deviceidle whitelist +$app")
+            Grant.NEARBY -> nearby.map(::permission)
+            Grant.LOCAL_NETWORK -> listOf(permission(LOCAL_NETWORK))
+            Grant.INSTALL -> listOf(operation("REQUEST_INSTALL_PACKAGES"))
+        }
+    }
+}
+
+/** Runs [PhoneGrantPolicy] over the paired debugging connection, and believes only what Android says afterwards. */
+internal object PhoneGrants {
+    @Volatile var running = false
+        private set
+
+    fun granted(context: Context, grant: PhoneGrantPolicy.Grant): Boolean = runCatching {
+        fun has(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        when (grant) {
+            PhoneGrantPolicy.Grant.STAY_ACTIVATED -> WirelessDebugging.permitted(context)
+            PhoneGrantPolicy.Grant.NOTIFICATION_ACCESS -> context.getSystemService(NotificationManager::class.java)
+                .isNotificationListenerAccessGranted(ComponentName(context, ClusterNavigationListener::class.java))
+            PhoneGrantPolicy.Grant.OVERLAY -> Settings.canDrawOverlays(context)
+            PhoneGrantPolicy.Grant.BATTERY -> DesktopOnboardingActivity.batteryExempt(context)
+            PhoneGrantPolicy.Grant.NEARBY -> PhoneGrantPolicy.nearby.all(::has)
+            PhoneGrantPolicy.Grant.LOCAL_NETWORK -> has(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            PhoneGrantPolicy.Grant.INSTALL -> context.packageManager.canRequestPackageInstalls()
+        }
+    }.getOrDefault(false)
+
+    fun missing(context: Context): List<PhoneGrantPolicy.Grant> =
+        PhoneGrantPolicy.offered(Build.VERSION.SDK_INT).filterNot { granted(context, it) }
+
+    /** Worker thread only. Returns what Android still refuses; throws when the phone cannot be reached. */
+    fun allow(context: Context, wanted: List<PhoneGrantPolicy.Grant>): List<PhoneGrantPolicy.Grant> {
+        check(Looper.myLooper() != Looper.getMainLooper())
+        synchronized(this) { check(!running) { "Already running" }; running = true }
+        val app = context.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        val found = AtomicReference<DexEndpoint?>()
+        val finished = java.util.concurrent.atomic.AtomicBoolean()
+        val discovery = AtomicReference<DexDiscovery?>()
+        try {
+            WirelessDebugging.turnOnAndWait(app, 8_000) { }
+            PhoneAdbEndpointRequest(app) { }.use { request ->
+                val endpoint = request.resolve({ found.get() }, {
+                    main.post {
+                        if (!finished.get()) discovery.set(DexDiscovery(app) { _, connect, _ -> connect?.let(found::set) }.also { it.start() })
+                    }
+                    // Some phones never announce the port.
+                    Thread({
+                        Thread.sleep(2_000)
+                        AdbLoopbackPortScan.find { !finished.get() && found.get() == null }?.let { found.compareAndSet(null, it) }
+                    }, "newera-grants-scan").apply { isDaemon = true }.start()
+                }) { false } ?: throw DesktopPreparationException("Turn on Wi-Fi and Wireless debugging.", canPair = true)
+                request.withConnection(endpoint) { adb ->
+                    IndependentRecoveryAccess.requireThisPhone(app, adb, endpoint)
+                    wanted.forEach { apply(it, adb) }
+                }
+            }
+            // Android tells other processes about a change a moment later.
+            val deadline = System.nanoTime() + 3_000_000_000L
+            if (PhoneGrantPolicy.Grant.STAY_ACTIVATED in wanted && WirelessDebugging.permitted(app)) WirelessDebugging.keep(app, true)
+            while (wanted.any { !granted(app, it) } && System.nanoTime() < deadline) Thread.sleep(150)
+            return wanted.filterNot { granted(app, it) }
+        } finally {
+            finished.set(true)
+            main.post { discovery.getAndSet(null)?.close() }
+            running = false
+        }
+    }
+
+    private fun apply(grant: PhoneGrantPolicy.Grant, adb: Kadb) {
+        for (command in PhoneGrantPolicy.commands(grant, Process.myUid())) {
+            val result = adb.shell(command)
+            if (result.exitCode != 0) AppLog.i("PHONE grant ${grant.name}: exit=${result.exitCode}", false)
+        }
+    }
+}

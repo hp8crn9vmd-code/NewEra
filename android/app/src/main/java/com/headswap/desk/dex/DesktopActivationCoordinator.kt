@@ -26,8 +26,8 @@ internal object DesktopActivationCoordinator {
         IndependentRecoveryAccess.requiresLiveVerification(context), DesktopUsbDebugging.confirmedMissing(context))
 
     fun request(context: Context, needs: DesktopReadinessPolicy.Requirements,
-                explicit: Boolean, allowAcquireGrants: Boolean = true, current: () -> Boolean): Request =
-        Request(context.applicationContext, needs, explicit, allowAcquireGrants, current)
+                explicit: Boolean, allowAcquireGrants: Boolean = true, quiet: Boolean = false, current: () -> Boolean): Request =
+        Request(context.applicationContext, needs, explicit, allowAcquireGrants, quiet, current)
 
     fun currentStep(context: Context, explicit: Boolean = true): DesktopReadinessPolicy.Step {
         val prefs = DexPrefs(context)
@@ -38,7 +38,7 @@ internal object DesktopActivationCoordinator {
 
     class Request internal constructor(private val context: Context,
         private val needs: DesktopReadinessPolicy.Requirements, private val explicit: Boolean,
-        private val allowAcquireGrants: Boolean, private val current: () -> Boolean) : AutoCloseable {
+        private val allowAcquireGrants: Boolean, private val quiet: Boolean, private val current: () -> Boolean) : AutoCloseable {
         private val closed = AtomicBoolean()
         @Volatile private var recovery: VdmHostRecovery.Request? = null
         @Volatile private var bootstrapConnection: Kadb? = null
@@ -131,7 +131,7 @@ internal object DesktopActivationCoordinator {
                                             runCatching { adb?.close() }; throw error
                                         }
                                     },
-                                    checkRequest = ::checkActive)
+                                    quiet = quiet, checkRequest = ::checkActive)
                             }
                             return Result.DISPATCHED
                         }

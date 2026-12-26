@@ -63,16 +63,19 @@ object PhoneActivationStatus {
         }
     }
 
-    @Synchronized internal fun begin(context: Context, audio: Boolean, screen: Boolean): Request {
+    @Synchronized internal fun begin(context: Context, audio: Boolean, screen: Boolean, quiet: Boolean = false): Request {
         check(read(context).phase != Phase.PENDING) { "The previous activation is still in progress" }
         val token = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it.toInt() and 255) }
         val started = SystemClock.elapsedRealtime()
         val request = JSONObject().put("protocol", PhoneActivationPolicy.PROTOCOL).put("versionCode", BuildConfig.VERSION_CODE).put("token", token)
-            .put("uid", Process.myUid()).put("startedElapsedMs", started).put("audio", audio).put("screen", screen)
+            .put("uid", Process.myUid()).put("startedElapsedMs", started).put("audio", audio).put("screen", screen).put("quiet", quiet)
         deletePriorResult(context)
         write(context, PhoneActivationPolicy.REQUEST, request)
         return Request(token, started, audio, screen)
     }
+
+    /** The present activation was started without a page; nobody is there to continue it. */
+    internal fun quiet(context: Context): Boolean = readJson(context, PhoneActivationPolicy.REQUEST)?.optBoolean("quiet") == true
 
     internal fun isCurrentPending(context: Context, request: Request): Boolean {
         val saved = readJson(context, PhoneActivationPolicy.REQUEST) ?: return false

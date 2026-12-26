@@ -357,6 +357,11 @@ internal object IndependentRecoveryAccess {
             IndependentRecoveryPolicy.daemon(pid, shell(adb, "cat /proc/$pid/stat")))
     }
 
+    /** Proves with a file of this installation that the connection leads to this very phone. */
+    internal fun requireThisPhone(context: Context, adb: Kadb, endpoint: DexEndpoint) {
+        synchronized(operations) { withProof(context) { verify(adb, endpoint, it) } }
+    }
+
     private fun verify(adb: Kadb, endpoint: DexEndpoint, proof: String) {
         DexAccess.verifyShell(adb, endpoint.host, endpoint.port)
         check(shell(adb, ShellBridgePolicy.readCommand(Process.myUid(), PROOF)) == proof) {

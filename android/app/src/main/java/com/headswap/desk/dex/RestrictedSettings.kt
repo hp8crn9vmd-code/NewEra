@@ -10,65 +10,106 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import android.widget.Toast
 import com.headswap.desk.cluster.ClusterNavigationListener
 import com.newera.launcher.ui.Sheet
 
 /**
- * Android 13+ blocks notification access (and accessibility) for apps installed outside a store
- * until the user taps ⋮ → "Allow restricted settings" in App info. That switch is not a normal
- * permission, so it is read from its app-op and the user is guided to it before the blocked page.
+ * Android 13+ holds back notification access, and Android 15+ also display over other apps, for an app that was installed
+ * from a file. The user lifts that with ⋮ → "Allow restricted settings" in App info. On most phones the menu item is there
+ * only after Android has refused the access once, so NewEra opens the access first and looks at the result on the way back.
  */
 internal object RestrictedSettings {
+    enum class Access(val title: String) { NOTIFICATIONS("Notification access"), OVERLAY("Display over other apps") }
+
     private const val OP = "android:access_restricted_settings"
-
-    /** true: allowed, false: still restricted, null: not applicable or unknown on this phone. */
-    fun allowed(context: Context): Boolean? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-        val mode = runCatching {
-            context.getSystemService(AppOpsManager::class.java)
-                .unsafeCheckOpNoThrow(OP, Process.myUid(), context.packageName)
-        }.getOrNull() ?: return null
-        return RestrictedSettingsPolicy.allowed(mode)
-    }
-
-    fun notificationAccessGranted(context: Context): Boolean =
-        context.getSystemService(NotificationManager::class.java)
-            .isNotificationListenerAccessGranted(ComponentName(context, ClusterNavigationListener::class.java))
-
-    /**
-     * Status as shown to the user. Granted notification access proves the switch is on. Many phones
-     * (and Android 15+) keep the old app-op at "allowed" while still blocking, so "allowed" without
-     * notification access is reported as unknown, never as done.
-     */
-    fun status(context: Context): Boolean? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-        return RestrictedSettingsPolicy.status(allowed(context), notificationAccessGranted(context))
-    }
-
-    /** The home card: until notification access works or the user hides it. */
-    fun blocking(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && status(context) != true &&
-            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HIDDEN, false)
-
-    fun hideCard(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HIDDEN, true).apply()
-    }
-
-    /** [next] opens notification access directly for a user who already allowed it. */
-    fun guide(activity: Activity, next: (() -> Unit)? = null) {
-        Sheet.Builder(activity).setTitle("Allow restricted settings")
-            .setMessage("Android blocks notification access for apps installed from a file (“App blocked from access”).\n\n" +
-                "1. Open App info.\n2. Tap ⋮ at the top right.\n3. Tap “Allow restricted settings” and confirm.\n4. Come back and turn on notification access.")
-            .apply { if (next != null) setNeutralButton("Already allowed") { _, _ -> next() } }
-            .setNegativeButton("Later", null)
-            .setPositiveButton("Open App info") { _, _ -> openAppInfo(activity) }
-            .show()
-    }
-
     private const val PREFS = "restricted_settings"
     private const val HIDDEN = "card_hidden"
 
-    fun openAppInfo(activity: Activity) {
+    private var wanted: Access? = null
+    private var at = RestrictedSettingsPolicy.At.ASKED
+
+    fun granted(context: Context, access: Access): Boolean = when (access) {
+        Access.NOTIFICATIONS -> context.getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(context, ClusterNavigationListener::class.java))
+        Access.OVERLAY -> Settings.canDrawOverlays(context)
+    }
+
+    private fun hold(context: Context, access: Access): RestrictedSettingsPolicy.Hold {
+        val since = if (access == Access.OVERLAY) 35 else Build.VERSION_CODES.TIRAMISU
+        if (Build.VERSION.SDK_INT < since) return RestrictedSettingsPolicy.Hold.NONE
+        return RestrictedSettingsPolicy.hold(runCatching {
+            context.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(OP, Process.myUid(), context.packageName)
+        }.getOrNull())
+    }
+
+    fun hideNotice(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(HIDDEN, true).apply()
+    }
+
+    fun noticeHidden(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HIDDEN, false)
+
+    /** The user wants this access. Everything after this tap is one path: the page, and only if Android refuses, the way out. */
+    fun request(activity: Activity, access: Access) {
+        wanted = null
+        if (granted(activity, access)) { openPage(activity, access); return }
+        wanted = access
+        at = RestrictedSettingsPolicy.At.ASKED
+        go(activity, access)
+    }
+
+    /** From onResume: what became of the page that was opened. */
+    fun returned(activity: Activity) {
+        val access = wanted ?: return
+        if (at == RestrictedSettingsPolicy.At.ASKED) return // A sheet is in front.
+        go(activity, access)
+    }
+
+    private fun go(activity: Activity, access: Access) {
+        when (RestrictedSettingsPolicy.next(at, granted(activity, access), hold(activity, access))) {
+            RestrictedSettingsPolicy.Next.DONE -> {
+                wanted = null
+                Toast.makeText(activity, "${access.title} is on", Toast.LENGTH_SHORT).show()
+            }
+            RestrictedSettingsPolicy.Next.PAGE -> openAccess(activity, access)
+            RestrictedSettingsPolicy.Next.GUIDE -> guide(activity, access)
+        }
+    }
+
+    private fun openAccess(activity: Activity, access: Access) {
+        at = RestrictedSettingsPolicy.At.PAGE
+        openPage(activity, access)
+    }
+
+    private fun guide(activity: Activity, access: Access) {
+        at = RestrictedSettingsPolicy.At.ASKED
+        Sheet.Builder(activity).setTitle("${access.title} is still off")
+            .setMessage("If Android answered “Restricted setting”, it holds this back because NewEra was installed from a file.\n\n" +
+                "1. Open App info.\n2. Tap ⋮ at the top right.\n3. Tap “Allow restricted settings” and confirm.\n4. Come back. NewEra opens the page again.")
+            .setNegativeButton("Later") { _, _ -> wanted = null }
+            .setOnCancelListener { wanted = null }
+            .setNeutralButton("Try again") { _, _ -> openAccess(activity, access) }
+            .setPositiveButton("Open App info") { _, _ ->
+                at = RestrictedSettingsPolicy.At.APP_INFO
+                openAppInfo(activity)
+            }.show()
+    }
+
+    private fun openPage(activity: Activity, access: Access) {
+        val app = Uri.fromParts("package", activity.packageName, null)
+        val pages = when (access) {
+            Access.NOTIFICATIONS -> listOf(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    ComponentName(activity, ClusterNavigationListener::class.java).flattenToString()),
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            Access.OVERLAY -> listOf(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app))
+        }
+        for (page in pages) if (runCatching { activity.startActivity(page) }.isSuccess) return
+        openAppInfo(activity)
+    }
+
+    private fun openAppInfo(activity: Activity) {
         runCatching {
             activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", activity.packageName, null)))
@@ -77,16 +118,24 @@ internal object RestrictedSettings {
 }
 
 internal object RestrictedSettingsPolicy {
-    /** MODE_ALLOWED (0) and MODE_DEFAULT (3) mean the switch is already on. */
-    fun allowed(mode: Int): Boolean = mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
+    /** [REFUSED]: Android has already said no once, so its menu item is there. Many phones do not report anything. */
+    enum class Hold { NONE, SILENT, REFUSED }
+    enum class At { ASKED, PAGE, APP_INFO }
+    enum class Next { DONE, PAGE, GUIDE }
 
-    fun blocking(allowed: Boolean?, notificationAccessGranted: Boolean): Boolean =
-        allowed == false && !notificationAccessGranted
-
-    /** true: proven on; false: proven off; null: can't be read reliably on this phone. */
-    fun status(allowed: Boolean?, notificationAccessGranted: Boolean): Boolean? = when {
-        notificationAccessGranted -> true
-        allowed == false -> false
-        else -> null
+    fun hold(mode: Int?): Hold = when (mode) {
+        null, AppOpsManager.MODE_ALLOWED, AppOpsManager.MODE_DEFAULT -> Hold.NONE
+        AppOpsManager.MODE_IGNORED -> Hold.REFUSED
+        else -> Hold.SILENT
     }
+
+    fun next(at: At, granted: Boolean, hold: Hold): Next = when {
+        granted -> Next.DONE
+        hold == Hold.REFUSED -> Next.GUIDE // The page would only refuse again.
+        at == At.PAGE -> Next.GUIDE
+        else -> Next.PAGE
+    }
+
+    /** Only somebody who wants the prompts is asked, and only until it works or is dismissed. */
+    fun notice(wanted: Boolean, granted: Boolean, hidden: Boolean): Boolean = wanted && !granted && !hidden
 }

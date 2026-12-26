@@ -21,8 +21,8 @@ class InitialSetupStatusPolicyTest {
     }
 
     private fun auto(key: String? = null, ready: Boolean = false, running: Boolean = false, wifi: Boolean = true,
-        paired: Boolean = true, setup: Boolean = true, notifications: Boolean = true) =
-        AutoReactivationPolicy.shouldStart(wifi, paired, setup, ready, running, notifications, key, "boot7-v63")
+        paired: Boolean = true, setup: Boolean = true, notifications: Boolean = true, automatic: Boolean = true, reachable: Boolean = true) =
+        AutoReactivationPolicy.shouldStart(automatic, reachable, wifi, paired, setup, ready, running, notifications, key, "boot7-v63")
 
     @Test fun reactivatesOnceAfterRebootOrUpdate() {
         assertTrue(auto())
@@ -38,5 +38,18 @@ class InitialSetupStatusPolicyTest {
         assertFalse(auto(paired = false))
         assertFalse(auto(setup = false))
         assertFalse(auto(notifications = false))
+    }
+
+    @Test fun openingTheAppNeverStartsWhatNeedsAHandOrWasSwitchedOff() {
+        assertFalse(auto(automatic = false))
+        assertFalse(auto(reachable = false))
+    }
+
+    /** After a restart nobody looks at the phone: every condition has to hold, the user's permission first. */
+    @Test fun aRestartActivatesOnlyWithThePermission() {
+        fun after(vararg off: Int) = List(6) { it !in off }.let {
+            AutoReactivationPolicy.unattended(it[0], it[1], it[2], it[3], accessReady = !it[4], busy = !it[5]) }
+        assertTrue(after())
+        repeat(6) { assertFalse("condition $it", after(it)) }
     }
 }

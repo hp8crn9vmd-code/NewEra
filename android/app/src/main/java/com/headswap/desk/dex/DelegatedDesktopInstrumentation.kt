@@ -182,12 +182,15 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             AppLog.i("ACTIVATION ready: audio=$requestAudio panel=$panelReady", false)
             Log.i(DelegatedDesktopAccess.LOG_TAG, "READY protocol=1 uid=${Process.myUid()} pid=${Process.myPid()} permissions=${permissions.joinToString(",")} playbackAudio=$requestAudio panelControl=$panelReady")
             runCatching { sendStatus(0, Bundle().apply { putString("headswap_access", "ready") }) }
+            var unattended = PhoneActivationStatus.quiet(context)
             // USB detach and producer/service shutdown must never count this latch down.
             while (!stop.await(5, TimeUnit.SECONDS)) {
                 check(DelegatedDesktopAccess.hasPermissions(context)) { "Desktop permissions were revoked" }
                 activationToken?.let(ShellPanelClient::reconnect)
                 DelegatedInputGateway.refreshImeRoutes()
                 writeHeartbeat(true)
+                // A page would continue the activation when it opens. After a restart there is none.
+                if (unattended && PhonePairingService.resumeCommittedActivation(context)) unattended = false
             }
         } catch (error: Throwable) {
             if (error is InterruptedException) Thread.currentThread().interrupt()

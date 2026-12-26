@@ -23,7 +23,7 @@ Testing on a real phone requires a new pairing with system settings open, a wron
 ## Head unit notification shade
 
 - Shown as a bounded `TYPE_APPLICATION_OVERLAY` window on the current parent virtual display. It is not created on display 0, does not follow a foreign monitor, and is removed when the live session or the permission is lost.
-- The standard Android "Display over other apps" permission is turned on by the user after an explanation. No spoofing of system trusted flags, accessibility services or interception of other Activities is used. The permission is not granted to the end user automatically by an ADB command.
+- The standard Android "Display over other apps" permission is turned on by the user after an explanation. No spoofing of system trusted flags, accessibility services or interception of other Activities is used. The permission is granted over ADB only if the user chooses "Allow everything".
 - The shade works independently of the profile Activity, including on top of DriveDeck and an external component. The collapsed handle takes up only its own area. It opens with a tap or a downward swipe. The expanded shade shows up to 50 current notifications and lets you dismiss an entry or clear the list.
 - The filtering from the original `launcher/NotificationsLogic.kt` (GPL-3.0, `8ab72c8`) is kept. Our own, ongoing and non-dismissible entries, group summaries, calls and players are skipped. Only notifications of the current Android user are accepted. Text is size-limited and kept only in the memory of the active session. The model is cleared after disconnecting.
 - If the phone is locked, the text of all cards is hidden, even if the head unit screen is independent of the lock. Tapping a card does not fire an opaque PendingIntent on the phone. Special content, keys, senders and texts are never written to logs.
@@ -58,3 +58,22 @@ The end of `requestStop` is not treated as confirmation that resources were rele
 ### Manual picture settings
 
 The speed choice gained a "Custom speed…" item: an integer value of 1–20 Mbit/s. It is saved with the other settings and shown in the list, while the frame rate stays dynamic. The existing "Custom resolution" is kept: even horizontal sizes of 640–1920 × 480–1080; invalid values are not saved. The encoder additionally checks the actual combination of settings when connecting. The defaults of 1280×720 and 128 DPI and previously saved settings are unchanged.
+
+## Lasting activation, permissions and restricted settings (after 0.0.46)
+
+Android ends an activation with every restart of the phone and with every update of NewEra. Nothing can change that, but bringing it back no longer needs a hand:
+
+- **Stay activated** is a switch of its own on the Activation page, separate from "Connect automatically". It uses `WRITE_SECURE_SETTINGS`, which Android gives to nobody by itself: the paired debugging connection grants it with `pm grant` after the user has read what it does. With it NewEra writes one setting, `adb_wifi_enabled`, and only while the phone is on a Wi-Fi network. It never turns Wireless debugging off. Android may ask once about each new Wi-Fi network; NewEra waits for the answer and writes the setting only once.
+- Android forgets a pairing that was not used for 7 days (`adb_allowed_connection_time`), which would bring the code back for everybody who seldom restarts. While "Stay activated" is on, this limit is off. That holds for every paired computer, so it is part of the question. Switching it off gives the earlier value back.
+- After a restart (`BOOT_COMPLETED`), after an update (`MY_PACKAGE_REPLACED`) or as soon as Wi-Fi is there, `ReactivationReceiver` starts the same `PhonePairingService` in an unattended mode: no question, no page over what the user does, short waits, and one notification if it did not work. The receiver is disabled in the manifest and is enabled only together with the switch. A car session always comes first.
+- When NewEra is opened, it activates itself once per restart, version or loss, if nothing has to be turned on by hand. "End access" counts as the wish not to.
+
+The first activation still needs the 6-digit code. The Activation page shows the four steps (Developer options, Wi-Fi, Wireless debugging, code) as they stand, and the large button always does the next one. After a failure there are "Use a new code" and "Send log". When everything is on, "Activate" on the home page is enough.
+
+**Allow everything** (`PhoneGrants`) lists what is missing with its reason, and after "Allow all" runs fixed commands for this package over the paired connection. Before that it proves with a file of this installation that the connection leads to this phone. Only what Android reports afterwards counts. Some manufacturers block such commands until "USB debugging (Security settings)" is on; the answer then names what is left.
+
+**Restricted settings.** Android 13+ holds back notification access, and Android 15+ also display over other apps, for an app installed from a file. On most phones the menu item "Allow restricted settings" appears in App info only after Android has refused the access once. So `RestrictedSettings` opens the access page first, looks at the result on the way back, and only then shows the way through App info; after that it opens the access page again. There is no separate notice for restricted settings any more, only for the access that is really wanted.
+
+**Display over other apps** is used to darken the phone over any app. A window for the pairing code over Android's own dialog was considered and left out: since Android 12 the Settings app hides such windows, so the code goes through the notification or the field on the Activation page.
+
+Covered by `WirelessDebuggingPolicyTest`, `RestrictedSettingsPolicyTest` and `InitialSetupStatusPolicyTest`. The restart itself, Android's question about a network and the manufacturers' limits have to be tried on a real phone.

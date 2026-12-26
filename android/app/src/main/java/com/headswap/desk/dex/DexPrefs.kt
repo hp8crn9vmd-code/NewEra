@@ -184,6 +184,24 @@ class DexPrefs(context: Context) {
         get() = prefs.getInt("initial_setup_step", 0).coerceIn(0, 2)
         set(value) { prefs.edit().putInt("initial_setup_step", value.coerceIn(0, 2)).apply() }
 
+    /** The user's "Stay activated": NewEra may turn on Wireless debugging and activate itself after a restart. */
+    var keepActivated: Boolean
+        get() = prefs.getBoolean("keep_activated", false)
+        set(value) { prefs.edit().putBoolean("keep_activated", value).apply() }
+    /** What Android's own value was before "Stay activated", to give it back. */
+    var keyLifetimeBefore: String?
+        get() = prefs.getString("adb_key_lifetime_before", null)
+        set(value) { prefs.edit().putString("adb_key_lifetime_before", value).apply() }
+    /** Some phones do not report Developer options; then the user says so. */
+    var developerOptionsConfirmed: Boolean
+        get() = prefs.getBoolean("developer_options_confirmed", false)
+        set(value) { prefs.edit().putBoolean("developer_options_confirmed", value).apply() }
+    var grantsNoticeHidden: Boolean
+        get() = prefs.getBoolean("grants_notice_hidden", false)
+        set(value) { prefs.edit().putBoolean("grants_notice_hidden", value).apply() }
+
+    companion object { const val ANDROID_DEFAULT = "default" }
+
     /** Boot count + version code of the last automatic reactivation, so it runs at most once per boot/update. */
     var autoReactivationKey: String?
         get() = prefs.getString("auto_reactivation_key", null)

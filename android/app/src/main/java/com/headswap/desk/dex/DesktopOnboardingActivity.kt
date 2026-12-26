@@ -36,7 +36,7 @@ class DesktopOnboardingActivity : Activity() {
         saveProgress()
         ready = true
     }
-    override fun onResume() { super.onResume(); if (ready) { if (step == 2) openActivationStep() else render() } }
+    override fun onResume() { super.onResume(); RestrictedSettings.returned(this); if (ready) { if (step == 2) openActivationStep() else render() } }
     override fun onSaveInstanceState(outState: Bundle) { rememberScroll(); outState.putIntArray("positions", positions); outState.putInt("step", step); super.onSaveInstanceState(outState) }
 
     private fun render() {

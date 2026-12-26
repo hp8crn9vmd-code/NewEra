@@ -126,9 +126,10 @@ object DexAccess {
     internal suspend fun activatePhone(context: Context, endpoint: DexEndpoint, audio: Boolean,
                                       screen: Boolean, onCommitting: () -> Unit = {},
                                       onConnection: (Kadb?) -> Unit = {},
+                                      quiet: Boolean = false,
                                       checkRequest: () -> Unit = {}): PhoneActivationLaunch = withContext(Dispatchers.IO) {
         val operation = Operation("phone-activation", endpoint.host, endpoint.port)
-        val request = PhoneActivationStatus.begin(context, audio, screen)
+        val request = PhoneActivationStatus.begin(context, audio, screen, quiet)
         var submitted = false
         val coroutine = currentCoroutineContext()
         fun ensureActive() {
