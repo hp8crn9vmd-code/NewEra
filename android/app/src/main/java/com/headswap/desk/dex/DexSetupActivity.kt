@@ -847,7 +847,7 @@ open class DexSetupActivity : Activity() {
         }
         // Only a head unit that asked for a PIN has something to forget.
         forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time", R.drawable.ic_close) { confirmForgetPairing() }
-        reservePanel?.attachBanner(home)
+        reservePanel?.attachBanner(homePage)
     }
 
     private fun confirmForgetPairing() {

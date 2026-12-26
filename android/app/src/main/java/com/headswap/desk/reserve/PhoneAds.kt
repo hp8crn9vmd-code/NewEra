@@ -44,6 +44,9 @@ internal object PhoneAds {
     /** What the service said last, for the settings page. Null while there is nothing to report. */
     var trouble: String? = null
         private set
+    /** The same for the banner. A video that comes says nothing about it. */
+    var bannerTrouble: String? = null
+        private set
     private var ad: LevelPlayRewardedAd? = null
     private var since = 0L
     private var attempt = 0
@@ -56,6 +59,7 @@ internal object PhoneAds {
         attempt++
         ad = null
         video = Video.IDLE
+        bannerTrouble = null
     }
 
     /** Called again and again while the home page is in front. [wanted]: there is room for another video. */
@@ -152,13 +156,16 @@ internal object PhoneAds {
         attempt++
         since = SystemClock.elapsedRealtime()
         video = ReserveOfferPolicy.missing(code, online(c))
-        report(stage, code, message)
+        trouble = answer(stage, code, message)
     }
 
-    fun report(stage: String, code: Int?, message: String) {
+    fun bannerFailed(code: Int?, message: String) { bannerTrouble = answer("banner", code, message) }
+    fun bannerReady() { bannerTrouble = null; AppLog.i("ads: banner ready", ui = false) }
+
+    private fun answer(stage: String, code: Int?, message: String): String {
         val text = listOfNotNull(stage, code?.toString(), ReserveOfferPolicy.clean(message).ifEmpty { null }).joinToString(" · ")
-        trouble = text
         AppLog.i("ads: $text", ui = false)
+        return text
     }
 
     private fun online(c: Context): Boolean {
