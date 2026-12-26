@@ -85,6 +85,10 @@ class ReservePolicyTest {
     @Test fun timeInWords() {
         assertEquals("11 h 42 min", ReservePolicy.text(11 * HOUR + 42 * 60_000L))
         assertEquals("12 h", ReservePolicy.text(12 * HOUR))
+        assertEquals("11:42:07", ReservePolicy.clock(11 * HOUR + 42 * 60_000L + 6_001))
+        assertEquals("6:00:00", ReservePolicy.clock(6 * HOUR))
+        assertEquals("the last second is still one", "0:00:01", ReservePolicy.clock(1))
+        assertEquals("0:00:00", ReservePolicy.clock(0))
         assertEquals("1 h", ReservePolicy.text(HOUR - 1))
         assertEquals("1 min", ReservePolicy.text(1))
         assertEquals("0 min", ReservePolicy.text(0))

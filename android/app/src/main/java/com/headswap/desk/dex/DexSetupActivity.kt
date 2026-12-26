@@ -158,6 +158,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var desktopChoice: DesktopSetupViews.ScreenRow
     private lateinit var launcherSettingsButton: DesktopSetupViews.Row
     private lateinit var carScreenCard: DesktopSetupViews.Card
+    private lateinit var carScreenNote: TextView
     private var selectedPanel: DesktopComponentEntry? = null
     private val profilePackageChange = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -650,6 +651,7 @@ open class DexSetupActivity : Activity() {
         val activation = settingsNavigator.subpage("activation", "Activation", "", R.drawable.ic_power)
         buildPermissionSettings()
         settingsNavigator.section("In the car")
+        buildCarScreenSettings()
         buildDisplaySettings()
         buildOutputSettings()
         settingsNavigator.section("App")
@@ -770,10 +772,8 @@ open class DexSetupActivity : Activity() {
         ui.iconButton(ui.brandHeader(home, "NewEra"), R.drawable.ic_settings, "Settings") { openSettings(true) }
 
         val connection = ui.section(home)
+        val gauge = ui.group(connection)
         homeStatus = ui.status(connection)
-        desktopChoice = ui.carScreen(connection) {
-            if (!accessChoiceLocked()) DesktopProfilePicker.show(this, ui, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
-        }
         connectButton = ui.button(connection, "Connect", DesktopSetupViews.Emphasis.PRIMARY) {
             // Honor the action the user saw, even if USB disconnected since the last refresh.
             when (homeAction) {
@@ -787,6 +787,7 @@ open class DexSetupActivity : Activity() {
                 PhoneHomeActionPolicy.Action.ACTIVATING -> Unit
             }
         }
+        val offer = ui.group(connection)
         statusLogButton = ui.button(connection, "Send log", DesktopSetupViews.Emphasis.QUIET) { LogShare.shareLog(this) }.apply { visibility = View.GONE }
         phoneScreenButton = ui.button(connection, "Turn off phone screen") { togglePhoneScreen() }
         phoneCurtainButton = ui.button(connection, "Dim phone screen") {
@@ -794,13 +795,14 @@ open class DexSetupActivity : Activity() {
         }
         phoneScreenHint = ui.text(connection, "", 13f)
 
-        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, home,
+        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, gauge, offer,
             parked = {
                 homePage.visibility == View.VISIBLE && !setupRemaining && !CarLifeState.running && !DexState.running && !BridgeService.alive &&
                     !PhonePairingService.active && !phoneLaunchCommitted && !monitorBridge
             },
             mainButton = { homeAction == PhoneHomeActionPolicy.Action.ADD_TIME },
-            timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() })
+            timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() },
+            explain = { openPage("reserve") })
 
         // One line each, and only while there is something to do. The next step itself is the button above.
         notices = ui.card(home)
@@ -816,12 +818,6 @@ open class DexSetupActivity : Activity() {
             openPage("updates")
         }
         updateNotice.summary("See what's new and install it")
-
-        carScreenCard = ui.card(home)
-        // The car screen follows these settings at once, so they stay available during a connection.
-        launcherSettingsButton = ui.navigation(carScreenCard.rows, "Arrange this screen", "The six cards and the colors", R.drawable.ic_palette) {
-            startActivity(Intent(this, LauncherSettingsActivity::class.java))
-        }
 
         connectionCard = ui.card(home, "Connection")
         val options = connectionCard.rows
@@ -848,6 +844,20 @@ open class DexSetupActivity : Activity() {
         // Only a head unit that asked for a PIN has something to forget.
         forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time", R.drawable.ic_close) { confirmForgetPairing() }
         reservePanel?.attachBanner(homePage)
+    }
+
+    /** Chosen once and then rarely again, so it has a page of its own and no place on the home page. */
+    private fun buildCarScreenSettings() {
+        val page = settingsNavigator.subpage("car-screen", "Car screen", "", R.drawable.ic_car)
+        desktopChoice = ui.carScreen(ui.section(page)) {
+            if (!accessChoiceLocked()) DesktopProfilePicker.show(this, ui, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
+        }
+        carScreenNote = ui.text(page, "", 13f).apply { setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0) }
+        carScreenCard = ui.card(page)
+        // The car screen follows these settings at once, so they stay available during a connection.
+        launcherSettingsButton = ui.navigation(carScreenCard.rows, "Arrange this screen", "The six cards and the colors", R.drawable.ic_palette) {
+            startActivity(Intent(this, LauncherSettingsActivity::class.java))
+        }
     }
 
     private fun confirmForgetPairing() {
@@ -1842,6 +1852,9 @@ open class DexSetupActivity : Activity() {
         desktopChoice.show(desktopProfileName, DesktopProfilePicker.detail(prefs.desktopMode, panel), DesktopProfilePicker.art(prefs.desktopMode, panel))
         desktopChoice.row.enabled = enabled
         carScreenCard.visible(panel?.builtIn == true)
+        carScreenNote.text = lockedNote(enabled)
+        carScreenNote.visibility = if (carScreenNote.text.isEmpty()) View.GONE else View.VISIBLE
+        settingsNavigator.summary("car-screen", desktopProfileName)
         if (settingsShown) renderSettingsControls(desktop, enabled, activationInProgress)
         renderAutoConnect()
         renderConnectionControl()

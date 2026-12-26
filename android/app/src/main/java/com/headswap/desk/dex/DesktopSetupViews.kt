@@ -559,7 +559,7 @@ internal class DesktopSetupViews(private val context: Context) {
                 setMeasuredDimension(space, space * 9 / 16)
             }
         }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-        parent.addView(art, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        parent.addView(art, LinearLayout.LayoutParams(-1, -2))
         val (row, title, detail) = rowShell(parent, "", "", null)
         row.setPaddingRelative(0, dp(10), 0, dp(2))
         row.minimumHeight = dp(56)

@@ -1,8 +1,6 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.os.SystemClock
 import android.view.Display
 import android.view.Gravity
@@ -25,25 +23,28 @@ import com.unity3d.mediation.banner.LevelPlayBannerAdView
 import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
 
 /**
- * The drive time on the home page of the phone, and the banner below it. Both are gone as soon as the car is involved.
- * With no time left the main button of the page takes this over, so nothing is said twice.
+ * The drive time on the home page of the phone: the gauge above the state of the connection, what can be added below its
+ * button, and the banner at the bottom of the screen. The gauge stays during a trip, the rest is gone as soon as the car
+ * is involved. With no time left the main button of the page takes the offer over, so nothing is said twice.
  */
 internal class ReservePanel(
     private val host: Activity,
     private val ui: DesktopSetupViews,
-    home: LinearLayout,
+    top: LinearLayout,
+    below: LinearLayout,
     /** The home page is seen, and nothing is connected or being connected. */
     private val parked: () -> Boolean,
     /** The main button of the page offers this already. */
     private val mainButton: () -> Boolean,
     /** Hours came in after there were none. */
     private val timeAdded: () -> Unit,
+    /** The gauge was tapped: the page with the rules. */
+    explain: () -> Unit,
 ) {
-    private val card = ui.section(home).apply { visibility = View.GONE }
-    private val time: TextView
-    private val level: ReserveLevel
-    private val detail: TextView
+    private val gauge = ReserveGauge(host) { DriveReserve.left(host) }
+    private val place = ui.group(below).apply { visibility = View.GONE }
     private val button: Button
+    private val detail: TextView
     private val slot = FrameLayout(host).apply { visibility = View.GONE; setBackgroundColor(ui.background); setPadding(0, ui.dp(8), 0, 0) }
     private var page: View? = null
     private var active = false
@@ -59,14 +60,10 @@ internal class ReservePanel(
         private set
 
     init {
-        val line = LinearLayout(host).apply { gravity = Gravity.CENTER_VERTICAL }
-        card.addView(line, LinearLayout.LayoutParams(-1, -2))
-        ui.text(line, "Drive time", 16f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        time = ui.text(line, "", 16f, true).apply { layoutParams = LinearLayout.LayoutParams(-2, -2) }
-        level = ReserveLevel(host)
-        card.addView(level, LinearLayout.LayoutParams(-1, ui.dp(6)).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(8) })
-        detail = ui.text(card, "", 13f)
-        button = ui.button(card, "") { act() }
+        gauge.setOnClickListener { explain() }
+        top.addView(gauge, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = ui.dp(12) })
+        button = ui.button(place, "") { act() }
+        detail = ui.text(place, "", 13f).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(8), 0, 0) }
     }
 
     /** At the bottom of the screen, below [page]: a banner that has to be scrolled to is not seen and does not count. */
@@ -104,9 +101,7 @@ internal class ReservePanel(
             if (wasAllowed == false && allowed) timeAdded()
             wasAllowed = allowed
         }
-        show(card, parked() && !mainButton())
-        set(time, ReservePolicy.text(left))
-        level.show(left.toFloat() / ReservePolicy.MAX)
+        show(place, parked() && !mainButton())
         set(detail, offer.detail)
         set(button, offer.label)
         show(button, offer.act != Act.FULL)
@@ -178,29 +173,6 @@ internal class ReservePanel(
         bannerAgainAt = SystemClock.elapsedRealtime() + BannerPolicy.AGAIN_MS
         PhoneAds.bannerFailed(code, message)
         clearBanner()
-    }
-
-    /** One bar per video. */
-    private class ReserveLevel(host: Activity) : View(host) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var part = 0f
-        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-        fun show(value: Float) { if (kotlin.math.abs(value - part) > 0.001f) { part = value; invalidate() } }
-        override fun onDraw(canvas: Canvas) {
-            val count = (ReservePolicy.MAX / ReservePolicy.VIDEO).toInt()
-            val gap = height * 0.75f
-            val width = (width - gap * (count - 1)) / count
-            val round = height / 2f
-            for (i in 0 until count) {
-                val x = i * (width + gap)
-                paint.color = NewEraPalette.surfaceRaised
-                canvas.drawRoundRect(x, 0f, x + width, height.toFloat(), round, round, paint)
-                val filled = (part * count - i).coerceIn(0f, 1f) * width
-                if (filled <= 0f) continue
-                paint.color = NewEraPalette.accent
-                canvas.drawRoundRect(x, 0f, x + maxOf(filled, height.toFloat()), height.toFloat(), round, round, paint)
-            }
-        }
     }
 
     companion object {

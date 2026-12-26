@@ -1,5 +1,7 @@
 package com.headswap.desk.reserve
 
+import java.util.Locale
+
 /**
  * Drive time: how long NewEra may start a connection. It runs whether or not the phone is in the car, and a video adds
  * to it. Two things matter more than the count: a trip that has begun goes on, and a day without a single video to watch
@@ -58,6 +60,12 @@ internal object ReservePolicy {
     fun onTheRoad(trip: Trip?, now: Moment) = trip != null && passed(trip.at, now) < if (trip.open) LONGEST_TRIP else BREAK
 
     fun mayStart(running: Boolean, showing: Boolean, left: Long, onTheRoad: Boolean) = running || !showing && (left > 0 || onTheRoad)
+
+    /** "11:42:07". The last second is still shown as one. */
+    fun clock(left: Long): String {
+        val seconds = (left + 999) / 1000
+        return "%d:%02d:%02d".format(Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60)
+    }
 
     /** "11 h 42 min". The last minute is still shown as one. */
     fun text(left: Long): String {

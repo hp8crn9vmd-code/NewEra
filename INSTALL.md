@@ -97,11 +97,11 @@ If the connection drops earlier and the log shows a USB read or write error, che
 
 ## Drive time
 
-A connection needs drive time. The home page shows how much is left. Tap **Add drive time**, allow ads once and watch a video while parked: it adds 6 hours, up to 30. If there is no video, NewEra offers 6 free hours once a day when less than 6 are left. Ads can be turned off under **Settings → Drive time**; the hours you have stay.
+A connection needs drive time. The gauge on the home page shows how much is left; a tap on it opens the rules. Tap **Add 6 hours**, allow ads once and watch a video while parked. You can have up to 30 hours. If there is no video, NewEra offers 6 free hours once a day when less than 6 are left. Ads can be turned off under **Settings → Drive time**; the hours you have stay.
 
 ## Settings and updates
 
-The home screen shows one state with one button, the car screen and the connection. Everything else is under the gear. Each row of the settings says how it is set now.
+The home screen shows the drive time, one state with one button, and the connection. Everything else is under the gear, also the car screen: **Settings → Car screen**. Each row of the settings says how it is set now.
 
 | Page | Settings |
 |---|---|

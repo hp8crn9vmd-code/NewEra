@@ -1,6 +1,6 @@
 # How to develop and release a profile for HeadSwap Desktop
 
-A profile is a separate Android app with its own name, UI, settings and signature. After installation it appears in the **"Profile" list on the host home screen** (HeadSwap Desktop or NewEra). The user selects it exactly like the built-in modes. The host sources, modifying its APK, the host team's key and registration with the host developer are not needed for this.
+A profile is a separate Android app with its own name, UI, settings and signature. After installation it appears in the list of the host: **"Profile" on the home screen** of HeadSwap Desktop, **Settings → Car screen** in NewEra. The user selects it exactly like the built-in modes. The host sources, modifying its APK, the host team's key and registration with the host developer are not needed for this.
 
 This guide is for **HeadSwap Desktop 0.5.1, Profile API v1, Android 13+**. v1 profiles also work with the 0.5.0 preview. The API number, the host version and your profile APK version change independently. All external v1 profiles use the Android Desktop engine; they do not replace DriveDeck or Samsung DeX.
 

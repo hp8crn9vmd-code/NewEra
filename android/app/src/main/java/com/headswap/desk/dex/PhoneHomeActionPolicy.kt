@@ -7,7 +7,7 @@ internal object PhoneHomeActionPolicy {
         ACTIVATING("Activating…", false), CANCEL("Cancel", true, true),
         DISCONNECT("Disconnect", true, true),
         /** Nothing can start without drive time. The button takes the words of what can be done about it. */
-        ADD_TIME("Add drive time")
+        ADD_TIME("Add 6 hours")
     }
     fun action(connection: DesktopConnectionButtonPolicy.State, activating: Boolean,
         activationReady: Boolean, setupRemaining: Boolean, driveTime: Boolean = true): Action = when {

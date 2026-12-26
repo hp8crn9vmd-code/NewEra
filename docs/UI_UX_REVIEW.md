@@ -42,14 +42,15 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 | The home screen said three different things at once: "Activation needed", "Stopped" and "Tap Connect to start", above a button that said "Activate NewEra" | One state, one sentence, one button. The rules are in `PhoneHomeStatusPolicy` and tested |
 | A technical line ("USB CarLife · …") and a list of what remained repeated the button | Removed |
 | A second large button for restricted settings competed with the first | A quiet notice that can be closed |
-| The car screen was hidden behind a plain list of names | It is a large picture in the first card, between how things stand and the button that starts it. “Change” opens a list with a picture and one line for each choice |
+| The car screen was hidden behind a plain list of names | It has a page of its own with a large picture, **Settings → Car screen**. “Change” opens a list with a picture and one line for each choice. Until 0.0.48 the picture stood on the home page; it is chosen once and took the room of what is needed every day |
+| The drive time was a line of text with a bar, in a card of its own | A gauge at the top of the home page: one part of the arc for each video that fits, and the time left in its middle. Below an hour it turns amber. The same fact stands nowhere else on the page (`ReserveGauge`) |
 | Eight equal boxes in the settings. Their names were long and two had the same icon | Three groups (Setup, In the car, App) with short names. Each row says how it is set now |
 | Help stood behind small ⓘ buttons | The row or the choice explains itself. The ⓘ buttons are gone |
 | "Optional ·" on every line of the permissions | Two groups: Needed, and For more features |
 | The activation was one block of text | Three numbered steps |
 | "Forget", "Remove" and "Allow connection" without anything to act on | Shown only when they do something |
 | After two refusals Android no longer asks for a permission, and "Allow" did nothing | It leads to the app settings of Android, and the page for wireless head units says what to allow there |
-| The settings of the launcher looked like another app, and a checklist repeated them | The same rows as everywhere else, under **Car screen → Arrange this screen** |
+| The settings of the launcher looked like another app, and a checklist repeated them | The same rows as everywhere else, under **Settings → Car screen → Arrange this screen** |
 | A screen reader heard the name of a switch, but not the line below it | It hears both |
 | Icons before the rows of the settings floated without a common edge | Each stands on a plate of the same size, so the names start on one line |
 | "Allow" and "Check" were words at the end of a row and did not look like something to tap | They look like small buttons. Yellow is needed, platinum is a choice, a tick is done |
