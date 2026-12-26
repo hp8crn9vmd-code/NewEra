@@ -12,9 +12,9 @@ import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pManager
 import android.net.wifi.WpsInfo
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.headswap.desk.AppLog
 import com.headswap.desk.link.diag.WLog
 import com.headswap.desk.link.wifi.HotspotDetect
@@ -81,10 +81,8 @@ class P2pJoin(
     /** An address from the P2P subnet we joined (for the incoming TCP filter). */
     fun owns(a: InetAddress): Boolean = iface?.contains(a) == true
 
-    fun hasPermission(): Boolean {
-        val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
-        return ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
-    }
+    fun hasPermission(): Boolean =
+        ctx.checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED
 
     fun start(t: P2pTarget) = main.post { startMain(t) }
 
@@ -99,7 +97,7 @@ class P2pJoin(
         }
         val cur = target
         val same = cur != null && cur.sameAs(t)
-        val ageMs = System.currentTimeMillis() - startedAt
+        val ageMs = SystemClock.elapsedRealtime() - startedAt
         when (P2pPolicy.onTarget(active = cur != null, joined = joinedIp != null, same = same, ageMs = ageMs, freshMs = JOIN_TIMEOUT_MS)) {
             P2pOnTarget.SKIP -> {
                 if (joinedIp != null) WLog.ev(WLog.P2P, "skip", "why" to "already in the group")
@@ -116,7 +114,7 @@ class P2pJoin(
         if (!hasPermission()) return fail("no “Nearby devices” permission")
         gen++
         target = t
-        startedAt = System.currentTimeMillis()
+        startedAt = SystemClock.elapsedRealtime()
         val ch = m.initialize(ctx, Looper.getMainLooper()) { WLog.ev(WLog.P2P, "channel-lost") }
         channel = ch
         registerReceiver()
@@ -169,7 +167,7 @@ class P2pJoin(
             val ch = channel ?: return
             if (target == null || joinedIp != null) return
             if (peerMode) {
-                if (connecting && !formed && System.currentTimeMillis() - connectAt > CONNECT_STALE_MS) {
+                if (connecting && !formed && SystemClock.elapsedRealtime() - connectAt > CONNECT_STALE_MS) {
                     WLog.ev(WLog.P2P, "connect-stale", "ms" to CONNECT_STALE_MS)
                     m.cancelConnect(ch, null)
                     connecting = false
@@ -271,7 +269,7 @@ class P2pJoin(
             val dev: WifiP2pDevice = list.deviceList.firstOrNull { it.deviceName == name } ?: return@requestPeers
             if (connecting || target == null) return@requestPeers
             connecting = true
-            connectAt = System.currentTimeMillis()
+            connectAt = SystemClock.elapsedRealtime()
             WLog.ev(WLog.P2P, "peer", "matched" to true, "status" to dev.status)
             val cfg = WifiP2pConfig().apply {
                 deviceAddress = dev.deviceAddress

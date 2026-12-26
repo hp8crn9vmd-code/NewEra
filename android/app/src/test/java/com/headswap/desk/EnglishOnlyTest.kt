@@ -48,7 +48,7 @@ class EnglishOnlyTest {
         assertEquals("exceptions that are no longer needed", emptySet<String>(), allowed - found)
     }
 
-    /** Without a locale an Arabic phone writes these numbers in Arabic digits, also in the logs LogDiag reads. */
+    /** Without a locale an Arabic phone writes these numbers in Arabic digits, also in the logs. */
     @Test
     fun numbersAreWrittenTheSameOnEveryPhone() {
         val number = Regex("""%(\d+\$)?[-+0, ]*\d*(\.\d+)?[df][^\n]*"\)*\s*\.format\((?!\s*Locale\.)""")

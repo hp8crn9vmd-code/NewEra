@@ -1,5 +1,6 @@
 package com.headswap.desk.desktop
 
+import com.headswap.desk.ui.drawBehindBars
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -42,7 +43,7 @@ class NotificationFullscreenActivity : Activity() {
         if (mode != DesktopModePolicy.ANDROID_DESKTOP && mode != DesktopModePolicy.DRIVEDECK) { finish(); return }
         setShowWhenLocked(true)
         if (Build.VERSION.SDK_INT == 33) window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        window.setDecorFitsSystemWindows(false)
+        window.drawBehindBars()
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             setOnApplyWindowInsetsListener { view, insets ->

@@ -8,7 +8,6 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.AaLifecycle
 import com.headswap.desk.aa.AaPeer
-import com.headswap.desk.aa.AaState
 import com.headswap.desk.aa.SpsCrop
 import com.headswap.desk.aa.TouchPoint
 import java.io.IOException
@@ -216,7 +215,6 @@ class DexConnector(context: Context, private val core: AaBridgeCore, private val
 
     private fun setStatus(text: String, placeholder: Boolean = true) {
         DexState.status = text
-        AaState.status = text
         if (placeholder) core.showStatus(text)
         AppLog.i("DeX: $text")
     }

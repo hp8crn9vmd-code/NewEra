@@ -8,6 +8,7 @@ import com.newera.launcher.ui.Sheet
 
 /** Asks for the PIN a CarLink head unit shows. The field is hidden from screenshots and never saved. */
 internal object HeadUnitPin {
+    @Suppress("DEPRECATION") // SOFT_INPUT_ADJUST_RESIZE: Android 13 and 14 need it to keep the buttons above the keyboard
     fun ask(activity: Activity, ui: DesktopSetupViews, title: String, message: String,
         cancelled: () -> Unit, use: (String) -> Unit): Sheet {
         val input = ui.field("PIN").apply {

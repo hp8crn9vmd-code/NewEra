@@ -1,5 +1,6 @@
 package com.headswap.desk.dex
 
+import com.headswap.desk.cluster.playbackInfoOrNull
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
@@ -69,8 +70,7 @@ internal object DesktopMusicPlayback {
             val target = players.firstOrNull { it.sessionToken == selected } ?: return
             val state = target.playbackState ?: return
             if (state.state != PlaybackState.STATE_PAUSED || state.actions and PlaybackState.ACTION_PLAY == 0L) return
-            if (target.playbackInfo?.playbackType != MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL ||
-                target.playbackInfo?.audioAttributes?.usage != AudioAttributes.USAGE_MEDIA) return
+            if (!playsMediaHere(target)) return
             target.transportControls.play()
             AppLog.i("DESKTOP MUSIC: automatic playback of selected paused media session", false)
         }
@@ -107,9 +107,7 @@ internal object DesktopMusicPlayback {
             if (retryToken != null && selected != retryToken) return
             val playing = manager.getActiveSessions(null).filter { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             val target = playing.singleOrNull()?.takeIf { it.sessionToken == selected } ?: return
-            val info = target.playbackInfo
-            if (info.playbackType != MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL ||
-                info.audioAttributes.usage != AudioAttributes.USAGE_MEDIA) return
+            if (!playsMediaHere(target)) return
             val before = snapshot(target) ?: return
             releaseObserver()
             if (!policy.pause(before, SystemClock.elapsedRealtime())) return
@@ -211,6 +209,10 @@ internal object DesktopMusicPlayback {
         if (delay != null) main.postDelayed(tick, delay)
     }
 
+    /** Music that plays on this phone, not on a cast device, a call or a navigation voice. */
+    private fun playsMediaHere(player: MediaController): Boolean = player.playbackInfoOrNull().let {
+        it?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL && it.audioAttributes?.usage == AudioAttributes.USAGE_MEDIA
+    }
     private fun receivingVideo(): Boolean = !link.outputLost && link.owner != null &&
         runCatching { ready?.invoke() == true }.getOrDefault(false)
 

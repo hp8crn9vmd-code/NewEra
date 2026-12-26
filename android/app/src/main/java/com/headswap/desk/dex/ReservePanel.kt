@@ -88,7 +88,7 @@ internal class ReservePanel(
     private fun free() = active && !host.isFinishing && !host.isDestroyed && parked() && !DriveReserve.showing &&
         host.display?.displayId == Display.DEFAULT_DISPLAY
 
-    private fun look() = ReserveOfferPolicy.offer(PhoneAds.allowed(host), PhoneAds.video, DriveReserve.left(host), DriveReserve.freeWait(host))
+    private fun look(): ReserveOfferPolicy.Offer = ReserveOfferPolicy.offer(PhoneAds.allowed(host), PhoneAds.video, DriveReserve.left(host), DriveReserve.freeWait(host))
 
     fun refresh() {
         if (active) PhoneAds.pageInFront(resumedAt)

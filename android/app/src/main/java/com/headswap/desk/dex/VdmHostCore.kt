@@ -171,7 +171,6 @@ class VdmHostCore private constructor(base: Context, private val clientUid: Int,
                 slots.remove(displayId)
                 slot.surface.release()
             }
-            Unit
         }
         override fun displayGroup(displayId: Int): Int = synchronized(lock) {
             requireCaller()

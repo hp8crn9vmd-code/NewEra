@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.headswap.desk.aa.AapMessages as M
 
 class VideoModeTest {
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
@@ -184,31 +183,6 @@ class VideoModeTest {
     }
 
     @Test
-    fun sdrWideHasMarginHeightAndFullSizeTouchscreen() {
-        val wide = hex(M.serviceDiscoveryResponse(VideoMode.WIDE.sdOptions(fullAudio = false)).payload)
-        // VideoConfiguration: res=2 fps=2 margin_w=0 margin_h=240 (20 f0 01) density 160 par 10000 codec 3
-        assertTrue(wide, wide.contains("08021002180020f00128a00140904e5003"))
-        // touchscreen stays 1280x720 (field 2: 1280 = 80 0a, 720 = d0 05)
-        assertTrue(wide, wide.contains("1206" + "08800a" + "10d005"))
-    }
-
-    @Test
-    fun sdrDefaultModeEqualsPlainDefault() {
-        val viaMode = M.serviceDiscoveryResponse(VideoMode.R720.sdOptions(fullAudio = false)).payload
-        assertEquals(hex(M.serviceDiscoveryResponse().payload), hex(viaMode))
-    }
-
-    @Test
-    fun sdrOtherModes() {
-        val r1080 = hex(M.serviceDiscoveryResponse(VideoMode.R1080.sdOptions(false)).payload)
-        assertTrue(r1080, r1080.contains("0803100218002000" + "28f001"))      // res=3, margins 0, density 240
-        val wide976 = hex(M.serviceDiscoveryResponse(VideoMode.WIDE_976.sdOptions(false)).payload)
-        assertTrue(wide976, wide976.contains("08031002180020f401" + "28a001"))   // res=3, margin_h 244 (f4 01), density 160 (a0 01)
-        val r800 = hex(M.serviceDiscoveryResponse(VideoMode.R800.sdOptions(false)).payload)
-        assertTrue(r800, r800.contains("0801100218002000" + "2878"))          // res=1, margins 0, density 120
-    }
-
-    @Test
     fun coreMapsTouchByMode() {
         val core = AaBridgeCore({ _, _ -> })
         val peer = FakePeer()
@@ -238,27 +212,8 @@ class VideoModeTest {
     fun densityAutoIsModeDensity() {
         for (m in VideoMode.values()) {
             assertEquals(m.name, m.density, m.densityFor(AaDensity.AUTO))
-            assertEquals(m.name, m.density, m.sdOptions(false).density)
-            assertEquals(m.name, m.density, m.sdOptions(false, AaDensity.AUTO).density)
+            assertEquals(m.name, 200, m.densityFor(200))
         }
-        // auto = the previous SDR byte for byte
-        assertEquals(hex(M.serviceDiscoveryResponse(VideoMode.R720.sdOptions(false)).payload),
-            hex(M.serviceDiscoveryResponse(VideoMode.R720.sdOptions(false, AaDensity.AUTO)).payload))
-    }
-
-    @Test
-    fun densityOverrideReplacesOnlyDensity() {
-        for (m in VideoMode.values()) {
-            val auto = m.sdOptions(true)
-            val o = m.sdOptions(true, 200)
-            assertEquals(m.name, 200, o.density)
-            assertEquals(m.name, auto.copy(density = 200), o)      // resolution, margins, audio - as in auto
-        }
-        // R720 with 200: VideoConfiguration ... density 200 (c8 01) instead of 160 (a0 01)
-        val r720 = hex(M.serviceDiscoveryResponse(VideoMode.R720.sdOptions(false, 200)).payload)
-        assertTrue(r720, r720.contains("0802100218002000" + "28c801"))
-        val r800 = hex(M.serviceDiscoveryResponse(VideoMode.R800.sdOptions(false, 100)).payload)
-        assertTrue(r800, r800.contains("0801100218002000" + "2864"))       // density 100
     }
 
     @Test
@@ -268,7 +223,7 @@ class VideoModeTest {
         for (m in VideoMode.values()) {
             val crop = m.crop
             val touch = listOf(0 to 0, m.outW / 2 to m.outH / 2, m.outW - 1 to m.outH - 1).map { (x, y) -> m.mapTouch(x, y) }
-            m.sdOptions(false, 280)
+            assertEquals(m.name, 280, m.densityFor(280))
             assertEquals(m.name, crop, m.crop)
             assertEquals(m.name, touch, listOf(0 to 0, m.outW / 2 to m.outH / 2, m.outW - 1 to m.outH - 1).map { (x, y) -> m.mapTouch(x, y) })
         }

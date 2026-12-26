@@ -11,12 +11,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.headswap.desk.AppLog
-import com.headswap.desk.CarLifeState
 import com.headswap.desk.link.diag.WLog
 import java.io.IOException
 import java.util.UUID
@@ -70,7 +68,7 @@ class CarlifeBtProbe(
     fun ownsPeer(a: java.net.InetAddress): Boolean = p2p.owns(a)
 
     fun hasPermission(): Boolean =
-        Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -92,7 +90,7 @@ class CarlifeBtProbe(
         }
         for ((tag, uuid) in UUIDS) {
             val ss = try {
-                adapter!!.listenUsingRfcommWithServiceRecord(SERVICE_NAME, uuid)
+                adapter.listenUsingRfcommWithServiceRecord(SERVICE_NAME, uuid)
             } catch (e: Exception) {
                 WLog.ev(WLog.BT, "listen-fail", "uuid" to tag, "err" to e.message)
                 continue
@@ -101,7 +99,6 @@ class CarlifeBtProbe(
             WLog.ev(WLog.BT, "listen", "uuid" to tag, "name" to SERVICE_NAME)
             Thread({ acceptLoop(tag, ss) }, "bt-accept-$tag").apply { isDaemon = true }.start()
         }
-        CarLifeState.btProbe = if (synchronized(lock) { servers.isEmpty() }) "not listening" else "listening for CarLife, head unit has not connected"
         watchAdapter()
     }
 
@@ -155,7 +152,6 @@ class CarlifeBtProbe(
 
     private fun fail(why: String) {
         running = false
-        CarLifeState.btProbe = "not listening: $why"
         WLog.ev(WLog.BT, "off", "why" to why)
     }
 
@@ -184,7 +180,6 @@ class CarlifeBtProbe(
         val name = try { dev?.name } catch (_: SecurityException) { null }
         WLog.ev(WLog.BT, "accept", "uuid" to tag, "dev" to WLog.maskMac(dev?.address), "devName" to name)
         AppLog.i("BT carlife: the HU connected over Bluetooth ($tag, ${name ?: "?"})")
-        CarLifeState.btProbe = "head unit connected ($tag, ${name ?: "?"})"
         val t0 = SystemClock.elapsedRealtime()
         val parser = BtFrameParser()
         var why = "?"
@@ -212,14 +207,12 @@ class CarlifeBtProbe(
                     WLog.ev(WLog.BT, "rx", "type" to BtMsg.name(f.type), "len" to f.body.size, *kv.toTypedArray())
                     when (f.type) {
                         BtMsg.HU_WIRELESS_INFO -> {
-                            CarLifeState.btProbe = "head unit replied: ${kv.joinToString(" ") { "${it.first}=${it.second}" }}"
                             if (!targetAsked) {
                                 targetAsked = true
                                 send(s, BtMsg.MD_TARGET_INFO_REQUEST)
                             }
                         }
                         BtMsg.HU_TARGET_INFO -> {
-                            CarLifeState.btProbe = "head unit sent Wi-Fi Direct credentials, joining group"
                             val t = P2pTarget.parse(f.body)
                             if (t == null) WLog.ev(WLog.P2P, "off", "why" to "TARGET_INFO not parsed")
                             else {
@@ -230,7 +223,6 @@ class CarlifeBtProbe(
                         }
                         BtMsg.HU_IP_REQUEST -> {
                             ipRequested = true
-                            CarLifeState.btProbe = "head unit requests the phone's IP" + if (p2pIp == null) ", waiting to join group" else ""
                             sendIpIfReady()
                         }
                     }
@@ -256,13 +248,12 @@ class CarlifeBtProbe(
 
     private fun onP2pJoined(ip: java.net.Inet4Address) {
         p2pIp = ip.hostAddress
-        CarLifeState.btProbe = "phone joined the head unit group (${ip.hostAddress})" + if (ipRequested) "" else ", head unit has not requested IP yet"
         if (rejoining) WLog.ev(WLog.P2P, "rejoin-joined", "ipRequested" to ipRequested)
         rejoining = false
         rejoinGen++
         // MD_WIFI_IP only on IP_REQUEST, as Baidu does (BluetoothWirlessHelper:65-69, 289-291): not sent without a
-        // request
-        sendIpIfReady()
+        // request. Off the main thread: a Bluetooth write waits for the head unit, and this is where the interface runs.
+        Thread({ sendIpIfReady() }, "bt-wifi-ip").apply { isDaemon = true }.start()
     }
 
     /**
@@ -321,23 +312,24 @@ class CarlifeBtProbe(
         rejoinGen++
         WLog.ev(WLog.P2P, "rejoin-drop-bt", "attempts" to attempts)
         AppLog.i("Wi-Fi Direct: the HU did not bring the group up after $attempts requests, dropping Bluetooth - waiting for it to reconnect")
-        CarLifeState.btProbe = "Bluetooth reset, waiting for head unit to reconnect"
         p2p.stop("BT reset")
         try { s.close() } catch (_: IOException) {}
     }
 
     /** MD_WIFI_IP after IP_REQUEST and joining the group; a repeated request for the same address is answered again. */
     private fun sendIpIfReady() {
-        val ip = p2pIp ?: return
-        val s = active ?: return
-        if (!ipRequested) return
-        try {
-            send(s, BtMsg.MD_WIFI_IP, BtMsg.wifiIp(ip))
-            ipRequested = false
-            CarLifeState.btProbe = "gave IP $ip to head unit, waiting for TCP from head unit"
-            AppLog.i("BT carlife: gave the HU the phone address $ip")
-        } catch (e: IOException) {
-            WLog.ev(WLog.BT, "tx-fail", "type" to "WIFI_IP", "err" to e.message)
+        // One answer for one request, whichever came second: the request (Bluetooth thread) or the address.
+        synchronized(txLock) {
+            val ip = p2pIp ?: return
+            val s = active ?: return
+            if (!ipRequested) return
+            try {
+                send(s, BtMsg.MD_WIFI_IP, BtMsg.wifiIp(ip))
+                ipRequested = false
+                AppLog.i("BT carlife: gave the HU the phone address $ip")
+            } catch (e: IOException) {
+                WLog.ev(WLog.BT, "tx-fail", "type" to "WIFI_IP", "err" to e.message)
+            }
         }
     }
 

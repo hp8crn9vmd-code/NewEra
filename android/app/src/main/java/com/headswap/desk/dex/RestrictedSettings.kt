@@ -35,6 +35,7 @@ internal object RestrictedSettings {
         Access.OVERLAY -> Settings.canDrawOverlays(context)
     }
 
+    @Suppress("DEPRECATION") // the only way that Android 13 to 16 offer
     private fun hold(context: Context, access: Access): RestrictedSettingsPolicy.Hold {
         val since = if (access == Access.OVERLAY) 35 else Build.VERSION_CODES.TIRAMISU
         if (Build.VERSION.SDK_INT < since) return RestrictedSettingsPolicy.Hold.NONE

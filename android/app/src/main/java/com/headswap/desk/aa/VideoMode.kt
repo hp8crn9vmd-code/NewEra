@@ -1,6 +1,5 @@
 package com.headswap.desk.aa
 
-import com.headswap.desk.R
 import java.util.Locale
 
 /**
@@ -21,7 +20,7 @@ data class VideoCrop(val u0: Float, val v0: Float, val u1: Float, val v1: Float)
  * Implemented by the [VideoMode] preset and the user-defined [CustomVideoMode].
  */
 interface VideoGeometry {
-    /** AA resolution in the SDR (the SDR line of AapMessages.serviceDiscoveryResponse). */
+    /** Size of the source picture, "1280x720". */
     val aaResolution: String
     val aaW: Int
     val aaH: Int
@@ -88,19 +87,10 @@ interface VideoGeometry {
     }
 
     /**
-     * The density that goes into the SDR: manual from settings or the mode's own (AaDensity.AUTO). Does not affect crop
+     * The density of the source picture: manual from settings or the mode's own (AaDensity.AUTO). Does not affect crop
      * or touch.
      */
     fun densityFor(densityOverride: Int): Int = if (densityOverride == AaDensity.AUTO) density else densityOverride
-
-    /**
-     * SDR options for AA of this geometry; densityOverride - the manual DPI of the AA interface (AaDensity.AUTO = the
-     * density of the mode).
-     */
-    fun sdOptions(fullAudio: Boolean, densityOverride: Int = AaDensity.AUTO, carMake: String? = null, marginsAtBottom: Boolean = false) = AapSdOptions(
-        resolution = aaResolution, density = densityFor(densityOverride), marginW = marginW, marginH = marginH, fullAudio = fullAudio,
-        carMake = carMake, marginsAtBottom = marginsAtBottom,
-    )
 
     /** A string for the log. */
     fun describe(densityOverride: Int = AaDensity.AUTO): String
@@ -108,8 +98,6 @@ interface VideoGeometry {
 
 /** Video resolution - a preset. */
 enum class VideoMode(
-    val titleRes: Int,
-    val subRes: Int,
     override val aaResolution: String,
     override val marginW: Int,
     override val marginH: Int,
@@ -118,42 +106,42 @@ enum class VideoMode(
     override val outH: Int,
     override val bitrate: Int,
 ) : VideoGeometry {
-    R800(R.string.video_r800_title, R.string.video_r800_sub, "800x480", 0, 0, 120, 800, 480, 4_000_000),
+    R800("800x480", 0, 0, 120, 800, 480, 4_000_000),
     /**
      * 1024×600 - a common resolution of Chinese HUs (Pioneer RM56E8B, h277): the 1024×600 center is cut from the
      * 1280×720 AA frame, 1:1.
      */
-    R1024(R.string.video_r1024_title, R.string.video_r1024_sub, "1280x720", 256, 120, 160, 1024, 600, 2_000_000),
-    R720(R.string.video_r720_title, R.string.video_r720_sub, "1280x720", 0, 0, 160, 1280, 720, 4_000_000),
-    R1080(R.string.video_r1080_title, R.string.video_r1080_sub, "1920x1080", 0, 0, 240, 1920, 1080, 8_000_000),
-    WIDE(R.string.video_wide_title, R.string.video_wide_sub, "1280x720", 0, 240, 160, 1280, 480, 4_000_000),
+    R1024("1280x720", 256, 120, 160, 1024, 600, 2_000_000),
+    R720("1280x720", 0, 0, 160, 1280, 720, 4_000_000),
+    R1080("1920x1080", 0, 0, 240, 1920, 1080, 8_000_000),
+    WIDE("1280x720", 0, 240, 160, 1280, 480, 4_000_000),
     /**
      * 1728×648 - the native screen of Desay SV G6S (Mazda): the center is cut from the 1920×1080 AA frame, margins on
      * both axes.
      */
-    WIDE_MID(R.string.video_wide_mid_title, R.string.video_wide_mid_sub, "1920x1080", 192, 432, 160, 1728, 648, 5_000_000),
-    WIDE_HD(R.string.video_wide_hd_title, R.string.video_wide_hd_sub, "1920x1080", 0, 360, 160, 1920, 720, 6_000_000),
+    WIDE_MID("1920x1080", 192, 432, 160, 1728, 648, 5_000_000),
+    WIDE_HD("1920x1080", 0, 360, 160, 1920, 720, 6_000_000),
     /**
      * 1920×640 - the Citroen C5 X screen (the HU asks for 1920×640, h269): the central 1920×640 strip is cut from the
      * 1920×1080 AA frame.
      */
-    WIDE_640(R.string.video_wide_640_title, R.string.video_wide_640_sub, "1920x1080", 0, 440, 160, 1920, 640, 6_000_000),
+    WIDE_640("1920x1080", 0, 440, 160, 1920, 640, 6_000_000),
     /**
      * 1280×640 - the Skoda Octavia A8 Pro screen (the SKODA CNS3 HU asks for 1280×640, h292): the central 1280×640
      * strip is cut from the 1280×720 AA frame, 1:1.
      */
-    WIDE_2_1(R.string.video_wide_2_1_title, R.string.video_wide_2_1_sub, "1280x720", 0, 80, 160, 1280, 640, 4_000_000),
+    WIDE_2_1("1280x720", 0, 80, 160, 1280, 640, 4_000_000),
     /**
      * 2240×976 - the CarLife window on VW CNS3 (Tiguan L Pro, 2240×1260 screen with the stock HU's bars): the central
      * 1920×836 strip is cut from the 1920×1080 AA frame and scaled ×1.167.
      */
-    WIDE_976(R.string.video_wide_976_title, R.string.video_wide_976_sub, "1920x1080", 0, 244, 160, 2240, 976, 8_000_000),
+    WIDE_976("1920x1080", 0, 244, 160, 2240, 976, 8_000_000),
     /**
      * 1920×836 - a VW BT 1420 window (2240×976) of the same aspect but without scaling (h529, a tester): the 1920×836
      * strip is cut one to one from the 1920×1080 AA frame, suitable for the SPS crop; the HU itself stretches it to the
      * 2240×976 window. Not shown in the UI as a separate row: it is WIDE_976 in passthrough ([effective]).
      */
-    WIDE_836(R.string.video_wide_836_title, R.string.video_wide_836_sub, "1920x1080", 0, 244, 160, 1920, 836, 6_000_000);
+    WIDE_836("1920x1080", 0, 244, 160, 1920, 836, 6_000_000);
 
     override val aaW: Int = aaResolution.substringBefore('x').toInt()
     override val aaH: Int = aaResolution.substringAfter('x').toInt()

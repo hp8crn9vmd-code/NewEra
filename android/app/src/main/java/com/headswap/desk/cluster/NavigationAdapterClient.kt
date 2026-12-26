@@ -37,8 +37,12 @@ internal class NavigationAdapterClient(context: Context) : AutoCloseable {
     /** Called by the session worker. Both endpoints use elapsedRealtime from the same device. */
     fun read(includeRoad: Boolean): Reading? {
         if (closed) return null
-        val provider = PACKAGES.firstOrNull { trusted(it) && EmbeddedSessionRegistry.adapterGuidanceScope(it).isNotEmpty() }
-        if (provider == null) { main.post { unbind() }; return null }
+        // Twice a second for the whole drive: Android is asked about a signature only while such an app is on the car screen.
+        val provider = PACKAGES.firstOrNull { EmbeddedSessionRegistry.adapterGuidanceScope(it).isNotEmpty() && trusted(it) }
+        if (provider == null) {
+            if (selectedPackage != null) main.post { unbind() }
+            return null
+        }
         val scope = EmbeddedSessionRegistry.adapterGuidanceScope(provider)
         val remote = binder.takeIf { selectedPackage == provider }
         if (remote == null) {
@@ -87,7 +91,7 @@ internal class NavigationAdapterClient(context: Context) : AutoCloseable {
         } finally { input.recycle(); output.recycle() }
     }
     fun isCurrent(reading: Reading) = !closed && EmbeddedSessionRegistry.adapterGuidanceScope(reading.provider)[reading.display] == reading.lease
-    fun idle() { main.post { unbind() } }
+    fun idle() { if (selectedPackage != null) main.post { unbind() } }
     private fun unbind() {
         binder = null
         if (bound) { bound = false; runCatching { app.unbindService(connection) } }

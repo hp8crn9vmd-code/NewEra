@@ -1,5 +1,6 @@
 package com.headswap.desk.desktop
 
+import com.headswap.desk.ui.drawBehindBars
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -215,7 +216,7 @@ class AndroidDesktopActivity : Activity() {
     private var entries: List<DesktopAppCatalog.Entry> = emptyList()
     private var gridEntries: List<DesktopAppCatalog.Entry> = emptyList()
     private var catalogDirty = false
-    private var icons: Map<String, Drawable> = emptyMap()
+    private val icons = IconShelf<Drawable>()
     private var loading = false
     @Volatile private var visible = false
     private var ownershipDeadline = 0L
@@ -223,7 +224,7 @@ class AndroidDesktopActivity : Activity() {
     private val railAdapter = RailAdapter()
 
     private data class LoadedApps(val entries: List<DesktopAppCatalog.Entry>, val icons: Map<String, Drawable>,
-        val roles: Map<String, DesktopAppCatalog.Role>)
+        val failedIcons: Set<String>, val roles: Map<String, DesktopAppCatalog.Role>)
 
     private lateinit var panelButton: Button
     private var panelChoice: DesktopComponentEntry? = null
@@ -236,6 +237,7 @@ class AndroidDesktopActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.data?.schemeSpecificPart == panelChoice?.packageName) panelChoiceChanged()
             catalogDirty = true
+            intent.data?.schemeSpecificPart?.let(icons::packageChanged)
             if (visible && ownsDisplay()) {
                 main.removeCallbacks(reloadCatalog)
                 main.postDelayed(reloadCatalog, 350L)
@@ -527,7 +529,7 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun buildView() {
-        window.setDecorFitsSystemWindows(false)
+        window.drawBehindBars()
         layout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR // The rail stays on the physical left in every locale.
@@ -817,6 +819,8 @@ class AndroidDesktopActivity : Activity() {
         loading = true
         catalogRetry.visibility = View.GONE
         if (entries.isEmpty()) updateStatus()
+        val iconSize = dp(96).coerceIn(96, 192)
+        val drawn = icons.reusable(iconSize)
         loader.execute {
             val result = runCatching {
                 val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -834,19 +838,19 @@ class AndroidDesktopActivity : Activity() {
                 // OEM and Google app icons can be slow on a cold boot. The launcher is usable
                 // as soon as its entries are known, while the worker fetches the actual icons.
                 main.post { if (!isDestroyed && visible && ownsDisplay() && !catalogDirty) showEntries(selected, purpose) }
-                val size = dp(96).coerceIn(96, 192)
+                val failed = HashSet<String>()
                 LoadedApps(selected, selected.associate { entry ->
-                    entry.key to DesktopIcons.uniform(runCatching {
+                    entry.key to (drawn[entry.key] ?: DesktopIcons.uniform(runCatching {
                         packageManager.getActivityIcon(ComponentName(entry.packageName, entry.className))
-                    }.getOrElse { packageManager.defaultActivityIcon }, resources, size)
-                }, purpose)
+                    }.getOrElse { failed += entry.key; packageManager.defaultActivityIcon }, resources, iconSize))
+                }, failed, purpose)
             }
             main.post {
                 loading = false
                 if (isDestroyed || !visible || !ownsDisplay()) return@post
                 if (catalogDirty) { loadApps(); return@post }
                 result.fold(onSuccess = {
-                    icons = it.icons
+                    icons.replace(it.icons, iconSize, it.failedIcons)
                     showEntries(it.entries, it.roles)
                     updateVisibleIcons()
                 }, onFailure = {
@@ -934,7 +938,7 @@ class AndroidDesktopActivity : Activity() {
         val height = if (layout.height > 0) layout.height - layout.paddingTop - layout.paddingBottom else 0
         val shown = track != null && DesktopLayoutPolicy.railMusic(height, railGeometry().itemHeight, dp(RAIL_CLOCK_DP))
         musicButton.visibility = if (shown) View.VISIBLE else View.GONE
-        if (!shown || track == null) return
+        if (!shown) return
         if (musicButton.symbol == null || shownCover != track.artwork) {
             shownCover = track.artwork
             val size = dp(InterfaceDesign.CAR_TARGET_DP)
@@ -1360,7 +1364,7 @@ class AndroidDesktopActivity : Activity() {
                 }
         }, packageName)
         val resolved = packageManager.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
-        val selected = choices.singleOrNull() ?: choices.firstOrNull { it.packageName == resolved?.packageName && it.className == resolved?.name }
+        val selected = choices.singleOrNull() ?: choices.firstOrNull { it.packageName == resolved?.packageName && it.className == resolved.name }
             ?: choices.filter { it.packageName == resolved?.packageName }.singleOrNull()
         if (selected != null) { launchApp(selected); return }
         if (choices.isEmpty()) {

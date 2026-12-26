@@ -4,7 +4,6 @@ import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.SystemClock
 import com.headswap.desk.AppLog
 import com.headswap.desk.BridgeService
@@ -51,10 +50,8 @@ class CarAclReceiver : BroadcastReceiver() {
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun device(intent: Intent): BluetoothDevice? =
-        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-        else intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
 
     private companion object {
         /** A phone has many other devices (headphones, watches): log them no more than once a minute. */

@@ -5,7 +5,6 @@ import carlife.phone.video.AnnexB
 import carlife.phone.security.HuAuth
 import carlife.phone.session.Handshake
 import carlife.phone.session.ProtocolHandshake
-import carlife.phone.session.OutCmd
 
 import android.os.Build
 import android.os.SystemClock
@@ -52,6 +51,7 @@ import com.headswap.desk.dex.DesktopConnectionState
 import com.headswap.desk.dex.DesktopVideoDelivery
 import java.util.concurrent.atomic.AtomicBoolean
 import com.headswap.desk.link.CarTransport
+import com.headswap.desk.link.DataPacket
 import com.headswap.desk.link.TransportCaps
 import com.headswap.desk.link.diag.WLog
 
@@ -90,7 +90,6 @@ class CarLifeSession(
     /** Phone call state: reported to the HU, like Baidu (h428). */
     private val calls: CallStateSource = CallStateSource.NONE,
     /** Frame size from the HU's VIDEO_ENCODER_INIT (for the "As the HU asks" hint in the developer section). */
-    private val onHuSize: (Int, Int) -> Unit = { _, _ -> },
     private val onNavigationInterestChanged: () -> Unit = {},
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
     private val brandArtwork: android.graphics.Bitmap? = null,
@@ -245,9 +244,7 @@ class CarLifeSession(
         bridge.attach(this)
         bridge.onNavigationStreetNames(this, cfg.metaNaviStreetNames)
         AppLog.i("session: start")
-        CarLifeState.resetSession()
         CarLifeState.videoMode = mode
-        CarLifeState.densityOverride = bridge.densityOverride
         AppLog.i(mode.describe(bridge.densityOverride))
         AppLog.i("session: transport=${transport.caps.kind} (${transport.label})")
         WLog.ev(WLog.LINK, "session", "transport" to transport.caps.kind)
@@ -274,15 +271,9 @@ class CarLifeSession(
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
     }
 
-    /** A periodic task on cl-sched. The executor silently drops a task for good once it throws, so nothing may escape. */
+    /** A periodic task on cl-sched. */
     private fun every(name: String, delayMs: Long, periodMs: Long, task: () -> Unit) {
-        sched.scheduleWithFixedDelay({
-            try {
-                task()
-            } catch (e: Exception) {
-                AppLog.e("session: $name", e)
-            }
-        }, delayMs, periodMs, TimeUnit.MILLISECONDS)
+        sched.scheduleWithFixedDelay(GuardedTask("session: $name", task = task), delayMs, periodMs, TimeUnit.MILLISECONDS)
     }
 
     /** Only the active link may update the shared core (it survives a short USB reconnect). */
@@ -459,12 +450,9 @@ class CarLifeSession(
                 return
             }
             rxByType.merge(m.type, 1, Int::plus)
-            val decoded = if (m.body.isEmpty()) null else ProtocolLogPolicy.protobuf(m.body, Schemas.byType[m.type])
-            val note = (if (m.truncated) " [TRUNCATED declared=${m.declaredLength}]" else "") +
-                (if (m.reserved != 0) " [resv=${m.reserved}]" else "") +
-                (if (Schemas.byType[m.type] == null && m.body.isNotEmpty()) " [no schema]" else "")
-            val quiet = m.type == Msg.TOUCH_ACTION_MOVE || (m.type == Msg.TOUCH_ACTION && touchCount > 20 && isMove(m.body))
-            AppLog.msg("RX", chan, inner.size, m.type, m.declaredLength, decoded, inner, ui = !quiet, note = note)
+            // A finger on the glass sends dozens of moves a second: the first ones are enough for the log
+            val move = m.type == Msg.TOUCH_ACTION_MOVE || (m.type == Msg.TOUCH_ACTION && isMove(m.body))
+            if (!move || touchCount <= TOUCH_LOGGED) AppLog.msg("RX", chan, m.type, m.declaredLength, inner, ui = !move)
             if (chan == Ch.CMD) onCmd(m) else onTouch(m)
         } else {
             val whole = if (chan == Ch.VR) vrReassembler.feed(inner) ?: return else inner
@@ -481,8 +469,7 @@ class CarLifeSession(
                 onMicData(m)
                 return
             }
-            val note = " time=${m.timestamp}" + (if (m.truncated) " [TRUNCATED declared=${m.declaredLength}]" else "")
-            AppLog.msg("RX", chan, inner.size, m.type, m.declaredLength, null, inner, note = note)
+            AppLog.msg("RX", chan, m.type, m.declaredLength, inner)
         }
     }
 
@@ -522,7 +509,6 @@ class CarLifeSession(
                     return
                 }
                 huVersion = "${reply.major}.${reply.minor}"
-                CarLifeState.protocol = "head unit reports version $huVersion"
                 AppLog.i("== HU PROTOCOL VERSION: major=${reply.major} minor=${reply.minor}")
                 WLog.ev(WLog.HS, "HU_PROTOCOL_VERSION", "version" to huVersion)
                 matchSent = true
@@ -569,7 +555,6 @@ class CarLifeSession(
                 val v2 = HeadSwapHandshake.isAuthV2(rndStr)
                 AppLog.i("== HU SENDS HU_AUTHEN_REQUEST randomValue=$authRandom")
                 AppLog.i("== AUTHEN randomValue ${if (v2) "starts with \"2.0;\"" else "does not start with \"2.0;\""}")
-                CarLifeState.auth = "HU_AUTHEN_REQUEST received, ${if (v2) "2.0;" else "not 2.0;"}"
                 // like Baidu 8.6.7 (PrivateKeyManager.encryptContentProcess): signed with the Baidu private key right
                 // on request, for "2.0;" an md5 code from MD_INFO; MD_AUTHEN_RESULT{true} still goes out after
                 // STATISTIC_INFO Mobis CCNC (h242) sends "1": in Baidu versionVerify fails on substring(-1), no reply
@@ -590,7 +575,6 @@ class CarLifeSession(
                 } else {
                     if (rndStr != null && HuAuth.isV2Branch(rndStr)) AppLog.i("== AUTHEN 2.0: md5 of \"CARLIFE\" + \"$mdInfoKey\" + date")
                     AppLog.i("== answering MD_AUTHEN_RESPONSE encryptValue=$enc")
-                    CarLifeState.auth += ", MD_AUTHEN_RESPONSE sent"
                     sendCmd(Msg.MD_AUTHEN_RESPONSE, Msgs.authenResponse(enc))
                 }
             }
@@ -641,7 +625,6 @@ class CarLifeSession(
                 val ok = f?.let { PbReader.int(it, 1) }
                 huAuthResult = "authenResult=$ok"
                 AppLog.i("== HU_AUTHEN_RESULT: $ok")
-                CarLifeState.auth += " -> HU_AUTHEN_RESULT=$ok"
             }
             Msg.VIDEO_ENCODER_INIT -> onVideoInit(m)
             Msg.VIDEO_ENCODER_START -> onVideoStart()
@@ -738,7 +721,6 @@ class CarLifeSession(
         mode = selection.resolve(width, height)
         bridge.configureDesktopVideo(this, mode, selection.densityFor(mode))
         CarLifeState.videoMode = mode
-        CarLifeState.densityOverride = selection.densityFor(mode)
     }
 
     private fun chooseVideoFps(requested: Int): Int = if (cfg.desktopVideo != null)
@@ -751,7 +733,6 @@ class CarLifeSession(
         val rh = f?.let { PbReader.int(it, 2) } ?: 0
         val rf = f?.let { PbReader.int(it, 3) } ?: 0
         requested = "${rw}x$rh fps=$rf"
-        if (rw > 0 && rh > 0) onHuSize(rw, rh)
         AppLog.i("== HU REQUESTS RESOLUTION: ${rw}x$rh fps=$rf")
         WLog.ev(WLog.HS, "VIDEO_ENCODER_INIT", "size" to "${rw}x$rh", "fps" to rf)
         if (videoInited && pendingW > 0) {
@@ -777,7 +758,6 @@ class CarLifeSession(
         videoInited = true
         chosen = "${w}x$h ($why)"
         AppLog.i("== ANSWERING INIT_DONE ${w}x$h fps=$fps ($why; the HU asks for fps=$rf, setting ${cfg.fpsSetting.name}${if (bridge.transcodeEnabled) "" else ", passthrough: the rate is not adjustable"})")
-        CarLifeState.video = "head unit requests $requested, encoding ${w}x$h"
         sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(w, h, fps))
         sendCmd(Msg.FOREGROUND, null)
         // VW Tharu XR 2026 (CarLife 2.1) does not send START after INIT_DONE, waits for video and drops USB after ~5.5
@@ -999,7 +979,7 @@ class CarLifeSession(
     /** The existing Mazda compatibility path keeps one timestamp across all fragments. */
     private fun sendVideoData(data: ByteArray, presentationUs: Long? = null): Boolean {
         val frame = if (cfg.desktopVideo != null && presentationUs != null)
-            desktopAv.frame(presentationUs, 5 in AnnexB.nalTypes(data), effectiveEncoderFps()) ?: return false else null
+            desktopAv.frame(presentationUs, AnnexB.isKeyFrame(data), effectiveEncoderFps()) ?: return false else null
         fun fragment(bytes: ByteArray, last: Boolean) {
             if (frame != null) transport.sendVideoFragment(bytes, frame, last) else send(Ch.VIDEO, bytes)
         }
@@ -1470,8 +1450,6 @@ class CarLifeSession(
         // Gesture opcodes also normalize to action 3; only raw TOUCH_ACTION means CANCEL.
         val desktopCancel = bridge.desktopInputEnabled && m.type == Msg.TOUCH_ACTION && t.masked == 3
         if (t.masked in TOUCH_TO_AA || desktopCancel) bridge.onCarlifeTouch(t.action, t.x, t.y, t.px, t.py)
-        CarLifeState.touch = "$touchMode; events=$touchCount; max fingers=$maxFingers; last act=${t.action} x=${t.x} y=${t.y}" +
-            (if (n > 1) " px=${t.px} py=${t.py}" else "")
     }
 
     private fun setTouchMode(mode: String) {
@@ -1501,37 +1479,36 @@ class CarLifeSession(
         desktopAudioOutputLease.writeCompleted(SystemClock.elapsedRealtime())
         if (Ch.isCmdStyle(chan)) {
             val m = Wire.parseCmd(inner) ?: return
-            val decoded = if (m.body.isEmpty()) null else ProtocolLogPolicy.protobuf(m.body, Schemas.byType[m.type])
             // track progress - once a second, distance update (action 2) - too: to the file, not the UI
             val quiet = m.type == Msg.MEDIA_PROGRESS_BAR ||
                 (m.type == Msg.NAVI_NEXT_TURN_INFO && PbReader.parse(m.body)?.let { PbReader.int(it, 1) } == 2)
-            AppLog.msg("TX", chan, inner.size, m.type, m.declaredLength, decoded, inner, ui = !quiet)
+            AppLog.msg("TX", chan, m.type, m.declaredLength, inner, ui = !quiet)
         } else {
-            val m = Wire.parseData(inner) ?: return
-            desktopVideoDelivery.writeCompleted(chan, m.type, m.data.size, SystemClock.elapsedRealtime())
+            if (inner.size < DataPacket.HEADER) return
+            val type = DataPacket.type(inner)
+            val size = DataPacket.dataSize(inner)
+            desktopVideoDelivery.writeCompleted(chan, type, size, SystemClock.elapsedRealtime())
             if (chan != Ch.VIDEO) { // bridge audio: INIT/STOP always, DATA - the first ones and every 200th
                 audioTx++
-                if (m.type == CarlifeAudio.TTS_INIT) ttsTxSinceInit = 0
-                val ttsHead = m.type == CarlifeAudio.TTS_DATA && ++ttsTxSinceInit <= TTS_TX_LOGGED
-                if (m.data.size <= 16 || audioTx <= 3 || audioTx % 200 == 0L || ttsHead) {
-                    AppLog.msg("TX", chan, inner.size, m.type, m.data.size, null, inner, ui = false)
+                if (type == CarlifeAudio.TTS_INIT) ttsTxSinceInit = 0
+                val ttsHead = type == CarlifeAudio.TTS_DATA && ++ttsTxSinceInit <= TTS_TX_LOGGED
+                if (size <= 16 || audioTx <= 3 || audioTx % 200 == 0L || ttsHead) {
+                    AppLog.msg("TX", chan, type, size, inner, ui = false)
                 }
                 return
             }
-            if (m.data.isEmpty()) { // keepalive on PAUSE: empty VIDEO_DATA (Desay) or VIDEO_HEARTBEAT (VW 20082120)
+            val declared = DataPacket.declaredLength(inner)
+            if (size == 0) { // keepalive on PAUSE: empty VIDEO_DATA (Desay) or VIDEO_HEARTBEAT (VW 20082120)
                 vBeats++
-                if (vBeats <= 3) AppLog.msg("TX", chan, inner.size, m.type, m.declaredLength, null, inner)
+                if (vBeats <= 3) AppLog.msg("TX", chan, type, declared, inner)
                 return
             }
             vFrames++
-            vBytes += m.data.size
-            if (vFrames == 1L) WLog.ev(WLog.HS, "first-video", "bytes" to m.data.size)
-            val key = AnnexB.nalTypes(m.data).contains(5)
+            vBytes += size
+            if (vFrames == 1L) WLog.ev(WLog.HS, "first-video", "bytes" to size)
+            val key = DataPacket.isKeyFrame(inner)
             if (key) vKeys++
-            val nals = AnnexB.nalTypes(m.data)
-            if (vFrames <= 5 || key) {
-                AppLog.msg("TX", chan, inner.size, m.type, m.declaredLength, "nal=$nals", inner, ui = vFrames <= 5)
-            }
+            if (vFrames <= 5 || key) AppLog.msg("TX", chan, type, declared, inner, ui = vFrames <= 5)
         }
     }
 
@@ -1682,7 +1659,6 @@ class CarLifeSession(
             AppLog.i("video: sent frames=$vFrames (key=$vKeys) bytes=$vBytes heartbeat=$vBeats dropped=$vDropped queue=${transport.queueSize(Ch.VIDEO)} (+${vFrames - lastStatsFrames} in ${(now - lastStatsAt) / 1000}s)")
             lastStatsAt = now
             lastStatsFrames = vFrames
-            CarLifeState.video = "$chosen; frames=$vFrames hb=$vBeats"
         }
     }
 
@@ -1792,6 +1768,7 @@ class CarLifeSession(
 
         /** action&255 touch values that the bridge translates to AA: DOWN, UP, MOVE, POINTER_DOWN, POINTER_UP. */
         private val TOUCH_TO_AA = setOf(0, 1, 2, 5, 6)
+        private const val TOUCH_LOGGED = 20           // moves of a finger that go to the log, per session
         private const val TTS_TX_LOGGED = 8           // TTS_DATA after INIT with the transport write time (h222)
         private const val MAX_AUDIO_QUEUE = 180       // Legacy AA queue limit; desktop PCM uses capture deadlines.
         private const val BITRATE_POLL_MS = 100L

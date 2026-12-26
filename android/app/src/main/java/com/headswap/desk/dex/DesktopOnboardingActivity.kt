@@ -136,7 +136,7 @@ class DesktopOnboardingActivity : Activity() {
         if (requestCode == DesktopPermissionList.REQUEST) DesktopPermissionList.answered(this, permissions)
         if (requestCode == DesktopPermissionList.REQUEST && step == 1) render()
     }
-    @Suppress("DEPRECATION") override fun onBackPressed() { if (step > 0) moveTo(step - 1) else closeSetup() }
+    @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (step > 0) moveTo(step - 1) else closeSetup() }
 
     companion object {
         /** The names of the setup steps, also shown on the last one, which is its own screen. */

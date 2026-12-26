@@ -5,7 +5,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** Lifecycle of the bridge's AA side (implemented by AaConnector). */
+/** Lifecycle of the bridge's desktop side (implemented by the DeX connectors). */
 interface AaLifecycle {
     fun start()
 
@@ -142,7 +142,6 @@ class BridgeHost(
         val owner = Any()
         graceOwner = owner
         log("BRIDGE USB closed: keeping AA warm for ${graceMs} ms", true)
-        AaState.status = "bridge: USB lost, AA kept alive for ${graceMs / 1000} s"
         grace = scheduler.schedule({ onGraceExpired(owner) }, graceMs, TimeUnit.MILLISECONDS)
     }
 

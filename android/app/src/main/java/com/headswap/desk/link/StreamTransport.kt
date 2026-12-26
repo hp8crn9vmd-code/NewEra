@@ -138,6 +138,7 @@ class StreamTransport(
 
     private fun readLoop(sink: (Int, ByteArray) -> Unit, onClosed: (String) -> Unit) {
         val buf = ByteArray(Wire.CHUNK)
+        var reads = 0
         try {
             while (!closed.get()) {
                 val n = endpointIo { input.read(buf) }
@@ -148,8 +149,9 @@ class StreamTransport(
                 }
                 lastRxMs = clock()
                 rx += n
-                // A raw read can start in the middle of PCM; never dump an unclassified buffer.
-                AppLog.detail("RAW rx read=$n bytes")
+                // Only the size: a read can start in the middle of sound. The first ones show how the HU cuts its
+                // messages; later there is one for every touch and every piece of the microphone.
+                if (++reads <= READS_LOGGED) AppLog.detail("RAW rx read=$n bytes")
                 parser.feed(buf, 0, n) { chan, inner -> assembler.feed(chan, inner, sink) }
             }
         } catch (e: Exception) {
@@ -178,12 +180,8 @@ class StreamTransport(
                 // the header in a separate write, the body after it in chunks <= 16384 (spec §1.4); Mobis CCNC - the
                 // body in one write, as Baidu
                 val t0 = System.nanoTime()
-                val parts = if (wholeWrites) Wire.writeWhole(o.chan, o.inner) else Wire.writeSequence(o.chan, o.inner)
                 try {
-                    endpointIo {
-                        for (part in parts) output.write(part)
-                        output.flush()
-                    }
+                    endpointIo { writeMessage(o.chan, o.inner) }
                 } finally {
                     if (video) {
                         videoWriteStartedMs = -1L
@@ -204,6 +202,19 @@ class StreamTransport(
         }
     }
 
+    /** The writes of [Wire.writeSequence] or [Wire.writeWhole], but from the message itself: no second copy of a frame. */
+    private fun writeMessage(chan: Int, inner: ByteArray) {
+        output.write(Wire.outerHeader(chan, inner.size))
+        val piece = if (wholeWrites) inner.size else Wire.CHUNK
+        var at = 0
+        while (at < inner.size) {
+            val n = minOf(piece, inner.size - at)
+            output.write(inner, at, n)
+            at += n
+        }
+        output.flush()
+    }
+
     // Parser, sink and logging exceptions can also end a session. Only fd I/O is
     // evidence for an early USB unplug; a cancelled/timed-out operation is ambiguous.
     private inline fun <T> endpointIo(action: () -> T): T = try {
@@ -214,6 +225,8 @@ class StreamTransport(
     }
 
     companion object {
+        private const val READS_LOGGED = 20
+
         /** A USB accessory (AOA) or debug TCP opened as a ParcelFileDescriptor. */
         fun fromPfd(pfd: ParcelFileDescriptor, caps: TransportCaps, label: String) = StreamTransport(
             FileInputStream(pfd.fileDescriptor), FileOutputStream(pfd.fileDescriptor), caps, label,

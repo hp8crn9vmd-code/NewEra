@@ -77,7 +77,7 @@ internal object AvPlayoutProbe {
         val wire = StreamTransport(input, output, TransportCaps.TCP_DEBUG, "av-fixture", { keepOpen.close() })
         val timeline = DesktopAvTimeline(::us, { trimMs }, wire::sendTimed)
         val scheduler = Executors.newSingleThreadScheduledExecutor()
-        val csd = AtomicReference<ByteArray>()
+        val config = AtomicReference<ByteArray>()
         // Inspect decoded luma in a CPU-readable image. Guest goldfish host-accelerated
         // decoders may accept YUV420Flexible yet only implement output to a Surface.
         val software = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.first {
@@ -92,10 +92,10 @@ internal object AvPlayoutProbe {
         val codecRef = AtomicReference<AaTranscoder?>()
         var requestedAt = 0L
         val callback = object : TranscodeOutput {
-            override fun onEncoderConfig(c: ByteArray) { csd.set(c) }
+            override fun onEncoderConfig(csd: ByteArray) { config.set(csd) }
             override fun onEncoderFrame(data: ByteArray, key: Boolean) = Unit
             override fun onEncoderFrameAt(data: ByteArray, key: Boolean, presentationUs: Long) {
-                val bytes = if (key && !AnnexB.startsWithSps(data)) AnnexB.glue(csd.get() ?: return, data) else data
+                val bytes = if (key && !AnnexB.startsWithSps(data)) AnnexB.glue(config.get() ?: return, data) else data
                 // Identical repeatable video-path delay in both arms; never set an audio delay in the test.
                 if (scheduler.isShutdown) return
                 scheduler.schedule({

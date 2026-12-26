@@ -209,10 +209,9 @@ internal class DexDiscovery(
         publish()
     }
     private fun key(kind: DexService, info: NsdServiceInfo): String {
-        val network = if (Build.VERSION.SDK_INT >= 33) networkKey(info) else "legacy"
+        val network = info.network?.networkHandle?.toString() ?: "default"
         return "${kind.name}:$network:${info.serviceName}"
     }
-    @RequiresApi(33) private fun networkKey(info: NsdServiceInfo) = info.network?.networkHandle?.toString() ?: "default"
     private fun current(session: Int) = active && generation == session
     private fun failed(stage: String, code: Int) {
         AppLog.i("DEX discovery $stage failed code=$code")

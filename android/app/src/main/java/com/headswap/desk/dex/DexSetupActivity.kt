@@ -1,5 +1,6 @@
 package com.headswap.desk.dex
 
+import com.headswap.desk.ui.drawBehindBars
 import com.headswap.desk.link.ReceiverAudioCalibration
 import android.Manifest
 import android.app.Activity
@@ -503,8 +504,7 @@ open class DexSetupActivity : Activity() {
             addAction(MainActivity.ACTION_PERMISSION)
             addAction(UsbManager.ACTION_USB_ACCESSORY_ATTACHED)
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbReceiver, usbFilter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(usbReceiver, usbFilter)
+        registerReceiver(usbReceiver, usbFilter, Context.RECEIVER_NOT_EXPORTED)
         receiverRegistered = true
 
     }
@@ -625,7 +625,7 @@ open class DexSetupActivity : Activity() {
 
     private fun buildView() {
         val frame = FrameLayout(this).apply { setBackgroundColor(ui.background) }
-        window.setDecorFitsSystemWindows(false)
+        window.drawBehindBars()
         frame.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -1138,7 +1138,7 @@ open class DexSetupActivity : Activity() {
         if (open && ::connectButton.isInitialized) renderAccessControls()
     }
 
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         if (settingsPage.visibility == View.VISIBLE) settingsNavigator.back() else super.onBackPressed()
     }
@@ -2596,7 +2596,7 @@ open class DexSetupActivity : Activity() {
             DexAccessReason.IDENTITY_FAILURE -> "Couldn't open the saved key. Send the log from Settings → Help."
             DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.TLS_VERSION_UNSUPPORTED, DexAccessReason.TLS_PROTOCOL,
             DexAccessReason.LOCAL_ADB_CONFIGURATION, DexAccessReason.LOCAL_ADB_RESTORE_REQUIRED,
-            DexAccessReason.USB_DEBUGGING_DISABLED -> problem?.message.orEmpty()
+            DexAccessReason.USB_DEBUGGING_DISABLED -> problem.message.orEmpty()
             DexAccessReason.PAIR_REJECTED -> "Open a new pairing dialog and enter the new code. Keep that dialog open until finished."
             else -> if (pairing) "Open a new code dialog in split screen and try again. If it keeps failing, send the log from Settings → Help." else "Check that Wireless debugging is on, then tap “Connect”. If the phone forgot the pairing, set it up again under Settings → Activation."
         }

@@ -225,8 +225,13 @@ class HotspotBeacon(
     private fun openSender(): DatagramSocket {
         val net = bindNetwork ?: return DatagramSocket()
         val s = DatagramSocket(null)
-        bindToNetwork(s, net, "beacon")
-        s.bind(InetSocketAddress(0))
+        try {
+            bindToNetwork(s, net, "beacon")
+            s.bind(InetSocketAddress(0))
+        } catch (e: Exception) {
+            s.close()
+            throw e
+        }
         return s
     }
 
@@ -244,14 +249,14 @@ class HotspotBeacon(
 
     private fun probeLoop() {
         try {
-            val s = DatagramSocket(null)
-            probeSocket = s
-            if (bindNetwork != null) bindToNetwork(s, bindNetwork, "probe")
-            s.reuseAddress = true
-            s.bind(InetSocketAddress(probePort))
-            WLog.ev("udp", "probe-listen", "port" to s.localPort)
-            val buf = ByteArray(1500)
-            s.use {
+            // The port may be taken: then bind throws, and the socket has to be closed like in every other case
+            DatagramSocket(null).use { s ->
+                probeSocket = s
+                if (bindNetwork != null) bindToNetwork(s, bindNetwork, "probe")
+                s.reuseAddress = true
+                s.bind(InetSocketAddress(probePort))
+                WLog.ev("udp", "probe-listen", "port" to s.localPort)
+                val buf = ByteArray(1500)
                 while (running.get()) {
                     val p = DatagramPacket(buf, buf.size)
                     try {

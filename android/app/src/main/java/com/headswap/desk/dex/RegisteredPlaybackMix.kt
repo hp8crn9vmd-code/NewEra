@@ -82,7 +82,7 @@ internal class RegisteredPlaybackMix private constructor(
             mixBuilder.javaClass.getMethod("setFormat", AudioFormat::class.java).invoke(mixBuilder, format)
             mixBuilder.javaClass.getMethod("setRouteFlags", Int::class.java)
                 .invoke(mixBuilder, mixClass.getField("ROUTE_FLAG_LOOP_BACK").getInt(null))
-            return mixBuilder.javaClass.getMethod("build").invoke(mixBuilder)
+            return mixBuilder.javaClass.getMethod("build").invoke(mixBuilder) ?: error("Android built no audio mix")
         }
     }
 }

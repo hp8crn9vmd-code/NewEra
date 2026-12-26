@@ -1,5 +1,6 @@
 package com.headswap.desk.dex
 
+import com.headswap.desk.ui.drawBehindBars
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -173,7 +174,7 @@ internal class DesktopSetupViews(private val context: Context) {
 
     /** Apply real system-bar, cutout and keyboard insets consistently to phone subpages. */
     fun phoneScroll(activity: android.app.Activity, content: LinearLayout): ScrollView {
-        activity.window.setDecorFitsSystemWindows(false)
+        activity.window.drawBehindBars()
         return ScrollView(context).apply {
             setBackgroundColor(NewEraPalette.background)
             isFillViewport = true

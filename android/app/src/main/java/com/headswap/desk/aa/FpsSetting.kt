@@ -1,16 +1,14 @@
 package com.headswap.desk.aa
 
-import com.headswap.desk.R
-
 /**
  * The "Frame rate" setting: Auto (as the HU asks in VIDEO_ENCODER_INIT) or fixed; 15 by default. Read once per
  * connection (SessionConfig), has no effect in passthrough.
  */
-enum class FpsSetting(val titleRes: Int, val subRes: Int, val fixed: Int?) {
-    AUTO(R.string.fps_auto_title, R.string.fps_auto_sub, null),
-    FPS15(R.string.fps_15_title, R.string.fps_15_sub, 15),
-    FPS30(R.string.fps_30_title, R.string.fps_30_sub, 30),
-    FPS60(R.string.fps_60_title, R.string.fps_60_sub, 60);
+enum class FpsSetting(val fixed: Int?) {
+    AUTO(null),
+    FPS15(15),
+    FPS30(30),
+    FPS60(60);
 
     companion object {
         val DEFAULT = FPS15

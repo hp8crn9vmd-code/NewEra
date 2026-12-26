@@ -24,7 +24,7 @@ internal object HuNotificationGateway {
         val proof = EmbeddedSessionRegistry.captureParent(parentId)
         val active = proof != null && shade?.available(parentId) == true
         if (token != null) synchronized(entries) {
-            if (visible && active && token.isBinderAlive) entries[token] = Entry(parentId, proof!!, SystemClock.elapsedRealtime() + 4_000)
+            if (visible && active && token.isBinderAlive) entries[token] = Entry(parentId, proof, SystemClock.elapsedRealtime() + 4_000)
             else entries.remove(token)
         }
         return Bundle().apply {

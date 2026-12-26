@@ -79,6 +79,23 @@ class HotspotBeaconTest {
         assertFalse(BeaconCodec.isProbe(probe, 5))
     }
 
+    /** Another app may hold port 8999. Every new wait for the car used to leave one more open socket behind. */
+    @Test
+    fun aTakenProbePortDoesNotLeakTheSocket() {
+        DatagramSocket(0).use { taken ->
+            val b = HotspotBeacon(ifaces = { emptyList() }, intervalMs = 100, probePort = taken.localPort)
+            b.start()
+            try {
+                val until = System.nanoTime() + 3_000_000_000L
+                while (wl.none { it.startsWith("WL udp probe-fail") } && System.nanoTime() < until) Thread.sleep(10)
+                assertTrue(wl.toString(), wl.any { it.startsWith("WL udp probe-fail") })
+                assertEquals("a closed socket has no port, a forgotten one has port 0", -1, b.probePortBound)
+            } finally {
+                b.stop("test")
+            }
+        }
+    }
+
     @Test
     fun beaconAndResponderOnLoopback() {
         val lo = LanIface("wlan9", v4("127.0.0.1"), 30, v4("127.0.0.1"))   // broadcast = loopback: the beacon arrives here

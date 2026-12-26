@@ -62,7 +62,7 @@ class PhonePairingService : Service() {
     private val cancellation = Executors.newSingleThreadExecutor { task ->
         Thread(task, "headswap-pairing-cancel").apply { isDaemon = true }
     }
-    private var discovery: DexDiscovery? = null
+    @Volatile private var discovery: DexDiscovery? = null
     private val discoveryGeneration = AtomicLong()
     private val savedRetry = SavedAdbRetryGate()
     @Volatile private var pairing: DexEndpoint? = null
@@ -307,22 +307,21 @@ class PhonePairingService : Service() {
                     }
                     val deadline = SystemClock.elapsedRealtime() + PhoneActivationPolicy.DEADLINE_MS
                     while (!cancelled && SystemClock.elapsedRealtime() < deadline) {
-                        when (val state = PhoneActivationStatus.read(this)) {
-                            is PhoneActivationStatus.Snapshot -> when (state.phase) {
-                                PhoneActivationStatus.Phase.READY -> {
-                                    if (DesktopActivationCoordinator.isReady(this)) {
-                                        synchronized(attemptLock) {
-                                            checkActive()
-                                            completeCommittedActivation(this, completionReceiptStarted)
-                                        }
-                                        update("NewEra is ready to connect.", Phase.READY)
-                                        return
+                        val state = PhoneActivationStatus.read(this)
+                        when (state.phase) {
+                            PhoneActivationStatus.Phase.READY -> {
+                                if (DesktopActivationCoordinator.isReady(this)) {
+                                    synchronized(attemptLock) {
+                                        checkActive()
+                                        completeCommittedActivation(this, completionReceiptStarted)
                                     }
-                                    throw DesktopPreparationException("Access granted, but the desktop isn't ready yet. Repeat activation.")
+                                    update("NewEra is ready to connect.", Phase.READY)
+                                    return
                                 }
-                                PhoneActivationStatus.Phase.FAILED -> throw DesktopPreparationException(state.message)
-                                else -> Thread.sleep(250)
+                                throw DesktopPreparationException("Access granted, but the desktop isn't ready yet. Repeat activation.")
                             }
+                            PhoneActivationStatus.Phase.FAILED -> throw DesktopPreparationException(state.message)
+                            else -> Thread.sleep(250)
                         }
                     }
                     throw DesktopPreparationException("Launch result not confirmed yet. Open NewEra.")
@@ -362,7 +361,7 @@ class PhonePairingService : Service() {
     }
 
     private fun ensureDiscovery() {
-        if (!discoveryAllowed()) return
+        if (discovery != null || !discoveryAllowed()) return
         postAttempt { startDiscoveryOnMain() }
     }
 
@@ -453,7 +452,7 @@ class PhonePairingService : Service() {
                     return
                 }
             } else savedRetry.markTried(emptyList(), environment)
-            Thread.sleep(100)
+            Thread.sleep(PhonePairingPromptPolicy.lookAgainMs(SystemClock.elapsedRealtime() - now))
         }
         throw DesktopPreparationException("Wireless debugging didn't appear. Turn it on and repeat activation; the saved pairing was not removed.")
     }
@@ -472,11 +471,12 @@ class PhonePairingService : Service() {
             if (SystemClock.elapsedRealtime() >= deadline) throw DesktopPreparationException("Code entry timed out. Repeat activation.")
             if (suppliedCode == null) {
                 showCode(problem)
+                val shownAt = SystemClock.elapsedRealtime()
                 while (suppliedCode == null && SystemClock.elapsedRealtime() < deadline) {
                     checkActive()
                     ensureDiscovery()
                     suppliedCode = codeGate?.takeCode()
-                    if (suppliedCode == null) Thread.sleep(100)
+                    if (suppliedCode == null) Thread.sleep(PhonePairingPromptPolicy.lookAgainMs(SystemClock.elapsedRealtime() - shownAt))
                 }
             }
             val code = suppliedCode ?: continue

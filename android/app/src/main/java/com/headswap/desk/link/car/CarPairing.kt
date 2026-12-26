@@ -1,7 +1,6 @@
 package com.headswap.desk.link.car
 
 import android.annotation.SuppressLint
-import android.annotation.TargetApi
 import android.app.Activity
 import android.bluetooth.BluetoothDevice
 import android.companion.AssociationInfo
@@ -13,8 +12,6 @@ import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.AppLog
 import com.headswap.desk.link.diag.WLog
@@ -25,12 +22,11 @@ import com.newera.launcher.ui.Sheet
  * the app exemptions for starting a foreground service from the background, and the MAC and name are the filter for the
  * ACL receiver ([CarAclReceiver]).
  *
- * API 33+: the result comes in a callback (onAssociationCreated) and is duplicated in onActivityResult
- * (EXTRA_ASSOCIATION); API 29-32: only onActivityResult (EXTRA_DEVICE), no association id. The write is idempotent:
- * [store] does not write twice.
+ * The result comes in a callback (onAssociationCreated) and is duplicated in onActivityResult (EXTRA_ASSOCIATION). The
+ * write is idempotent: [store] does not write twice.
  */
 object CarPairing {
-    /** The startIntentSenderForResult code of the CDM dialog; MainActivity.onActivityResult catches the result. */
+    /** The startIntentSenderForResult code of the CDM dialog; WirelessSetupActivity.onActivityResult catches the result. */
     const val REQ_CAR_PAIR = 38
 
     fun available(ctx: Context): Boolean =
@@ -78,8 +74,7 @@ object CarPairing {
             .setSingleDevice(mac != null)
             .build()
         try {
-            if (Build.VERSION.SDK_INT >= 33) cdm.associate(request, activity.mainExecutor, ModernCallback(activity))
-            else @Suppress("DEPRECATION") cdm.associate(request, LegacyCallback(activity), Handler(Looper.getMainLooper()))
+            cdm.associate(request, activity.mainExecutor, DialogCallback(activity))
             WLog.ev(WLog.TRIGGER, "pair-start", "api" to Build.VERSION.SDK_INT)
         } catch (e: Exception) {
             AppLog.e("CDM associate", e)
@@ -87,25 +82,23 @@ object CarPairing {
         }
     }
 
-    /** The CDM dialog result from MainActivity.onActivityResult(REQ_CAR_PAIR). */
+    /** The CDM dialog result from WirelessSetupActivity.onActivityResult(REQ_CAR_PAIR). */
     fun onResult(ctx: Context, resultCode: Int, data: Intent?) {
         if (resultCode != Activity.RESULT_OK || data == null) {
             WLog.ev(WLog.TRIGGER, "pair-cancel", "code" to resultCode)
             return
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            val info = data.getParcelableExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, AssociationInfo::class.java)
-            if (info != null) {
-                saveFromInfo(ctx, info)
-                return
-            }
+        val info = data.getParcelableExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, AssociationInfo::class.java)
+        if (info != null) {
+            saveFromInfo(ctx, info)
+            return
         }
         val dev = device(data)
         if (dev == null) {
             WLog.ev(WLog.TRIGGER, "pair-fail", "err" to "no-device")
             return
         }
-        // the name is read with BLUETOOTH_CONNECT (31+); without it SecurityException, the name is then not shown
+        // the name is read with BLUETOOTH_CONNECT; without it SecurityException, the name is then not shown
         val name = try { dev.name } catch (_: SecurityException) { null }
         store(ctx, dev.address, name, -1)
     }
@@ -120,10 +113,10 @@ object CarPairing {
         if (cdm != null) {
             @Suppress("DEPRECATION")
             try {
-                if (Build.VERSION.SDK_INT >= 31 && mac != null) {
+                if (mac != null) {
                     try { cdm.stopObservingDevicePresence(mac.uppercase()) } catch (_: Exception) {}
                 }
-                if (Build.VERSION.SDK_INT >= 33 && id >= 0) cdm.disassociate(id)
+                if (id >= 0) cdm.disassociate(id)
                 else if (mac != null) cdm.disassociate(mac.uppercase())
             } catch (e: Exception) {
                 WLog.ev(WLog.TRIGGER, "forget-fail", "err" to e.javaClass.simpleName)
@@ -134,7 +127,6 @@ object CarPairing {
         WLog.ev(WLog.TRIGGER, "forgot", "dev" to WLog.maskMac(mac), "cdm" to id)
     }
 
-    @TargetApi(33)
     private fun saveFromInfo(ctx: Context, info: AssociationInfo) {
         val mac = info.deviceMacAddress?.toString()
         if (mac == null) {
@@ -152,9 +144,9 @@ object CarPairing {
         // callback): already stored
         if (sameMac && (id == -1 || id == profile.cdmAssociationId)) return
         val keepId = if (sameMac && id == -1) profile.cdmAssociationId else id
-        // another car was chosen: remove the old association, otherwise orphaned associations pile up on 33+
+        // another car was chosen: remove the old association, otherwise orphaned associations pile up
         val oldId = profile.cdmAssociationId
-        if (Build.VERSION.SDK_INT >= 33 && oldId >= 0 && oldId != keepId) {
+        if (oldId >= 0 && oldId != keepId) {
             try {
                 ctx.getSystemService(CompanionDeviceManager::class.java)?.disassociate(oldId)
             } catch (e: Exception) {
@@ -169,12 +161,11 @@ object CarPairing {
     }
 
     /**
-     * Device presence (31+): a fallback path, the main trigger is ACL. The needed permission may be missing: log only.
+     * Device presence: a fallback path, the main trigger is ACL. The needed permission may be missing: log only.
      */
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")      // REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE is deliberately not declared: without it a SecurityException, log only
     private fun observe(ctx: Context, mac: String) {
-        if (Build.VERSION.SDK_INT < 31) return
         val cdm = ctx.getSystemService(CompanionDeviceManager::class.java) ?: return
         try {
             cdm.startObservingDevicePresence(mac.uppercase())
@@ -184,10 +175,9 @@ object CarPairing {
         }
     }
 
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION") // the answer of firmware that sends no AssociationInfo
     private fun device(data: Intent): BluetoothDevice? =
-        if (Build.VERSION.SDK_INT >= 33) data.getParcelableExtra(CompanionDeviceManager.EXTRA_DEVICE, BluetoothDevice::class.java)
-        else data.getParcelableExtra<android.os.Parcelable>(CompanionDeviceManager.EXTRA_DEVICE) as? BluetoothDevice
+        data.getParcelableExtra(CompanionDeviceManager.EXTRA_DEVICE, BluetoothDevice::class.java)
 
     private fun launch(activity: Activity, sender: IntentSender) {
         try {
@@ -197,25 +187,11 @@ object CarPairing {
         }
     }
 
-    /**
-     * API 33+: the dialog arrives through onAssociationPending, the finished association through onAssociationCreated.
-     */
-    @TargetApi(33)
-    @SuppressLint("NewApi")
-    private class ModernCallback(private val activity: Activity) : CompanionDeviceManager.Callback() {
+    /** The dialog arrives through onAssociationPending, the finished association through onAssociationCreated. */
+    private class DialogCallback(private val activity: Activity) : CompanionDeviceManager.Callback() {
         override fun onAssociationPending(intentSender: IntentSender) = launch(activity, intentSender)
 
         override fun onAssociationCreated(associationInfo: AssociationInfo) = saveFromInfo(activity, associationInfo)
-
-        override fun onFailure(error: CharSequence?) {
-            WLog.ev(WLog.TRIGGER, "pair-fail", "err" to "callback")
-        }
-    }
-
-    /** API 29-32: the dialog arrives through onDeviceFound, the chosen device in onActivityResult. */
-    private class LegacyCallback(private val activity: Activity) : CompanionDeviceManager.Callback() {
-        @Deprecated("Deprecated in Java")
-        override fun onDeviceFound(chooserLauncher: IntentSender) = launch(activity, chooserLauncher)
 
         override fun onFailure(error: CharSequence?) {
             WLog.ev(WLog.TRIGGER, "pair-fail", "err" to "callback")

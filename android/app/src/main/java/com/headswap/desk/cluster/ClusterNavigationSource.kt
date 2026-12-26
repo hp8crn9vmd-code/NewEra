@@ -7,6 +7,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.headswap.desk.notify.HuNotifications
 import com.headswap.desk.AppLog
+import com.headswap.desk.GuardedTask
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import java.util.concurrent.Executors
@@ -103,7 +104,7 @@ internal class ClusterNavigationSource(
     }
     private val polling = ForegroundGuidancePoller(
         schedule = { interval, tick ->
-            val future = worker.scheduleWithFixedDelay(tick, interval, interval, TimeUnit.MILLISECONDS)
+            val future = worker.scheduleWithFixedDelay(GuardedTask("CLUSTER: route screen", task = tick), interval, interval, TimeUnit.MILLISECONDS)
             val cancel: () -> Unit = { future.cancel(false) }
             cancel
         },
@@ -116,7 +117,7 @@ internal class ClusterNavigationSource(
         ClusterNavigationListener.source = this
         val listener = ClusterNavigationListener.connected
         if (listener != null) refresh(listener) else disconnected()
-        worker.scheduleWithFixedDelay({ if (!closed) pollAdapter() }, 0, 500, TimeUnit.MILLISECONDS)
+        worker.scheduleWithFixedDelay(GuardedTask("CLUSTER: navigation adapter") { if (!closed) pollAdapter() }, 0, 500, TimeUnit.MILLISECONDS)
     }
     /** Sends a made-up turn for a few seconds, only on the driver's request and only while there is no real one. */
     fun showSample() = onWorker {
@@ -232,7 +233,7 @@ internal class ClusterNavigationSource(
     }
     private fun onWorker(action: () -> Unit) {
         if (closed) return
-        try { worker.execute { if (!closed) action() } }
+        try { worker.execute(GuardedTask("CLUSTER: navigation") { if (!closed) action() }) }
         catch (_: RejectedExecutionException) { /* session already stopped */ }
     }
     fun close() {
