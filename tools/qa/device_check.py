@@ -303,8 +303,10 @@ def instrument(name, seconds=100, **options):
     except subprocess.TimeoutExpired:
         text = "no end"
     passed = "INSTRUMENTATION_CODE: -1" in text and "error=" not in text
-    if "NOT_RUN" in text:
-        print("    " + " ".join(line for line in text.splitlines() if "NOT_RUN" in line)[:200])
+    # The ad service may have no ad for an emulator. That is an answer too, so it is printed.
+    told = [line for line in text.splitlines() if "NOT_RUN" in line or re.search(r"RESULT: (video|banner)=", line)]
+    if told:
+        print("    " + " ".join(told)[:300])
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)
@@ -374,7 +376,7 @@ def probes(args, out):
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
-        results[name], text = instrument(name)
+        results[name], text = instrument(name, 180 if name == "ads-start" else 100)
         log = shell("logcat -d -t 3000", check=False)
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
         if not results[name]:

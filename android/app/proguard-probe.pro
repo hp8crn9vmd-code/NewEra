@@ -6,3 +6,4 @@
 -keep class androidx.work.Operation { *; }
 -keep class com.unity3d.mediation.LevelPlay* { *; }
 -keep class com.unity3d.mediation.rewarded.LevelPlay* { *; }
+-keep class com.unity3d.mediation.banner.LevelPlay* { *; }
