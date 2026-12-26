@@ -26,9 +26,9 @@ The car screen has no page for settings. They are on the phone, under **Arrange 
 
 ## How it looks
 
-- **Six rounded cards on a deep blue ground.** Each takes the color of the icon on it, so an app is found by color before its name is read. All cards are equally dark whatever the color, so none stands out (`IconTint`). An icon without a color gets a plain card, and an empty card stays behind the others.
+- **Six rounded cards on a nearly black ground.** Each takes the color of the icon on it, so an app is found by color before its name is read. All cards are equally dark whatever the color, so none stands out (`IconTint`). An icon without a color gets a plain card, and an empty card stays behind the others.
 - **Every icon has the same outline and size.** An app that only has a bare symbol gets a plate behind it (`UniformIcon`).
-- **Light blue marks what is active:** the app in front, and what the knob of the car has chosen. Nothing else on the page has this color.
+- **Platinum marks what is active:** the app in front, and what the knob of the car has chosen. Nothing else on the page has this color.
 - **The bar has no box around it.** It stands on the ground of the page, and its first button and the time end where the cards end.
 - **Two themes:** Dark, and Night, which is dimmer. The font is Golos Text.
 

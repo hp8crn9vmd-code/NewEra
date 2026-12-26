@@ -1,7 +1,6 @@
 package com.headswap.desk.update
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -11,6 +10,7 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
 import com.headswap.desk.ui.UiText
+import com.newera.launcher.ui.Sheet
 
 class UpdatePrefs(ctx: Context) {
     // Never migrate the old "update" store: its versions, URLs and dismissals belong to upstream AA.
@@ -101,7 +101,7 @@ object Updater {
     /** Downloads the verified release APK inside the app, then opens the Android installer. */
     fun start(act: Activity) {
         val rel = available(act) ?: return
-        AlertDialog.Builder(act)
+        Sheet.Builder(act)
             .setTitle(act.getString(R.string.upd_status_available, rel.version))
             .setMessage(act.getString(R.string.upd_open_browser, rel.apkName))
             .setPositiveButton(R.string.upd_download) { _, _ -> install(act, rel) }
@@ -112,12 +112,14 @@ object Updater {
     private fun install(act: Activity, rel: UpdateLogic.Release) {
         synchronized(this) { if (installing) return; installing = true }
         val app = act.applicationContext
-        val dialog = AlertDialog.Builder(act)
+        lateinit var worker: Thread
+        val dialog = Sheet.Builder(act)
             .setTitle(act.getString(R.string.upd_status_available, rel.version))
             .setMessage(act.getString(R.string.upd_downloading, "0"))
             .setCancelable(false)
+            .setNegativeButton(R.string.act_cancel) { _, _ -> worker.interrupt() }
             .create()
-        val worker = Thread({
+        worker = Thread({
             try {
                 val apk = SelfUpdate.download(app, rel) { mb ->
                     main.post { if (dialog.isShowing) dialog.setMessage(act.getString(R.string.upd_downloading, mb.toString())) }
@@ -144,7 +146,6 @@ object Updater {
                 installing = false
             }
         }, "newera-update-download")
-        dialog.setButton(AlertDialog.BUTTON_NEGATIVE, act.getString(R.string.act_cancel)) { _, _ -> worker.interrupt() }
         dialog.show()
         worker.start()
     }

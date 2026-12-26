@@ -1,7 +1,6 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -12,6 +11,7 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import com.headswap.desk.cluster.ClusterNavigationListener
+import com.newera.launcher.ui.Sheet
 
 /**
  * Android 13+ blocks notification access (and accessibility) for apps installed outside a store
@@ -56,7 +56,7 @@ internal object RestrictedSettings {
 
     /** [next] opens notification access directly for a user who already allowed it. */
     fun guide(activity: Activity, next: (() -> Unit)? = null) {
-        AlertDialog.Builder(activity).setTitle("Allow restricted settings")
+        Sheet.Builder(activity).setTitle("Allow restricted settings")
             .setMessage("Android blocks notification access for apps installed from a file (“App blocked from access”).\n\n" +
                 "1. Open App info.\n2. Tap ⋮ at the top right.\n3. Tap “Allow restricted settings” and confirm.\n4. Come back and turn on notification access.")
             .apply { if (next != null) setNeutralButton("Already allowed") { _, _ -> next() } }

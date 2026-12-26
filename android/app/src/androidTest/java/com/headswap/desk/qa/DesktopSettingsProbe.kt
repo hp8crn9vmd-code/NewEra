@@ -203,9 +203,9 @@ internal object DesktopSettingsProbe {
                     check(!root.navigation(name).stateDescription.isNullOrBlank())
                 root.navigation("Video quality").performClick()
                 val dialog = android.view.inspector.WindowInspector.getGlobalWindowViews().last { view ->
-                    view.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Cancel" }
+                    view.nodes().any { it.isShown && it.contentDescription == "Cancel" }
                 }
-                dialog.nodes().filterIsInstance<Button>().first { it.text == "Cancel" }.performClick()
+                dialog.nodes().first { it.contentDescription == "Cancel" }.performClick()
             }
             test.waitForIdleSync()
             checkDpiPage(test, root, prefs)

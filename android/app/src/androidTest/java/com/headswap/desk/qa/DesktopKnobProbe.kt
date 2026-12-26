@@ -23,6 +23,7 @@ import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.desktop.*
 import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.newera.launcher.ui.Sheet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -264,8 +265,8 @@ internal object DesktopKnobProbe {
         await { (fieldOrNull(activity, "dockHeightPx") as? Int)?.let { it > 0 } == true }
         delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_HEARTBEAT, 0, SystemClock.elapsedRealtime())
         command("phone")
-        await { fieldOrNull(activity, "phoneConfirmation")?.let { it as AlertDialog }?.isShowing == true }
-        val dialog = field(activity, "phoneConfirmation") as AlertDialog
+        await { fieldOrNull(activity, "phoneConfirmation")?.let { it as Sheet }?.isShowing == true }
+        val dialog = field(activity, "phoneConfirmation") as Sheet
         var staleDialogBack: DesktopHardwareUi.BackTarget? = null
         onMain(test) {
             staleDialogBack = DesktopHardwareUi.captureBack(parent)
@@ -273,8 +274,8 @@ internal object DesktopKnobProbe {
             check(!DesktopHardwareUi.hasModal(parent + 1000))
             if (Build.VERSION.SDK_INT == 33) check(activity.window.attributes.flags and
                 android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) { "Modal did not acquire parent focus" }
-            val cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-            val yes = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val cancel = dialog.getButton(Sheet.BUTTON_NEGATIVE)
+            val yes = dialog.getButton(Sheet.BUTTON_POSITIVE)
             check(yes.requestFocusFromTouch())
             check(DesktopHardwareUi.rotate(parent, -1))
             check(cancel.hasFocus()) { "Reverse rotary did not reach the dialog Cancel button" }
@@ -296,8 +297,8 @@ internal object DesktopKnobProbe {
         shell(ui, "run-as com.newera.app.test rm -f files/panel-command.txt")
         delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_HEARTBEAT, 0, SystemClock.elapsedRealtime())
         command("phone")
-        await { fieldOrNull(activity, "phoneConfirmation")?.let { it as AlertDialog }?.isShowing == true }
-        val backDialog = field(activity, "phoneConfirmation") as AlertDialog
+        await { fieldOrNull(activity, "phoneConfirmation")?.let { it as Sheet }?.isShowing == true }
+        val backDialog = field(activity, "phoneConfirmation") as Sheet
         // Global focus is not per-display readiness. Observe this exact owned View's draw,
         // then leave traversal before sending one Back; no input-channel title assumptions.
         val drawn = CountDownLatch(1)

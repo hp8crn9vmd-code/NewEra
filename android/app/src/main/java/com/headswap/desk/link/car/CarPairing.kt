@@ -18,6 +18,7 @@ import android.os.Looper
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.AppLog
 import com.headswap.desk.link.diag.WLog
+import com.newera.launcher.ui.Sheet
 
 /**
  * Choosing the car via CompanionDeviceManager: a system dialog with a list of Bluetooth devices. The association gives
@@ -61,7 +62,7 @@ object CarPairing {
             associate(activity, null, null)      // no permission or no paired devices: the system dialog as is
             return
         }
-        android.app.AlertDialog.Builder(activity)
+        Sheet.Builder(activity)
             .setTitle(com.headswap.desk.R.string.wl_car_pick)
             .setItems(bonded.map { it.first }.toTypedArray()) { _, i -> associate(activity, bonded[i].second, bonded[i].first) }
             .setNegativeButton(android.R.string.cancel, null)

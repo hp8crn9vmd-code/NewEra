@@ -101,7 +101,7 @@ class NotificationFullscreenActivity : Activity() {
         contentDescription = label
         setImageResource(resource)
         val visualInset = ((overlayDiameter() - dp(48)) / 2).coerceAtLeast(0)
-        val circle = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xE9212932.toInt()); setStroke(dp(1), 0x66FFFFFF) }
+        val circle = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xE9202327.toInt()); setStroke(dp(1), 0x66FFFFFF) }
         background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), circle, null), visualInset)
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         val inset = minOf(dp(12) + visualInset, overlayDiameter() / 3)

@@ -7,7 +7,6 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.ActivityOptions;
-import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -29,6 +28,7 @@ import com.newera.launcher.ui.AppCard;
 import com.newera.launcher.ui.AppTile;
 import com.newera.launcher.ui.DockBar;
 import com.newera.launcher.ui.HomePage;
+import com.newera.launcher.ui.Sheet;
 
 import org.junit.After;
 import org.junit.Before;
@@ -159,9 +159,10 @@ public class LauncherTapTest {
     @Test public void onAFullHomeTheDriverSaysWhichAppGoes() {
         put("Chrome", "Files", "Gallery", "Clock");
         touch(tile("Radio"), 900, 0);
-        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
-        assertEquals(4, dialog.getListView().getCount());
-        dialog.getListView().performItemClick(null, 1, 1);
+        Sheet dialog = (Sheet) ShadowDialog.getLatestDialog();
+        assertEquals(4, dialog.rows().size());
+        touch(dialog.rows().get(1), 80, 0);
+        assertFalse("The choice closes the question", dialog.isShowing());
         settle();
         assertEquals(List.of("Chrome", "Radio", "Gallery", "Clock"), names());
     }
@@ -208,7 +209,7 @@ public class LauncherTapTest {
 
     @Test public void anEmptyCardAsksForItsApp() {
         touch(cards().get(4), 80, 0);
-        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        Sheet dialog = (Sheet) ShadowDialog.getLatestDialog();
         assertNotNull("The apps to choose from", dialog);
         AppTile tile = (AppTile) find(dialog.getWindow().getDecorView(), GridView.class).get(0).getChildAt(2);
         String name = tile.entry.label;
@@ -223,8 +224,8 @@ public class LauncherTapTest {
         settle();
         touch(cards().get(HomePage.FIRST_FREE), 900, 0);
         assertEquals("Holding does not open the app", List.of(), host.opened);
-        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
-        touch(dialog.getButton(AlertDialog.BUTTON_NEUTRAL), 80, 0);
+        Sheet dialog = (Sheet) ShadowDialog.getLatestDialog();
+        touch(dialog.getButton(Sheet.BUTTON_NEUTRAL), 80, 0);
         assertNull(prefs.card(HomePage.FIRST_FREE));
         assertNull(cards().get(HomePage.FIRST_FREE).app());
     }

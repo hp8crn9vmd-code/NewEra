@@ -32,7 +32,7 @@ What the review was measured against:
 | An app that did not come left a black window without a word (changed after 0.0.45) | The app page stays with “Opening …” until the app is there. If the first way of starting it fails, NewEra tries a second one, and only then says so. The rules are the same as in NewEra Launcher, see [Opening apps](NEWERA_LAUNCHER.md#opening-apps) |
 | Back stood dimmed on the app page, where it has nothing to do | Back and the cross are there only while an app is open, each always in the same place |
 | Errors and "Opening" moved the page or covered the map's instructions at the top | One message at the bottom, over the page |
-| The dock menu had small rows and could not be used with the head unit's knob | A dialog with 64 dp rows that the knob can operate |
+| The dock menu had small rows and could not be used with the head unit's knob | A sheet with 72 dp rows that the knob can operate |
 
 The suggested apps first stood in the dock on the app page too, where the same apps were already in the grid. They now appear only while an app is open, which is when they save a step. No app is shown twice.
 

@@ -2,7 +2,6 @@ package com.headswap.desk.dex
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
@@ -13,6 +12,7 @@ import android.provider.Settings
 import android.widget.LinearLayout
 import com.headswap.desk.cluster.ClusterNavigationListener
 import com.headswap.desk.update.*
+import com.newera.launcher.ui.Sheet
 
 /** The wizard and Settings show the same grantable capabilities. Never request another package's grants. */
 internal class DesktopPermissionList(private val activity: Activity, private val ui: DesktopSetupViews) {
@@ -24,7 +24,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             try { activity.startActivity(intent); return } catch (_: android.content.ActivityNotFoundException) { }
             catch (_: SecurityException) { }
         }
-        AlertDialog.Builder(activity).setMessage("On this phone, open the relevant item manually in Android settings.")
+        Sheet.Builder(activity).setMessage("On this phone, open the relevant item manually in Android settings.")
             .setPositiveButton("Got it", null).show()
     }
     private fun row(parent: LinearLayout, name: String, granted: Boolean?, reason: String,

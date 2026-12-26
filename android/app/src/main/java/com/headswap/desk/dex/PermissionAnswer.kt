@@ -1,11 +1,11 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import com.newera.launcher.ui.Sheet
 
 /**
  * Android asks for a permission at most twice. After that it refuses at once, without a question, and only the
@@ -28,7 +28,7 @@ internal object PermissionAnswer {
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))
         try { activity.startActivity(details) }
         catch (_: RuntimeException) {
-            AlertDialog.Builder(activity).setMessage("Open Android settings → Apps → NewEra → Permissions.")
+            Sheet.Builder(activity).setMessage("Open Android settings → Apps → NewEra → Permissions.")
                 .setPositiveButton("Got it", null).show()
         }
     }

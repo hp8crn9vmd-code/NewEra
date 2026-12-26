@@ -31,7 +31,7 @@ public final class IconTint {
     /**
      * The surface in the color of the icon. It keeps the lightness of the surface, so that all cards weigh the same
      * whatever the color, and text is as readable on each as on the plain one. A strength that the screen cannot show
-     * at this lightness is reduced.
+     * at this lightness is reduced. No card is brown: see below.
      *
      * @param tint 0 for an icon without a color, which gets the plain surface
      */
@@ -41,8 +41,14 @@ public final class IconTint {
         double[] color = lab(tint);
         double chroma = Math.hypot(color[1], color[2]);
         if (chroma < .01) return surface;
+        double hue = Math.toDegrees(Math.atan2(color[2], color[1]));
+        // At this lightness orange and yellow are brown, so such an icon stands on the plain surface.
+        if (hue > 38 && hue < 112) return surface;
+        // Red and olive turn brown as well: they become wine and a clear green.
+        if (hue > 0 && hue <= 38) hue *= .2; else if (hue >= 112 && hue < 152) hue = 152;
+        double a = Math.cos(Math.toRadians(hue)), b = Math.sin(Math.toRadians(hue));
         for (double c = strength; c > .004; c *= .92) {
-            int tone = rgb(light, color[1] / chroma * c, color[2] / chroma * c);
+            int tone = rgb(light, a * c, b * c);
             if (tone != 0) return tone;
         }
         return surface;

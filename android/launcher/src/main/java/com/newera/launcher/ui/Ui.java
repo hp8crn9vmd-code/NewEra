@@ -21,7 +21,7 @@ public final class Ui {
     /** Minimum touch target for every interactive control (audit). */
     public static final int MIN_TOUCH_DP = 48;
     /** One corner for every card, another for the buttons and messages. */
-    public static final int CARD_RADIUS_DP = 22, RADIUS_DP = 15;
+    public static final int CARD_RADIUS_DP = 26, RADIUS_DP = 18;
 
     /** Announce a custom clickable view as a button, optionally naming what a tap does. */
     public static void asButton(View view, CharSequence clickLabel) {
@@ -74,6 +74,8 @@ public final class Ui {
     }
 
     private static boolean motionReduced = com.newera.launcher.core.MotionPolicy.DEFAULT_REDUCED;
+
+    static boolean motionReduced() { return motionReduced; }
 
     /** Apply the reduced-motion decision to new views and to marked views under root. */
     public static void setMotionReduced(View root, boolean reduced) {

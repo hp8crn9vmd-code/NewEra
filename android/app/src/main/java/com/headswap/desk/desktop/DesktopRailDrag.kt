@@ -1,5 +1,6 @@
 package com.headswap.desk.desktop
 
+import com.headswap.desk.ui.InterfaceDesign
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -44,7 +45,7 @@ internal class DesktopRailDrag(
         // A keyboard or accessibility long click has no touch stream to transfer.
         if (!pointerDown) { onMenu(card, entry); return }
         val background = GradientDrawable().apply {
-            setColor(Color.rgb(37, 57, 69))
+            setColor(InterfaceDesign.SURFACE_RAISED)
             cornerRadius = dp(12).toFloat()
         }
         val icon = image.constantState?.newDrawable(root.resources) ?: root.context.packageManager.defaultActivityIcon
@@ -130,7 +131,7 @@ internal class DesktopRailDrag(
     }
 
     private fun highlight(inside: Boolean) {
-        rail.setBackgroundColor(if (inside) Color.rgb(34, 92, 74) else Color.rgb(36, 52, 66))
+        rail.setBackgroundColor(if (inside) com.newera.launcher.core.Palette.SUCCESS_FILL else InterfaceDesign.SURFACE_RAISED)
     }
 
     private fun dp(value: Int) = (value * density).roundToInt()

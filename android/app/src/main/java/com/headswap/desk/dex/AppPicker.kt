@@ -1,7 +1,6 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import com.newera.launcher.ui.Sheet
 import java.util.concurrent.Executors
 
 /** One way to choose an installed app: its icon, its name and a search line. */
@@ -50,7 +50,7 @@ internal object AppPicker {
             }
         }
         val list = ListView(activity).apply { divider = null; this.adapter = adapter }
-        content.addView(list, LinearLayout.LayoutParams(-1, ui.dp(340)))
+        content.addView(list, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = ui.dp(8); height = ui.dp(420) })
         val empty = ui.text(content, "No apps found", 15f).apply { gravity = Gravity.CENTER }
         fun filter(query: String) {
             val found = apps.filter { it.label.contains(query, true) }
@@ -65,7 +65,7 @@ internal object AppPicker {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
         })
-        val dialog = AlertDialog.Builder(activity).setTitle(title).setView(content).setNegativeButton("Cancel", null).create()
+        val dialog = Sheet.Builder(activity).setTitle(title).setView(content).setOwnScroll().setNegativeButton("Cancel", null).create()
         dialog.setOnDismissListener { loader.shutdownNow() }
         list.setOnItemClickListener { _, _, position, _ -> val app = shown[position]; dialog.dismiss(); pick(app) }
         dialog.show()

@@ -1,7 +1,6 @@
 package com.headswap.desk.link.car
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -19,6 +18,7 @@ import com.headswap.desk.link.carlink.CarLinkLauncher
 import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.link.carlink.HeadUnitPin
 import com.headswap.desk.link.carlink.NearbyHeadUnits
+import com.newera.launcher.ui.Sheet
 
 /** Configuration only. The foreground BridgeService owns all connection resources. */
 class WirelessSetupActivity : Activity() {
@@ -40,7 +40,7 @@ class WirelessSetupActivity : Activity() {
     private var onlyInSettings = false
     private val main = Handler(Looper.getMainLooper())
     private var afterPermission: (() -> Unit)? = null
-    private var pinDialog: AlertDialog? = null
+    private var pinDialog: Sheet? = null
     private val nearby by lazy { NearbyHeadUnits(this, ::showNearby) }
     private val refresh = object : Runnable {
         override fun run() { updateStatus(); main.postDelayed(this, 1000) }
@@ -62,19 +62,19 @@ class WirelessSetupActivity : Activity() {
         val unit = ui.card(content, "Head unit", "If yours is not found nearby, choose its paired Bluetooth device. NewEra can then connect as soon as the car appears. The head unit itself has to support a wireless connection.").rows
         car = ui.navigation(unit, "Bluetooth device") { withPermissions { CarPairing.start(this) } }
         forgetCar = ui.action(unit, "Forget this head unit") {
-            AlertDialog.Builder(this).setTitle("Forget this head unit?")
+            Sheet.Builder(this).setTitle("Forget this head unit?")
                 .setMessage("You can choose it again later.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Forget") { _, _ -> CarPairing.forget(this); updateStatus() }.show()
+                .setDestructive().setPositiveButton("Forget") { _, _ -> CarPairing.forget(this); updateStatus() }.show()
         }
 
         val wifi = ui.card(content, "Network", "Most head units set up Wi-Fi over Bluetooth by themselves. Enter a network only if yours has its own access point.").rows
         network = ui.navigation(wifi, "Head unit network") { editNetwork() }
         removeNetwork = ui.action(wifi, "Remove this network") {
-            AlertDialog.Builder(this).setTitle("Remove this network?")
+            Sheet.Builder(this).setTitle("Remove this network?")
                 .setMessage("NewEra forgets its name and password.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Remove") { _, _ -> CarWifi(this).clear(); updateStatus() }.show()
+                .setDestructive().setPositiveButton("Remove") { _, _ -> CarWifi(this).clear(); updateStatus() }.show()
         }
 
         val phone = ui.card(content, "On this phone").rows
@@ -165,11 +165,11 @@ class WirelessSetupActivity : Activity() {
     private fun openSettings(action: String) {
         try { startActivity(Intent(action)) }
         catch (_: android.content.ActivityNotFoundException) {
-            AlertDialog.Builder(this).setTitle("Open phone settings")
+            Sheet.Builder(this).setTitle("Open phone settings")
                 .setMessage("Open Wi-Fi or Bluetooth in your phone's Settings.")
                 .setPositiveButton("OK", null).show()
         } catch (_: SecurityException) {
-            AlertDialog.Builder(this).setMessage("Open this setting manually on the phone.")
+            Sheet.Builder(this).setMessage("Open this setting manually on the phone.")
                 .setPositiveButton("OK", null).show()
         }
     }
@@ -217,10 +217,10 @@ class WirelessSetupActivity : Activity() {
             setText(saved.pass)
         }
         box.addView(name); box.addView(password)
-        val dialog = AlertDialog.Builder(this).setTitle("Head unit network").setView(box)
+        val dialog = Sheet.Builder(this).setTitle("Head unit network").setView(box)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
                 val ssid = name.text.toString()
                 val pass = password.text.toString()
                 if (ssid.isBlank() || ssid.toByteArray(Charsets.UTF_8).size > 32) {

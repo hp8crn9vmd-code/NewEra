@@ -1,6 +1,5 @@
 package com.headswap.desk.dex
 
-import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -18,6 +17,8 @@ import android.widget.Switch
 import android.widget.ScrollView
 import android.widget.TextView
 import com.headswap.desk.ui.InterfaceDesign
+import com.newera.launcher.ui.Sheet
+import com.newera.launcher.core.Palette
 import com.newera.launcher.ui.Ui
 
 /** One palette for every NewEra screen, so state colors mean the same thing everywhere. */
@@ -34,7 +35,7 @@ internal object NewEraPalette {
     val danger = InterfaceDesign.DANGER
     val dangerFill = InterfaceDesign.DANGER_FILL
     /** The track of a switch that is on, dark enough for its light thumb. */
-    val successFill = 0xff25674c.toInt()
+    val successFill = Palette.SUCCESS_FILL
 }
 
 /** A button whose disabled look is a uniform fade, independent of its background drawable. */
@@ -75,7 +76,6 @@ internal class DesktopSetupViews(private val context: Context) {
     /** Golos Text in the two weights of the launcher. */
     private val regular = Ui.font(context, false)
     private val strong = Ui.font(context, true)
-    private fun tint(color: Int) = color and 0x00ffffff or (0x26 shl 24)
 
     fun dp(value: Int) = (context.resources.displayMetrics.density * value + 0.5f).toInt()
     fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -266,7 +266,7 @@ internal class DesktopSetupViews(private val context: Context) {
 
     /** One sign, one title, one line: what the state is and what to do about it. */
     class Status(val view: LinearLayout, val title: TextView, val detail: TextView, private val sign: ImageView,
-        private val plate: GradientDrawable, private val progress: ProgressBar, private val ui: DesktopSetupViews) {
+        private val progress: ProgressBar, private val ui: DesktopSetupViews) {
         private var shown: List<Any>? = null
         fun show(icon: Int, tone: Tone, heading: String, explanation: String, busy: Boolean = false) {
             val next = listOf(icon, tone, busy)
@@ -277,7 +277,6 @@ internal class DesktopSetupViews(private val context: Context) {
                 sign.imageTintList = ColorStateList.valueOf(color)
                 sign.visibility = if (busy) View.INVISIBLE else View.VISIBLE
                 progress.visibility = if (busy) View.VISIBLE else View.GONE
-                plate.setColor(ui.tint(color))
             }
             if (title.text.toString() != heading) title.text = heading
             if (detail.text.toString() != explanation) detail.text = explanation
@@ -288,7 +287,7 @@ internal class DesktopSetupViews(private val context: Context) {
     fun status(parent: LinearLayout): Status {
         val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         parent.addView(row, LinearLayout.LayoutParams(-1, -2))
-        val plate = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        val plate = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(NewEraPalette.surfaceRaised) }
         val holder = android.widget.FrameLayout(context).apply {
             background = plate
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -308,7 +307,7 @@ internal class DesktopSetupViews(private val context: Context) {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val detail = text(copy, "", 14f).apply { setPadding(0, dp(4), 0, 0) }
-        return Status(row, title, detail, sign, plate, progress, this)
+        return Status(row, title, detail, sign, progress, this)
     }
 
     /** Instructions as numbered steps, each on its own line. */
@@ -321,7 +320,7 @@ internal class DesktopSetupViews(private val context: Context) {
                 gravity = Gravity.CENTER
                 setTextColor(NewEraPalette.accent)
                 typeface = strong
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint(NewEraPalette.accent)) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(NewEraPalette.surfaceRaised) }
             }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) })
             val copy = column()
             row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
@@ -412,9 +411,9 @@ internal class DesktopSetupViews(private val context: Context) {
         return Triple(row, title, detail)
     }
 
-    /** The sign of a row, on a plate of its own so that signs of any shape line up. */
+    /** The sign of a row, on a plate of its own so that signs of any shape line up. The plate is always neutral. */
     private fun plate(icon: Int, color: Int = NewEraPalette.accent) = sign(icon, color).apply {
-        background = shape(if (color == NewEraPalette.accent) NewEraPalette.surfaceRaised else tint(color), 12)
+        background = shape(NewEraPalette.surfaceRaised, 13)
         setPadding(dp(9), dp(9), dp(9), dp(9))
         layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) }
     }
@@ -503,13 +502,43 @@ internal class DesktopSetupViews(private val context: Context) {
         return ScreenRow(Row(row, title, detail), art, row.mark(com.headswap.desk.R.drawable.ic_expand))
     }
 
-    class ScreenRow(val row: Row, private val art: ImageView, private val mark: ImageView) {
+    /** The present car screen, as large as the page: a picture, its name and a word that changes it. */
+    fun carScreen(parent: LinearLayout, action: () -> Unit): ScreenRow {
+        val art = object : ImageView(context) {
+            override fun onMeasure(width: Int, height: Int) {
+                val space = MeasureSpec.getSize(width)
+                setMeasuredDimension(space, space * 9 / 16)
+            }
+        }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        parent.addView(art, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        val (row, title, detail) = rowShell(parent, "", "", null)
+        row.setPaddingRelative(0, dp(10), 0, dp(2))
+        row.minimumHeight = dp(56)
+        row.asButton("", action)
+        art.setOnClickListener { if (row.isEnabled) row.performClick() }
+        row.addView(TextView(context).apply {
+            text = "Change"
+            textSize = 15f
+            typeface = strong
+            gravity = Gravity.CENTER
+            minHeight = dp(36)
+            setPadding(dp(16), 0, dp(16), 0)
+            setTextColor(NewEraPalette.accent)
+            background = shape(NewEraPalette.surfaceRaised, 18)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }
+        })
+        return ScreenRow(Row(row, title, detail), art, null)
+    }
+
+    class ScreenRow(val row: Row, private val art: ImageView, private val mark: ImageView?) {
         fun show(name: String, detail: String, kind: CarScreenArt.Kind) {
             row.title(name); row.summary(detail)
             if ((art.drawable as? CarScreenArt)?.kind != kind) art.setImageDrawable(CarScreenArt(kind))
         }
         /** In a list of screens: whether this is the chosen one. */
         fun chosen(yes: Boolean) {
+            if (mark == null) return
             mark.setImageResource(com.headswap.desk.R.drawable.ic_check)
             mark.imageTintList = ColorStateList.valueOf(NewEraPalette.success)
             mark.visibility = if (yes) View.VISIBLE else View.INVISIBLE
@@ -527,7 +556,6 @@ internal class DesktopSetupViews(private val context: Context) {
             word.text = if (granted == null) "Check" else "Allow"
             val color = if (granted == false && required) NewEraPalette.warning else NewEraPalette.accent
             word.setTextColor(color)
-            word.background = ui.shape(ui.tint(color), 16)
             view.stateDescription = (when (granted) {
                 true -> "Access granted. "
                 false -> if (required) "No access. " else "Not enabled; optional. "
@@ -543,8 +571,9 @@ internal class DesktopSetupViews(private val context: Context) {
             textSize = 15f
             typeface = strong
             gravity = Gravity.CENTER
-            minHeight = dp(32)
-            setPadding(dp(14), 0, dp(14), 0)
+            minHeight = dp(36)
+            setPadding(dp(16), 0, dp(16), 0)
+            background = shape(NewEraPalette.surfaceRaised, 18)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }
         }
@@ -574,13 +603,13 @@ internal class DesktopSetupViews(private val context: Context) {
         val control = Switch(context).apply {
             contentDescription = label
             showText = false
-            minWidth = dp(48)
-            minHeight = dp(48)
             gravity = Gravity.CENTER
-            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(NewEraPalette.success, secondary))
-            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(NewEraPalette.successFill, NewEraPalette.outline))
+            minHeight = dp(48)
+            switchMinWidth = dp(SWITCH_WIDTH)
+            switchPadding = 0
+            thumbTextPadding = 0
+            trackDrawable = switchPart(dp(SWITCH_WIDTH), 0, NewEraPalette.successFill, NewEraPalette.outline)
+            thumbDrawable = switchPart(dp(SWITCH_HEIGHT), dp(4), Color.WHITE, NewEraPalette.textPrimary)
             isChecked = checked
             setOnCheckedChangeListener { _, on -> change(on) }
         }
@@ -590,6 +619,17 @@ internal class DesktopSetupViews(private val context: Context) {
         row.isFocusable = false
         row.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         return Toggle(row, control, label, detail).also { it.summary(summary) }
+    }
+
+    /** The track or the thumb of a switch, drawn here so that it looks the same on every phone. */
+    private fun switchPart(width: Int, inset: Int, on: Int, off: Int) = android.graphics.drawable.StateListDrawable().apply {
+        fun pill(color: Int) = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(SWITCH_HEIGHT) / 2f
+            setSize(width - 2 * inset, dp(SWITCH_HEIGHT) - 2 * inset)
+        }, inset)
+        addState(intArrayOf(android.R.attr.state_checked), pill(on))
+        addState(intArrayOf(), pill(off))
     }
 
     /** Something to know or do, one line with a tap, and a cross where it can wait for good. */
@@ -615,11 +655,17 @@ internal class DesktopSetupViews(private val context: Context) {
         this.hint = hint
         typeface = regular
         textSize = 18f
-        minHeight = dp(52)
+        minHeight = dp(56)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
         setTextColor(primary)
         setHintTextColor(secondary)
-        backgroundTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
-            intArrayOf(NewEraPalette.accent, NewEraPalette.outline))
+        fun frame(stroke: Int, color: Int) = shape(NewEraPalette.surfaceRaised, 16).apply { setStroke(dp(stroke), color) }
+        background = android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), frame(2, NewEraPalette.accent))
+            addState(intArrayOf(), frame(1, NewEraPalette.outline))
+        }
+        // Fields below each other keep a distance of their own.
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         setSingleLine(true)
     }
 
@@ -637,30 +683,12 @@ internal class DesktopSetupViews(private val context: Context) {
 
     /** A single choice where each answer explains itself, so no page needs separate help. */
     fun choose(title: String, options: List<Option>, selected: Int, note: String = "", pick: (Int) -> Unit) {
-        lateinit var dialog: AlertDialog
-        val list = column().apply { setPadding(0, dp(8), 0, 0) }
-        if (note.isNotEmpty()) text(list, note, 14f).setPadding(dp(24), 0, dp(24), dp(8))
-        options.forEachIndexed { index, option ->
-            val art = option.art?.let { kind ->
-                ImageView(context).apply {
-                    setImageDrawable(CarScreenArt(kind))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    layoutParams = LinearLayout.LayoutParams(dp(80), dp(45)).apply { marginEnd = dp(16) }
-                }
-            }
-            val (row, heading, detail) = rowShell(list, option.title, option.detail, art)
-            row.setPaddingRelative(dp(24), dp(8), dp(24), dp(8))
-            row.minimumHeight = dp(56)
-            row.asButton(option.title) { dialog.dismiss(); pick(index) }
-            Row(row, heading, detail).summary(option.detail)
-            if (index == selected) {
-                row.isSelected = true
-                row.stateDescription = ("Selected. " + option.detail).trim()
-                row.mark(com.headswap.desk.R.drawable.ic_check).imageTintList = ColorStateList.valueOf(NewEraPalette.success)
-            }
-        }
-        dialog = AlertDialog.Builder(context).setTitle(title)
-            .setView(ScrollView(context).apply { addView(list) })
+        Sheet.Builder(context).setTitle(title).setMessage(note)
+            .setChoices(options.map { option ->
+                Sheet.Item(option.title, option.detail).apply { option.art?.let { picture(CarScreenArt(it), 112, 63) } }
+            }, selected) { _, index -> pick(index) }
             .setNegativeButton("Cancel", null).show()
     }
+
+    private companion object { const val SWITCH_WIDTH = 52; const val SWITCH_HEIGHT = 30 }
 }

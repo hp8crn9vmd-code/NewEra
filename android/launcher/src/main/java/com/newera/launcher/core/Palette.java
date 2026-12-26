@@ -1,21 +1,29 @@
 package com.newera.launcher.core;
 
 /**
- * The colors of everything that NewEra shows, on the phone and in the car: a deep blue ground, surfaces that rise from
- * it in two steps, and one light blue for what is active. NIGHT is a dimmer variant for driving at night. There is no
- * free color choice. DARK matches colors.xml (checked by a test). Text, muted text and the accent keep WCAG AA (4.5:1)
- * on every surface, also on the cards in the colors of the apps ({@link IconTint}).
+ * The colors of everything that NewEra shows, on the phone and in the car: Onyx and Platinum. The ground is black, two
+ * surfaces rise from it in neutral grays, and platinum marks what is active or comes next. NIGHT is a dimmer variant
+ * for driving at night. There is no free color choice. DARK matches colors.xml (checked by a test). Text, muted text
+ * and the accent keep WCAG AA (4.5:1) on every surface, also on the cards in the colors of the apps ({@link IconTint}).
  */
 public record Palette(String id, int bg, int surface, int surfaceHigh, int outline,
                       int text, int textMuted, int accent, int onAccent) {
 
     public static final Palette DARK = new Palette("dark",
-            0xff0e141b, 0xff19222c, 0xff273440, 0xff3b4b59,
-            0xffeef2f7, 0xffabb9c8, 0xffa9cdf2, 0xff0c1a28);
+            0xff0a0b0d, 0xff15171a, 0xff23262b, 0xff454a52,
+            0xfff5f6f8, 0xffa9aeb7, 0xffeceef2, 0xff0f1114);
 
     public static final Palette NIGHT = new Palette("night",
-            0xff070b10, 0xff10161d, 0xff1a232c, 0xff2a3641,
-            0xffc6ccd3, 0xff8c99a7, 0xff88a7c6, 0xff0a141e);
+            0xff000000, 0xff0c0d0f, 0xff17191c, 0xff31353b,
+            0xffc4c7cc, 0xff888d95, 0xffb4b8bf, 0xff0a0b0d);
+
+    /**
+     * What a state means: done, needed, failed or ending. They never decorate and never fill a surface: a yellow or
+     * red as dark as a surface is seen as brown.
+     */
+    public static final int SUCCESS = 0xff5edba6, WARNING = 0xffffc65c, DANGER = 0xffff9c96;
+    /** Behind white: a button that ends or removes something, and a switch that is on. */
+    public static final int DANGER_FILL = 0xffb3303a, SUCCESS_FILL = 0xff17805a;
 
     public static final Palette[] ALL = {DARK, NIGHT};
 

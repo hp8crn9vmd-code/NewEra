@@ -1,6 +1,5 @@
 package com.newera.launcher.ui;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,7 +25,7 @@ public final class AppChooser {
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         grid.setSelector(Ui.tileSelector(context));
         int pad = Ui.dp(context, 12);
-        grid.setPadding(pad, pad, pad, 0);
+        grid.setPadding(pad, 0, pad, 0);
         grid.setAdapter(new BaseAdapter() {
             @Override public int getCount() { return apps.size(); }
             @Override public AppEntry getItem(int position) { return apps.get(position); }
@@ -37,10 +36,10 @@ public final class AppChooser {
                 return tile;
             }
         });
-        AlertDialog.Builder builder = new AlertDialog.Builder(context).setTitle(title).setView(grid)
+        Sheet.Builder builder = new Sheet.Builder(context).setTitle(title).setView(grid)
                 .setNegativeButton(R.string.nl_action_cancel, null);
         if (empty) builder.setNeutralButton(R.string.nl_card_empty, (dialog, which) -> chosen.accept(null));
-        AlertDialog dialog = builder.create();
+        Sheet dialog = builder.create();
         grid.setOnItemClickListener((parent, view, position, id) -> { dialog.dismiss(); chosen.accept(apps.get(position)); });
         dialog.show();
     }

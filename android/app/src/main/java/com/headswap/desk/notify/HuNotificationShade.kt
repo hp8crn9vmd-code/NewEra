@@ -1,5 +1,6 @@
 package com.headswap.desk.notify
 
+import com.headswap.desk.ui.InterfaceDesign
 import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Color
@@ -135,7 +136,7 @@ internal class HuNotificationShade(context: Context) : AutoCloseable {
         lastConnected = HuNotifications.connected
         val root = panel ?: LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.rgb(23, 32, 46)) }
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(InterfaceDesign.SURFACE) }
             elevation = dp(8).toFloat()
             setPadding(dp(8), dp(2), dp(8), dp(6))
         }
@@ -178,7 +179,7 @@ internal class HuNotificationShade(context: Context) : AutoCloseable {
                     val card = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(8), dp(12), dp(8))
-                        background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(Color.rgb(35, 48, 65)) }
+                        background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(InterfaceDesign.SURFACE_RAISED) }
                     }
                     card.setOnClickListener {
                         if (mayReveal()) HuNotificationGateway.open(app, displayId, item.key, item.pkg)
@@ -231,13 +232,13 @@ internal class HuNotificationShade(context: Context) : AutoCloseable {
         setTextColor(Color.WHITE)
         setPadding(dp(6), 0, dp(6), 0)
         minWidth = 0; minHeight = 0
-        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(43, 62, 82))
+        backgroundTintList = android.content.res.ColorStateList.valueOf(InterfaceDesign.OUTLINE)
         setOnClickListener { if (EmbeddedSessionRegistry.ownsParentDisplay(displayId)) action() }
     }
     private fun label(ctx: Context, text: String, size: Float, bold: Boolean = false) = TextView(ctx).apply {
         this.text = text
         textSize = size
-        setTextColor(if (bold) Color.WHITE else Color.rgb(206, 220, 236))
+        setTextColor(if (bold) Color.WHITE else InterfaceDesign.MUTED)
         if (bold) setTypeface(typeface, Typeface.BOLD)
         setPadding(dp(4), dp(3), dp(4), dp(3))
     }

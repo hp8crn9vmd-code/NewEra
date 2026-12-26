@@ -1,10 +1,10 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.widget.CheckBox
 import com.headswap.desk.component.DesktopComponentEntry
 import com.headswap.desk.component.DesktopComponents
+import com.newera.launcher.ui.Sheet
 
 /** Profile names belong to the phone UI. Independent profiles run on the Android Desktop engine. */
 internal object DesktopProfilePicker {
@@ -53,7 +53,7 @@ internal object DesktopProfilePicker {
             text = "Allow showing the current track and cover art and controlling playback"
             isChecked = DesktopComponents.mediaAllowed(activity, entry)
         } else null
-        val dialog = AlertDialog.Builder(activity).setTitle("Use the ${name(entry)} profile?")
+        val dialog = Sheet.Builder(activity).setTitle("Use the ${name(entry)} profile?")
             .setMessage("App: ${entry.appLabel}\nPackage: ${entry.packageName}\nActivity: ${entry.componentName.className}\nVersion: ${entry.versionName} (${entry.versionCode})\nCertificate SHA-256:\n${entry.signerSha256.sorted().joinToString("\n")}\n\nThe profile will be able to show its own interface and request opening regular apps in the head unit window.")
             .setPositiveButton("Use") { _, _ -> if (unlocked()) apply(DesktopModePolicy.ANDROID_DESKTOP, entry, media?.isChecked == true) }
             .setNegativeButton("Cancel", null)

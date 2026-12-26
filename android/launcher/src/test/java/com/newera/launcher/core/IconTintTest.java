@@ -54,6 +54,18 @@ public class IconTintTest {
         assertEquals("Gray is no color", surface, IconTint.tone(surface, 0xff808080, .075));
     }
 
+    /** Dark orange, yellow, olive and red are seen as brown, which no icon has. */
+    @Test public void noCardIsBrown() {
+        for (Palette palette : Palette.ALL) for (int surface : new int[]{palette.surface(), palette.surfaceHigh()})
+            for (int tint : colors()) for (double strength : new double[]{.055, .075}) {
+                int card = IconTint.tone(surface, tint, strength);
+                if (card == surface) continue;
+                double[] lab = IconTint.lab(card);
+                double hue = Math.toDegrees(Math.atan2(lab[2], lab[1]));
+                assertTrue(Integer.toHexString(tint) + " gives " + Integer.toHexString(card) + " with hue " + hue, hue < 20 || hue > 140);
+            }
+    }
+
     private static int[] colors() {
         int[] colors = new int[216];
         int n = 0;
