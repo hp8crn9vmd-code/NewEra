@@ -84,6 +84,7 @@ android {
             // -Pprobe: the same release for the probes of tools/qa/device_check.py, signed like their test APK.
             if (providers.gradleProperty("probe").isPresent) {
                 proguardFile("proguard-probe.pro")
+                testProguardFile("proguard-test.pro")
                 signingConfig = signingConfigs.getByName("debug")
             }
         }
@@ -97,6 +98,8 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+    // The probes run against the release too. Built with it, their APK has no class of its own that hides one of the app.
+    if (providers.gradleProperty("probe").isPresent) testBuildType = "release"
 }
 
 val carLinkProFile = layout.projectDirectory.file("libs/carlinkpro-0.1.1.aar")

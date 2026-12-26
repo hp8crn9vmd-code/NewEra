@@ -32,7 +32,7 @@ python3 ../tools/qa/panel_probe.py --serial emulator-5554
 
 The release leaves out the parts of the libraries that nothing uses (R8, `android/app/proguard-rules.pro`). NewEra itself and the two protocol libraries stay whole, because much of them is started by name, and names are not changed, so the log of a phone stays readable. A library that finds its own parts by name needs a rule there: a missing part shows only when the app runs, and only in the release build. `android/app/src/main/baseline-prof.txt` names the code Android compiles ahead of time.
 
-Therefore the workflow **Device check** starts real Android systems (13 and 15) and runs `tools/qa/device_check.py`: the update from inside the app, the probes against the debug and the release build, a real pairing with wireless debugging, the start of the ads as the public demo app, and size, start time, memory and processor time against a published release. Run it after a change of the rules, of a library or of the update. `./gradlew :app:assembleRelease -Pprobe` builds the release so that the test APK can run against it.
+Therefore the workflow **Device check** starts real Android systems (13 and 15, and 17 for the probes) and runs `tools/qa/device_check.py`: the update from inside the app, the download after a lost connection, the probes against the debug and the release build, a real pairing with wireless debugging, the start of the ads as the public demo app, and size, start time, memory and processor time against a published release. Run it after a change of the rules, of a library or of the update. `./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -Pprobe` builds the release and the test APK that belongs to it.
 
 ## Release signing
 

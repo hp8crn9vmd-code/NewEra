@@ -7,6 +7,10 @@ on:
       name:
         type: string
         required: true
+      api:
+        description: Android versions as a JSON list
+        type: string
+        required: true
       command:
         type: string
         required: true
@@ -21,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33, 35]
+        api: ${{ fromJSON(inputs.api) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

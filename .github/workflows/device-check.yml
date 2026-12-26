@@ -20,9 +20,11 @@ jobs:
     strategy:
       matrix:
         include:
-          # The release for the probes carries the same throwaway key as the test APK, so both come out of one build.
-          - what: probes
-            tasks: :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease -Pprobe
+          # An app and its test APK carry the same throwaway key, so both come out of one build.
+          - what: debug
+            tasks: :app:assembleDebug :app:assembleDebugAndroidTest
+          - what: release
+            tasks: :app:assembleRelease :app:assembleReleaseAndroidTest -Pprobe
           - what: candidate
             tasks: :app:assembleRelease
     steps:
@@ -40,15 +42,21 @@ jobs:
           ./gradlew --no-daemon ${{ matrix.tasks }}
           mkdir -p ../apks
           out=app/build/outputs/apk
-          if [ -f $out/release/app-release-unsigned.apk ]; then
+          if [ ${{ matrix.what }} != candidate ]; then
+            cp $out/${{ matrix.what }}/app-${{ matrix.what }}.apk ../apks/${{ matrix.what }}.apk
+            cp $out/androidTest/${{ matrix.what }}/*.apk ../apks/${{ matrix.what }}-tests.apk
+          else
             keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass android -keypass android -alias check \
               -dname CN=check -keyalg RSA -keysize 2048 -validity 2
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/throwaway.jks" --ks-pass pass:android \
-              --out ../apks/candidate.apk $out/release/app-release-unsigned.apk
-          else
-            cp $out/debug/app-debug.apk ../apks/debug.apk
-            cp $out/androidTest/debug/app-debug-androidTest.apk ../apks/tests.apk
-            cp $out/release/app-release.apk ../apks/release.apk
+            sign() {
+              "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/throwaway.jks" --ks-pass pass:android \
+                --out ../apks/$1.apk $out/release/app-release-unsigned.apk
+            }
+            sign candidate
+            # The same code as an old version, so that it finds an update.
+            sed -i 's/versionCode = .*/versionCode = 1/; s/versionName = .*/versionName = "0.0.1"/' app/build.gradle.kts
+            ./gradlew --no-daemon ${{ matrix.tasks }}
+            sign old
           fi
           ls -l ../apks
       - uses: actions/upload-artifact@v4
@@ -62,6 +70,7 @@ jobs:
     uses: ./.github/workflows/device-run.yml
     with:
       name: update
+      api: '["33", "35"]'
       command: update --from 0.0.49 --to 0.0.50
 
   check:
@@ -70,13 +79,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The picture for the car runs through a virtual device that only Android 17 has.
           - name: probes-debug
-            command: probes --apk apks/debug.apk --tests apks/tests.apk
+            api: '["33", "35", "37.0"]'
+            command: probes --apk apks/debug.apk --tests apks/debug-tests.apk
           - name: probes-release
-            command: probes --apk apks/release.apk --tests apks/tests.apk
+            api: '["33", "35", "37.0"]'
+            command: probes --apk apks/release.apk --tests apks/release-tests.apk
+          - name: offer
+            api: '["33", "35"]'
+            command: offer --apk apks/old.apk
           - name: measure
+            api: '["33", "35"]'
             command: measure --release 0.0.50 --apk apks/candidate.apk
     uses: ./.github/workflows/device-run.yml
     with:
       name: ${{ matrix.name }}
+      api: ${{ matrix.api }}
       command: ${{ matrix.command }}

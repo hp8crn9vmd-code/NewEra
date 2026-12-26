@@ -165,10 +165,8 @@ def one_update(args, screen, allowed):
             if not switched:
                 switched = screen.tap(r"Allow from this source", wait=2)
                 time.sleep(2)
+                # Android brings its own question to the front as soon as the permission is given.
                 print(f"    may install: {may_install()}, {stack()}")
-                shell("input keyevent KEYCODE_BACK")
-                for _ in range(4):
-                    print("    after Back: " + stack())
         elif not screen.tap(r"^Settings$", wait=1, package="installer"):
             screen.tap(r"^(Update|Install|Update anyway|Install anyway)$", wait=1, package="installer")
     screen.show("after")
@@ -187,6 +185,34 @@ def update(args, out):
     results = [one_update(args, screen, allowed) for allowed in (True, False)]
     (out / "app.log").write_text(shell(f"cat /sdcard/Android/data/{PACKAGE}/files/*.log", check=False))
     return 0 if all(results) else 1
+
+
+def offer(args, out):
+    """The update inside a build that isn't published yet, up to the signature: only a published NewEra has the real key.
+    The internet is off when the download starts, as in a car park, and comes back a few seconds later."""
+    screen = Screen(out)
+    adb("install", args.apk[0])
+    prepare()
+    wait_for_network()
+    shell(f"rm -f /data/data/{PACKAGE}/shared_prefs/*update*.xml", check=False)
+    shell(f"am start -W -n {START}")
+    screen.tap(r"^Version [\d.]+ is", wait=40)
+    time.sleep(2)
+    screen.show("updates")
+    shell("svc wifi disable; svc data disable")
+    screen.tap(r"^Install", wait=15)
+    time.sleep(5)
+    screen.show("without-internet")
+    shell("svc wifi enable; svc data enable")
+    text, end = "", time.time() + 90
+    while "NewEra key" not in text and "That didn't work" not in text and time.time() < end:
+        time.sleep(2)
+        text = " | ".join(node[0] for node in screen.nodes())
+    screen.show("after")
+    print(shell("logcat -d -s NewEra:*", check=False)[-3000:])
+    done = "NewEra key" in text
+    print(f"=== {'PASS' if done else 'FAIL'} downloaded after the internet came back and checked")
+    return 0 if done else 1
 
 
 def cold_starts(count):
@@ -254,10 +280,15 @@ def pairing(screen):
     time.sleep(3)
     if any(re.search("Allow wireless debugging", node[0]) for node in screen.show("wireless")):
         screen.tap(r"^(Allow|ALLOW)$", wait=5)
-    shell("am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --es :settings:fragment_args_key toggle_adb_wireless", check=False)
+    print("    " + shell("am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS", check=False).replace("\n", " "))
     time.sleep(3)
+    for _ in range(12):
+        if any(node[0] == "Wireless debugging" for node in screen.nodes()):
+            break
+        shell("input swipe 500 1700 500 700 400")
+        time.sleep(1)
     screen.show("developer-options")
-    screen.tap(r"^Wireless debugging$", wait=15)
+    screen.tap(r"^Wireless debugging$", wait=5)
     if not screen.tap(r"^Pair device with pairing code$", wait=15):
         screen.show("no-pairing")
         return False, "no pairing window"
@@ -282,7 +313,12 @@ def probes(args, out):
     for name in args.probe or PROBES:
         shell("logcat -c", check=False)
         results[name], text = instrument(name)
-        (out / f"{name}.txt").write_text(text + "\n\n" + shell("logcat -d -t 3000", check=False))
+        log = shell("logcat -d -t 3000", check=False)
+        (out / f"{name}.txt").write_text(text + "\n\n" + log)
+        if not results[name]:
+            crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
+            told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner) *:", line)][-12:]
+            print("\n".join("    " + line[:230] for line in crash + told))
     if not args.probe:
         shell("logcat -c", check=False)
         results["wireless-pairing"], text = pairing(Screen(out))
@@ -294,7 +330,7 @@ def probes(args, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["update", "measure", "probes"])
+    parser.add_argument("what", choices=["update", "offer", "measure", "probes"])
     parser.add_argument("--from", dest="before")
     parser.add_argument("--to", dest="after")
     parser.add_argument("--apk", action="append", default=[])
@@ -307,7 +343,7 @@ def main():
     if shell("getprop ro.kernel.qemu") != "1":
         parser.error("Only for a disposable Android emulator")
     args.out.mkdir(parents=True, exist_ok=True)
-    return {"update": update, "measure": measure, "probes": probes}[args.what](args, args.out)
+    return {"update": update, "offer": offer, "measure": measure, "probes": probes}[args.what](args, args.out)
 
 
 if __name__ == "__main__":
