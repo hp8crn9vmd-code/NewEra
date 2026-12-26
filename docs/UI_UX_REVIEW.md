@@ -33,6 +33,8 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 
 ![Home, settings and permissions](ui/phone.png)
 
+![Instrument cluster, updates and help](ui/phone-pages.png)
+
 **Strengths, kept and extended:** one main button per screen, a calm palette with checked contrast, targets of at least 48 dp, and a setup in three clear steps.
 
 | Weakness | Change |
