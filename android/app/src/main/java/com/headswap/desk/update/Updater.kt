@@ -107,7 +107,8 @@ object Updater {
                 }
             } catch (e: Exception) {
                 AppLog.e("NewEra updates: check failed", e)
-                p.lastCheck = System.currentTimeMillis() - UpdateLogic.CHECK_INTERVAL_MS + UpdateLogic.RETRY_MS
+                p.lastCheck = System.currentTimeMillis() - UpdateLogic.CHECK_INTERVAL_MS +
+                    (if (offline(e)) UpdateLogic.RETRY_OFFLINE_MS else UpdateLogic.RETRY_MS)
                 val text = UiText.res(R.string.upd_err_check, UiText.raw(reason(e)))
                 // A check nobody asked for fails quietly: without a network there is nothing to repair here.
                 if (manual) error = text
@@ -136,8 +137,11 @@ object Updater {
         }
     }
 
+    internal fun offline(e: Exception) =
+        e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException
+
     internal fun reason(e: Exception): String = when {
-        e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException -> "no internet connection."
+        offline(e) -> "no internet connection."
         e is GitHubAnswer -> if (e.status == 403 || e.status == 429) "GitHub gets too many questions from this network. Try again later." else "GitHub answered with error ${e.status}. Try again later."
         e is javax.net.ssl.SSLException -> "the secure connection to GitHub failed. Check the date and the time of the phone."
         e is java.io.IOException && "ENOSPC" in e.toString() -> "there is not enough free storage on the phone."

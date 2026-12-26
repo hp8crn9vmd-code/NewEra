@@ -10,6 +10,8 @@ object UpdateLogic {
     const val API_RELEASES = "https://api.github.com/repos/$REPO/releases"
     const val CHECK_INTERVAL_MS = 6 * 3600_000L
     const val RETRY_MS = 3600_000L
+    /** Without internet nothing was asked: the next look at the home page may find a network. */
+    const val RETRY_OFFLINE_MS = 60_000L
     private const val MAX_NOTES = 16_000
 
     private val tagPattern = Regex("""v(\d+\.\d+\.\d+)""")
