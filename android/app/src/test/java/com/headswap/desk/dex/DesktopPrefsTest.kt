@@ -4,6 +4,8 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.aa.FpsSetting
+import com.headswap.desk.aa.InterfaceSize
+import com.headswap.desk.desktop.AppScale
 import org.junit.Assert.*
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -26,7 +28,7 @@ class DesktopPrefsTest {
             arrayOf(SharedPreferences::class.java)) { _, method, args ->
             when (method.name) {
                 "getAll" -> values.toMap()
-                "getString", "getInt", "getBoolean" -> values[args!![0] as String] ?: args[1]
+                "getString", "getStringSet", "getInt", "getBoolean" -> values[args!![0] as String] ?: args[1]
                 "contains" -> values.containsKey(args!![0] as String)
                 "edit" -> editor
                 else -> error("Unexpected preferences ${method.name}")
@@ -146,7 +148,7 @@ class DesktopPrefsTest {
         assertEquals("1440 × 810", restored.desktopResolutionLabel)
         assertEquals(1440, restored.desktopVideoSelection().initialGeometry().outW)
         assertEquals(810, restored.desktopVideoSelection().initialGeometry().outH)
-        assertEquals(128, restored.desktopDensity)
+        assertEquals(0, restored.desktopDensity)
         assertEquals(FpsSetting.FPS15, restored.desktopFps)
         assertThrows(IllegalArgumentException::class.java) { restored.desktopBitrateMbps = Int.MAX_VALUE }
         assertThrows(IllegalArgumentException::class.java) { restored.setCustomDesktopSize(1441, 810) }
@@ -163,15 +165,50 @@ class DesktopPrefsTest {
         context.values["desktop_bitrate_mbps"] = 999
         assertEquals(20, DexPrefs(context).desktopBitrateMbps)
     }
-    @Test fun freshDesktopFollowsTheHeadUnitAnd128Dpi() {
+    @Test fun freshDesktopFollowsTheHeadUnitInSizeAndDensity() {
         val prefs = DexPrefs(MemoryPrefs())
         val video = prefs.desktopVideoSelection()
         assertEquals(DesktopResolution.AUTO, prefs.desktopResolution)
         assertEquals(1024 to 600, video.resolve(1024, 600).let { it.outW to it.outH })
         assertEquals(1280, video.initialGeometry().outW)
         assertEquals(720, video.initialGeometry().outH)
-        assertEquals(128, prefs.desktopDensity)
+        assertEquals(0, prefs.desktopDensity)
+        assertEquals(120, video.densityFor(video.resolve(1024, 600)))
+        assertEquals(128, prefs.desktopVideoSelection().let { it.densityFor(it.resolve(1280, 720)) })
+        assertEquals(192, prefs.desktopVideoSelection().let { it.densityFor(it.resolve(1920, 1080)) })
         assertEquals(FpsSetting.FPS15, prefs.desktopFps)
+    }
+    @Test fun aRelativeSizeFollowsEveryCarScreenAndEndsAnExplicitDpi() {
+        val context = MemoryPrefs()
+        val prefs = DexPrefs(context)
+        prefs.desktopDensity = 200
+        assertEquals("200 DPI", prefs.interfaceSizeLabel)
+        prefs.interfaceSize = InterfaceSize.LARGER
+        val restored = DexPrefs(context)
+        assertEquals("Larger", restored.interfaceSizeLabel)
+        fun density(w: Int, h: Int) = restored.desktopVideoSelection().let { it.densityFor(it.resolve(w, h)) }
+        assertEquals(154, density(1280, 720))
+        assertEquals(230, density(1920, 1080))
+        restored.desktopDensity = 200
+        assertEquals(200, density(1920, 1080))
+        assertEquals("200 DPI", restored.interfaceSizeLabel)
+        context.values["desktop_scale"] = 7
+        context.values["desktop_density"] = 0
+        assertEquals(InterfaceSize.AUTOMATIC, restored.interfaceSize)
+    }
+    @Test fun oldAppScalingBecomesTheFinerSymbolsOfEachApp() {
+        val context = MemoryPrefs()
+        val prefs = DexPrefs(context)
+        assertEquals(emptyMap<String, AppScale>(), prefs.appScales)
+        context.values["dpi_correction_packages"] = setOf("example.maps", "example.music")
+        assertEquals(mapOf("example.maps" to AppScale.FINER, "example.music" to AppScale.FINER), prefs.appScales)
+        context.values["compact_map_symbols"] = false
+        assertEquals(emptyMap<String, AppScale>(), prefs.appScales)
+        prefs.appScales = mapOf("example.maps" to AppScale.LARGER)
+        assertEquals(mapOf("example.maps" to AppScale.LARGER), DexPrefs(context).appScales)
+        prefs.appScales = emptyMap()
+        context.values["compact_map_symbols"] = true // The old list never comes back once the new one was used.
+        assertEquals(emptyMap<String, AppScale>(), DexPrefs(context).appScales)
     }
     @Test fun legacyAdbAndDesktopUseTheSameDpiEvenWhenOldPreferencesDisagree() {
         val context = MemoryPrefs()

@@ -53,7 +53,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 Every car screen is included. There are no ads and no time limits. More about the launcher: [NewEra Launcher](docs/NEWERA_LAUNCHER.md).
 
-New installs use **Android Desktop** at **1280 × 720** and **128 DPI**. Updates keep your car screen and settings.
+New installs use **Android Desktop** at the size the car asks for, and the interface follows it (128 DPI at 1280 × 720). Updates keep your car screen and settings.
 
 For Android Desktop, components and DeX via Shizuku, you choose the maximum bitrate (8 Mbps by default). The frame rate then adapts to the head unit and the link. The DeX fallback over built-in ADB uses the legacy video stream.
 

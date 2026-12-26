@@ -1156,6 +1156,7 @@ class BridgeService : Service() {
         if (kind != TransportCaps.TCP6.kind) WLog.begin(kind)
 
         val aaPrefs = AaPrefs(this)
+        com.headswap.desk.aa.EqLive.settings = aaPrefs.eq // The process may have started since the user chose it.
         val dexPrefs = DexPrefs(this)
         val desktopSelection = dexPrefs.desktopVideoSelection()
         val desktopVideo = desktopSelection.takeIf { dexPrefs.useDesktopService }

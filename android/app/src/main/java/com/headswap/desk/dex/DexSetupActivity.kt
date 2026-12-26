@@ -34,7 +34,10 @@ import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
 import com.headswap.desk.BridgeService
 import com.headswap.desk.aa.AaPrefs
+import com.headswap.desk.aa.DesktopEncoderSupport
 import com.headswap.desk.aa.DesktopResolution
+import com.headswap.desk.aa.InterfaceSize
+import com.headswap.desk.aa.PictureQuality
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.OldData
 import com.headswap.desk.component.DesktopComponentEntry
@@ -216,13 +219,13 @@ open class DexSetupActivity : Activity() {
     private lateinit var videoCard: DesktopSetupViews.Card
     private lateinit var usbAudioChoice: DesktopSetupViews.Toggle
     private lateinit var audioSyncRow: DesktopSetupViews.Row
+    private lateinit var equalizerRow: DesktopSetupViews.Row
     private lateinit var audioCard: DesktopSetupViews.Card
     private lateinit var panelControlChoice: DesktopSetupViews.Toggle
     private lateinit var navigationChoice: DesktopSetupViews.Toggle
     private lateinit var streetNamesChoice: DesktopSetupViews.Toggle
     private lateinit var phoneScreenCard: DesktopSetupViews.Card
     private lateinit var dpiAppsButton: DesktopSetupViews.Row
-    private val densityPresets = listOf(0, 128, 160, 200)
     private lateinit var code: EditText
     private lateinit var host: EditText
     private lateinit var pairPort: EditText
@@ -872,12 +875,12 @@ open class DexSetupActivity : Activity() {
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {
             if (!accessChoiceLocked()) {
-                val values = DesktopResolution.entries
-                ui.choose("Resolution", values.map { when (it) {
-                    DesktopResolution.AUTO -> DesktopSetupViews.Option("Automatic", "The size the head unit asks for")
-                    DesktopResolution.CUSTOM -> DesktopSetupViews.Option("Other size…", if (prefs.desktopResolution == it) prefs.desktopResolutionLabel else "")
-                    else -> DesktopSetupViews.Option(it.title)
-                } }, values.indexOf(prefs.desktopResolution)) { index ->
+                val values = DesktopResolution.offered(prefs.desktopResolution, DesktopEncoderSupport::encodes)
+                ui.choose("Resolution", values.map {
+                    DesktopSetupViews.Option(it.title, if (it == DesktopResolution.CUSTOM && prefs.desktopResolution == it)
+                        prefs.desktopResolutionLabel else it.detail)
+                }, values.indexOf(prefs.desktopResolution),
+                    "A size that matches the car screen looks sharpest. The car stretches any other size.") { index ->
                     if (!accessChoiceLocked()) {
                         if (values[index] == DesktopResolution.CUSTOM) showCustomResolution()
                         else prefs.desktopResolution = values[index]
@@ -888,13 +891,14 @@ open class DexSetupActivity : Activity() {
         }
         densityChoice = ui.choice(rows, "Interface size") {
             if (!accessChoiceLocked()) {
-                val values = (densityPresets + prefs.desktopDensity).distinct()
-                ui.choose("Interface size", values.map {
-                    if (it == 0) DesktopSetupViews.Option("Automatic", "Follows the resolution") else DesktopSetupViews.Option("$it DPI")
-                } + DesktopSetupViews.Option("Other size…"), values.indexOf(prefs.desktopDensity),
-                    "A higher number makes everything on the car screen larger. The phone keeps its own size.") { index ->
+                val values = InterfaceSize.entries
+                val own = prefs.desktopDensity.takeIf { it > 0 }
+                ui.choose("Interface size", values.map { DesktopSetupViews.Option(it.title, it.detail) } +
+                    DesktopSetupViews.Option("Other size…", own?.let { "$it DPI" }.orEmpty()),
+                    if (own != null) values.size else values.indexOf(prefs.interfaceSize),
+                    "The size of text and buttons on the car screen. The phone keeps its own size.") { index ->
                     if (!accessChoiceLocked()) {
-                        if (index == values.size) showCustomDensity() else prefs.desktopDensity = values[index]
+                        if (index == values.size) showCustomDensity() else prefs.interfaceSize = values[index]
                     }
                     renderAccessControls()
                 }
@@ -902,18 +906,20 @@ open class DexSetupActivity : Activity() {
         }
         fpsChoice = ui.choice(rows, "Video quality") {
             if (!accessChoiceLocked()) {
-                val values = (listOf(1, 2, 4, 6, 8, 12, 16, 20) + prefs.desktopBitrateMbps).distinct().sorted()
-                ui.choose("Video quality", values.map { DesktopSetupViews.Option("$it Mbps", if (it == 8) "Recommended" else "") } +
-                    DesktopSetupViews.Option("Other value…"), values.indexOf(prefs.desktopBitrateMbps),
-                    "The upper limit. The frame rate adapts to the phone and the head unit.") { index ->
+                val values = PictureQuality.entries
+                val chosen = PictureQuality.of(prefs.desktopBitrateMbps)
+                ui.choose("Video quality", values.map { DesktopSetupViews.Option(it.title, it.detail) } +
+                    DesktopSetupViews.Option("Other value…", if (chosen == null) "${prefs.desktopBitrateMbps} Mbps" else ""),
+                    if (chosen == null) values.size else values.indexOf(chosen),
+                    "NewEra lowers it by itself while the connection is weak.") { index ->
                     if (!accessChoiceLocked()) {
-                        if (index == values.size) showCustomBitrate() else prefs.desktopBitrateMbps = values[index]
+                        if (index == values.size) showCustomBitrate() else prefs.desktopBitrateMbps = values[index].mbps
                     }
                     renderAccessControls()
                 }
             }
         }
-        dpiAppsButton = ui.navigation(rows, "App scaling", "For apps that look too large on the car screen") {
+        dpiAppsButton = ui.navigation(rows, "App scaling") {
             startActivity(Intent(this, DpiCorrectionActivity::class.java))
         }
     }
@@ -929,6 +935,7 @@ open class DexSetupActivity : Activity() {
         }
         autoMusicChoice = ui.toggle(audioCard.rows, "Resume music", prefs.autoMusicPlayback,
             "Continues what was playing once the car is connected") { prefs.autoMusicPlayback = it }
+        equalizerRow = ui.navigation(audioCard.rows, "Equalizer") { startActivity(Intent(this, EqualizerActivity::class.java)) }
         audioSyncRow = ui.choice(audioCard.rows, "Sound and picture in sync") { showReceiverAudioTiming() }
 
         val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device)
@@ -1917,11 +1924,11 @@ open class DexSetupActivity : Activity() {
         dpiAppsButton.enabled = desktop
         resolutionChoice.summary(when {
             !desktop -> "1280 × 720"
-            prefs.desktopResolution == DesktopResolution.AUTO -> "Automatic"
             else -> prefs.desktopResolutionLabel
         })
-        densityChoice.summary(if (prefs.desktopDensity == 0) "Automatic" else "${prefs.desktopDensity} DPI")
-        fpsChoice.summary(if (desktop) "Up to ${prefs.desktopBitrateMbps} Mbps" else "Set by Samsung DeX")
+        densityChoice.summary(prefs.interfaceSizeLabel)
+        fpsChoice.summary(if (desktop) PictureQuality.label(prefs.desktopBitrateMbps) else "Set by Samsung DeX")
+        dpiAppsButton.summary(prefs.appScales.size.let { if (it == 0) "A size of its own for single apps" else if (it == 1) "1 app" else "$it apps" })
         videoCard.footer(note.ifEmpty { if (desktop) "Changes apply from the next connection."
             else "Samsung DeX over Wi-Fi debugging has a fixed size. With Shizuku you can choose it." })
 
@@ -1936,9 +1943,11 @@ open class DexSetupActivity : Activity() {
             !prefs.usbPlaybackAudio -> "Off: sound stays on the phone, for example on the car's Bluetooth"
             DesktopAudioState.error != null -> DesktopAudioState.error.orEmpty()
             !DesktopAudioAccess.hasPermission(this) -> "Starts after the next activation"
-            else -> "Music and prompts go to the car together with the picture"
+            else -> "The sound of all apps goes to the car together with the picture. Calls stay on the phone"
         })
         autoMusicChoice.setEnabled(prefs.useDelegated)
+        equalizerRow.enabled = prefs.useDelegated && prefs.usbPlaybackAudio
+        equalizerRow.summary(EqualizerActivity.title(clusterPrefs.eqPreset))
         audioSyncRow.summary(ReceiverAudioCalibration.selected(this)?.ms?.takeIf { it > 0 }?.let { "Sound $it ms later" } ?: "Automatic")
         audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing in the car changes with the next activation." else "" })
 
@@ -1956,7 +1965,8 @@ open class DexSetupActivity : Activity() {
             else -> note
         })
         settingsNavigator.summary("video", if (!desktop) "Set by Samsung DeX" else
-            (if (prefs.desktopResolution == DesktopResolution.AUTO) "Automatic size" else prefs.desktopResolutionLabel) + " · up to ${prefs.desktopBitrateMbps} Mbps")
+            (if (prefs.desktopResolution == DesktopResolution.AUTO) "Automatic size" else prefs.desktopResolutionLabel) + " · " +
+                PictureQuality.of(prefs.desktopBitrateMbps).let { it?.title?.lowercase()?.plus(" quality") ?: "up to ${prefs.desktopBitrateMbps} Mbps" })
         settingsNavigator.summary("audio", if (prefs.useDelegated && prefs.usbPlaybackAudio) "In the car" else "On the phone")
         settingsNavigator.summary("phone-display", if (!controlled) "Stays on while connected"
             else if (prefs.phoneTimerEnabled) "Turns off while connected" else "Turned off by hand")

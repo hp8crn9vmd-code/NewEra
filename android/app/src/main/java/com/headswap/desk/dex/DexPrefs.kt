@@ -5,6 +5,8 @@ import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.aa.DesktopGeometryPolicy
 import com.headswap.desk.aa.DesktopVideoSelection
 import com.headswap.desk.aa.FpsSetting
+import com.headswap.desk.aa.InterfaceSize
+import com.headswap.desk.desktop.AppScale
 
 internal enum class PhoneIdleMode(val label: String) {
     PANEL("Turn off screen"), CURTAIN("Dim screen"), DISABLED("No timer")
@@ -142,17 +144,20 @@ class DexPrefs(context: Context) {
     val desktopResolutionLabel: String get() = if (desktopResolution == DesktopResolution.CUSTOM)
         customDesktopSize().let { "${it.first} × ${it.second}" } else desktopResolution.title
     fun desktopVideoSelection(): DesktopVideoSelection = customDesktopSize().let {
-        DesktopVideoSelection(desktopResolution, desktopDensity, it.first, it.second)
+        DesktopVideoSelection(desktopResolution, desktopDensity, it.first, it.second, interfaceSize)
     }
-    /** Zero selects proportional DPI; older explicit DPI is retained on upgrade. */
+    /** Zero selects proportional DPI, also when nothing was ever chosen; an older explicit DPI is retained on upgrade. */
     var desktopDensity: Int
-        get() = prefs.getInt("desktop_density", shizukuDensity).let {
+        get() = prefs.getInt("desktop_density",
+            if (prefs.contains("shizuku_density") || prefs.contains("density")) shizukuDensity else 0).let {
             if (it == 0) 0 else it.coerceIn(DesktopGeometryPolicy.MIN_DENSITY, DesktopGeometryPolicy.MAX_DENSITY)
         }
         set(value) { if (value != 0) DesktopGeometryPolicy.requireDensity(value); prefs.edit().putInt("desktop_density", value).apply() }
-    var compactMapSymbols: Boolean
-        get() = prefs.getBoolean("compact_map_symbols", true)
-        set(value) { prefs.edit().putBoolean("compact_map_symbols", value).apply() }
+    /** Relative to the automatic size. Choosing one ends an explicit DPI. */
+    var interfaceSize: InterfaceSize
+        get() = InterfaceSize.of(prefs.getInt("desktop_scale", InterfaceSize.AUTOMATIC.percent))
+        set(value) { prefs.edit().putInt("desktop_scale", value.percent).putInt("desktop_density", 0).apply() }
+    val interfaceSizeLabel: String get() = if (desktopDensity == 0) interfaceSize.title else "$desktopDensity DPI"
     /** Desktop frame rate is stored independently of the Android Auto preference. */
     var desktopFps: FpsSetting
         get() = prefs.getString("desktop_fps", null).let { name -> FpsSetting.entries.firstOrNull { it.name == name } ?: FpsSetting.FPS15 }
@@ -210,10 +215,12 @@ class DexPrefs(context: Context) {
         get() = prefs.getBoolean("initial_setup_completed", false)
         set(value) { prefs.edit().putBoolean("initial_setup_completed", value).apply() }
 
-    /** Only what the user added: no app is listed in advance. */
-    var dpiCorrectionPackages: Set<String>
-        get() = prefs.getStringSet("dpi_correction_packages", null)?.toSet().orEmpty()
-        set(value) { prefs.edit().putStringSet("dpi_correction_packages", value.toSet()).apply() }
+    /** Only what the user added: no app is listed in advance. Up to 0.0.46 there was one list and one switch for it. */
+    var appScales: Map<String, AppScale>
+        get() = prefs.getStringSet("app_scales", null)?.let(AppScale::restore)
+            ?: if (prefs.getBoolean("compact_map_symbols", true))
+                prefs.getStringSet("dpi_correction_packages", null).orEmpty().associateWith { AppScale.FINER } else emptyMap()
+        set(value) { prefs.edit().putStringSet("app_scales", AppScale.store(value)).apply() }
 
     /** UI hint only; a successful live probe is still required before starting projection. */
     var hasPaired: Boolean

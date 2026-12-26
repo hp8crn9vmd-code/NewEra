@@ -96,7 +96,7 @@ internal object DesktopSettingsProbe {
         }
         try {
             EmbeddedSessionRegistry.activate(owner, producer, 42, worker, DesktopModePolicy.DRIVEDECK,
-                160, true, setOf("example.reader"))
+                160, mapOf("example.reader" to com.headswap.desk.desktop.AppScale.FINER))
             val policy = EmbeddedSessionRegistry.renderConfig(42, false, "example.reader")
             for (fullscreen in listOf(false, true)) {
                 sampled.clear()
@@ -173,8 +173,7 @@ internal object DesktopSettingsProbe {
         val oldAudio = prefs.usbPlaybackAudio
         val oldNav = AaPrefs(context).metaNavi
         val oldStreet = AaPrefs(context).metaNaviStreetNames
-        val oldDpi = prefs.compactMapSymbols
-        val oldPackages = prefs.dpiCorrectionPackages
+        val oldScales = prefs.appScales
         val oldStep = prefs.initialSetupStep
         val oldReviewed = prefs.initialSetupReviewed
         var activity: Activity? = null
@@ -288,8 +287,7 @@ internal object DesktopSettingsProbe {
             prefs.usbPlaybackAudio = oldAudio
             AaPrefs(context).metaNavi = oldNav
             AaPrefs(context).metaNaviStreetNames = oldStreet
-            prefs.compactMapSymbols = oldDpi
-            prefs.dpiCorrectionPackages = oldPackages
+            prefs.appScales = oldScales
             prefs.initialSetupStep = oldStep
             prefs.initialSetupReviewed = oldReviewed
         }
@@ -304,11 +302,7 @@ internal object DesktopSettingsProbe {
         try {
             awaitVisibleWindow(test, page.window.decorView)
             onUi(test) {
-                val toggle = page.window.decorView.toggle("Correct app scaling")
-                val before = prefs.compactMapSymbols
-                toggle.performClick(); check(prefs.compactMapSymbols != before)
-                toggle.performClick(); check(prefs.compactMapSymbols == before)
-                check(page.window.decorView.navigation("Add an app…").isShown)
+                check(page.window.decorView.navigation("Add app").isShown)
             }
         } finally { onUi(test) { page.finish() }; awaitVisibleWindow(test, root) }
     }

@@ -32,7 +32,7 @@ internal object GenericFullscreenProbe {
             val active=VdmFunctionalProbe.Scene(test,automation).also { scene=it }
             active.start()
             EmbeddedSessionRegistry.activate(owner,active.remote,active.parent,calls,DesktopModePolicy.ANDROID_DESKTOP,
-                128,false,nativeLifetime=active.gateway.nativeProducerLifetime ?: active.remote.asBinder())
+                128,nativeLifetime=active.gateway.nativeProducerLifetime ?: active.remote.asBinder())
             val (tileToken,tile)=active.child(640,360)
             val foreignUid=active.context.packageManager.getApplicationInfo(active.fixturePackage,0).uid
             check(foreignUid!=Process.myUid())

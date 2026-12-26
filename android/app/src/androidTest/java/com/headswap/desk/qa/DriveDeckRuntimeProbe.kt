@@ -79,7 +79,7 @@ internal object DriveDeckRuntimeProbe {
                     } }, Handler(drain.looper))
                     try {
                         val parent = service.startDesktopSized(pixels.surface, token, 1280, 720, 128, DesktopModePolicy.DRIVEDECK)
-                        EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.DRIVEDECK, 128, false)
+                        EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.DRIVEDECK, 128)
                         DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
                         await(12000) { tasks(context).any { it.first == parent && it.second == DesktopModePolicy.DRIVEDECK_PACKAGE } }
                         // Re-enter after registry activation: verifies companion resume/create acknowledgement.

@@ -25,18 +25,49 @@ object DesktopGeometryPolicy {
     fun density(height: Int): Int = (160.0 * height / 900).roundToInt().coerceIn(120, MAX_DENSITY)
 }
 
-enum class DesktopResolution(val title: String, val width: Int, val height: Int) {
-    AUTO("Auto — as requested by the head unit", 1280, 720),
-    R1024_768("1024 × 768", 1024, 768),
-    R1280_720("1280 × 720", 1280, 720),
-    R1600_900("1600 × 900", 1600, 900),
-    CUSTOM("Custom resolution", 1280, 720);
+enum class DesktopResolution(val title: String, val width: Int, val height: Int, val detail: String = "") {
+    AUTO("Automatic", 1280, 720, "The size the car asks for. Recommended"),
+    R800_480("800 × 480", 800, 480, "Small and older screens"),
+    R1024_768("1024 × 768", 1024, 768, "Nearly square screens"),
+    R1280_720("1280 × 720", 1280, 720, "HD"),
+    R1600_900("1600 × 900", 1600, 900, "Sharper than HD"),
+    R1920_720("1920 × 720", 1920, 720, "Extra wide screens"),
+    R1920_1080("1920 × 1080", 1920, 1080, "Full HD, for a good connection"),
+    CUSTOM("Other size…", 1280, 720);
     companion object {
         /** Fallback size when the head unit reports none, and for custom-size defaults. */
         val DEFAULT = R1280_720
         /** Unless the user picked a size, use exactly what the head unit asks for in VIDEO_ENCODER_INIT. */
         val INITIAL = AUTO
         fun restore(value: String?): DesktopResolution = entries.firstOrNull { it.name == value } ?: INITIAL
+
+        /** What the phone can encode, the choice in use included. If the phone tells nothing, everything is offered. */
+        fun offered(chosen: DesktopResolution, encodes: (Int, Int) -> Boolean): List<DesktopResolution> {
+            val possible = entries.filter { it == AUTO || it == CUSTOM || encodes(it.width, it.height) }
+            return if (possible.size <= 2) entries.toList() else entries.filter { it in possible || it == chosen }
+        }
+    }
+}
+
+/** The size of everything on the car screen relative to the automatic one, so it stays right on another screen. */
+enum class InterfaceSize(val title: String, val percent: Int, val detail: String = "") {
+    AUTOMATIC("Automatic", 100, "Follows the car screen. Recommended"),
+    SMALLER("Smaller", 85, "More fits on the screen"),
+    LARGER("Larger", 120, "Easier to read and to touch"),
+    LARGEST("Largest", 145);
+    companion object {
+        fun of(percent: Int): InterfaceSize = entries.firstOrNull { it.percent == percent } ?: AUTOMATIC
+    }
+}
+
+/** Upper limits with a name. The bridge still goes lower by itself on a weak connection. */
+enum class PictureQuality(val title: String, val mbps: Int, val detail: String) {
+    SMOOTH("Smooth", 4, "For a weak wireless connection"),
+    BALANCED("Balanced", 8, "Sharp and steady. Recommended"),
+    BEST("Best", 16, "The sharpest, for a cable or fast Wi-Fi");
+    companion object {
+        fun of(mbps: Int): PictureQuality? = entries.firstOrNull { it.mbps == mbps }
+        fun label(mbps: Int): String = of(mbps)?.title ?: "Up to $mbps Mbps"
     }
 }
 
@@ -57,7 +88,8 @@ data class NativeDesktopGeometry(override val outW: Int, override val outH: Int)
 
 /** Immutable preference snapshot; first INIT (or START fallback) locks one transport session. */
 class DesktopVideoSelection(val resolution: DesktopResolution, val densityOverride: Int,
-    val customWidth: Int = DesktopResolution.DEFAULT.width, val customHeight: Int = DesktopResolution.DEFAULT.height) {
+    val customWidth: Int = DesktopResolution.DEFAULT.width, val customHeight: Int = DesktopResolution.DEFAULT.height,
+    val size: InterfaceSize = InterfaceSize.AUTOMATIC) {
     init {
         if (densityOverride != 0) DesktopGeometryPolicy.requireDensity(densityOverride)
         if (resolution == DesktopResolution.CUSTOM) DesktopGeometryPolicy.requireDimensions(customWidth, customHeight)
@@ -72,5 +104,7 @@ class DesktopVideoSelection(val resolution: DesktopResolution, val densityOverri
         result
     }
     // The legacy ADB path uses the AA R720 geometry, whose AA preset density is not our desktop AUTO scale.
-    fun densityFor(mode: VideoGeometry): Int = if (densityOverride == 0) DesktopGeometryPolicy.density(mode.outH) else densityOverride
+    fun densityFor(mode: VideoGeometry): Int = if (densityOverride != 0) densityOverride
+        else (DesktopGeometryPolicy.density(mode.outH) * size.percent / 100.0).roundToInt()
+            .coerceIn(DesktopGeometryPolicy.MIN_DENSITY, DesktopGeometryPolicy.MAX_DENSITY)
 }

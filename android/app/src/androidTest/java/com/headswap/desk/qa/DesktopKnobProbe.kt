@@ -109,7 +109,7 @@ internal object DesktopKnobProbe {
                     } }, Handler(drain.looper))
                     try {
                         val parent = service.startDesktopSized(pixels.surface, token, 640, 480, 128, DesktopModePolicy.ANDROID_DESKTOP)
-                        EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, 128, false)
+                        EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, 128)
                         DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
                         CarLifeState.wirelessSession = wirelessDashboard
                         val activity = checkNotNull(monitor.waitForActivityWithTimeout(10000))

@@ -182,8 +182,6 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
             check(!stopping.get()) { "Connection stopped" }
             val remote = checkNotNull(service) { "Desktop service unavailable" }
             val prefs = DexPrefs(context)
-            val compactMapSymbols = prefs.compactMapSymbols
-            val correctionPackages = prefs.dpiCorrectionPackages
             val density = input.density
             desktopMode = prefs.desktopMode
             check(desktopMode != DesktopModePolicy.SAMSUNG_DEX) { "For access from a computer, choose Android or DriveDeck" }
@@ -228,7 +226,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
                 check(!stopping.get() && retiringGeneration != generation) { "Session ended" }
                 DexState.displayId = id
                 if (desktopMode != DesktopModePolicy.SAMSUNG_DEX) {
-                    EmbeddedSessionRegistry.activate(this, remote, id, this.input, desktopMode, density, compactMapSymbols, correctionPackages,
+                    EmbeddedSessionRegistry.activate(this, remote, id, this.input, desktopMode, density, prefs.appScales,
                         nativeLifetime = nativeProducer ?: checkNotNull(serviceBinder))
                 }
             }

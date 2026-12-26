@@ -152,6 +152,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".dex.DpiCorrectionActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
+        <activity android:name=".dex.EqualizerActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <!-- Settings of NewEra Launcher on the phone. The process of the launcher, because both write them. -->
         <activity android:name=".dex.LauncherSettingsActivity" android:exported="false" android:process=":launcher" android:theme="@style/Theme.Headswap.Dex" />
         <provider

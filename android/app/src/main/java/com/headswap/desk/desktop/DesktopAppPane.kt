@@ -20,7 +20,6 @@ import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.embed.FullscreenSlotBusyException
 import com.headswap.desk.embed.GuidancePaneVisibility
-import com.headswap.desk.shared.DesktopRenderPolicy
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -234,8 +233,7 @@ internal class DesktopAppPane(
     // to switch before input is mapped to the new coordinate space.
     private fun configure(output: Output, parent: Int, pkg: String, width: Int, height: Int) {
         if (output.needsFreshChild) releaseChild(output)
-        val policy = EmbeddedSessionRegistry.renderConfig(parent, ownDesktop = ownDesktopProfile, packageName = pkg)
-        val g = DesktopRenderPolicy.geometry(width, height, policy[0], policy[1] == 1)
+        val g = EmbeddedSessionRegistry.renderGeometry(parent, ownDesktop = ownDesktopProfile, packageName = pkg, width, height)
         val next = Buffer(g[0], g[1], g[2])
         val previous = output.buffer
         output.texture.setDefaultBufferSize(next.width, next.height)

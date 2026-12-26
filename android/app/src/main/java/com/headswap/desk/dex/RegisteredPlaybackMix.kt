@@ -24,12 +24,19 @@ internal class RegisteredPlaybackMix private constructor(
     }
 
     companion object {
+        /** What the car plays. Calls, alarms, ringing and the clicks of the phone stay on the phone. */
+        internal val MUSIC_AND_PROMPTS = intArrayOf(AudioAttributes.USAGE_MEDIA,
+            AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, AudioAttributes.USAGE_ASSISTANT)
+        /** Games, and apps that never said what their sound is for: some players and web pages. */
+        internal val ALL_APPS = MUSIC_AND_PROMPTS + intArrayOf(AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN)
+
         // These are system APIs. Only the temporary --audio instrumentation may use them.
         @SuppressLint("PrivateApi")
-        fun open(context: Context): RegisteredPlaybackMix {
+        @JvmOverloads
+        fun open(context: Context, usages: IntArray = ALL_APPS): RegisteredPlaybackMix {
             val manager = checkNotNull(context.getSystemService(AudioManager::class.java))
             val mixClass = Class.forName("android.media.audiopolicy.AudioMix")
-            val mix = buildMix(mixClass)
+            val mix = buildMix(mixClass, usages)
             val policyClass = Class.forName("android.media.audiopolicy.AudioPolicy")
             val policyBuilder = Class.forName(policyClass.name + "\$Builder")
                 .getConstructor(Context::class.java).newInstance(context)
@@ -56,13 +63,12 @@ internal class RegisteredPlaybackMix private constructor(
         }
 
         @SuppressLint("PrivateApi")
-        private fun buildMix(mixClass: Class<*>): Any {
+        private fun buildMix(mixClass: Class<*>, usages: IntArray): Any {
             val ruleClass = Class.forName("android.media.audiopolicy.AudioMixingRule")
             val ruleBuilder = Class.forName(ruleClass.name + "\$Builder").getConstructor().newInstance()
             val addRule = ruleBuilder.javaClass.getMethod("addRule", AudioAttributes::class.java, Int::class.java)
             val usageRule = ruleClass.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null)
-            for (usage in intArrayOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
-                AudioAttributes.USAGE_ASSISTANT)) {
+            for (usage in usages) {
                 addRule.invoke(ruleBuilder, AudioAttributes.Builder().setUsage(usage).build(), usageRule)
             }
             val userId = UserHandle::class.java.getMethod("getIdentifier").invoke(Process.myUserHandle())

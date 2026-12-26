@@ -39,7 +39,7 @@ class EmbeddedNativeLifetimeTest {
         val surface = object : Surface(SurfaceTexture(false)) { override fun isValid() = true }
         try {
             EmbeddedSessionRegistry.activate(owner, remote, 9, calls, DesktopModePolicy.DRIVEDECK,
-                128, false, nativeLifetime = native.binder)
+                128, nativeLifetime = native.binder)
             val handle = EmbeddedSessionRegistry.create(111, surface, consumer.binder, 9, 640, 480, 128)
             producer.alive = false
             assertThrows(IllegalStateException::class.java) { EmbeddedSessionRegistry.release(111, handle) }
@@ -70,7 +70,7 @@ class EmbeddedNativeLifetimeTest {
         val surface = object : Surface(SurfaceTexture(false)) { override fun isValid() = true }
         try {
             EmbeddedSessionRegistry.activate(owner, remote, 9, calls, DesktopModePolicy.DRIVEDECK,
-                128, false, nativeLifetime = native.binder)
+                128, nativeLifetime = native.binder)
             val handle = EmbeddedSessionRegistry.create(111, surface, consumer.binder, 9, 640, 480, 128)
             EmbeddedSessionRegistry.release(111, handle)
             assertEquals(1, releases)

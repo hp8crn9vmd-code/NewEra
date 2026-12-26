@@ -47,15 +47,18 @@ internal fun adtsHeader(payloadBytes: Int): ByteArray {
 /** Desktop PCM (48 kHz stereo PCM16) to AAC-LC with ADTS headers. Used by the writer thread only. */
 internal class CarLinkAac(private val emit: (packet: ByteArray, ptsUs: Long) -> Unit) : AutoCloseable {
     private val info = MediaCodec.BufferInfo()
-    private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+    private val codec = runCatching { encoder(BIT_RATE) }.getOrElse { encoder(SAFE_BIT_RATE) }
 
-    init {
+    private fun encoder(bitRate: Int): MediaCodec {
+        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         try {
+            val limit = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC).audioCapabilities?.bitrateRange
             codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, limit?.clamp(bitRate) ?: bitRate)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
+            return codec
         } catch (e: Exception) {
             codec.release()
             throw e
@@ -99,5 +102,10 @@ internal class CarLinkAac(private val emit: (packet: ByteArray, ptsUs: Long) -> 
 
     override fun close() { codec.release() }
 
-    private companion object { const val RATE = 48_000 }
+    private companion object {
+        const val RATE = 48_000
+        /** Hard to tell from the original, and still a thirtieth of the picture. */
+        const val BIT_RATE = 256_000
+        const val SAFE_BIT_RATE = 128_000
+    }
 }
