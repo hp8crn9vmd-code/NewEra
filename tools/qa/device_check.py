@@ -117,6 +117,12 @@ class Screen:
         return False
 
 
+def latest():
+    """The newest published version, by the address its page leads to: that is not limited per address as the API is."""
+    with urllib.request.urlopen(RELEASES.replace("/download", "/latest"), timeout=60) as page:
+        return re.fullmatch(r".*/tag/v([\d.]+)", page.url).group(1)
+
+
 def download(version, folder):
     name = f"NewEra-{version}-{PACKAGE}.apk"
     target = folder / name
@@ -264,7 +270,7 @@ def cold_starts(count):
 
 def measure(args, out):
     results = []
-    for apk in [download(version, out) for version in args.release] + [Path(apk) for apk in args.apk]:
+    for apk in [download(latest() if version == "latest" else version, out) for version in args.release] + [Path(apk) for apk in args.apk]:
         adb("uninstall", PACKAGE, check=False)
         wait_for_network()
         adb("install", str(apk))
@@ -585,7 +591,7 @@ def main():
     parser.add_argument("--from", dest="before")
     parser.add_argument("--to", dest="after")
     parser.add_argument("--apk", action="append", default=[])
-    parser.add_argument("--release", action="append", default=[], help="a published version")
+    parser.add_argument("--release", action="append", default=[], help="a published version, or latest")
     parser.add_argument("--tests")
     parser.add_argument("--probe", action="append", default=[])
     parser.add_argument("--starts", type=int, default=9)
