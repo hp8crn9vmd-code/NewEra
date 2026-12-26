@@ -92,9 +92,25 @@ class Screen:
                 break
         (self.out / f"{self.count:02d}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
         print(f"--- {self.count:02d} {name}")
+        self.picture(name)
         for label, _, _, package, enabled in nodes:
             print(f"    [{package.rsplit('.', 1)[-1]}]{'' if enabled else ' (off)'} {label[:160]}")
         return nodes
+
+    def picture(self, name):
+        """Temporary: the picture in the log."""
+        import base64, io, sys
+        try:
+            from PIL import Image
+        except ImportError:
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--user", "--break-system-packages", "pillow"], check=False)
+            import importlib, site
+            sys.path.append(site.getusersitepackages()); importlib.invalidate_caches()
+            from PIL import Image
+        image = Image.open(self.out / f"{self.count:02d}-{name}.png").convert("RGB")
+        image.thumbnail((540, 1200))
+        data = io.BytesIO(); image.save(data, "JPEG", quality=62)
+        print(f"PICTURE {self.count:02d}-{name} {base64.b64encode(data.getvalue()).decode()}")
 
     def tap(self, pattern, wait=30, package=None):
         end = time.time() + wait
