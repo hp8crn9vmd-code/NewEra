@@ -336,7 +336,7 @@ class PhonePairingService : Service() {
                         error is DesktopActivationCoordinator.PairingRequired -> pairWithNotification()
                         error is DexAccessException && !dispatched && PhonePairingPromptPolicy.canRetryWithCode(error.reason) ->
                             if (error.reason in setOf(DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED))
-                                pairWithNotification("The saved key wasn't accepted. Open a new pairing dialog and enter the code.")
+                                pairWithNotification("Android no longer accepts the saved pairing.")
                             else waitForSavedConnectionOrCode()
                         error is DesktopPreparationException && error.canPair && !dispatched ->
                             waitForSavedConnectionOrCode()
@@ -492,7 +492,7 @@ class PhonePairingService : Service() {
                 refreshPairingDiscovery()
                 val endpoint = awaitEndpoint(20_000) { pairing }
                 if (endpoint == null) {
-                    problem = "Pairing dialog not found. Turn on Wi-Fi and “Wireless debugging”, open “Pair device with pairing code” and enter the new code, keeping that dialog open."
+                    problem = "Android's window with the code was not found."
                     continue
                 }
                 PairingRequest().use { request ->
@@ -513,7 +513,8 @@ class PhonePairingService : Service() {
                 return
             } catch (e: DexAccessException) {
                 if (!PhonePairingPromptPolicy.canRetryWithCode(e.reason)) throw e
-                problem = "Pairing not accepted. Open a new code dialog and try again."
+                problem = "Android did not accept the code."
+                stages.windowUsed()
             } finally { codeGate?.pairingFinished() }
         }
     }

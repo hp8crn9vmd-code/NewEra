@@ -37,6 +37,13 @@ class PairingStageTrackerTest {
         assertEquals("the same window opened again", Look(PairingStage.ENTER_CODE, changed = true, alert = true), tracker.look(true, 40_003, 9_000))
     }
 
+    @Test fun aRefusedCodeNeedsANewWindow() {
+        tracker.look(true, 40_001, 0)
+        tracker.windowUsed()
+        assertEquals(Look(PairingStage.OPEN_CODE, changed = true, alert = true), tracker.look(true, 40_001, 300))
+        assertEquals(Look(PairingStage.ENTER_CODE, changed = true, alert = true), tracker.look(true, 40_002, 600))
+    }
+
     /** Neither the switch nor the window is certain to be reported, so the code can be typed at any time but one. */
     @Test fun aPhoneThatSaysNothingStillTakesTheCode() {
         val look = tracker.look(null, null, 0)

@@ -16,10 +16,15 @@ internal class PairingStageTracker {
     data class Look(val stage: PairingStage, val changed: Boolean, val alert: Boolean)
     private var shown: PairingStage? = null
     private var port: Int? = null
+    private var used: Int? = null
     private var windowAt = 0L
 
-    /** [debugging] is null on a phone that does not say. [windowPort]: Android announces its window with the code. */
-    fun look(debugging: Boolean?, windowPort: Int?, now: Long): Look {
+    /** Android closes the window after a code it refused. The next one has another port. */
+    @Synchronized fun windowUsed() { used = port; shown = null }
+
+    /** [debugging] is null on a phone that does not say. [announced]: Android announces its window with the code. */
+    @Synchronized fun look(debugging: Boolean?, announced: Int?, now: Long): Look {
+        val windowPort = announced.takeIf { it != used }
         val newWindow = windowPort != null && windowPort != port
         if (windowPort != null) { port = windowPort; windowAt = now }
         val stage = when {
