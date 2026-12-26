@@ -79,7 +79,7 @@ internal object NotificationShadeProbe {
                     val remote = Proxy.newProxyInstance(IDexUserService::class.java.classLoader, arrayOf(IDexUserService::class.java)) { _, method, _ ->
                         when (method.name) { "asBinder" -> binder; else -> null }
                     } as IDexUserService
-                    EmbeddedSessionRegistry.activate(owner, remote, id, calls, DesktopModePolicy.ANDROID_DESKTOP, 128, false)
+                    EmbeddedSessionRegistry.activate(owner, remote, id, calls, DesktopModePolicy.ANDROID_DESKTOP, 128)
                     DexState.displayId = id; DexState.running = true; CarLifeState.running = true
                     prefs.huNotificationsEnabled = true
                     delivery.start(SystemClock.elapsedRealtime())

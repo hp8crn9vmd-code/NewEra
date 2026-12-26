@@ -105,6 +105,7 @@ class BridgeService : Service() {
     private var host: BridgeHost? = null
     private var powerDiagnostics: com.headswap.desk.dex.DesktopPowerDiagnostics? = null
     private var phoneIdleTimer: com.headswap.desk.dex.CarLifePhoneIdleTimer? = null
+    private var phoneCurtain: com.headswap.desk.dex.PhoneCurtain? = null
     private val desktopAudio by lazy { DesktopAudioCapture(applicationContext) }
     private var stopRequested = false
     private var lastSessionWasUsb = false
@@ -1156,6 +1157,7 @@ class BridgeService : Service() {
         if (kind != TransportCaps.TCP6.kind) WLog.begin(kind)
 
         val aaPrefs = AaPrefs(this)
+        com.headswap.desk.aa.EqLive.settings = aaPrefs.eq // The process may have started since the user chose it.
         val dexPrefs = DexPrefs(this)
         val desktopSelection = dexPrefs.desktopVideoSelection()
         val desktopVideo = desktopSelection.takeIf { dexPrefs.useDesktopService }
@@ -1228,11 +1230,13 @@ class BridgeService : Service() {
         powerDiagnostics?.stop()
         powerDiagnostics = if (desktopOutput) com.headswap.desk.dex.DesktopPowerDiagnostics(this).also { it.start() } else null
         phoneIdleTimer?.stop()
+        phoneCurtain?.stop()
+        val ready = { !stopRequested && session === s && DexState.running && s.healthyDesktopForIdleTimer() }
         phoneIdleTimer = if (desktopOutput) {
-            com.headswap.desk.dex.CarLifePhoneIdleTimer(this,
-                sessionReady = { !stopRequested && session === s && DexState.running && s.healthyDesktopForIdleTimer() },
+            com.headswap.desk.dex.CarLifePhoneIdleTimer(this, sessionReady = ready,
                 requestOff = { session === s && h.setPhoneScreenOff(true) }).also { it.start() }
         } else null
+        phoneCurtain = if (desktopOutput) com.headswap.desk.dex.PhoneCurtain(this, ready).also { it.start() } else null
         s.start()
         if (s is CarLifeSession) startClusterSources(s, cfg, clusterTransport, aaPrefs)
         if (!h.onUsbSessionStarted()) {
@@ -1472,6 +1476,8 @@ class BridgeService : Service() {
         powerDiagnostics = null
         phoneIdleTimer?.stop()
         phoneIdleTimer = null
+        phoneCurtain?.stop()
+        phoneCurtain = null
         com.headswap.desk.dex.DelegatedPanelAccess.detachOutput(s)
         desktopAudio.detach()
         com.headswap.desk.dex.DesktopMusicPlayback.linkClosed(s)
@@ -1583,6 +1589,8 @@ class BridgeService : Service() {
         powerDiagnostics = null
         phoneIdleTimer?.stop()
         phoneIdleTimer = null
+        phoneCurtain?.stop()
+        phoneCurtain = null
         audioDiag.stop()
         com.headswap.desk.dex.DelegatedPanelAccess.restoreAll()
         desktopAudio.close()

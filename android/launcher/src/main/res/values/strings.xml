@@ -74,6 +74,8 @@
     <string name="nl_split_distinct_apps">Choose a different application for each window.</string>
     <string name="nl_action_cancel">Cancel</string>
     <string name="nl_action_ok">OK</string>
+    <string name="nl_on">On</string>
+    <string name="nl_off">Off</string>
 
     <!-- Home: six cards -->
     <string name="nl_card_add">Add an app</string>

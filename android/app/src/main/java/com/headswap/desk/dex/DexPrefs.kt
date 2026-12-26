@@ -5,6 +5,8 @@ import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.aa.DesktopGeometryPolicy
 import com.headswap.desk.aa.DesktopVideoSelection
 import com.headswap.desk.aa.FpsSetting
+import com.headswap.desk.aa.InterfaceSize
+import com.headswap.desk.desktop.AppScale
 
 internal enum class PhoneIdleMode(val label: String) {
     PANEL("Turn off screen"), CURTAIN("Dim screen"), DISABLED("No timer")
@@ -142,17 +144,20 @@ class DexPrefs(context: Context) {
     val desktopResolutionLabel: String get() = if (desktopResolution == DesktopResolution.CUSTOM)
         customDesktopSize().let { "${it.first} × ${it.second}" } else desktopResolution.title
     fun desktopVideoSelection(): DesktopVideoSelection = customDesktopSize().let {
-        DesktopVideoSelection(desktopResolution, desktopDensity, it.first, it.second)
+        DesktopVideoSelection(desktopResolution, desktopDensity, it.first, it.second, interfaceSize)
     }
-    /** Zero selects proportional DPI; older explicit DPI is retained on upgrade. */
+    /** Zero selects proportional DPI, also when nothing was ever chosen; an older explicit DPI is retained on upgrade. */
     var desktopDensity: Int
-        get() = prefs.getInt("desktop_density", shizukuDensity).let {
+        get() = prefs.getInt("desktop_density",
+            if (prefs.contains("shizuku_density") || prefs.contains("density")) shizukuDensity else 0).let {
             if (it == 0) 0 else it.coerceIn(DesktopGeometryPolicy.MIN_DENSITY, DesktopGeometryPolicy.MAX_DENSITY)
         }
         set(value) { if (value != 0) DesktopGeometryPolicy.requireDensity(value); prefs.edit().putInt("desktop_density", value).apply() }
-    var compactMapSymbols: Boolean
-        get() = prefs.getBoolean("compact_map_symbols", true)
-        set(value) { prefs.edit().putBoolean("compact_map_symbols", value).apply() }
+    /** Relative to the automatic size. Choosing one ends an explicit DPI. */
+    var interfaceSize: InterfaceSize
+        get() = InterfaceSize.of(prefs.getInt("desktop_scale", InterfaceSize.AUTOMATIC.percent))
+        set(value) { prefs.edit().putInt("desktop_scale", value.percent).putInt("desktop_density", 0).apply() }
+    val interfaceSizeLabel: String get() = if (desktopDensity == 0) interfaceSize.title else "$desktopDensity DPI"
     /** Desktop frame rate is stored independently of the Android Auto preference. */
     var desktopFps: FpsSetting
         get() = prefs.getString("desktop_fps", null).let { name -> FpsSetting.entries.firstOrNull { it.name == name } ?: FpsSetting.FPS15 }
@@ -184,6 +189,24 @@ class DexPrefs(context: Context) {
         get() = prefs.getInt("initial_setup_step", 0).coerceIn(0, 2)
         set(value) { prefs.edit().putInt("initial_setup_step", value.coerceIn(0, 2)).apply() }
 
+    /** The user's "Stay activated": NewEra may turn on Wireless debugging and activate itself after a restart. */
+    var keepActivated: Boolean
+        get() = prefs.getBoolean("keep_activated", false)
+        set(value) { prefs.edit().putBoolean("keep_activated", value).apply() }
+    /** What Android's own value was before "Stay activated", to give it back. */
+    var keyLifetimeBefore: String?
+        get() = prefs.getString("adb_key_lifetime_before", null)
+        set(value) { prefs.edit().putString("adb_key_lifetime_before", value).apply() }
+    /** Some phones do not report Developer options; then the user says so. */
+    var developerOptionsConfirmed: Boolean
+        get() = prefs.getBoolean("developer_options_confirmed", false)
+        set(value) { prefs.edit().putBoolean("developer_options_confirmed", value).apply() }
+    var grantsNoticeHidden: Boolean
+        get() = prefs.getBoolean("grants_notice_hidden", false)
+        set(value) { prefs.edit().putBoolean("grants_notice_hidden", value).apply() }
+
+    companion object { const val ANDROID_DEFAULT = "default" }
+
     /** Boot count + version code of the last automatic reactivation, so it runs at most once per boot/update. */
     var autoReactivationKey: String?
         get() = prefs.getString("auto_reactivation_key", null)
@@ -192,10 +215,12 @@ class DexPrefs(context: Context) {
         get() = prefs.getBoolean("initial_setup_completed", false)
         set(value) { prefs.edit().putBoolean("initial_setup_completed", value).apply() }
 
-    /** Only what the user added: no app is listed in advance. */
-    var dpiCorrectionPackages: Set<String>
-        get() = prefs.getStringSet("dpi_correction_packages", null)?.toSet().orEmpty()
-        set(value) { prefs.edit().putStringSet("dpi_correction_packages", value.toSet()).apply() }
+    /** Only what the user added: no app is listed in advance. Up to 0.0.46 there was one list and one switch for it. */
+    var appScales: Map<String, AppScale>
+        get() = prefs.getStringSet("app_scales", null)?.let(AppScale::restore)
+            ?: if (prefs.getBoolean("compact_map_symbols", true))
+                prefs.getStringSet("dpi_correction_packages", null).orEmpty().associateWith { AppScale.FINER } else emptyMap()
+        set(value) { prefs.edit().putStringSet("app_scales", AppScale.store(value)).apply() }
 
     /** UI hint only; a successful live probe is still required before starting projection. */
     var hasPaired: Boolean

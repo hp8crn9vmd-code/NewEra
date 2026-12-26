@@ -1,7 +1,6 @@
 package com.headswap.desk.desktop
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -60,6 +59,7 @@ import com.headswap.desk.dex.DexState
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.embed.GuidancePaneVisibility
 import com.newera.launcher.apps.EnglishLabels
+import com.newera.launcher.ui.Sheet
 import java.util.concurrent.Executors
 
 /** Own launcher for the session's second display. It never becomes the phone's HOME app. */
@@ -95,16 +95,16 @@ class AndroidDesktopActivity : Activity() {
     @Volatile private var appStatus = ProfileContract.APP_NONE
     private val targetGuidance = GuidancePaneVisibility()
     private var dockHeightPx: Int? = null
-    private var phoneConfirmation: AlertDialog? = null
+    private var phoneConfirmation: Sheet? = null
     private lateinit var pane: DesktopAppPane
     private lateinit var rail: ListView
     private lateinit var railDrag: DesktopRailDrag
-    private var pinMenu: AlertDialog? = null
-    private var categoryChoice: AlertDialog? = null
+    private var pinMenu: Sheet? = null
+    private var categoryChoice: Sheet? = null
     private var requestedChildFocus = false
     private var modalFocusDestroyed = false
     private val modalFocusOwners = java.util.Collections.newSetFromMap(
-        java.util.IdentityHashMap<AlertDialog, Boolean>())
+        java.util.IdentityHashMap<Sheet, Boolean>())
     private lateinit var musicButton: DesktopDockIcon
     private lateinit var backButton: DesktopDockIcon
     private lateinit var closeButton: DesktopDockIcon
@@ -146,7 +146,7 @@ class AndroidDesktopActivity : Activity() {
         override fun rotate(delta: Int): Boolean {
             if (delta == 0) return false
             ownedHardwareDialog()?.let { dialog ->
-                val list = dialog.listView != null
+                val list = dialog.rows().isNotEmpty()
                 val code = if (list) {
                     if (delta > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
                 } else KeyEvent.KEYCODE_TAB
@@ -781,7 +781,7 @@ class AndroidDesktopActivity : Activity() {
         }
     }
 
-    private fun showHardwareDialog(dialog: AlertDialog, onDismiss: (AlertDialog) -> Unit = {}): AlertDialog {
+    private fun showHardwareDialog(dialog: Sheet, onDismiss: (Sheet) -> Unit = {}): Sheet {
         check(!modalFocusDestroyed)
         modalFocusOwners.add(dialog)
         try {
@@ -1010,32 +1010,15 @@ class AndroidDesktopActivity : Activity() {
             if (suggestedEntries.any { it.key == entry.key })
                 add(PinChoice("Don't suggest", R.drawable.desktop_close) { usage.reject(entry.key) })
         }
-        pinMenu = showHardwareDialog(AlertDialog.Builder(this).setTitle(entry.label)
-            .setAdapter(PinChoices(choices)) { _, index ->
+        pinMenu = showHardwareDialog(Sheet.Builder(this).setTitle(entry.label)
+            .setItems(choices.map { choice ->
+                Sheet.Item(choice.label, "").picture(getDrawable(choice.icon)!!.mutate().apply { setTint(InterfaceDesign.TEXT) }, 28, 28)
+            }) { _, index ->
                 if (ownsDisplay()) { choices[index].action(); refreshPins() }
             }.setNegativeButton("Cancel", null).create()) { closed -> if (pinMenu === closed) pinMenu = null }
     }
 
     private class PinChoice(val label: String, val icon: Int, val action: () -> Unit)
-
-    /** Rows as large as the other buttons of the car screen. */
-    private inner class PinChoices(private val choices: List<PinChoice>) : BaseAdapter() {
-        override fun getCount() = choices.size
-        override fun getItem(position: Int) = choices[position]
-        override fun getItemId(position: Int) = position.toLong()
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-            ((convertView as? TextView) ?: TextView(this@AndroidDesktopActivity).apply {
-                minHeight = dp(64)
-                gravity = Gravity.CENTER_VERTICAL
-                textSize = 20f
-                setTextColor(InterfaceDesign.TEXT)
-                compoundDrawablePadding = dp(18)
-                setPadding(dp(24), 0, dp(24), 0)
-            }).apply {
-                text = choices[position].label
-                setCompoundDrawablesRelativeWithIntrinsicBounds(choices[position].icon, 0, 0, 0)
-            }
-    }
 
     private fun refreshPanelChoice() {
         val generation = ++choiceQuery
@@ -1240,7 +1223,7 @@ class AndroidDesktopActivity : Activity() {
             curtain -> "Dim the phone screen?"
             else -> "Turn off the phone screen?"
         }
-        phoneConfirmation = showHardwareDialog(AlertDialog.Builder(this).setTitle(title)
+        phoneConfirmation = showHardwareDialog(Sheet.Builder(this).setTitle(title)
             .setMessage("Requested by the “${provider.label}” panel.")
             .setNegativeButton("Cancel", null).setPositiveButton("Yes") { _, _ ->
                 musicPane.ifComponentForeground(provider) {
@@ -1255,12 +1238,12 @@ class AndroidDesktopActivity : Activity() {
             }.create())
     }
 
-    private fun ownedHardwareDialog(): AlertDialog? {
+    private fun ownedHardwareDialog(): Sheet? {
         if (!visible || isDestroyed || !ownsDisplay()) return null
         return listOf(phoneConfirmation, categoryChoice, pinMenu).firstOrNull { it?.isShowing == true }
     }
 
-    private fun dispatchDialogKey(dialog: AlertDialog, code: Int, meta: Int = 0) {
+    private fun dispatchDialogKey(dialog: Sheet, code: Int, meta: Int = 0) {
         val now = SystemClock.uptimeMillis()
         // Capture one owner for both halves: dismissing DOWN may not redirect UP elsewhere.
         val down = dialog.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
@@ -1278,7 +1261,7 @@ class AndroidDesktopActivity : Activity() {
         }
         val decor = dialog.window?.decorView ?: return
         val focused = decor.findFocus()
-        if (focused == null) decor.requestFocusFromTouch()
+        if (focused == null) (dialog.rows().firstOrNull() ?: decor).requestFocusFromTouch()
         else focused.focusSearch(direction)?.takeIf { candidate ->
             generateSequence(candidate as View?) { it.parent as? View }.any { it === decor }
         }?.requestFocusFromTouch()
@@ -1385,7 +1368,7 @@ class AndroidDesktopActivity : Activity() {
             showError("No app is assigned to this head unit button. Choose one from the app list.")
             return
         }
-        categoryChoice = showHardwareDialog(AlertDialog.Builder(this)
+        categoryChoice = showHardwareDialog(Sheet.Builder(this)
             .setTitle(if (category == Intent.CATEGORY_APP_MAPS) "Navigation" else "Music")
             .setItems(choices.map { it.label }.toTypedArray()) { _, index -> if (ownsDisplay()) launchApp(choices[index]) }
             .setNegativeButton("Cancel", null).create()) { dismissed ->

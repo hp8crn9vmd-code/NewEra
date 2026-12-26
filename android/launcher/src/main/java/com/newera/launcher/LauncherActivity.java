@@ -1,7 +1,6 @@
 package com.newera.launcher;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import com.headswap.desk.component.api.ProfileContract;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -52,6 +51,7 @@ import com.newera.launcher.ui.AppChooser;
 import com.newera.launcher.ui.AppDrawer;
 import com.newera.launcher.ui.DockBar;
 import com.newera.launcher.ui.HomePage;
+import com.newera.launcher.ui.Sheet;
 import com.newera.launcher.ui.Ui;
 import com.headswap.desk.component.api.ProfileSession;
 
@@ -479,7 +479,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         List<String> items = new ArrayList<>();
         for (SavedWorkspaces.Workspace w : available) items.add(workspaceLabel(w));
         items.add(getString(R.string.nl_workspace_remove));
-        new AlertDialog.Builder(this).setTitle(R.string.nl_dock_workspaces)
+        new Sheet.Builder(this).setTitle(R.string.nl_dock_workspaces)
                 .setItems(items.toArray(new String[0]), (dialog, index) -> {
                     if (!choiceToken.matches(workspaceChoice())) return;
                     if (index < available.size()) startWorkspaceRestore(available.get(index));
@@ -489,7 +489,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     private void removeWorkspace(List<SavedWorkspaces.Workspace> available, WorkspaceChoice choiceToken) {
         String[] labels = available.stream().map(this::workspaceLabel).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle(R.string.nl_workspace_remove)
+        new Sheet.Builder(this).setTitle(R.string.nl_workspace_remove)
                 .setItems(labels, (dialog, index) -> {
                     if (!choiceToken.matches(workspaceChoice())) return;
                     SavedWorkspaces saved = prefs.savedWorkspaces();
@@ -775,9 +775,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         String[] options = {getString(R.string.nl_dock_placement_bottom),getString(R.string.nl_dock_placement_top),
                 getString(R.string.nl_dock_placement_left),getString(R.string.nl_dock_placement_right),
                 getString(R.string.nl_dock_placement_legacy)};
-        new AlertDialog.Builder(this).setTitle(R.string.nl_dock_placement)
-                .setSingleChoiceItems(options,appliedEdge < 0 ? 4 : appliedEdge,(dialog,choice) -> {
-                    dialog.dismiss();
+        new Sheet.Builder(this).setTitle(R.string.nl_dock_placement)
+                .setChoices(lines(options),appliedEdge < 0 ? 4 : appliedEdge,(dialog,choice) -> {
                     if (!choiceToken.matches(workspaceChoice()) || !host.canEdgeWorkspace()) return;
                     autoLaunch.cancel();
                     restoreEligible = false;
@@ -789,6 +788,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                     showStatus(R.string.nl_dock_placement_pending);
                     layoutChanged();
                 }).setNegativeButton(R.string.nl_action_cancel,null).show();
+    }
+
+    private static List<Sheet.Item> lines(String[] titles) {
+        List<Sheet.Item> lines = new java.util.ArrayList<>();
+        for (String title : titles) lines.add(new Sheet.Item(title, ""));
+        return lines;
     }
 
     private void showPage(Page next) {
@@ -947,7 +952,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             cards.add(card);
             names.add(there.label);
         }
-        new AlertDialog.Builder(this).setTitle(getString(R.string.nl_card_replace, app.label))
+        new Sheet.Builder(this).setTitle(getString(R.string.nl_card_replace, app.label))
                 .setItems(names.toArray(new String[0]), (dialog, index) -> putOnHome(app, cards.get(index)))
                 .setNegativeButton(R.string.nl_action_cancel, null).show();
     }
@@ -1010,7 +1015,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         for (SavedPairs.Pair pair : saved) items.add(pairLabel(pair));
         items.add(getString(R.string.nl_split_new_pair));
         items.add(getString(R.string.nl_split_remove_pair));
-        new AlertDialog.Builder(this).setTitle(R.string.nl_split_saved_pairs)
+        new Sheet.Builder(this).setTitle(R.string.nl_split_saved_pairs)
                 .setItems(items.toArray(new String[0]), (dialog, index) -> {
                     if (!choiceToken.matches(workspaceChoice()) || !host.canSplit()) return;
                     if (index < saved.size()) {
@@ -1029,7 +1034,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     private void removeSavedPair(List<SavedPairs.Pair> saved, WorkspaceChoice choiceToken) {
         String[] labels = saved.stream().map(this::pairLabel).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle(R.string.nl_split_remove_pair)
+        new Sheet.Builder(this).setTitle(R.string.nl_split_remove_pair)
                 .setItems(labels, (dialog, index) -> {
                     if (!choiceToken.matches(workspaceChoice())) return;
                     SavedPairs pairs = prefs.savedPairs();
@@ -1059,7 +1064,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         }
         if (choices.isEmpty()) { showStatus(R.string.nl_split_no_apps); return; }
         String[] names = choices.stream().map(app -> app.label).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle(R.string.nl_split_choose_second)
+        new Sheet.Builder(this).setTitle(R.string.nl_split_choose_second)
                 .setItems(names, (dialog, index) -> {
                     if (choiceToken.matches(workspaceChoice()) && host.canSplit())
                         chooseSplitRatio(first, choices.get(index).component, choiceToken);
@@ -1082,8 +1087,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         int selected = 2;
         for (int i = 0; i < ratios.length; i++) if (ratios[i] == prefs.splitRatio()) selected = i;
         int[] choice = {selected};
-        new AlertDialog.Builder(this).setTitle(title)
-                .setSingleChoiceItems(labels, selected, (dialog, index) -> choice[0] = index)
+        new Sheet.Builder(this).setTitle(title)
+                .setChoices(lines(labels), selected, (dialog, index) -> choice[0] = index).keepOpen()
                 .setPositiveButton(R.string.nl_action_ok, (dialog, which) -> chosen.accept(ratios[choice[0]]))
                 .setNegativeButton(R.string.nl_action_cancel, null).show();
     }

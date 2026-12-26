@@ -13,6 +13,7 @@ import java.security.MessageDigest
  */
 internal object SelfUpdate {
     const val MAX_BYTES = 200L * 1024 * 1024
+    private const val STEP = 256L * 1024
 
     /** Parses the `sha256  name` lines the release workflow publishes in SHA256SUMS.txt. */
     fun checksumFor(sums: String, name: String): String? = sums.lineSequence()
@@ -22,15 +23,20 @@ internal object SelfUpdate {
 
     fun sumsUrl(rel: UpdateLogic.Release) = "https://github.com/${UpdateLogic.REPO}/releases/download/${rel.tag}/SHA256SUMS.txt"
 
-    fun download(ctx: Context, rel: UpdateLogic.Release, progress: (Int) -> Unit): PreparedComponent {
+    fun download(ctx: Context, rel: UpdateLogic.Release, progress: (Long) -> Unit): PreparedComponent {
         val sums = ComponentPackages.fetch(sumsUrl(rel)) { it.readNBytes(64 * 1024).toString(Charsets.UTF_8) }
         val expected = checkNotNull(checksumFor(sums, rel.apkName)) { "The release has no checksum for ${rel.apkName}." }
+        // The installer was closed the last time: the same file, checked again, is as good as a new download.
+        ComponentPackages.kept(ctx, expected)?.let { file ->
+            runCatching { check(sha256(file) == expected); return verify(ctx, file, rel) }
+            file.delete()
+        }
         val temp = File.createTempFile("newera-", ".apk", ctx.cacheDir)
         try {
             val sha = ComponentPackages.fetch(rel.apkUrl) { input ->
                 val hash = MessageDigest.getInstance("SHA-256")
                 var count = 0L
-                var last = -1
+                var last = -1L
                 temp.outputStream().use { out ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -41,16 +47,26 @@ internal object SelfUpdate {
                         check(count <= MAX_BYTES) { "The APK is larger than expected." }
                         out.write(buffer, 0, size)
                         hash.update(buffer, 0, size)
-                        val mb = (count / (1024 * 1024)).toInt()
-                        if (mb != last) { last = mb; progress(mb) }
+                        if (count / STEP != last) { last = count / STEP; progress(count) }
                     }
                 }
-                hash.digest().joinToString("") { "%02x".format(it) }
+                hex(hash)
             }
             check(sha == expected) { "The downloaded APK doesn't match the release checksum." }
             val apk = verify(ctx, temp, rel)
             return apk.copy(file = ComponentPackages.keepVerified(ctx, temp, sha))
         } finally { temp.delete() }
+    }
+
+    private fun hex(hash: MessageDigest) = hash.digest().joinToString("") { "%02x".format(it) }
+
+    private fun sha256(file: File): String {
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) { val size = input.read(buffer); if (size < 0) break; hash.update(buffer, 0, size) }
+        }
+        return hex(hash)
     }
 
     private fun verify(ctx: Context, file: File, rel: UpdateLogic.Release): PreparedComponent {

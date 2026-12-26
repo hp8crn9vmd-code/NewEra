@@ -45,7 +45,7 @@ class ClusterNavigationListener : NotificationListenerService() {
         @Volatile internal var source: ClusterNavigationSource? = null
         @Volatile internal var connected: ClusterNavigationListener? = null
         internal fun accepts(sbn: StatusBarNotification) = sbn.user == android.os.Process.myUserHandle() &&
-            sbn.packageName in YandexGuidanceCard.PACKAGES
+            (sbn.packageName in YandexGuidanceCard.PACKAGES || RouteNotificationCard.accepts(sbn, com.headswap.desk.BuildConfig.APPLICATION_ID))
     }
 }
 
@@ -57,12 +57,18 @@ internal class ClusterNavigationSource(
     private val emit: (ClusterNavigationHint?) -> Unit,
 ) {
     private val cards = YandexGuidanceCard(context.applicationContext)
+    private val otherCards = RouteNotificationCard(context.applicationContext)
     private val hudPrefs = AaPrefs(context.applicationContext)
     private val adapter = NavigationAdapterClient(context)
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "headswap-route-guidance").apply { isDaemon = true } }
     // Touched only on worker. Ignore unrelated notifications, retaining the latest usable manoeuvre.
-    private val known = LinkedHashMap<String, ClusterNavigationHint>()
+    private val known = LinkedHashMap<String, Known>()
+    private data class Known(val app: String, val hint: ClusterNavigationHint)
+    private var sample: ClusterNavigationHint? = null
+    /** What the car was last told, for the page of the instrument cluster. */
+    @Volatile var state = ClusterRouteState(GuidanceInterest.Mode.NONE, null, null, false)
+        private set
     @Volatile private var closed = false
     @Volatile private var roadRevision = 0L
     private val foregroundEnabled = requestForeground != null
@@ -112,11 +118,19 @@ internal class ClusterNavigationSource(
         if (listener != null) refresh(listener) else disconnected()
         worker.scheduleWithFixedDelay({ if (!closed) pollAdapter() }, 0, 500, TimeUnit.MILLISECONDS)
     }
+    /** Sends a made-up turn for a few seconds, only on the driver's request and only while there is no real one. */
+    fun showSample() = onWorker {
+        if (sample != null) return@onWorker
+        sample = SAMPLE
+        deliver()
+        try { worker.schedule({ sample = null; if (!closed) deliver() }, SAMPLE_MS, TimeUnit.MILLISECONDS) }
+        catch (_: RejectedExecutionException) { /* the session closed */ }
+    }
     fun subscriptionChanged() = onWorker { reconcile() }
     fun streetNamesChanged() {
         roadRevision++
         onWorker {
-            known.replaceAll { _, value -> value.copy(road = "") }
+            known.replaceAll { _, value -> value.copy(hint = value.hint.copy(road = "")) }
             adapterReading = adapterReading?.let { it.copy(hint = it.hint?.copy(road = "")) }
             coordinator.streetNamesChanged()
             reconcile()
@@ -144,8 +158,12 @@ internal class ClusterNavigationSource(
     private fun read(sbn: StatusBarNotification) {
         // An actionable update may replace the previous manoeuvre under the same notification key.
         known.remove(sbn.key)
-        val hint = runCatching { cards.parse(sbn.packageName, sbn.notification, hudPrefs.metaNaviStreetNames) }.getOrNull()
-        if (hint != null) known[sbn.key] = if (hudPrefs.metaNaviStreetNames) hint else hint.copy(road = "")
+        val streets = hudPrefs.metaNaviStreetNames
+        val hint = runCatching {
+            if (sbn.packageName in YandexGuidanceCard.PACKAGES) cards.parse(sbn.packageName, sbn.notification, streets)
+            else otherCards.parse(sbn.packageName, sbn.notification, streets)
+        }.getOrNull()
+        if (hint != null) known[sbn.key] = Known(sbn.packageName, if (hudPrefs.metaNaviStreetNames) hint else hint.copy(road = ""))
     }
     private fun update(action: () -> Unit) {
         val listener = ClusterNavigationListener.connected
@@ -165,7 +183,7 @@ internal class ClusterNavigationSource(
         }
         val connected = ClusterNavigationListener.connected != null
         val canSample = connected && foregroundEnabled && token.mode != GuidanceInterest.Mode.NONE
-        val hint = known.values.lastOrNull()
+        val hint = known.values.lastOrNull()?.hint
         val status = "listener=${if (connected) "connected" else "unavailable"} notification=${if (hint != null) "maneuver" else "no maneuver"}"
         if (status != lastStatus) { lastStatus = status; AppLog.i("CLUSTER navigation $status", false) }
         coordinator.notifications(hint, canSample)
@@ -194,15 +212,20 @@ internal class ClusterNavigationSource(
         val delivery = ++deliveryRevision
         val reading = adapterReading
         val listener = fallbackListener
-        val hint = when {
+        val real = when {
             token.mode == GuidanceInterest.Mode.NONE -> null
             reading != null -> reading.hint
             listener != null && listener === ClusterNavigationListener.connected -> fallbackHint
             else -> null
         }
+        // A route that starts meanwhile replaces the sample.
+        val example = if (real == null && token.mode != GuidanceInterest.Mode.NONE) sample else null
+        val hint = real ?: example
+        val app = known.values.lastOrNull()?.takeIf { reading == null && it.hint == real }?.app
+        state = ClusterRouteState(token.mode, hint, reading?.provider?.takeIf { real != null } ?: app, example != null)
         main.post {
             if (closed || ClusterNavigationListener.source !== this || interest() !== token || deliveryRevision != delivery) return@post
-            val valid = if (reading != null) adapter.isCurrent(reading)
+            val valid = if (example != null) true else if (reading != null) adapter.isCurrent(reading)
                 else hint == null || (listener != null && listener === ClusterNavigationListener.connected)
             emit(if (!valid) null else if (hudPrefs.metaNaviStreetNames && revision == roadRevision) hint else hint?.copy(road = ""))
         }
@@ -217,5 +240,10 @@ internal class ClusterNavigationSource(
         if (ClusterNavigationListener.source === this) ClusterNavigationListener.source = null
         adapter.close()
         worker.shutdownNow()
+    }
+
+    private companion object {
+        const val SAMPLE_MS = 8_000L
+        val SAMPLE = ClusterNavigationHint(com.headswap.desk.aa.AaMeta.T_RIGHT, "", 200)
     }
 }

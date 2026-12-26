@@ -29,7 +29,7 @@ class DesktopRenderPolicyTest {
         try {
             for (mode in listOf(DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK)) {
                 for (dpi in listOf(96, 128, 160, 200, 320, 640)) {
-                    EmbeddedSessionRegistry.activate(owner, remote, 4, worker, mode, dpi, false)
+                    EmbeddedSessionRegistry.activate(owner, remote, 4, worker, mode, dpi)
                     val policy = EmbeddedSessionRegistry.renderConfig(4, mode == DesktopModePolicy.ANDROID_DESKTOP)
                     assertArrayEquals(intArrayOf(dpi, 0), policy)
                     // Android Desktop and DriveDeck code303 use this same geometry contract.

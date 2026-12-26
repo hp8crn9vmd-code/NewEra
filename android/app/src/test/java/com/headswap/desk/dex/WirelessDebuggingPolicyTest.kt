@@ -1,0 +1,84 @@
+package com.headswap.desk.dex
+
+import com.headswap.desk.dex.ActivationStepsPolicy.Facts
+import com.headswap.desk.dex.ActivationStepsPolicy.State
+import com.headswap.desk.dex.ActivationStepsPolicy.Step
+import com.headswap.desk.dex.PhoneGrantPolicy.Grant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WirelessDebuggingPolicyTest {
+    @Test fun aPhoneThatDoesNotReportDeveloperOptionsIsBelievedOtherwise() {
+        assertFalse(DeveloperOptionsPolicy.on(null, null, null, confirmed = false))
+        assertFalse(DeveloperOptionsPolicy.on("0", "0", "0", confirmed = false))
+        assertTrue(DeveloperOptionsPolicy.on("1", null, null, confirmed = false))
+        assertTrue(DeveloperOptionsPolicy.on(null, "1", null, confirmed = false))
+        assertTrue(DeveloperOptionsPolicy.on(null, null, "1", confirmed = false))
+        assertTrue(DeveloperOptionsPolicy.on(null, null, null, confirmed = true))
+    }
+
+    @Test fun theStepsFollowOneAnother() {
+        fun next(developer: Boolean, wifi: Boolean, debugging: Boolean, paired: Boolean) =
+            ActivationStepsPolicy.next(Facts(developer, wifi, debugging, paired))
+        assertEquals(Step.DEVELOPER_OPTIONS, next(false, false, false, false))
+        assertEquals(Step.WIFI, next(true, false, false, false))
+        assertEquals(Step.WIRELESS_DEBUGGING, next(true, true, false, false))
+        assertEquals(Step.CODE, next(true, true, true, false))
+        assertNull(next(true, true, true, true))
+    }
+
+    @Test fun onlyOneStepIsNow() {
+        val states = ActivationStepsPolicy.states(Facts(true, false, false, true))
+        assertEquals(listOf(State.DONE, State.NOW, State.LATER, State.DONE), Step.entries.map(states::get))
+    }
+
+    @Test fun runningDebuggingProvesWhatItNeeds() {
+        assertEquals(Step.CODE, ActivationStepsPolicy.next(Facts(developerOptions = false, wifi = false, debugging = true, paired = false)))
+    }
+
+    @Test fun withThePermissionOneTapIsEnough() {
+        val off = Facts(developerOptions = true, wifi = true, debugging = false, paired = true)
+        assertFalse(ActivationStepsPolicy.oneTap(off))
+        assertTrue(ActivationStepsPolicy.oneTap(off.copy(switchesItself = true)))
+        assertFalse(ActivationStepsPolicy.oneTap(off.copy(switchesItself = true, wifi = false)))
+        assertFalse(ActivationStepsPolicy.oneTap(off.copy(switchesItself = true, paired = false)))
+        assertEquals("NewEra turns it on", ActivationStepsPolicy.detail(Step.WIRELESS_DEBUGGING, State.DONE, off.copy(switchesItself = true)))
+    }
+
+    @Test fun onlyAndroidsOwnPagesStopAnActivationBeforeItBegins() {
+        assertEquals(Step.DEVELOPER_OPTIONS, ActivationStepsPolicy.blocker(Facts(false, true, false, false)))
+        assertEquals(Step.WIFI, ActivationStepsPolicy.blocker(Facts(true, false, false, true)))
+        assertNull(ActivationStepsPolicy.blocker(Facts(true, true, false, false)))
+        assertNull(ActivationStepsPolicy.blocker(Facts(true, true, true, false)))
+    }
+
+    /** The commands run with the rights of the ADB shell, so none may name another app or carry a shell character. */
+    @Test fun everyGrantNamesOnlyThisApp() {
+        val harmless = Regex("[A-Za-z0-9 ._+/-]+")
+        for (grant in Grant.entries) {
+            val commands = PhoneGrantPolicy.commands(grant, 1_010_234)
+            assertTrue(grant.name, commands.isNotEmpty())
+            for (command in commands) {
+                assertTrue(command, harmless.matches(command))
+                assertTrue(command, command.split(' ').any { it.removePrefix("+").substringBefore('/') == ManualAccessPolicy.PACKAGE })
+                assertTrue(command, command.startsWith("pm grant --user 10 ") || command.startsWith("cmd appops set --user 10 ") ||
+                    command.startsWith("cmd notification allow_listener ") && command.endsWith(" 10") || command.startsWith("cmd deviceidle whitelist +"))
+            }
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun aSystemUidIsRefused() { PhoneGrantPolicy.commands(Grant.BATTERY, 1000) }
+
+    @Test fun theLocalNetworkPermissionIsAskedOnlyWhereItExists() {
+        assertFalse(Grant.LOCAL_NETWORK in PhoneGrantPolicy.offered(36))
+        assertTrue(Grant.LOCAL_NETWORK in PhoneGrantPolicy.offered(37))
+    }
+
+    @Test fun whatIsAllowedIsSaidBefore() {
+        Grant.entries.forEach { assertTrue(it.name, it.title.isNotBlank() && it.reason.isNotBlank()) }
+        assertTrue("the changed limit of 7 days is part of the question", "7 days" in Grant.STAY_ACTIVATED.reason)
+    }
+}

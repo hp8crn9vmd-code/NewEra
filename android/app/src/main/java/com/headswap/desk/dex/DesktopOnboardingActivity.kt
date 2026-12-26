@@ -1,7 +1,6 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -12,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.CarLifeState
+import com.newera.launcher.ui.Sheet
 
 /** Resumable first-run setup. Android permissions are granted only through explicit system UI. */
 class DesktopOnboardingActivity : Activity() {
@@ -36,7 +36,7 @@ class DesktopOnboardingActivity : Activity() {
         saveProgress()
         ready = true
     }
-    override fun onResume() { super.onResume(); if (ready) { if (step == 2) openActivationStep() else render() } }
+    override fun onResume() { super.onResume(); RestrictedSettings.returned(this); if (ready) { if (step == 2) openActivationStep() else render() } }
     override fun onSaveInstanceState(outState: Bundle) { rememberScroll(); outState.putIntArray("positions", positions); outState.putInt("step", step); super.onSaveInstanceState(outState) }
 
     private fun render() {
@@ -94,7 +94,7 @@ class DesktopOnboardingActivity : Activity() {
     private fun applyProfile(mode: Int, entry: com.headswap.desk.component.DesktopComponentEntry?, media: Boolean) {
         if (DesktopBackendTransitionPolicy.requiresActivationEnd(DelegatedDesktopAccess.ownsActivation,
                 prefs.accessMode, prefs.accessModeFor(mode))) {
-            AlertDialog.Builder(this).setTitle("End the current activation first")
+            Sheet.Builder(this).setTitle("End the current activation first")
                 .setMessage("This car screen is activated in another way. End the current activation, then choose it again.")
                 .setPositiveButton("Open activation") { _, _ -> openActivation() }
                 .setNegativeButton("Cancel", null).show()
@@ -102,7 +102,7 @@ class DesktopOnboardingActivity : Activity() {
         }
         if (entry == null) DesktopComponents.clear(this)
         else if (!DesktopComponents.select(this, entry, media)) {
-            AlertDialog.Builder(this).setTitle("The app has changed")
+            Sheet.Builder(this).setTitle("The app has changed")
                 .setMessage("Choose the car screen again to check the installed app.")
                 .setPositiveButton("OK", null).show()
             return
@@ -155,7 +155,7 @@ class DesktopOnboardingActivity : Activity() {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")))) {
                 try { activity.startActivity(intent); return } catch (_: RuntimeException) { }
             }
-            AlertDialog.Builder(activity).setTitle("Background operation")
+            Sheet.Builder(activity).setTitle("Background operation")
                 .setMessage("Open phone Settings → Apps → NewEra → Battery and allow unrestricted usage.")
                 .setPositiveButton("Got it", null).show()
         }

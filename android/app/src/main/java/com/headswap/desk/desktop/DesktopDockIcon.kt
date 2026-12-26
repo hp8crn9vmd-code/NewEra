@@ -25,7 +25,7 @@ internal class DesktopDockIcon(context: Context) : ImageView(context) {
         symbol?.let {
             val picture = minOf(width - paddingLeft - paddingRight, height - paddingTop - paddingBottom)
             val size = (picture * .62f).toInt()
-            paint.color = 0x660a1016.toInt()
+            paint.color = 0x660a0b0d.toInt()
             val left = (width - picture) / 2f; val top = (height - picture) / 2f
             canvas.drawRoundRect(left, top, left + picture, top + picture, picture * .24f, picture * .24f, paint)
             it.setBounds((width - size) / 2, (height - size) / 2, (width + size) / 2, (height + size) / 2)

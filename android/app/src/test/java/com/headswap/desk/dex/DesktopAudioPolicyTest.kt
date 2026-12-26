@@ -13,6 +13,36 @@ class DesktopAudioPolicyTest {
         }
     }
 
+    @Test fun soundComesBackSoonAtFirstAndThenNeverGivesUp() {
+        val retry = DesktopAudioRetry()
+        assertTrue(retry.due(0))
+        var now = 5_000L
+        val pauses = (1..7).map {
+            retry.failed(now, ranMs = 0)
+            var pause = 0L
+            while (!retry.due(now + pause)) pause += 500
+            now += pause
+            pause
+        }
+        assertEquals(listOf(1_000L, 3_000L, 10_000L, 30_000L, 60_000L, 60_000L, 60_000L), pauses)
+        assertTrue(retry.stubborn)
+        retry.failed(now, ranMs = 600_000) // It had worked for minutes: a new fault, not the old one.
+        assertFalse(retry.stubborn)
+        assertTrue(retry.due(now + 1_000))
+        retry.failed(now, ranMs = 0)
+        retry.reset()
+        assertTrue(retry.due(now))
+    }
+
+    @Test fun theCarPlaysAppsButNeverCallsOrAlarms() {
+        val phoneOnly = listOf(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION, android.media.AudioAttributes.USAGE_ALARM,
+            android.media.AudioAttributes.USAGE_NOTIFICATION, android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
+            android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+        for (usage in phoneOnly) assertFalse(usage in RegisteredPlaybackMix.ALL_APPS)
+        assertTrue(android.media.AudioAttributes.USAGE_GAME in RegisteredPlaybackMix.ALL_APPS)
+        for (usage in RegisteredPlaybackMix.MUSIC_AND_PROMPTS) assertTrue(usage in RegisteredPlaybackMix.ALL_APPS)
+    }
+
     @Test fun permissionExpansionRequiresExactExplicitArgument() {
         assertTrue(DesktopAudioPolicy.requestFromArgument("true"))
         for (value in listOf(null, "", "false", "1", "TRUE", " true"))

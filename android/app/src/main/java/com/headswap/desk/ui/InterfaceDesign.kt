@@ -14,13 +14,13 @@ internal object InterfaceDesign {
     val MUTED = Palette.DARK.textMuted
     val ACCENT = Palette.DARK.accent
     // What a state means. These never decorate.
-    val SUCCESS = 0xff7ad6ae.toInt()
-    val WARNING = 0xfff4cb85.toInt()
-    val DANGER = 0xffffaba5.toInt()
-    val DANGER_FILL = 0xffa82c34.toInt()
+    val SUCCESS = Palette.SUCCESS
+    val WARNING = Palette.WARNING
+    val DANGER = Palette.DANGER
+    val DANGER_FILL = Palette.DANGER_FILL
     /** The corner of buttons and messages; cards are rounder. */
-    const val RADIUS_DP = 15
-    const val CARD_RADIUS_DP = 22
+    const val RADIUS_DP = 18
+    const val CARD_RADIUS_DP = 26
 
     /** The readable one of a dark and a white ink for a filled button. */
     fun foreground(fill: Int): Int =

@@ -158,8 +158,6 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
             check(!stopping.get()) { "Connection stopped" }
             val remote = checkNotNull(service) { "Shizuku service unavailable" }
             val prefs = DexPrefs(context)
-            val compactMapSymbols = prefs.compactMapSymbols
-            val correctionPackages = prefs.dpiCorrectionPackages
             val density = input.density
             desktopMode = prefs.desktopMode
             if (desktopMode == DesktopModePolicy.DRIVEDECK) {
@@ -190,8 +188,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
             synchronized(stateLock) {
                 check(!stopping.get() && retiringGeneration != generation) { "Session ended" }
                 DexState.displayId = id
-                EmbeddedSessionRegistry.activate(this, remote, id, this.input, desktopMode, density, compactMapSymbols,
-                    correctionPackages, shizuku = true)
+                EmbeddedSessionRegistry.activate(this, remote, id, this.input, desktopMode, density, prefs.appScales, shizuku = true)
             }
             status("Desktop ${input.width}×${input.height} ready, waiting for video…")
             AppLog.i("DESKTOP mode=$desktopMode Shizuku display=$id generation=$generation native=${input.width}x${input.height} density=$density preview=false singleEncode=true", false)

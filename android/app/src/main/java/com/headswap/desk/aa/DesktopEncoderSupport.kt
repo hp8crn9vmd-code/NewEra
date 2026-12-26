@@ -21,6 +21,10 @@ object DesktopEncoderSupport {
         encoderName(width, height, fps, DesktopVideoQuality.BITRATE_CEILING_BPS)
     }
 
+    /** For the choices of the user. A slow rate is enough to tell whether the phone knows this size at all. */
+    fun encodes(width: Int, height: Int): Boolean =
+        runCatching { encoderName(width, height, 15, PictureQuality.SMOOTH.mbps * 1_000_000) }.isSuccess
+
     internal fun encoderName(width: Int, height: Int, fps: Int, bitrate: Int): String = select(
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter {
             it.isEncoder && it.supportedTypes.any { type -> type.equals(MIME, ignoreCase = true) }

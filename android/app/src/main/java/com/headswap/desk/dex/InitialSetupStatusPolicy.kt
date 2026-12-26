@@ -18,10 +18,16 @@ internal object InitialSetupStatusPolicy {
     fun complete(missing: List<Item>): Boolean = missing.isEmpty()
 }
 
-/** Activation after a reboot or an update is offered once per boot and app version, never in a loop. */
+/** Activation after a reboot, an update or a loss is started once, never in a loop. A success allows the next time. */
 internal object AutoReactivationPolicy {
-    fun shouldStart(useWifiActivation: Boolean, pairedBefore: Boolean, setupCompleted: Boolean, accessReady: Boolean,
+    /** When NewEra opens. [reachable]: nothing has to be turned on by hand first. */
+    fun shouldStart(automatic: Boolean, reachable: Boolean, useWifiActivation: Boolean, pairedBefore: Boolean, setupCompleted: Boolean, accessReady: Boolean,
         activationRunning: Boolean, notificationsAllowed: Boolean, lastAttemptKey: String?, currentKey: String): Boolean =
-        useWifiActivation && pairedBefore && setupCompleted && !accessReady && !activationRunning &&
+        automatic && reachable && useWifiActivation && pairedBefore && setupCompleted && !accessReady && !activationRunning &&
             notificationsAllowed && lastAttemptKey != currentKey
+
+    /** After a restart or an update, without a page and without a question. */
+    fun unattended(mayTurnOnDebugging: Boolean, useWifiActivation: Boolean, pairedBefore: Boolean, setupCompleted: Boolean,
+        accessReady: Boolean, busy: Boolean): Boolean =
+        mayTurnOnDebugging && useWifiActivation && pairedBefore && setupCompleted && !accessReady && !busy
 }

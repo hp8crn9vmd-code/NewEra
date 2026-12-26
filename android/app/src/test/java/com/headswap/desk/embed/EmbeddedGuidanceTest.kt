@@ -47,7 +47,7 @@ class EmbeddedGuidanceTest {
         val maneuver = ShellManeuverSample.Card("ru.yandex.yandexnavi", "Right", "100", "m", "en")
         try {
             CarLifeState.running = true
-            EmbeddedSessionRegistry.activate(owner, remote, 32, calls, DesktopModePolicy.ANDROID_DESKTOP, 160, false)
+            EmbeddedSessionRegistry.activate(owner, remote, 32, calls, DesktopModePolicy.ANDROID_DESKTOP, 160)
             val handle = EmbeddedSessionRegistry.create(111, surface, binder, 32, 800, 480, 160,
                 ownDesktop = true, guidanceVisibility = visibility)
             EmbeddedSessionRegistry.launch(111, handle, maneuver.packageName, "ru.yandex.yandexnavi.MapActivity")
@@ -118,7 +118,7 @@ class EmbeddedGuidanceTest {
         } as IDexUserService
         try {
             CarLifeState.running = false
-            EmbeddedSessionRegistry.activate(owner, remote, 32, calls, DesktopModePolicy.SAMSUNG_DEX, 160, false, shizuku = true)
+            EmbeddedSessionRegistry.activate(owner, remote, 32, calls, DesktopModePolicy.SAMSUNG_DEX, 160, shizuku = true)
             assertEquals(emptyList<Int>(), EmbeddedSessionRegistry.guidanceDisplayIds())
             assertEquals(ShellManeuverSample.Unavailable, EmbeddedSessionRegistry.readShizukuGuidance(32))
             CarLifeState.running = true
@@ -133,7 +133,7 @@ class EmbeddedGuidanceTest {
             retireDuringRead = true
             assertEquals(ShellManeuverSample.Unavailable, EmbeddedSessionRegistry.readShizukuGuidance(32))
             assertEquals(3, reads)
-            EmbeddedSessionRegistry.activate(owner, remote, 32, calls, DesktopModePolicy.DRIVEDECK, 160, false)
+            EmbeddedSessionRegistry.activate(owner, remote, 32, calls, DesktopModePolicy.DRIVEDECK, 160)
             assertEquals(ShellManeuverSample.Unavailable, EmbeddedSessionRegistry.readShizukuGuidance(32))
             assertEquals(3, reads)
             assertEquals(ShellManeuverSample.Unavailable, EmbeddedSessionRegistry.readDelegatedGuidance(0) { error("display 0") })

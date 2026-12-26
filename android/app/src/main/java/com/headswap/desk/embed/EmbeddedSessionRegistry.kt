@@ -19,6 +19,7 @@ import com.headswap.desk.CarLifeState
 import com.headswap.desk.cluster.ShellManeuverSample
 import com.headswap.desk.cluster.YandexGuidanceCard
 import com.headswap.desk.aa.DesktopGeometryPolicy
+import com.headswap.desk.desktop.AppScale
 import com.headswap.desk.dex.DesktopModePolicy
 import com.headswap.desk.dex.FrontTask
 import com.headswap.desk.dex.EmbeddedDisplayPolicy
@@ -53,9 +54,10 @@ internal class GuidancePaneVisibility {
 /** Session authority stays in HeadSwap. Public handles are unrelated to Android display IDs. */
 internal object EmbeddedSessionRegistry {
     private class Parent(val owner: Any, val remote: IDexUserService, val displayId: Int, val calls: ExecutorService,
-        val mode: Int, val density: Int, val correctedPackages: Set<String>, val shizuku: Boolean,
+        val mode: Int, val density: Int, @Volatile var scales: Map<String, AppScale>, val shizuku: Boolean,
         val nativeLifetime: IBinder) {
-        fun bufferDensity(requested: Int): Int = if (correctedPackages.isNotEmpty()) requested else density
+        // Another publisher may ask for its own density only while an app has a size of its own.
+        fun bufferDensity(requested: Int): Int = if (scales.isNotEmpty()) requested else density
     }
     private class Lease(val handle: Int, val uid: Int, val parent: Parent, val token: IBinder, val fullscreen: Boolean,
         val guidanceVisibility: GuidancePaneVisibility?) {
@@ -74,14 +76,23 @@ internal object EmbeddedSessionRegistry {
     }
 
     fun activate(owner: Any, remote: IDexUserService, displayId: Int, calls: ExecutorService, mode: Int,
-        density: Int, compactMapSymbols: Boolean, correctionPackages: Set<String> = DesktopRenderPolicy.DEFAULT_PACKAGES,
-        shizuku: Boolean = false, nativeLifetime: IBinder = remote.asBinder()) = synchronized(lock) {
+        density: Int, scales: Map<String, AppScale> = emptyMap(), shizuku: Boolean = false, nativeLifetime: IBinder = remote.asBinder()) = synchronized(lock) {
         require(displayId > 0)
         DesktopGeometryPolicy.requireDensity(density)
         check(parent == null || parent?.owner === owner) { "The previous desktop is still active" }
-        val selected = if (compactMapSymbols) correctionPackages.toSet() else emptySet()
         check(nativeLifetime.isBinderAlive) { "The desktop provider has exited" }
-        parent = Parent(owner, remote, displayId, calls, mode, density, selected, shizuku, nativeLifetime)
+        parent = Parent(owner, remote, displayId, calls, mode, density, scales.toMap(), shizuku, nativeLifetime)
+    }
+
+    /** The user's new choice reaches a running car screen. An open app takes it the next time it is opened or resized. */
+    fun updateScales(scales: Map<String, AppScale>) = synchronized(lock) { parent?.let { it.scales = scales.toMap() }; Unit }
+
+    /** Buffer width, height and density of this app in a window of this size. */
+    fun renderGeometry(parentId: Int, ownDesktop: Boolean, packageName: String, width: Int, height: Int): IntArray = synchronized(lock) {
+        val active = checkNotNull(parent) { "The desktop isn't ready yet" }
+        EmbeddedGatewayPolicy.requireParent(active.mode, parentId, active.displayId, ownDesktop)
+        EmbeddedDisplayPolicy.requirePackage(packageName)
+        AppScale.geometry(active.scales[packageName], width, height, active.density)
     }
 
     /** In-process capability. A reused numeric display ID never authenticates a successor session. */
@@ -109,10 +120,10 @@ internal object EmbeddedSessionRegistry {
         val active = checkNotNull(parent) { "The desktop isn't ready yet" }
         EmbeddedGatewayPolicy.requireParent(active.mode, parentId, active.displayId, ownDesktop)
         // Older companions have one flag for both maps. Never turn on a package the user removed.
-        val corrected = if (packageName == null) active.correctedPackages.containsAll(DesktopRenderPolicy.DEFAULT_PACKAGES)
+        val corrected = if (packageName == null) DesktopRenderPolicy.DEFAULT_PACKAGES.all { active.scales[it] == AppScale.FINER }
             else {
                 EmbeddedDisplayPolicy.requirePackage(packageName)
-                packageName in active.correctedPackages
+                active.scales[packageName] == AppScale.FINER
             }
         intArrayOf(active.density, if (corrected) 1 else 0)
     }

@@ -33,7 +33,7 @@ class DesktopAudioCapture(context: Context) {
     private var usb = false
     private var canCaptureOutput: (() -> Boolean)? = null
     private var closed = false
-    private var failed = false
+    private val retry = DesktopAudioRetry()
     private var worker: Capture? = null
     private val sessions = DesktopAudioSessionGate()
     private var generation = 0L
@@ -54,10 +54,11 @@ class DesktopAudioCapture(context: Context) {
         check(Looper.myLooper() == Looper.getMainLooper())
         detach()
         generation = sessions.next()
+        DesktopAudioState.error = null
         core = value
         usb = isUsb
         canCaptureOutput = canCapture
-        failed = false
+        retry.reset()
         main.removeCallbacks(tick)
         tick.run()
     }
@@ -93,7 +94,7 @@ class DesktopAudioCapture(context: Context) {
             if (!outputFresh && worker?.cancelled?.compareAndSet(false, true) == true)
                 AppLog.i("DESKTOP AUDIO: USB write lease expired; releasing playback capture", false)
             worker?.cancelled?.set(true)
-            failed = false // a user setting/access/session transition allows a fresh attempt
+            retry.reset() // a user setting/access/session transition allows a fresh attempt
             DesktopAudioState.running = false
             DesktopAudioState.status = when {
                 !enabled -> "Audio on phone"
@@ -106,10 +107,9 @@ class DesktopAudioCapture(context: Context) {
                 !outputFresh -> "Audio paused: the head unit isn't accepting the stream"
                 else -> "Audio: connection closed"
             }
-        } else if (worker == null && !failed) {
+        } else if (worker == null && retry.due(SystemClock.elapsedRealtime())) {
             val capture = Capture(current, generation)
             worker = capture
-            DesktopAudioState.error = null
             DesktopAudioState.pcmBytes = 0
             DesktopAudioState.nonSilentBuffers = 0
             DesktopAudioState.status = "Audio: connecting…"
@@ -129,13 +129,16 @@ class DesktopAudioCapture(context: Context) {
     private fun runCapture(capture: Capture) {
         var mix: RegisteredPlaybackMix? = null
         var started = false
+        var startedAt = 0L
         var failure: Throwable? = null
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
             // AudioService propagates new delegated grants to its native permission cache asynchronously.
             for (attempt in 0..2) {
                 if (capture.cancelled.get()) return
-                try { mix = RegisteredPlaybackMix.open(context); break }
+                // The last attempt asks only for what every phone has given so far.
+                try { mix = RegisteredPlaybackMix.open(context,
+                    if (attempt == 2) RegisteredPlaybackMix.MUSIC_AND_PROMPTS else RegisteredPlaybackMix.ALL_APPS); break }
                 catch (error: Exception) { if (attempt == 2) throw error; Thread.sleep(150) }
             }
             val audio = checkNotNull(mix).record
@@ -143,14 +146,16 @@ class DesktopAudioCapture(context: Context) {
             audio.startRecording()
             check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android didn't start audio streaming" }
             started = true
+            startedAt = SystemClock.elapsedRealtime()
             sessions.runIfCurrent(capture.generation) {
                 if (!capture.cancelled.get()) capture.core.onAudioStart(DesktopAudioPolicy.MEDIA_CHANNEL)
             }
             main.post { if (worker === capture && !capture.cancelled.get()) {
                 DesktopAudioState.running = true
+                DesktopAudioState.error = null
                 DesktopAudioState.status = "Audio in the car · idle"
             } }
-            AppLog.i("DESKTOP AUDIO: registered AudioMix LOOP_BACK media/navigation/assistant; PCM 48000 Hz stereo16 started")
+            AppLog.i("DESKTOP AUDIO: registered AudioMix LOOP_BACK; PCM 48000 Hz stereo16 started")
             var nextReport = SystemClock.elapsedRealtime() + 10_000L
             var intervalPeak = 0
             var reportedSignal = false
@@ -209,14 +214,16 @@ class DesktopAudioCapture(context: Context) {
                 capture.core.onAudioStop(DesktopAudioPolicy.MEDIA_CHANNEL)
             } }
             val error = failure
+            val ranMs = if (started) SystemClock.elapsedRealtime() - startedAt else 0
             main.post {
                 if (worker === capture) {
                     worker = null
                     DesktopAudioState.running = false
                     if (error != null && core === capture.core && !capture.cancelled.get()) {
-                        failed = true
-                        DesktopAudioState.error = "${error.javaClass.simpleName}: ${error.message}"
-                        DesktopAudioState.status = "Android didn't open the audio for the car. Repeat activation with audio enabled and reconnect."
+                        retry.failed(SystemClock.elapsedRealtime(), ranMs)
+                        DesktopAudioState.error = if (retry.stubborn) "Android doesn't give the sound to the car. Activate NewEra again"
+                            else "The sound stopped. NewEra is starting it again"
+                        DesktopAudioState.status = "Audio: starting again…"
                     }
                 }
             }

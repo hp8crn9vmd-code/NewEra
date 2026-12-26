@@ -15,21 +15,25 @@ The pictures are drawn from the code of the app with example apps. They are not 
 
 ## One design language
 
-The launcher, the phone app and Android Desktop share one look: rounded cards on a deep blue ground, and light blue for what is active. It is the look of 0.0.43, made consistent. The gray design with lines and capitals of 0.0.44 and 0.0.45 was given up at the wish of the project owner.
+The launcher, the phone app and Android Desktop share one look, onyx and platinum: rounded cards on a nearly black ground without a tint, and a bright platinum for what is active or comes next. The project owner chose it from three drawn directions after 0.0.46. The shapes and the arrangement of 0.0.43 stayed; the deep blue ground and the light blue accent did not. The gray design with lines and capitals of 0.0.44 and 0.0.45 had been given up earlier.
 
 | Rule | Where it is kept |
 |---|---|
 | One palette for all three. The ground, two steps of surface, one outline | `Palette.DARK` in the launcher; `InterfaceDesign` and `NewEraPalette` take their colors from it; `PaletteTest` compares it with `colors.xml` |
 | Every word has a contrast of at least 4.5:1 on every surface, and at least 7:1 for names on the cards of the launcher | `PaletteTest`, `IconTintTest`, `InterfaceDesignTest` |
-| Light blue marks what is active or comes next. Green, yellow and red only say how something stands: done, needed, failed or ending | `InterfaceDesign`, `DesktopSetupViews.Tone` |
+| Platinum marks what is active or comes next, and is the only filled button of a page. Green, yellow and red only say how something stands: done, needed, failed or ending | `InterfaceDesign`, `DesktopSetupViews.Tone` |
 | Cards in the colors of the apps are equally dark, so that all six weigh the same | `IconTint.tone` works in OKLab, where equal lightness looks equal; `IconTintTest` |
-| One corner for cards (22 dp), another for buttons and messages (15 dp). No shadows, no lines around cards | `Ui`, `InterfaceDesign` |
+| Nothing is brown. A dark orange or yellow is brown to the eye, so the card of such an app takes the plain surface, and the plate behind a sign is always neutral | `IconTint.tone`, `IconTintTest.noCardIsBrown`, `DesktopSetupViews` |
+| Every list and question is drawn by NewEra: a sheet from the lower edge on a phone, a card in the middle on a wide screen. The dialogs of Android take the colors of the phone maker and of the wallpaper | `Sheet` in the launcher module, `SheetTest` |
+| One corner for cards (26 dp), another for buttons and messages (18 dp). No shadows, no lines around cards | `Ui`, `InterfaceDesign` |
 | App icons have the same outline and size everywhere | `UniformIcon` |
 | One font in two weights, Golos Text | `nl_text`, `Ui.font` |
 
 ## Phone app
 
 ![Home, settings and permissions](ui/phone.png)
+
+![Instrument cluster, updates and help](ui/phone-pages.png)
 
 **Strengths, kept and extended:** one main button per screen, a calm palette with checked contrast, targets of at least 48 dp, and a setup in three clear steps.
 
@@ -38,7 +42,7 @@ The launcher, the phone app and Android Desktop share one look: rounded cards on
 | The home screen said three different things at once: "Activation needed", "Stopped" and "Tap Connect to start", above a button that said "Activate NewEra" | One state, one sentence, one button. The rules are in `PhoneHomeStatusPolicy` and tested |
 | A technical line ("USB CarLife · …") and a list of what remained repeated the button | Removed |
 | A second large button for restricted settings competed with the first | A quiet notice that can be closed |
-| The car screen was hidden behind a plain list of names | A row with a small picture. The list shows a picture and one line for each choice |
+| The car screen was hidden behind a plain list of names | It is a large picture in the first card, between how things stand and the button that starts it. “Change” opens a list with a picture and one line for each choice |
 | Eight equal boxes in the settings. Their names were long and two had the same icon | Three groups (Setup, In the car, App) with short names. Each row says how it is set now |
 | Help stood behind small ⓘ buttons | The row or the choice explains itself. The ⓘ buttons are gone |
 | "Optional ·" on every line of the permissions | Two groups: Needed, and For more features |
@@ -48,9 +52,16 @@ The launcher, the phone app and Android Desktop share one look: rounded cards on
 | The settings of the launcher looked like another app, and a checklist repeated them | The same rows as everywhere else, under **Car screen → Arrange this screen** |
 | A screen reader heard the name of a switch, but not the line below it | It hears both |
 | Icons before the rows of the settings floated without a common edge | Each stands on a plate of the same size, so the names start on one line |
-| "Allow" and "Check" were words at the end of a row and did not look like something to tap | They look like small buttons. Yellow is needed, blue is a choice, a tick is done |
-| Headings of groups had the color of links and buttons | They are quiet. Blue is only what can be tapped or is active |
-| The dialogs for the PIN, the Wi-Fi network and the custom values each had their own fields and margins | One field, one margin, large enough for a finger |
+| "Allow" and "Check" were words at the end of a row and did not look like something to tap | They look like small buttons. Yellow is needed, platinum is a choice, a tick is done |
+| Headings of groups had the color of links and buttons | They are quiet. Platinum is only what can be tapped or is active |
+| The dialogs for the PIN, the Wi-Fi network and the custom values each had their own fields and margins | One field with a frame, one margin, large enough for a finger |
+| Lists looked brown on some phones. Dark orange was used in the picture of the launcher and behind warning signs, and the dialogs of Android have colors of their own | Clear colors, neutral plates and sheets of our own. What a phone maker had done to the old dialogs could not be checked here |
+| A switch looked different on each phone | NewEra draws it: green is on |
+| Resolution, scaling and quality were numbers: 128 DPI, 8 Mbps | Names that say what happens: Automatic, Smaller, Larger; Smooth, Balanced, Best. A value of one's own is still possible |
+| The page of the instrument cluster had two switches and did not say whether anything reaches the car | Its first card says what the car shows now or what is missing, and one button leads on. The rules are in `ClusterStatusPolicy` and tested |
+| Updates were one line that asked for a download without saying what for | The installed version, the time of the last check, what is new, and the progress of the download on one page |
+| Help was a button for the log | A quick check lists faults first and suggestions after them, each with a way to the fix (`HealthCheckPolicy`, tested). Eight answers to common questions follow |
+| The phone went dark only while NewEra was open | With the permission to display over other apps, the black page covers every app. It goes away for a call |
 
 ## NewEra Launcher
 
@@ -69,7 +80,7 @@ The launcher, the phone app and Android Desktop share one look: rounded cards on
 | Apps in the dock were missing from the Apps page | The page shows every app |
 | A tap on the page with all apps did nothing, and on its first opening icons could stand in the wrong place | The list receives the tap, and counts its columns before it draws. Tests touch every place through the window |
 | Buttons of 48 to 56 dp. At 128 DPI that is 38 to 45 pixels | 72 dp, and the whole launcher is drawn larger on screens with a low density |
-| Questions were gray boxes of Android | They look like the rest of the launcher |
+| Questions were gray boxes of Android | The same sheets as in the phone app |
 | Cards in the colors of the apps were of different brightness, and yellow or orange ones looked muddy | Every card is equally dark, and the color is quieter |
 | The bar was a box with its own gradient and corners at the edge of the screen | It stands on the ground of the page and ends where the cards end |
 | Icons had the shape that each app gave them | One outline and size, as in Android Desktop |
@@ -84,7 +95,7 @@ The launcher, the phone app and Android Desktop share one look: rounded cards on
 |---|---|
 | Suggested apps in the dock repeated apps of the page beside it | They appear only while an app is open, where they save a step |
 | An app could be left, but not closed | A cross above Home, only while an app is open, as in the launcher |
-| Gradients and blue tones of its own | The flat surfaces, colors, font and symbols of the launcher |
+| Gradients and blue tones of its own | The flat surfaces, colors, font and symbols of the launcher. The menu of the dock is a sheet that the knob can operate |
 
 ## Where a rule was not followed to the letter
 
@@ -95,5 +106,6 @@ The launcher, the phone app and Android Desktop share one look: rounded cards on
 
 - Nothing here has been seen on a real phone or in a car. The pictures and the tests run on a computer.
 - The device tests (`qa/FirstRunProbe`, `qa/DesktopSettingsProbe`) follow the new screens and compile. Their checks of names and layout were run on a computer, but the tests themselves need an emulator or a phone.
+- The black page over other apps, the sample turn, and the turns of Google Maps and Waze: the rules are tested and the windows were opened in a simulated Android, not on a phone.
 - Closing an app with the cross: the rules are tested, and the call and its permission were checked in the code of Android 15, but no app has been closed on a phone yet.
 - Reach, glare, reading distance and the knob of a real head unit need a test drive.

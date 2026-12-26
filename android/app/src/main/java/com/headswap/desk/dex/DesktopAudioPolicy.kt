@@ -18,6 +18,28 @@ object DesktopAudioPolicy {
         enabled && delegated && accessReady && permission && usb && carlifeStarted && routeAllowed
 }
 
+/** After a fault the sound comes back by itself: soon at first, then once a minute, for as long as the car is connected. */
+internal class DesktopAudioRetry {
+    private var faults = 0
+    private var next = 0L
+    /** Several faults in a row: waiting alone will hardly help. */
+    val stubborn: Boolean get() = faults >= 4
+
+    fun due(now: Long): Boolean = now >= next
+    /** [ranMs]: how long the sound had worked before the fault. */
+    fun failed(now: Long, ranMs: Long) {
+        if (ranMs >= STEADY_MS) faults = 0
+        next = now + PAUSES_MS[minOf(faults, PAUSES_MS.lastIndex)]
+        faults++
+    }
+    fun reset() { faults = 0; next = 0 }
+
+    private companion object {
+        const val STEADY_MS = 60_000L
+        val PAUSES_MS = longArrayOf(1_000, 3_000, 10_000, 30_000, 60_000)
+    }
+}
+
 /** Preserve incomplete PCM frames instead of truncating/offsetting stereo on a short read. */
 internal class DesktopPcmFrames {
     companion object {

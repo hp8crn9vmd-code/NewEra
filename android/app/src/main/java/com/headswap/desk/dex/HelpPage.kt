@@ -1,0 +1,93 @@
+package com.headswap.desk.dex
+
+import android.content.Context
+import android.view.View
+import android.widget.LinearLayout
+import com.headswap.desk.R
+import com.newera.launcher.ui.Sheet
+
+/** The help page: a check that finds what is wrong and leads to it, answers to the usual questions, and the log. */
+internal class HelpPage(
+    private val context: Context,
+    private val ui: DesktopSetupViews,
+    private val page: LinearLayout,
+    private val fix: (HealthCheckPolicy.Item) -> Unit,
+    private val open: (String) -> Unit,
+    setup: () -> Unit,
+    private val sendLog: () -> Unit,
+) {
+    private val status: DesktopSetupViews.Status
+    private val found: DesktopSetupViews.Card
+    private var shown: List<HealthCheckPolicy.Finding>? = null
+
+    init {
+        status = ui.status(ui.section(page))
+        found = ui.card(page)
+        val questions = ui.card(page, "Common questions").rows
+        for (answer in HelpAnswers.all) ui.navigation(questions, answer.question) { show(answer) }
+        val tools = ui.card(page, "Still not solved?").rows
+        ui.action(tools, "Send log", "Shares what happened with the person who helps you") { sendLog() }
+        ui.navigation(tools, "Run setup again", "Car screen, permissions and activation") { setup() }
+    }
+
+    /** Checks again only while the page is read, and once before, so that it never opens empty. */
+    fun render(check: () -> List<HealthCheckPolicy.Finding>) {
+        if (shown == null || page.visibility == View.VISIBLE) show(check())
+    }
+
+    private fun show(findings: List<HealthCheckPolicy.Finding>) {
+        if (findings == shown) return
+        shown = findings
+        val fault = findings.any { it.item.fault }
+        status.show(if (fault) R.drawable.ic_alert else R.drawable.ic_check,
+            if (fault) DesktopSetupViews.Tone.WARNING else DesktopSetupViews.Tone.SUCCESS,
+            HealthCheckPolicy.title(findings), HealthCheckPolicy.detail(findings))
+        found.rows.removeAllViews()
+        for (finding in findings) ui.notice(found.rows, if (finding.item.fault) R.drawable.ic_alert else R.drawable.ic_info,
+            if (finding.item.fault) DesktopSetupViews.Tone.WARNING else DesktopSetupViews.Tone.PROGRESS, null) { fix(finding.item) }.apply {
+            title(finding.title)
+            summary(finding.detail)
+        }
+        found.visible(findings.isNotEmpty())
+    }
+
+    private fun show(answer: HelpAnswers.Answer) {
+        val sheet = Sheet.Builder(context).setTitle(answer.question).setMessage(answer.text)
+        if (answer.page == HelpAnswers.LOG) sheet.setPositiveButton("Send log") { _, _ -> sendLog() }
+        else sheet.setPositiveButton("Open ${answer.pageTitle}") { _, _ -> open(answer.page) }
+        sheet.setNegativeButton("Close", null).show()
+    }
+}
+
+internal object HelpAnswers {
+    const val LOG = "log"
+
+    /** [page]: the settings page that solves it. */
+    data class Answer(val question: String, val text: String, val page: String, val pageTitle: String = "")
+
+    val all = listOf(
+        Answer("Nothing appears on the car screen",
+            "1. Use the car's USB port for phone projection and a cable that carries data.\n2. Unlock the phone and answer its question about USB.\n" +
+                "3. Open CarLife or CarLink on the car screen.\n4. Tap Disconnect in NewEra, then Connect.\n\nIf the car picture goes dark together with the phone, " +
+                "choose “${PhoneIdleMode.CURTAIN.label}” on the page Phone screen.", "phone-display", "Phone screen"),
+        Answer("An app doesn't open or stays black",
+            "Films and banking apps often protect their picture. Android then shows it only on the phone, and NewEra can't change that.\n\n" +
+                "If another app doesn't open, try it once in the car and send the log. It holds the name of the app and the reason.", LOG),
+        Answer("There is no sound in the car",
+            "Turn on “Play in the car” and activate NewEra once more: sound starts with the activation. Then turn up the volume of the car and of the phone.\n\n" +
+                "Calls stay on the phone.", "audio", "Sound"),
+        Answer("Text and buttons are too small or too large",
+            "Interface size changes everything on the car screen. App scaling changes a single app.", "video", "Picture"),
+        Answer("The picture stutters or isn't sharp",
+            "A resolution that matches the car screen looks sharpest. If the picture stutters, choose the video quality “${com.headswap.desk.aa.PictureQuality.SMOOTH.title}”.",
+            "video", "Picture"),
+        Answer("NewEra asks to be activated again",
+            "Android ends the activation at every restart. With “Stay activated” NewEra turns on Wireless debugging and activates itself again, without a new code. " +
+                "The phone has to be connected to Wi-Fi for that.", "activation", "Activation"),
+        Answer("Android says “Restricted setting”",
+            "Android holds some permissions back when an app was installed from a file. Tap the permission in NewEra: it opens the right page, and shows the way if Android refuses.",
+            "permissions", "Permissions"),
+        Answer("The instrument cluster shows no directions",
+            "Only some cars ask for directions, and only over CarLife. The page shows what is missing and can send a sample turn to the car.", "cluster", "Instrument cluster"),
+    )
+}

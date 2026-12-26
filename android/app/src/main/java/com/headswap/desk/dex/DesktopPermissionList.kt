@@ -2,17 +2,14 @@ package com.headswap.desk.dex
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
-import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.net.Uri
 import android.provider.Settings
 import android.widget.LinearLayout
-import com.headswap.desk.cluster.ClusterNavigationListener
 import com.headswap.desk.update.*
+import com.newera.launcher.ui.Sheet
 
 /** The wizard and Settings show the same grantable capabilities. Never request another package's grants. */
 internal class DesktopPermissionList(private val activity: Activity, private val ui: DesktopSetupViews) {
@@ -24,7 +21,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             try { activity.startActivity(intent); return } catch (_: android.content.ActivityNotFoundException) { }
             catch (_: SecurityException) { }
         }
-        AlertDialog.Builder(activity).setMessage("On this phone, open the relevant item manually in Android settings.")
+        Sheet.Builder(activity).setMessage("On this phone, open the relevant item manually in Android settings.")
             .setPositiveButton("Got it", null).show()
     }
     private fun row(parent: LinearLayout, name: String, granted: Boolean?, reason: String,
@@ -65,26 +62,30 @@ internal class DesktopPermissionList(private val activity: Activity, private val
     }
     /**
      * Ordered by what activation needs first: debugging, then [afterDebugging] (e.g. desktop access),
-     * notifications, restricted settings before the notification access they unlock, then the rest.
+     * notifications, then the rest. [RestrictedSettings] leads through what Android holds back.
      */
     fun headswap(parent: LinearLayout, includeOptional: Boolean = true, afterDebugging: ((LinearLayout) -> Unit)? = null) {
         val pkg = activity.packageName
         val debug = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         val wireless = PhonePairingService.wirelessDebuggingIntent()
-        val needed = ui.card(parent, "Needed", if (includeOptional) "" else "Everything else can be allowed later in Settings.").rows
-        val wifi = runCatching { Settings.Global.getString(activity.contentResolver, "adb_wifi_enabled") }.getOrNull()
-        row(needed, "Wireless debugging", when (wifi) { "1" -> true; "0" -> false; else -> null },
+        val needed = ui.card(parent, "Needed", if (includeOptional) "" else "Everything else can be allowed later, with one tap.").rows
+        // During the first setup the next page leads through this step by step.
+        if (includeOptional) row(needed, "Wireless debugging", WirelessDebugging.state(activity),
             "Activates NewEra on this phone with a 6-digit code",
             required = DexPrefs(activity).activationMethod == ActivationMethod.WIFI) {
-            settings(wireless, debug, Intent(Settings.ACTION_SETTINGS))
+            if (WirelessDebugging.developerOptions(activity)) settings(wireless, debug, Intent(Settings.ACTION_SETTINGS))
+            else ActivationHelp.developerOptions(activity) { settings(wireless, debug, Intent(Settings.ACTION_SETTINGS)) }
         }
-        val usb = DesktopUsbDebugging.state(activity)
-        row(needed, "USB debugging", when (usb) {
+        val usbRequired = DesktopUsbDebugging.required(activity)
+        fun usbDebugging(target: LinearLayout) = row(target, "USB debugging", when (DesktopUsbDebugging.state(activity)) {
             DesktopUsbDebuggingPolicy.State.ENABLED -> true
             DesktopUsbDebuggingPolicy.State.DISABLED -> false
             else -> null
-        }, "Activates from a computer and restores the car screen over the cable",
-            required = DesktopUsbDebugging.required(activity)) { settings(debug, Intent(Settings.ACTION_SETTINGS)) }
+        }, "Activates from a computer and restores the car screen over the cable", required = usbRequired) {
+            if (WirelessDebugging.developerOptions(activity)) settings(debug, Intent(Settings.ACTION_SETTINGS))
+            else ActivationHelp.developerOptions(activity) { settings(debug, Intent(Settings.ACTION_SETTINGS)) }
+        }
+        if (usbRequired) usbDebugging(needed)
         afterDebugging?.invoke(needed)
         val blocked = PhonePairingService.notificationBlock(activity, needsCode = true)
         row(needed, "NewEra notifications", blocked == null, when (blocked) {
@@ -101,28 +102,10 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             return
         }
         val more = ui.card(parent, "For more features").rows
-        val component = ComponentName(activity, ClusterNavigationListener::class.java)
-        val listenerGranted = activity.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
-        val openListener = {
-            settings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString()), Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-        val restricted = RestrictedSettings.status(activity)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) row(more, "Restricted settings", restricted,
-            "Android asks for this before notification access",
-            required = false) {
-            if (restricted == true) RestrictedSettings.openAppInfo(activity) else RestrictedSettings.guide(activity) { openListener() }
-        }
-        row(more, "Notification access", listenerGranted,
-            "Navigation prompts on the instrument cluster and HUD", required = false) {
-            if (!listenerGranted && restricted == false) RestrictedSettings.guide(activity) { openListener() } else openListener()
-        }
-        // Do not ask for overlay permission for the currently unavailable notification shade.
-        // Existing grants remain visible so users can review or revoke them.
-        if (Settings.canDrawOverlays(activity)) row(more, "Display over other apps", true,
-            "Not used any more. You can take it back", required = false) {
-            settings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri(pkg)), details(pkg))
-        }
+        fun held(access: RestrictedSettings.Access, reason: String) =
+            row(more, access.title, RestrictedSettings.granted(activity, access), reason, required = false) { RestrictedSettings.request(activity, access) }
+        held(RestrictedSettings.Access.NOTIFICATIONS, "Navigation prompts on the instrument cluster and HUD")
+        held(RestrictedSettings.Access.OVERLAY, "Darkens the phone over any app while the car shows NewEra")
         val battery = DesktopOnboardingActivity.batteryExempt(activity)
         row(more, "Unrestricted battery", battery, "Keeps the connection alive in the background", required = false) {
             if (battery) settings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details(pkg))
@@ -131,6 +114,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
         row(more, "Install updates", pm.canRequestPackageInstalls(), "Installs verified updates of NewEra", required = false) {
             settings(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri(pkg)), details(pkg))
         }
+        if (!usbRequired) usbDebugging(more)
         runtime(needed, more, pkg)
     }
     companion object {

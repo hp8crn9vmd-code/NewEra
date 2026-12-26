@@ -50,6 +50,30 @@ class DesktopVideoSelectionTest {
             assertThrows(IllegalArgumentException::class.java) { DesktopVideoSelection(DesktopResolution.CUSTOM, dpi, 1920, 1080) }
         }
     }
+    @Test fun relativeSizesStayWithinTheLimitsOnEveryScreen() {
+        for (size in InterfaceSize.entries) for (preset in DesktopResolution.entries) {
+            val selection = DesktopVideoSelection(preset, 0, size = size)
+            val mode = selection.resolve()
+            val automatic = DesktopGeometryPolicy.density(mode.outH)
+            val density = selection.densityFor(mode)
+            DesktopGeometryPolicy.requireDensity(density)
+            assertEquals("$size $preset", size.percent.compareTo(100), density.compareTo(automatic))
+            assertEquals(200, DesktopVideoSelection(preset, 200, size = size).densityFor(mode))
+        }
+    }
+    @Test fun onlySizesThatThePhoneEncodesAreOffered() {
+        val small = DesktopResolution.offered(DesktopResolution.AUTO) { w, _ -> w <= 1280 }
+        assertEquals(listOf(DesktopResolution.AUTO, DesktopResolution.R800_480, DesktopResolution.R1024_768,
+            DesktopResolution.R1280_720, DesktopResolution.CUSTOM), small)
+        // The choice in use never disappears from its own list, and an answerless phone hides nothing.
+        assertTrue(DesktopResolution.R1920_1080 in DesktopResolution.offered(DesktopResolution.R1920_1080) { w, _ -> w <= 1280 })
+        assertEquals(DesktopResolution.entries.toList(), DesktopResolution.offered(DesktopResolution.AUTO) { _, _ -> false })
+    }
+    @Test fun qualityHasANameOrItsNumber() {
+        assertEquals("Balanced", PictureQuality.label(8))
+        assertEquals("Up to 12 Mbps", PictureQuality.label(12))
+        assertEquals(PictureQuality.entries.sortedBy { it.mbps }, PictureQuality.entries.toList())
+    }
     @Test fun proportionalDpiAndBoundedParentPolicyDoNotAdoptLargeChildBuffers() {
         assertEquals(128, DesktopGeometryPolicy.density(720))
         assertEquals(137, DesktopGeometryPolicy.density(768))

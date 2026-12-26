@@ -3,7 +3,6 @@ package com.headswap.desk.dex
 import com.headswap.desk.link.ReceiverAudioCalibration
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -35,7 +34,10 @@ import com.headswap.desk.BuildConfig
 import com.headswap.desk.R
 import com.headswap.desk.BridgeService
 import com.headswap.desk.aa.AaPrefs
+import com.headswap.desk.aa.DesktopEncoderSupport
 import com.headswap.desk.aa.DesktopResolution
+import com.headswap.desk.aa.InterfaceSize
+import com.headswap.desk.aa.PictureQuality
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.OldData
 import com.headswap.desk.component.DesktopComponentEntry
@@ -54,6 +56,7 @@ import com.headswap.desk.link.carlink.HeadUnitPin
 import com.headswap.desk.link.carlink.NearbyHeadUnits
 import carlinkpro.sdk.WirelessTarget
 import com.headswap.desk.ui.LogShare
+import com.newera.launcher.ui.Sheet
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
@@ -69,9 +72,20 @@ open class DexSetupActivity : Activity() {
     private lateinit var statusLogButton: Button
     private lateinit var notices: DesktopSetupViews.Card
     private lateinit var setupNotice: DesktopSetupViews.Row
-    private lateinit var restrictedNotice: DesktopSetupViews.Row
+    private lateinit var grantsNotice: DesktopSetupViews.Row
+    private lateinit var promptsNotice: DesktopSetupViews.Row
+    private val grantSheet by lazy { GrantSheet(this, ui) { refreshGrants(); renderAccessControls() } }
+    /** Read when the page is entered and after a change: Android has to be asked for each of them. */
+    private var missingGrants: List<PhoneGrantPolicy.Grant> = emptyList()
+    private var grantsWerePossible = false
+    private lateinit var allowEverything: DesktopSetupViews.Card
+    private lateinit var allowEverythingRow: DesktopSetupViews.Row
+    private lateinit var keepCard: DesktopSetupViews.Card
+    private lateinit var keepChoice: DesktopSetupViews.Toggle
+    private lateinit var activationSteps: ActivationSteps
+    private lateinit var activationFailure: LinearLayout
+    private lateinit var newCodeButton: Button
     private lateinit var updateNotice: DesktopSetupViews.Row
-    private lateinit var updateRow: DesktopSetupViews.Row
     private lateinit var connectionCard: DesktopSetupViews.Card
     private lateinit var activationHowTo: DesktopSetupViews.Card
     private var finishShown: Boolean? = null
@@ -82,7 +96,7 @@ open class DexSetupActivity : Activity() {
 
     /** The PIN question, asked by itself when the head unit needs it. */
     private enum class PinFor { CABLE, WIRELESS }
-    private var pinDialog: android.app.AlertDialog? = null
+    private var pinDialog: Sheet? = null
     private var pinFor: PinFor? = null
     /** Answered with Cancel: not asked again until Connect or a new cable. */
     private var pinDeclined = false
@@ -118,6 +132,10 @@ open class DexSetupActivity : Activity() {
     private lateinit var phoneCurtainButton: Button
     private lateinit var idleModeChoice: DesktopSetupViews.Row
     private lateinit var idleTimeoutChoice: DesktopSetupViews.Row
+    private lateinit var overlayRow: DesktopSetupViews.Row
+    private lateinit var clusterPage: ClusterPage
+    private lateinit var updatesPage: UpdatesPage
+    private lateinit var helpPage: HelpPage
     private val phoneIdle by lazy {
         PhoneScreenIdleController(this,
             isEnabled = { when (prefs.phoneIdleMode) {
@@ -204,13 +222,11 @@ open class DexSetupActivity : Activity() {
     private lateinit var videoCard: DesktopSetupViews.Card
     private lateinit var usbAudioChoice: DesktopSetupViews.Toggle
     private lateinit var audioSyncRow: DesktopSetupViews.Row
+    private lateinit var equalizerRow: DesktopSetupViews.Row
     private lateinit var audioCard: DesktopSetupViews.Card
     private lateinit var panelControlChoice: DesktopSetupViews.Toggle
-    private lateinit var navigationChoice: DesktopSetupViews.Toggle
-    private lateinit var streetNamesChoice: DesktopSetupViews.Toggle
     private lateinit var phoneScreenCard: DesktopSetupViews.Card
     private lateinit var dpiAppsButton: DesktopSetupViews.Row
-    private val densityPresets = listOf(0, 128, 160, 200)
     private lateinit var code: EditText
     private lateinit var host: EditText
     private lateinit var pairPort: EditText
@@ -401,7 +417,8 @@ open class DexSetupActivity : Activity() {
         transitional = screenBusy || armed || deferredConnect || restartAt != 0L || workerBusy.get() ||
             permissionAction != null || shizukuPermissionToken != null || activationStopPending ||
             PhonePairingService.active || phoneLaunchCommitted ||
-            connectionButtonState == DesktopConnectionButtonPolicy.State.CONNECTING,
+            connectionButtonState == DesktopConnectionButtonPolicy.State.CONNECTING ||
+            com.headswap.desk.update.Updater.step != com.headswap.desk.update.Updater.Step.IDLE,
     )
 
     private val shizukuReceived = Shizuku.OnBinderReceivedListener {
@@ -548,13 +565,13 @@ open class DexSetupActivity : Activity() {
     override fun onResume() {
         super.onResume()
         selectedPanel = DesktopComponents.selected(this)
+        RestrictedSettings.returned(this)
+        refreshGrants()
         com.headswap.desk.update.Updater.maybeCheck(this)
         main.post { if (!isFinishing) maybeAutoReactivate() }
         if (wizardStep) wizardProfileAvailable = DesktopOnboardingActivity.profileAvailable(this, prefs)
-        refreshPermissionList()
         renderAccessControls()
-        navigationChoice.control.isChecked = clusterPrefs.metaNavi
-        streetNamesChoice.control.isChecked = clusterPrefs.metaNaviStreetNames
+        clusterPage.refreshChoices()
         phoneIdle.onStart()
         renderAutoConnect()
     }
@@ -638,12 +655,8 @@ open class DexSetupActivity : Activity() {
         methodCard = ui.card(activation)
         accessChoice = ui.choice(methodCard.rows, "Method") { chooseAccessMode() }
         phoneActivationSection = ui.group(activation)
-        activationHowTo = ui.card(phoneActivationSection, "How it works")
-        val steps = ui.column().apply { setPadding(dp(16), dp(8), dp(16), dp(12)) }
-        activationHowTo.rows.addView(steps, LinearLayout.LayoutParams(-1, -2))
-        ui.steps(steps, "Connect to Wi-Fi and tap Activate. Android opens Wireless debugging.",
-            "Turn it on. The first time, also tap “Pair device with pairing code”.",
-            "Enter the 6 digits in the NewEra notification.")
+        activationHowTo = ui.card(phoneActivationSection)
+        activationSteps = ActivationSteps(ui, activationHowTo.rows)
         phoneActivationHint = ui.text(phoneActivationSection, "", 14f).apply { setPadding(dp(4), dp(12), dp(4), 0) }
         phonePairSection = ui.section(phoneActivationSection, null).apply { visibility = View.GONE }
         ui.text(phonePairSection, "Keep Android's dialog with the code open. Answer in the NewEra notification, or type the code here in split screen.", 14f)
@@ -651,6 +664,12 @@ open class DexSetupActivity : Activity() {
         phoneActivationButton = ui.button(phoneActivationSection, "Activate", DesktopSetupViews.Emphasis.PRIMARY) {
             if (PhonePairingService.replyAttempt() != null) beginPhonePair() else beginPhoneActivation()
         }
+        activationFailure = ui.buttonRow(phoneActivationSection)
+        newCodeButton = ui.button(activationFailure, "Use a new code", DesktopSetupViews.Emphasis.SECONDARY) { startNotificationActivation(openSettings = true, forcePair = true) }
+        ui.inRow(newCodeButton, first = true)
+        ui.inRow(ui.button(activationFailure, "Send log", DesktopSetupViews.Emphasis.SECONDARY) { LogShare.shareLog(this) }, first = false)
+        keepCard = ui.card(phoneActivationSection)
+        keepChoice = ui.toggle(keepCard.rows, "Stay activated", WirelessDebugging.mayTurnOn(this)) { on -> if (!applyingAccessChoice) keepActivated(on) }
         cancelPhoneActivationButton = ui.button(phoneActivationSection, "Cancel activation", DesktopSetupViews.Emphasis.QUIET) {
             PhonePairingService.snapshot.attempt?.let { PhonePairingService.cancel(this, it) }
             renderAccessControls()
@@ -746,46 +765,52 @@ open class DexSetupActivity : Activity() {
 
         val connection = ui.section(home)
         homeStatus = ui.status(connection)
+        desktopChoice = ui.carScreen(connection) {
+            if (!accessChoiceLocked()) DesktopProfilePicker.show(this, ui, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
+        }
         connectButton = ui.button(connection, "Connect", DesktopSetupViews.Emphasis.PRIMARY) {
             // Honor the action the user saw, even if USB disconnected since the last refresh.
             when (homeAction) {
                 PhoneHomeActionPolicy.Action.DISCONNECT, PhoneHomeActionPolicy.Action.CANCEL -> stop()
                 PhoneHomeActionPolicy.Action.CONNECT -> beginConnect(explicit = true)
                 PhoneHomeActionPolicy.Action.FINISH_SETUP -> openRequiredSetup()
-                PhoneHomeActionPolicy.Action.ACTIVATE -> openActivationSetup()
+                // With nothing left to do by hand, one tap is enough.
+                PhoneHomeActionPolicy.Action.ACTIVATE -> if (prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
+                    ActivationStepsPolicy.oneTap(activationFacts())) beginPhoneActivation() else openActivationSetup()
                 PhoneHomeActionPolicy.Action.ACTIVATING -> Unit
             }
         }
         statusLogButton = ui.button(connection, "Send log", DesktopSetupViews.Emphasis.QUIET) { LogShare.shareLog(this) }.apply { visibility = View.GONE }
         phoneScreenButton = ui.button(connection, "Turn off phone screen") { togglePhoneScreen() }
-        phoneCurtainButton = ui.button(connection, "Dim phone screen") { phoneIdle.showNow(manualCurtain = true) }
+        phoneCurtainButton = ui.button(connection, "Dim phone screen") {
+            if (PhoneCurtain.current?.show(true) != true) phoneIdle.showNow(manualCurtain = true)
+        }
         phoneScreenHint = ui.text(connection, "", 13f)
 
         // One line each, and only while there is something to do. The next step itself is the button above.
         notices = ui.card(home)
         setupNotice = ui.notice(notices.rows, R.drawable.ic_alert, DesktopSetupViews.Tone.WARNING, null) { openRequiredSetup() }
-        restrictedNotice = ui.notice(notices.rows, R.drawable.ic_shield, DesktopSetupViews.Tone.WARNING,
-            { RestrictedSettings.hideCard(this); renderSetupStatus() }) { RestrictedSettings.guide(this) { openPermissionSettings() } }
-        restrictedNotice.title("Allow restricted settings")
-        restrictedNotice.summary("Android asks for this before navigation prompts can reach the instrument cluster")
+        grantsNotice = ui.notice(notices.rows, R.drawable.ic_shield, DesktopSetupViews.Tone.PROGRESS,
+            { prefs.grantsNoticeHidden = true; renderSetupStatus() }) { grantSheet.ask(missingGrants) }
+        promptsNotice = ui.notice(notices.rows, R.drawable.ic_gauge, DesktopSetupViews.Tone.PROGRESS,
+            { RestrictedSettings.hideNotice(this); renderSetupStatus() }) { RestrictedSettings.request(this, RestrictedSettings.Access.NOTIFICATIONS) }
+        promptsNotice.title("Navigation prompts in the car")
+        promptsNotice.summary("The instrument cluster needs notification access")
         updateNotice = ui.notice(notices.rows, R.drawable.ic_download, DesktopSetupViews.Tone.PROGRESS,
             { com.headswap.desk.update.Updater.banner(this)?.let { com.headswap.desk.update.Updater.dismiss(this, it.version) }; renderUpdateBanner() }) {
-            com.headswap.desk.update.Updater.start(this)
+            openPage("updates")
         }
-        updateNotice.summary("Tap to install")
+        updateNotice.summary("See what's new and install it")
 
-        carScreenCard = ui.card(home, "Car screen")
-        desktopChoice = ui.screenChoice(carScreenCard.rows) {
-            if (!accessChoiceLocked()) DesktopProfilePicker.show(this, ui, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
-        }
+        carScreenCard = ui.card(home)
         // The car screen follows these settings at once, so they stay available during a connection.
-        launcherSettingsButton = ui.navigation(carScreenCard.rows, "Arrange this screen", "The six cards and the colors") {
+        launcherSettingsButton = ui.navigation(carScreenCard.rows, "Arrange this screen", "The six cards and the colors", R.drawable.ic_palette) {
             startActivity(Intent(this, LauncherSettingsActivity::class.java))
         }
 
         connectionCard = ui.card(home, "Connection")
         val options = connectionCard.rows
-        connectionModeChoice = ui.choice(options, "Connect with") {
+        connectionModeChoice = ui.choice(options, "Connect with", R.drawable.ic_car) {
             if (!accessChoiceLocked()) {
                 val wireless = WirelessPrefs(this)
                 val choices = listOf(CarLifeConnectionMode.AUTO, CarLifeConnectionMode.USB, CarLifeConnectionMode.WIFI)
@@ -799,21 +824,21 @@ open class DexSetupActivity : Activity() {
                 }
             }
         }
-        wirelessSetupButton = ui.navigation(options, "Wireless head unit") {
+        wirelessSetupButton = ui.navigation(options, "Wireless head unit", icon = R.drawable.ic_wifi) {
             startActivity(Intent(this, WirelessSetupActivity::class.java))
         }
-        autoConnectRow = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb) { checked ->
+        autoConnectRow = ui.toggle(options, "Connect automatically", prefs.autoConnectUsb, icon = R.drawable.ic_plug) { checked ->
             if (!autoConnectReverting) applyAutoConnectSetting(checked)
         }
         // Only a head unit that asked for a PIN has something to forget.
-        forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time") { confirmForgetPairing() }
+        forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time", R.drawable.ic_close) { confirmForgetPairing() }
     }
 
     private fun confirmForgetPairing() {
-        android.app.AlertDialog.Builder(this).setTitle("Forget the paired head unit?")
+        Sheet.Builder(this).setTitle("Forget the paired head unit?")
             .setMessage("NewEra asks for the PIN on the car screen the next time.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Forget") { _, _ ->
+            .setDestructive().setPositiveButton("Forget") { _, _ ->
                 val app = applicationContext
                 Thread({ CarLinkPairing.forgetUsb(app) }, "carlink-forget").start()
                 forgetPairingButton.visible(false)
@@ -827,24 +852,50 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildAppSettings() {
-        val updates = settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh)
-        val update = ui.card(updates, footer = "Each update is checked before Android installs it: its checksum, its package and its signature.").rows
-        updateRow = ui.action(update, "Check for updates") {
-            if (com.headswap.desk.update.Updater.available(this) != null) com.headswap.desk.update.Updater.start(this)
-            else com.headswap.desk.update.Updater.check(this, manual = true)
+        updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh)) { renderAccessControls() }
+        helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_heart),
+            fix = ::fix, open = ::openPage, setup = {
+                prefs.initialSetupInProgress = false
+                setupResumeScheduled = false
+                startActivity(Intent(this, DesktopOnboardingActivity::class.java))
+            }, sendLog = { LogShare.shareLog(this) })
+    }
+
+    private fun openPage(id: String) {
+        openSettings(true)
+        settingsNavigator.open(id)
+        renderAccessControls()
+    }
+
+    private fun healthFacts() = HealthCheckPolicy.Facts(
+        activated = DesktopAccess.activationSetupComplete(this),
+        notifications = PhonePairingService.notificationBlock(this, needsCode = true) == null,
+        usbDebuggingMissing = DesktopUsbDebugging.required(this) && DesktopUsbDebugging.state(this) == DesktopUsbDebuggingPolicy.State.DISABLED,
+        wirelessNotSetUp = WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI && !WirelessCarLife.hasConfiguredCar(this),
+        wirelessPermissionMissing = WirelessPrefs(this).enabled && WirelessCarLife.hasConfiguredCar(this) && WirelessCarLife.missingPermissions(this).isNotEmpty(),
+        soundError = DesktopAudioState.error?.takeIf { prefs.useDelegated && prefs.usbPlaybackAudio },
+        soundNextTime = prefs.useDelegated && prefs.usbPlaybackAudio && !DesktopAudioAccess.hasPermission(this),
+        mayStayActivated = PhoneGrantPolicy.Grant.STAY_ACTIVATED in missingGrants,
+        directionsWithoutAccess = clusterPrefs.metaNavi && !hasNotificationAccess(),
+        darkWithoutOverlay = prefs.useDesktopService && prefs.desktopPanelControl && prefs.phoneScreenMode == PhoneIdleMode.CURTAIN && !Settings.canDrawOverlays(this),
+        unrestrictedBattery = DesktopOnboardingActivity.batteryExempt(this),
+        batterySaver = getSystemService(android.os.PowerManager::class.java).isPowerSaveMode,
+        update = com.headswap.desk.update.Updater.available(this)?.version)
+
+    private fun fix(item: HealthCheckPolicy.Item) {
+        when (item) {
+            HealthCheckPolicy.Item.ACTIVATION -> openPage("activation")
+            HealthCheckPolicy.Item.NOTIFICATIONS, HealthCheckPolicy.Item.USB_DEBUGGING -> openPage("permissions")
+            HealthCheckPolicy.Item.WIRELESS_SETUP, HealthCheckPolicy.Item.WIRELESS_PERMISSION -> startActivity(Intent(this, WirelessSetupActivity::class.java))
+            HealthCheckPolicy.Item.SOUND, HealthCheckPolicy.Item.SOUND_NEXT_TIME -> openPage("audio")
+            HealthCheckPolicy.Item.STAY_ACTIVATED -> grantSheet.ask(listOf(PhoneGrantPolicy.Grant.STAY_ACTIVATED))
+            HealthCheckPolicy.Item.DIRECTIONS -> openPage("cluster")
+            HealthCheckPolicy.Item.DARK_PHONE -> RestrictedSettings.request(this, RestrictedSettings.Access.OVERLAY)
+            HealthCheckPolicy.Item.BATTERY -> DesktopOnboardingActivity.requestBatteryExemption(this)
+            HealthCheckPolicy.Item.BATTERY_SAVER -> openNotificationSettings(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS), Settings.ACTION_SETTINGS,
+                "Turn off the battery saver in the settings of the phone.")
+            HealthCheckPolicy.Item.UPDATE -> openPage("updates")
         }
-        ui.toggle(update, "Check automatically", com.headswap.desk.update.UpdatePrefs(this).enabled, "When NewEra opens") { on ->
-            com.headswap.desk.update.UpdatePrefs(this).enabled = on
-            if (on) com.headswap.desk.update.Updater.maybeCheck(this)
-        }
-        val maintenance = settingsNavigator.subpage("maintenance", "Help", "Setup and logs", R.drawable.ic_report)
-        val help = ui.card(maintenance).rows
-        ui.navigation(help, "Run setup again", "Car screen, permissions and activation") {
-            prefs.initialSetupInProgress = false
-            setupResumeScheduled = false
-            startActivity(Intent(this, DesktopOnboardingActivity::class.java))
-        }
-        ui.action(help, "Send log", "Shares what happened with the person who helps you") { LogShare.shareLog(this) }
     }
 
     private fun buildDisplaySettings() {
@@ -853,12 +904,12 @@ open class DexSetupActivity : Activity() {
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {
             if (!accessChoiceLocked()) {
-                val values = DesktopResolution.entries
-                ui.choose("Resolution", values.map { when (it) {
-                    DesktopResolution.AUTO -> DesktopSetupViews.Option("Automatic", "The size the head unit asks for")
-                    DesktopResolution.CUSTOM -> DesktopSetupViews.Option("Other size…", if (prefs.desktopResolution == it) prefs.desktopResolutionLabel else "")
-                    else -> DesktopSetupViews.Option(it.title)
-                } }, values.indexOf(prefs.desktopResolution)) { index ->
+                val values = DesktopResolution.offered(prefs.desktopResolution, DesktopEncoderSupport::encodes)
+                ui.choose("Resolution", values.map {
+                    DesktopSetupViews.Option(it.title, if (it == DesktopResolution.CUSTOM && prefs.desktopResolution == it)
+                        prefs.desktopResolutionLabel else it.detail)
+                }, values.indexOf(prefs.desktopResolution),
+                    "A size that matches the car screen looks sharpest. The car stretches any other size.") { index ->
                     if (!accessChoiceLocked()) {
                         if (values[index] == DesktopResolution.CUSTOM) showCustomResolution()
                         else prefs.desktopResolution = values[index]
@@ -869,13 +920,14 @@ open class DexSetupActivity : Activity() {
         }
         densityChoice = ui.choice(rows, "Interface size") {
             if (!accessChoiceLocked()) {
-                val values = (densityPresets + prefs.desktopDensity).distinct()
-                ui.choose("Interface size", values.map {
-                    if (it == 0) DesktopSetupViews.Option("Automatic", "Follows the resolution") else DesktopSetupViews.Option("$it DPI")
-                } + DesktopSetupViews.Option("Other size…"), values.indexOf(prefs.desktopDensity),
-                    "A higher number makes everything on the car screen larger. The phone keeps its own size.") { index ->
+                val values = InterfaceSize.entries
+                val own = prefs.desktopDensity.takeIf { it > 0 }
+                ui.choose("Interface size", values.map { DesktopSetupViews.Option(it.title, it.detail) } +
+                    DesktopSetupViews.Option("Other size…", own?.let { "$it DPI" }.orEmpty()),
+                    if (own != null) values.size else values.indexOf(prefs.interfaceSize),
+                    "The size of text and buttons on the car screen. The phone keeps its own size.") { index ->
                     if (!accessChoiceLocked()) {
-                        if (index == values.size) showCustomDensity() else prefs.desktopDensity = values[index]
+                        if (index == values.size) showCustomDensity() else prefs.interfaceSize = values[index]
                     }
                     renderAccessControls()
                 }
@@ -883,18 +935,20 @@ open class DexSetupActivity : Activity() {
         }
         fpsChoice = ui.choice(rows, "Video quality") {
             if (!accessChoiceLocked()) {
-                val values = (listOf(1, 2, 4, 6, 8, 12, 16, 20) + prefs.desktopBitrateMbps).distinct().sorted()
-                ui.choose("Video quality", values.map { DesktopSetupViews.Option("$it Mbps", if (it == 8) "Recommended" else "") } +
-                    DesktopSetupViews.Option("Other value…"), values.indexOf(prefs.desktopBitrateMbps),
-                    "The upper limit. The frame rate adapts to the phone and the head unit.") { index ->
+                val values = PictureQuality.entries
+                val chosen = PictureQuality.of(prefs.desktopBitrateMbps)
+                ui.choose("Video quality", values.map { DesktopSetupViews.Option(it.title, it.detail) } +
+                    DesktopSetupViews.Option("Other value…", if (chosen == null) "${prefs.desktopBitrateMbps} Mbps" else ""),
+                    if (chosen == null) values.size else values.indexOf(chosen),
+                    "NewEra lowers it by itself while the connection is weak.") { index ->
                     if (!accessChoiceLocked()) {
-                        if (index == values.size) showCustomBitrate() else prefs.desktopBitrateMbps = values[index]
+                        if (index == values.size) showCustomBitrate() else prefs.desktopBitrateMbps = values[index].mbps
                     }
                     renderAccessControls()
                 }
             }
         }
-        dpiAppsButton = ui.navigation(rows, "App scaling", "For apps that look too large on the car screen") {
+        dpiAppsButton = ui.navigation(rows, "App scaling") {
             startActivity(Intent(this, DpiCorrectionActivity::class.java))
         }
     }
@@ -910,6 +964,7 @@ open class DexSetupActivity : Activity() {
         }
         autoMusicChoice = ui.toggle(audioCard.rows, "Resume music", prefs.autoMusicPlayback,
             "Continues what was playing once the car is connected") { prefs.autoMusicPlayback = it }
+        equalizerRow = ui.navigation(audioCard.rows, "Equalizer") { startActivity(Intent(this, EqualizerActivity::class.java)) }
         audioSyncRow = ui.choice(audioCard.rows, "Sound and picture in sync") { showReceiverAudioTiming() }
 
         val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device)
@@ -926,7 +981,8 @@ open class DexSetupActivity : Activity() {
             val modes = listOf(PhoneIdleMode.PANEL, PhoneIdleMode.CURTAIN)
             ui.choose("How to turn it off", listOf(
                 DesktopSetupViews.Option(PhoneIdleMode.PANEL.label, "The screen is really off"),
-                DesktopSetupViews.Option(PhoneIdleMode.CURTAIN.label, "A black page of NewEra, which has to stay open. Works on every phone")),
+                DesktopSetupViews.Option(PhoneIdleMode.CURTAIN.label, if (Settings.canDrawOverlays(this)) "A black page over every app. Works on every phone"
+                    else "A black page while NewEra is open. Works on every phone")),
                 modes.indexOf(prefs.phoneScreenMode)) { index ->
                 prefs.phoneScreenMode = modes[index]
                 phoneIdle.refresh()
@@ -944,28 +1000,22 @@ open class DexSetupActivity : Activity() {
                 renderPhoneScreenControl()
             }
         }
+        overlayRow = ui.navigation(phoneScreenCard.rows, "Allow over other apps", "Now it goes dark only while NewEra is open") {
+            RestrictedSettings.request(this, RestrictedSettings.Access.OVERLAY)
+        }
 
         val hud = settingsNavigator.subpage("cluster", "Instrument cluster", "", R.drawable.ic_gauge)
-        val prompts = ui.card(hud, footer = "Only cars whose instrument cluster or HUD asks for navigation show these. Allow notification access for NewEra, and notifications for your navigation app.").rows
-        navigationChoice = ui.toggle(prompts, "Navigation prompts", clusterPrefs.metaNavi, "The next turn and its distance") {
-            clusterPrefs.metaNavi = it
-            renderAccessControls()
-        }
-        streetNamesChoice = ui.toggle(prompts, "Street names", clusterPrefs.metaNaviStreetNames, "The street of the next turn. Experimental") {
-            clusterPrefs.metaNaviStreetNames = it
-        }
-        ui.navigation(prompts, "Notifications of your apps", "Opens Android's settings") {
-            openNotificationSettings(Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS),
-                Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS,
+        clusterPage = ClusterPage(this, ui, hud, clusterPrefs, ::hasNotificationAccess, notificationSettings = {
+            openNotificationSettings(Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS), Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS,
                 "Open app notification settings on the phone and allow notifications for your navigation app.")
-        }
+        }) { renderAccessControls() }
     }
 
     private fun idleLabel(timeout: PhoneIdleTimeout) = if (timeout == PhoneIdleTimeout.SYSTEM) timeout.label else "After ${timeout.label}"
 
     private fun showReceiverAudioTiming() {
         val selected = ReceiverAudioCalibration.selected(this)
-        val dialog = AlertDialog.Builder(this).setTitle("Sound and picture in sync")
+        val dialog = Sheet.Builder(this).setTitle("Sound and picture in sync")
         if (selected == null) {
             dialog.setMessage("This works automatically. After the first connection you can correct it here for your head unit.")
                 .setPositiveButton("OK", null).show()
@@ -980,7 +1030,7 @@ open class DexSetupActivity : Activity() {
         val alert = dialog.setMessage("${selected.name}\n\nIf the sound is still ahead of the picture, enter by how much: 0 to 2000 ms. 0 means automatic. It doesn't apply to Bluetooth.")
             .setView(ui.dialogColumn().apply { addView(input) }).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
         alert.setOnShowListener {
-            alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            alert.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
                 val ms = input.text.toString().toIntOrNull()
                 if (ms == null || ms !in 0..ReceiverAudioCalibration.MAX_MS) input.error = "Enter 0 to 2000 ms"
                 else { ReceiverAudioCalibration.set(this, selected, ms); alert.dismiss(); renderAccessControls() }
@@ -990,7 +1040,10 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildPermissionSettings() {
-        appPermissionList = ui.group(settingsNavigator.subpage("permissions", "Permissions", "", R.drawable.ic_shield))
+        val page = settingsNavigator.subpage("permissions", "Permissions", "", R.drawable.ic_shield)
+        allowEverything = ui.card(page)
+        allowEverythingRow = ui.action(allowEverything.rows, "Allow everything", icon = R.drawable.ic_shield) { grantSheet.ask(missingGrants) }
+        appPermissionList = ui.group(page)
         refreshPermissionList()
     }
 
@@ -1011,7 +1064,7 @@ open class DexSetupActivity : Activity() {
 
     private fun renderSettingsOverview() {
         if (!::settingsNavigator.isInitialized || settingsPage.visibility != View.VISIBLE) return
-        settingsNavigator.summary("cluster", if (clusterPrefs.metaNavi) "Navigation prompts on" else "Navigation prompts off")
+        settingsNavigator.summary("cluster", clusterPage.render())
         val listener = hasNotificationAccess()
         val battery = DesktopOnboardingActivity.batteryExempt(this)
         val notificationBlock = PhonePairingService.notificationBlock(this, needsCode = true)
@@ -1042,7 +1095,7 @@ open class DexSetupActivity : Activity() {
                 // The OEM may also expose a screen that only system apps can start.
             }
         }
-        android.app.AlertDialog.Builder(this).setTitle("Notification settings").setMessage(instructions)
+        Sheet.Builder(this).setTitle("Notification settings").setMessage(instructions)
             .setPositiveButton("Close", null).show()
     }
 
@@ -1098,7 +1151,7 @@ open class DexSetupActivity : Activity() {
                 if (accessChoiceLocked() || method == prefs.activationMethod) return@choose
                 val backend = method.backend(prefs.desktopMode)
                 if (backend == null) {
-                    AlertDialog.Builder(this).setTitle("Samsung DeX")
+                    Sheet.Builder(this).setTitle("Samsung DeX")
                         .setMessage("For this profile, use Shizuku or Wi-Fi pairing. Activation from a computer is available for Android Desktop and components.")
                         .setPositiveButton("Got it", null).show()
                     return@choose
@@ -1117,7 +1170,7 @@ open class DexSetupActivity : Activity() {
         if (requireBackendHandoff(prefs.accessModeFor(mode))) return
         if (entry == null) DesktopComponents.clear(this)
         else if (!DesktopComponents.select(this, entry, mediaAllowed)) {
-            AlertDialog.Builder(this).setTitle("Component changed")
+            Sheet.Builder(this).setTitle("Component changed")
                 .setMessage("Reopen the profile list and check the installed app's package and signature.")
                 .setPositiveButton("Got it", null).show()
             return
@@ -1138,7 +1191,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun showBackendHandoff(next: DesktopAccessMode) {
-        AlertDialog.Builder(this).setTitle("Switching to ${accessLabel(next)}")
+        Sheet.Builder(this).setTitle("Switching to ${accessLabel(next)}")
             .setMessage("First end the current activation. NewEra will close and release the desktop service. Then open the app and choose again.")
             .setPositiveButton("End access and close") { _, _ -> finishActivationForBackendChange() }
             .setNegativeButton("Cancel", null).show()
@@ -1147,6 +1200,7 @@ open class DexSetupActivity : Activity() {
     private fun finishActivationForBackendChange() {
         if (accessChoiceLocked() || !DelegatedDesktopAccess.ownsActivation) return
         if (DelegatedDesktopAccess.requestStop()) {
+            prefs.autoReactivationKey = Reactivation.occasion(this) // Ended on purpose: opening NewEra must not undo it.
             endingComputerAccess = true
             cancelContinuation()
             val recovery = if (IndependentRecoveryAccess.hasManagedState(this))
@@ -1171,10 +1225,10 @@ open class DexSetupActivity : Activity() {
             addView(width)
             addView(height)
         }
-        val dialog = android.app.AlertDialog.Builder(this).setTitle("Custom resolution")
+        val dialog = Sheet.Builder(this).setTitle("Custom resolution")
             .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
                 if (accessChoiceLocked()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
                 val w = width.text.toString().toIntOrNull()
                 val h = height.text.toString().toIntOrNull()
@@ -1198,10 +1252,10 @@ open class DexSetupActivity : Activity() {
             ui.text(this, "A whole number from 1 to 20 Mbps. The frame rate adjusts automatically. The actual bitrate may be lower depending on the head unit and connection.")
             addView(value)
         }
-        val dialog = AlertDialog.Builder(this).setTitle("Custom video bitrate")
+        val dialog = Sheet.Builder(this).setTitle("Custom video bitrate")
             .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
                 if (accessChoiceLocked()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
                 val mbps = value.text.toString().trim().toIntOrNull()
                 if (mbps == null || mbps !in 1..20) {
@@ -1221,10 +1275,10 @@ open class DexSetupActivity : Activity() {
             ui.text(this, "From 96 to 640 DPI. A higher number means a larger interface. This setting only affects the head unit desktop.")
             addView(value)
         }
-        val dialog = android.app.AlertDialog.Builder(this).setTitle("Custom interface size")
+        val dialog = Sheet.Builder(this).setTitle("Custom interface size")
             .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
                 if (accessChoiceLocked()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
                 val dpi = value.text.toString().toIntOrNull()
                 if (dpi == null || dpi !in 96..640) {
@@ -1354,8 +1408,13 @@ open class DexSetupActivity : Activity() {
             return
         }
         if (!canStartPhoneActivation()) return
+        when (activationBlocker()) {
+            ActivationStepsPolicy.Step.DEVELOPER_OPTIONS -> { ActivationHelp.developerOptions(this) { renderAccessControls(); beginPhoneActivation() }; return }
+            ActivationStepsPolicy.Step.WIFI -> { ActivationHelp.wifi(this); return }
+            else -> Unit
+        }
         if (DesktopUsbDebugging.confirmedMissing(this)) {
-            AlertDialog.Builder(this).setTitle("Turn on USB debugging")
+            Sheet.Builder(this).setTitle("Turn on USB debugging")
                 .setMessage(DesktopUsbDebugging.MISSING)
                 .setNegativeButton("Later", null)
                 .setPositiveButton("Open settings") { _, _ -> openDebugSettings() }.show()
@@ -1366,7 +1425,7 @@ open class DexSetupActivity : Activity() {
             return
         }
         if (independentRecoveryApplicable() && !prefs.independentRecoveryWithoutWifi) {
-            AlertDialog.Builder(this).setTitle("Automatic restoration")
+            Sheet.Builder(this).setTitle("Automatic restoration")
                 .setMessage("To restore after USB disconnects, NewEra will enable network ADB debugging for previously authorized keys. It is reachable over network interfaces, without TLS. This mode stays on until normal ADB mode is restored or the phone reboots.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Allow and activate") { _, _ ->
@@ -1378,14 +1437,42 @@ open class DexSetupActivity : Activity() {
         } else startNotificationActivation(openSettings = activationNeedsDebugSettings())
     }
 
-    /** Activation opens Wireless debugging when a code is needed or the switch is off; otherwise it runs silently. */
-    private fun activationNeedsDebugSettings(): Boolean =
-        !DesktopActivationCoordinator.isReady(this) && (!prefs.hasPaired || !PhonePairingService.wirelessDebuggingOn(this))
+    /** Activation opens Wireless debugging when a code is needed or nobody but the user can turn it on; otherwise it runs silently. */
+    private fun activationNeedsDebugSettings(): Boolean = !DesktopActivationCoordinator.isReady(this) &&
+        (!prefs.hasPaired || !PhonePairingService.wirelessDebuggingOn(this) && !WirelessDebugging.mayTurnOn(this))
+
+    private fun activationFacts() = ActivationStepsPolicy.Facts(WirelessDebugging.developerOptions(this), WirelessDebugging.onWifi(this),
+        WirelessDebugging.isOn(this), prefs.hasPaired, switchesItself = WirelessDebugging.mayTurnOn(this))
+
+    /** What has to be done in Android before an activation can begin; null while the present one still works. */
+    private fun activationBlocker(): ActivationStepsPolicy.Step? =
+        if (DelegatedDesktopAccess.isReady(this) || IndependentRecoveryAccess.recoveryEndpoint(this) != null) null
+        else ActivationStepsPolicy.blocker(activationFacts())
+
+    private fun grantsPossible(): Boolean = prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI && prefs.hasPaired &&
+        DelegatedDesktopAccess.isReady(this)
+
+    private fun refreshGrants() {
+        missingGrants = if (grantsPossible()) PhoneGrants.missing(this) else emptyList()
+        if (::allowEverything.isInitialized) {
+            allowEverything.visible(missingGrants.size > 1)
+            allowEverythingRow.summary("One tap for the ${missingGrants.size} that are missing")
+        }
+        refreshPermissionList()
+        renderSettingsOverview()
+    }
+
+    private fun keepActivated(on: Boolean) {
+        if (!on || WirelessDebugging.permitted(this)) {
+            runCatching { WirelessDebugging.keep(applicationContext, on) }.onFailure { AppLog.e("PHONE stay activated", it) }
+        } else grantSheet.ask(listOf(PhoneGrantPolicy.Grant.STAY_ACTIVATED))
+        renderAccessControls()
+    }
 
     private fun startNotificationActivation(openSettings: Boolean, allowWithoutNotification: Boolean = false,
-        requestNotificationPermission: Boolean = true) {
+        requestNotificationPermission: Boolean = true, forcePair: Boolean = false) {
         if (!canStartPhoneActivation()) return
-        if (DesktopActivationCoordinator.isReady(this)) {
+        if (!forcePair && DesktopActivationCoordinator.isReady(this)) {
             prepareAttempt(explicit = true)
             PhonePairingService.start(this, allowWithoutNotification = allowWithoutNotification)
             observePhoneActivation(force = true)
@@ -1393,20 +1480,20 @@ open class DexSetupActivity : Activity() {
         }
         if (!allowWithoutNotification && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             requestNotificationPermission) {
-            pairingPermissionAction = { startNotificationActivation(openSettings, requestNotificationPermission = false) }
+            pairingPermissionAction = { startNotificationActivation(openSettings, requestNotificationPermission = false, forcePair = forcePair) }
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_PAIRING_NOTIFICATIONS)
             return
         }
-        val block = PhonePairingService.notificationBlock(this, !prefs.hasPaired)
+        val block = PhonePairingService.notificationBlock(this, forcePair || !prefs.hasPaired)
         if (!allowWithoutNotification && block != null) {
-            showPairingNotificationBlocked(block, openSettings)
+            showPairingNotificationBlocked(block, openSettings, forcePair)
             return
         }
         withNetworkPermission {
             if (!visible || !canStartPhoneActivation()) return@withNetworkPermission
             prepareAttempt(explicit = true)
-            if (PhonePairingService.start(this, allowWithoutNotification = allowWithoutNotification) == null) {
-                PhonePairingService.notificationBlock(this, !prefs.hasPaired)?.let { showPairingNotificationBlocked(it, openSettings) }
+            if (PhonePairingService.start(this, forcePair, allowWithoutNotification) == null) {
+                PhonePairingService.notificationBlock(this, forcePair || !prefs.hasPaired)?.let { showPairingNotificationBlocked(it, openSettings, forcePair) }
                 return@withNetworkPermission
             }
             showState("Activation on the phone", if (openSettings)
@@ -1416,20 +1503,20 @@ open class DexSetupActivity : Activity() {
         }
     }
 
-    private fun showPairingNotificationBlocked(block: PairingNotificationBlock, openSettings: Boolean = !prefs.hasPaired) {
+    private fun showPairingNotificationBlocked(block: PairingNotificationBlock, openSettings: Boolean, forcePair: Boolean) {
         val reason = when (block) {
             PairingNotificationBlock.APP -> "NewEra notifications are turned off."
             PairingNotificationBlock.CODE_CHANNEL -> "The “Pairing code entry” channel is turned off."
             PairingNotificationBlock.PROGRESS_CHANNEL -> "The “NewEra activation” channel is turned off."
         }
-        AlertDialog.Builder(this).setTitle("Pairing code entry")
+        Sheet.Builder(this).setTitle("Pairing code entry")
             .setMessage("$reason Turn on notifications or continue by entering the code in the app. It's the same activation.")
             .setPositiveButton("Notification settings") { _, _ ->
                 runCatching { startActivity(PhonePairingService.notificationSettings(this, block)) }
                     .onFailure { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
             }
             .setNegativeButton("Enter in app") { _, _ ->
-                startNotificationActivation(openSettings, allowWithoutNotification = true)
+                startNotificationActivation(openSettings, allowWithoutNotification = true, forcePair = forcePair)
             }.show()
     }
 
@@ -1487,7 +1574,7 @@ open class DexSetupActivity : Activity() {
 
     private fun confirmRestoreDebugMode() {
         if (accessChoiceLocked() || !DesktopActivationUiPolicy.showRepair(IndependentRecoveryAccess.snapshot(this).kind)) return
-        AlertDialog.Builder(this).setTitle("Restore normal ADB mode?")
+        Sheet.Builder(this).setTitle("Restore normal ADB mode?")
             .setMessage("The additional network ADB mode used by NewEra will be turned off. Debugging connections, including those from a computer and other apps, may be interrupted. Android's “Wireless debugging” setting will be kept. The desktop may require reactivation over Wi-Fi.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Restore normal mode") { _, _ -> restoreDebugMode() }.show()
@@ -1698,12 +1785,14 @@ open class DexSetupActivity : Activity() {
         DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "A new feature needs more access. End the present access below, then activate again."
         DesktopActivationUiPolicy.State.DESKTOP_UNAVAILABLE -> "The access is there, but the car screen is not. Connect again, and activate again if that doesn't help."
         DesktopActivationUiPolicy.State.CONNECTED, DesktopActivationUiPolicy.State.READY, DesktopActivationUiPolicy.State.ACCESS_ACTIVE ->
-            listOf("Lasts until the phone restarts or NewEra is updated.", recoveryExplanation(status)).filter(String::isNotBlank).joinToString(" ")
+            listOf(if (WirelessDebugging.mayTurnOn(this)) "" else "Lasts until the phone restarts or NewEra is updated.", recoveryExplanation(status)).filter(String::isNotBlank).joinToString(" ")
         DesktopActivationUiPolicy.State.FAILED -> PhonePairingService.snapshot.message
         DesktopActivationUiPolicy.State.USB_DEBUGGING_REQUIRED -> DesktopUsbDebugging.MISSING
     }
 
     private fun renderAccessControls() {
+        val possible = grantsPossible()
+        if (possible != grantsWerePossible) { grantsWerePossible = possible; refreshGrants() }
         val desktop = prefs.useDesktopService
         val enabled = !accessChoiceLocked()
         renderSetupStatus()
@@ -1712,6 +1801,7 @@ open class DexSetupActivity : Activity() {
         val activationReady = DesktopAccess.activationSetupComplete(this)
         val activationUi = activationUiStatus(activationReady)
         val activationInProgress = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
+        allowEverythingRow.enabled = enabled
         if (settingsShown) renderActivationPage(activationUi, activationInProgress)
         val wirelessPrefs = WirelessPrefs(this)
         val wirelessSelected = wirelessPrefs.enabled
@@ -1731,7 +1821,7 @@ open class DexSetupActivity : Activity() {
         val panel = selectedPanel?.takeIf { prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP }
         desktopChoice.show(desktopProfileName, DesktopProfilePicker.detail(prefs.desktopMode, panel), DesktopProfilePicker.art(prefs.desktopMode, panel))
         desktopChoice.row.enabled = enabled
-        launcherSettingsButton.visible(panel?.builtIn == true)
+        carScreenCard.visible(panel?.builtIn == true)
         if (settingsShown) renderSettingsControls(desktop, enabled, activationInProgress)
         renderAutoConnect()
         renderConnectionControl()
@@ -1768,7 +1858,16 @@ open class DexSetupActivity : Activity() {
 
     /** The setup steps that are left, and what Android still blocks. Nothing is shown when nothing is left. */
     private fun renderSetupStatus() {
-        restrictedNotice.visible(!wizardStep && !BridgeService.alive && !DexState.running && RestrictedSettings.blocking(this))
+        val quiet = !wizardStep && !accessChoiceLocked()
+        val offerAll = quiet && missingGrants.isNotEmpty() && !prefs.grantsNoticeHidden
+        grantsNotice.visible(offerAll)
+        if (offerAll) {
+            val stay = PhoneGrantPolicy.Grant.STAY_ACTIVATED in missingGrants
+            grantsNotice.title(if (stay) "Stay activated after a restart" else "Allow the rest")
+            grantsNotice.summary(if (missingGrants.size == 1) missingGrants.single().title else "One tap for all ${missingGrants.size} permissions")
+        }
+        promptsNotice.visible(!offerAll && quiet && prefs.initialSetupCompleted && RestrictedSettingsPolicy.notice(clusterPrefs.metaNavi,
+            hasNotificationAccess(), RestrictedSettings.noticeHidden(this)))
         setupRemaining = !wizardStep && !completeInitialSetupIfReady()
         // While activation is missing, the button above leads through setup and this line would repeat it.
         val beside = setupRemaining && !accessChoiceLocked() && DesktopAccess.activationSetupComplete(this)
@@ -1780,14 +1879,12 @@ open class DexSetupActivity : Activity() {
         }
     }
 
-    /**
-     * After a reboot or an app update Wi-Fi activation is lost. Start the saved-pairing check once,
-     * so the persistent notification guides the user to Wireless debugging (and a code only if needed).
-     */
+    /** A restart, an update or a loss ends the activation. Opening NewEra brings it back if nothing has to be turned on by hand. */
     private fun maybeAutoReactivate() {
-        if (wizardStep || !visible || !prefs.autoConnectUsb) return
-        val key = "boot${runCatching { Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT) }.getOrDefault(0)}-v${BuildConfig.VERSION_CODE}"
-        val start = AutoReactivationPolicy.shouldStart(
+        if (wizardStep || !visible) return
+        val key = Reactivation.occasion(this)
+        val start = AutoReactivationPolicy.shouldStart(automatic = prefs.keepActivated || prefs.autoConnectUsb,
+            reachable = WirelessDebugging.isOn(this) || WirelessDebugging.mayTurnOn(this) && WirelessDebugging.onWifi(this),
             useWifiActivation = prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI,
             pairedBefore = prefs.hasPaired, setupCompleted = prefs.initialSetupCompleted,
             accessReady = DesktopAccess.isReady(this), activationRunning = PhonePairingService.active || phoneLaunchCommitted,
@@ -1796,7 +1893,7 @@ open class DexSetupActivity : Activity() {
             lastAttemptKey = prefs.autoReactivationKey, currentKey = key)
         if (!start || !canStartPhoneActivation()) return
         prefs.autoReactivationKey = key
-        AppLog.i("Auto reactivation after reboot/update ($key)")
+        AppLog.i("Reactivation when NewEra opened ($key)")
         startNotificationActivation(openSettings = false)
     }
 
@@ -1808,16 +1905,9 @@ open class DexSetupActivity : Activity() {
         notices.visible((0 until notices.rows.childCount).any { notices.rows.getChildAt(it).visibility == View.VISIBLE })
         if (!settingsShown) return
         val available = com.headswap.desk.update.Updater.available(this)
-        val checking = com.headswap.desk.update.Updater.step == com.headswap.desk.update.Updater.Step.CHECKING
-        val state = when {
-            checking -> "Checking…"
-            available != null -> "Version ${available.version} is available"
-            else -> "Version ${BuildConfig.VERSION_NAME}"
-        }
-        settingsNavigator.summary("updates", state)
-        updateRow.title(if (available != null) "Install version ${available.version}" else "Check for updates")
-        updateRow.summary(if (checking) "Checking…" else "Version ${BuildConfig.VERSION_NAME} is installed")
-        updateRow.enabled = !checking
+        settingsNavigator.summary("updates", if (available != null) "Version ${available.version} is available" else "Version ${BuildConfig.VERSION_NAME}")
+        updatesPage.render(locked = accessChoiceLocked())
+        helpPage.render { HealthCheckPolicy.check(healthFacts()) }
     }
 
     private fun renderActivationPage(activationUi: DesktopActivationUiPolicy.Status, activationInProgress: Boolean) {
@@ -1851,11 +1941,11 @@ open class DexSetupActivity : Activity() {
         dpiAppsButton.enabled = desktop
         resolutionChoice.summary(when {
             !desktop -> "1280 × 720"
-            prefs.desktopResolution == DesktopResolution.AUTO -> "Automatic"
             else -> prefs.desktopResolutionLabel
         })
-        densityChoice.summary(if (prefs.desktopDensity == 0) "Automatic" else "${prefs.desktopDensity} DPI")
-        fpsChoice.summary(if (desktop) "Up to ${prefs.desktopBitrateMbps} Mbps" else "Set by Samsung DeX")
+        densityChoice.summary(prefs.interfaceSizeLabel)
+        fpsChoice.summary(if (desktop) PictureQuality.label(prefs.desktopBitrateMbps) else "Set by Samsung DeX")
+        dpiAppsButton.summary(prefs.appScales.size.let { if (it == 0) "A size of its own for single apps" else if (it == 1) "1 app" else "$it apps" })
         videoCard.footer(note.ifEmpty { if (desktop) "Changes apply from the next connection."
             else "Samsung DeX over Wi-Fi debugging has a fixed size. With Shizuku you can choose it." })
 
@@ -1870,9 +1960,11 @@ open class DexSetupActivity : Activity() {
             !prefs.usbPlaybackAudio -> "Off: sound stays on the phone, for example on the car's Bluetooth"
             DesktopAudioState.error != null -> DesktopAudioState.error.orEmpty()
             !DesktopAudioAccess.hasPermission(this) -> "Starts after the next activation"
-            else -> "Music and prompts go to the car together with the picture"
+            else -> "The sound of all apps goes to the car together with the picture. Calls stay on the phone"
         })
         autoMusicChoice.setEnabled(prefs.useDelegated)
+        equalizerRow.enabled = prefs.useDelegated && prefs.usbPlaybackAudio
+        equalizerRow.summary(EqualizerActivity.title(clusterPrefs.eqPreset))
         audioSyncRow.summary(ReceiverAudioCalibration.selected(this)?.ms?.takeIf { it > 0 }?.let { "Sound $it ms later" } ?: "Automatic")
         audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing in the car changes with the next activation." else "" })
 
@@ -1880,6 +1972,7 @@ open class DexSetupActivity : Activity() {
         val controlled = desktop && prefs.desktopPanelControl
         idleModeChoice.visible(controlled)
         idleTimeoutChoice.visible(controlled)
+        overlayRow.visible(controlled && prefs.phoneScreenMode == PhoneIdleMode.CURTAIN && !Settings.canDrawOverlays(this))
         phoneScreenCard.footer(when {
             DexState.phoneScreenError != null -> DexState.phoneScreenError.orEmpty()
             !desktop -> "Not available with Samsung DeX over Wi-Fi debugging. Use Shizuku or another car screen."
@@ -1890,7 +1983,8 @@ open class DexSetupActivity : Activity() {
             else -> note
         })
         settingsNavigator.summary("video", if (!desktop) "Set by Samsung DeX" else
-            (if (prefs.desktopResolution == DesktopResolution.AUTO) "Automatic size" else prefs.desktopResolutionLabel) + " · up to ${prefs.desktopBitrateMbps} Mbps")
+            (if (prefs.desktopResolution == DesktopResolution.AUTO) "Automatic size" else prefs.desktopResolutionLabel) + " · " +
+                PictureQuality.of(prefs.desktopBitrateMbps).let { it?.title?.lowercase()?.plus(" quality") ?: "up to ${prefs.desktopBitrateMbps} Mbps" })
         settingsNavigator.summary("audio", if (prefs.useDelegated && prefs.usbPlaybackAudio) "In the car" else "On the phone")
         settingsNavigator.summary("phone-display", if (!controlled) "Stays on while connected"
             else if (prefs.phoneTimerEnabled) "Turns off while connected" else "Turned off by hand")
@@ -1926,7 +2020,13 @@ open class DexSetupActivity : Activity() {
         phonePairCode.isEnabled = phoneReplyAttempt != null
         val baseReady = DelegatedDesktopAccess.isReady(this)
         val attempt = PhonePairingService.snapshot
+        val idle = !activationStopPending && !PhonePairingService.active && !phoneLaunchCommitted
+        val facts = activationFacts()
+        val blocker = if (idle) activationBlocker() else null
+        activationSteps.show(facts)
         phoneActivationButton.updateText(when {
+            blocker == ActivationStepsPolicy.Step.DEVELOPER_OPTIONS -> "Turn on Developer options"
+            blocker == ActivationStepsPolicy.Step.WIFI -> "Connect to Wi-Fi"
             phoneReplyAttempt != null -> "Confirm code"
             activationStopPending || PhonePairingService.active || phoneLaunchCommitted -> "Activating…"
             DesktopUsbDebugging.confirmedMissing(this) -> "Open debugging settings"
@@ -1936,7 +2036,15 @@ open class DexSetupActivity : Activity() {
         phoneActivationButton.isEnabled = phoneReplyAttempt != null || canRetryFailedProjection() ||
             (!activationStopPending && !PhonePairingService.active && !phoneLaunchCommitted &&
             !screenBusy && !workerBusy.get() && permissionAction == null && !BridgeService.alive && !DexState.running)
-        activationHowTo.visible(desktopWifi && !baseReady && phoneReplyAttempt == null)
+        activationHowTo.visible(desktopWifi && !baseReady)
+        val failed = idle && !baseReady && attempt.phase == PhonePairingService.Phase.FAILED
+        activationFailure.visibility = if (failed) View.VISIBLE else View.GONE
+        newCodeButton.visibility = if (prefs.hasPaired && blocker == null) View.VISIBLE else View.GONE
+        keepCard.visible(!wizardStep && prefs.hasPaired && (baseReady || prefs.keepActivated))
+        applyingAccessChoice = true
+        try { keepChoice.control.isChecked = WirelessDebugging.mayTurnOn(this) } finally { applyingAccessChoice = false }
+        keepChoice.summary("After a restart NewEra turns on Wireless debugging and activates itself, as soon as there is Wi-Fi")
+        keepChoice.setEnabled(idle && !accessChoiceLocked())
         cancelPhoneActivationButton.visibility = if (PhonePairingService.active && attempt.phase != PhonePairingService.Phase.DISPATCHED) View.VISIBLE else View.GONE
         phoneActivationHint.updateText(when {
             // The page heading already shows the live activation message; never repeat it here.
@@ -1946,8 +2054,7 @@ open class DexSetupActivity : Activity() {
             canRetryFailedProjection() -> "Activating again ends the failed connection and checks the car screen."
             BridgeService.alive || DexState.running -> "Disconnect before you activate again."
             baseReady -> "There is no need to activate again while it is active."
-            prefs.hasPaired -> "This phone is already paired. A new code is only needed if Android forgot it."
-            else -> "The code is needed once. After that a tap is enough."
+            else -> ""
         })
         val hintVisibility = if (phoneActivationHint.text.isEmpty()) View.GONE else View.VISIBLE
         if (phoneActivationHint.visibility != hintVisibility) phoneActivationHint.visibility = hintVisibility
@@ -2033,7 +2140,7 @@ open class DexSetupActivity : Activity() {
         val action = if (DexState.phoneScreenOff) BridgeService.ACTION_PHONE_SCREEN_ON else BridgeService.ACTION_PHONE_SCREEN_OFF
         try { startService(Intent(this, BridgeService::class.java).setAction(action)) }
         catch (_: Exception) {
-            android.app.AlertDialog.Builder(this)
+            Sheet.Builder(this)
                 .setMessage("Couldn't change the phone screen state. Try again after the desktop connects.")
                 .setPositiveButton("Got it", null).show()
         }

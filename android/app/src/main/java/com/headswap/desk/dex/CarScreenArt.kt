@@ -81,6 +81,6 @@ internal class CarScreenArt(val kind: Kind) : Drawable() {
         val PANEL = InterfaceDesign.SURFACE_RAISED
         val RAISED = InterfaceDesign.OUTLINE
         val LINE = InterfaceDesign.MUTED
-        val APPS = intArrayOf(0xff66b58f.toInt(), 0xff6f9fd8.toInt(), 0xffe0a85e.toInt(), 0xffd97f7a.toInt(), 0xff9a86d6.toInt(), 0xff5fb3bd.toInt())
+        val APPS = intArrayOf(0xff4fd39a.toInt(), 0xff5b9dff.toInt(), 0xffffbe55.toInt(), 0xffff7d8a.toInt(), 0xffa58bff.toInt(), 0xff4cc9d9.toInt())
     }
 }

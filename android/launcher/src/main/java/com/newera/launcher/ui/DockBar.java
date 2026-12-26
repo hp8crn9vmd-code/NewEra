@@ -16,7 +16,6 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -170,29 +169,25 @@ public final class DockBar extends LinearLayout {
     }
 
     private void openMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(getContext(), anchor);
-        var menu = popup.getMenu();
-        if (notificationsAvailable) {
-            String label = getContext().getString(R.string.nl_dock_notifications);
-            menu.add(0, 1, 0, notificationCount > 0 ? label + " (" + notificationCount + ")" : label);
-        }
-        if (edgeAvailable) menu.add(0, 2, 1, R.string.nl_dock_placement);
-        if (catalogAvailable) menu.add(0, 3, 2, R.string.nl_catalog_workspace).setCheckable(true).setChecked(catalogActive);
+        java.util.List<Sheet.Item> items = new java.util.ArrayList<>();
+        java.util.List<Runnable> run = new java.util.ArrayList<>();
+        if (notificationsAvailable) add(items, run, R.string.nl_dock_notifications,
+                notificationCount > 0 ? String.valueOf(notificationCount) : "", actions::notifications);
+        if (edgeAvailable) add(items, run, R.string.nl_dock_placement, "", actions::chooseDockEdge);
+        if (catalogAvailable) add(items, run, R.string.nl_catalog_workspace,
+                getContext().getString(catalogActive ? R.string.nl_on : R.string.nl_off), actions::toggleCatalog);
         if (workspacesAvailable) {
-            menu.add(0, 4, 3, R.string.nl_dock_workspaces);
-            menu.add(0, 5, 4, R.string.nl_dock_workspace_save);
+            add(items, run, R.string.nl_dock_workspaces, "", actions::chooseWorkspace);
+            add(items, run, R.string.nl_dock_workspace_save, "", actions::saveWorkspace);
         }
-        popup.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 1: actions.notifications(); return true;
-                case 2: actions.chooseDockEdge(); return true;
-                case 3: actions.toggleCatalog(); return true;
-                case 4: actions.chooseWorkspace(); return true;
-                case 5: actions.saveWorkspace(); return true;
-                default: return false;
-            }
-        });
-        popup.show();
+        new Sheet.Builder(getContext()).setTitle(R.string.nl_dock_more)
+                .setItems(items, (sheet, index) -> run.get(index).run())
+                .setNegativeButton(R.string.nl_action_cancel, null).show();
+    }
+
+    private void add(java.util.List<Sheet.Item> items, java.util.List<Runnable> run, int title, String detail, Runnable action) {
+        items.add(new Sheet.Item(getContext().getString(title), detail));
+        run.add(action);
     }
 
     private ImageButton control(int icon, int label, OnClickListener click) {

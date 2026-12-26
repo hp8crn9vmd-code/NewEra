@@ -1,5 +1,6 @@
 package com.headswap.desk.embed
 
+import com.headswap.desk.desktop.AppScale
 import com.headswap.desk.dex.DesktopModePolicy
 import com.headswap.desk.dex.IDexUserService
 import android.os.IBinder
@@ -11,6 +12,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DesktopRenderConfigTest {
+    private val maps = DesktopRenderPolicy.DEFAULT_PACKAGES.associateWith { AppScale.FINER }
+
     private fun liveService(): IDexUserService = object : IDexUserService.Default() {
         private val lifetime = Proxy.newProxyInstance(IBinder::class.java.classLoader,
             arrayOf(IBinder::class.java)) { _, method, _ ->
@@ -27,7 +30,7 @@ class DesktopRenderConfigTest {
         val worker = Executors.newSingleThreadExecutor()
         val remote = liveService()
         try {
-            EmbeddedSessionRegistry.activate(owner, remote, 4, worker, DesktopModePolicy.DRIVEDECK, 200, false)
+            EmbeddedSessionRegistry.activate(owner, remote, 4, worker, DesktopModePolicy.DRIVEDECK, 200)
             EmbeddedSessionRegistry.renderConfig(4, false)[0] = 320
             assertArrayEquals(intArrayOf(200, 0), EmbeddedSessionRegistry.renderConfig(4, false))
             assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderConfig(0, false) }
@@ -35,7 +38,7 @@ class DesktopRenderConfigTest {
             EmbeddedSessionRegistry.deactivate(owner)
             assertThrows(IllegalStateException::class.java) { EmbeddedSessionRegistry.renderConfig(4, false) }
 
-            EmbeddedSessionRegistry.activate(owner, remote, 7, worker, DesktopModePolicy.ANDROID_DESKTOP, 96, true)
+            EmbeddedSessionRegistry.activate(owner, remote, 7, worker, DesktopModePolicy.ANDROID_DESKTOP, 96, maps)
             assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderConfig(4, true) }
             assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderConfig(7, false) }
             assertArrayEquals(intArrayOf(96, 1), EmbeddedSessionRegistry.renderConfig(7, true))
@@ -51,7 +54,7 @@ class DesktopRenderConfigTest {
             for (mode in listOf(DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK)) {
                 for (compact in listOf(true, false)) {
                     val owner = Any()
-                    EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, mode, 160, compact)
+                    EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, mode, 160, if (compact) maps else emptyMap())
                     try {
                         val config = EmbeddedSessionRegistry.renderConfig(42, ownDesktop = mode == DesktopModePolicy.ANDROID_DESKTOP)
                         for (pkg in listOf("ru.yandex.yandexmaps", "ru.yandex.yandexnavi", "example.music")) {
@@ -72,10 +75,10 @@ class DesktopRenderConfigTest {
             for (mode in listOf(DesktopModePolicy.DRIVEDECK, DesktopModePolicy.ANDROID_DESKTOP)) {
                 val owner = Any()
                 val own = mode == DesktopModePolicy.ANDROID_DESKTOP
-                val selected = mutableSetOf("ru.yandex.yandexnavi", "example.music")
-                EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, mode, 160, true, selected)
+                val selected = mutableMapOf("ru.yandex.yandexnavi" to AppScale.FINER, "example.music" to AppScale.FINER)
+                EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, mode, 160, selected)
                 try {
-                    selected.clear() // Edits belong to the next connection.
+                    selected.clear() // Only updateScales changes a running session.
                     fun render(pkg: String): IntArray {
                         val cfg = EmbeddedSessionRegistry.renderConfig(42, own, pkg)
                         return DesktopRenderPolicy.geometry(600, 480, cfg[0], cfg[1] == 1)
@@ -94,18 +97,36 @@ class DesktopRenderConfigTest {
         } finally { worker.shutdownNow() }
     }
 
-    @Test fun emptyOrDisabledSelectionDoesNotApplyCorrection() {
+    @Test fun anotherSizeIsNotTheCorrectionOfAnOlderCompanion() {
         val worker = Executors.newSingleThreadExecutor()
         try {
-            for ((enabled, selected) in listOf(true to emptySet<String>(), false to DesktopRenderPolicy.DEFAULT_PACKAGES)) {
+            for (scales in listOf(emptyMap(), mapOf("ru.yandex.yandexmaps" to AppScale.LARGER, "example.music" to AppScale.SMALL))) {
                 val owner = Any()
-                EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker,
-                    DesktopModePolicy.DRIVEDECK, 128, enabled, selected)
+                EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, DesktopModePolicy.DRIVEDECK, 128, scales)
                 try {
                     for (pkg in listOf(null, "ru.yandex.yandexmaps", "example.music"))
                         assertArrayEquals(intArrayOf(128, 0), EmbeddedSessionRegistry.renderConfig(42, false, pkg))
                 } finally { EmbeddedSessionRegistry.deactivate(owner) }
             }
         } finally { worker.shutdownNow() }
+    }
+
+    @Test fun aNewSizeReachesTheRunningCarScreen() {
+        val worker = Executors.newSingleThreadExecutor()
+        val owner = Any()
+        fun size(pkg: String) = EmbeddedSessionRegistry.renderGeometry(42, true, pkg, 1000, 700)
+        try {
+            EmbeddedSessionRegistry.updateScales(mapOf("example.music" to AppScale.LARGEST)) // Nothing is running yet.
+            EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, DesktopModePolicy.ANDROID_DESKTOP, 128)
+            assertArrayEquals(intArrayOf(1000, 700, 128), size("example.music"))
+            EmbeddedSessionRegistry.updateScales(mapOf("example.music" to AppScale.SMALL))
+            assertArrayEquals(intArrayOf(1429, 1000, 128), size("example.music"))
+            assertArrayEquals(intArrayOf(1000, 700, 128), size("example.other"))
+            assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderGeometry(41, true, "example.music", 10, 10) }
+            assertThrows(IllegalArgumentException::class.java) { size("invalid/name") }
+        } finally {
+            EmbeddedSessionRegistry.deactivate(owner)
+            worker.shutdownNow()
+        }
     }
 }
