@@ -24,10 +24,10 @@ internal object PhoneHomeStatusPolicy {
      * session, so a deliberate stop never reads as an error.
      */
     fun view(action: Action, failed: Boolean, stopped: Boolean, message: Message?, missing: List<Item>,
-        mode: CarLifeConnectionMode, automatic: Boolean, offer: String? = null): View = when {
+        mode: CarLifeConnectionMode, automatic: Boolean): View = when {
         action == Action.DISCONNECT -> View(Kind.CONNECTED, "Connected", message?.detail.orEmpty())
         // Older than any failure of a connection: trying again could not help.
-        action == Action.ADD_TIME -> View(Kind.TIME, "No drive time left", offer ?: "A new connection needs some.")
+        action == Action.ADD_TIME -> View(Kind.TIME, "Waiting for drive time", "Add some below to connect.")
         failed && !stopped -> of(Kind.PROBLEM, message) ?: View(Kind.PROBLEM, "Couldn't connect", "Tap Connect to try again.")
         action == Action.CANCEL -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Connecting…", "")
         action == Action.ACTIVATING -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Activating…", "")
@@ -55,5 +55,16 @@ internal object PhoneHomeStatusPolicy {
         CarLifeConnectionMode.AUTO ->
             if (automatic) "Plug the phone into the car, or tap Connect for Wi-Fi."
             else "Tap Connect. The cable is used when it is plugged in, otherwise Wi-Fi."
+    }
+}
+
+/** At most one line stands below the cards of the home page: a page full of requests is not read. The next one follows. */
+internal object PhoneHomeNoticePolicy {
+    enum class Notice { SETUP, UPDATE, GRANTS }
+    fun shown(setupLeft: Boolean, updateReady: Boolean, grantsLeft: Boolean): Notice? = when {
+        setupLeft -> Notice.SETUP
+        updateReady -> Notice.UPDATE
+        grantsLeft -> Notice.GRANTS
+        else -> null
     }
 }

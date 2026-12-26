@@ -77,7 +77,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var notices: DesktopSetupViews.Card
     private lateinit var setupNotice: DesktopSetupViews.Row
     private lateinit var grantsNotice: DesktopSetupViews.Row
-    private lateinit var promptsNotice: DesktopSetupViews.Row
+    private lateinit var settingsButton: android.widget.ImageButton
     private val settingsTrip by lazy { SettingsTrip(this, ::activationFacts) { renderAccessControls(); beginPhoneActivation() } }
     /** Asked once per visit; after a refusal the code can be typed in the app. */
     private var notificationsAsked = false
@@ -384,6 +384,8 @@ open class DexSetupActivity : Activity() {
                     }
                     BridgeService.alive -> showState("Starting $desktopName…", "Waiting for the head unit.", busy = true)
                 }
+                // The service has ended and will not come back by itself. What it said stays, but nothing is connecting any more.
+                if (!BridgeService.alive && !CarLifeState.running && now - bridgeStartedAt > 40_000) monitorBridge = false
             }
             // This only checks USB, never ADB. The USB gate deduplicates permission dialogs/starts.
             if (armed && !screenBusy && !CarLifeState.running && !monitorBridge && now - lastUsbScanAt >= 1_500) {
@@ -662,6 +664,7 @@ open class DexSetupActivity : Activity() {
         val activation = settingsNavigator.subpage("activation", "Activation", "", R.drawable.ic_power)
         buildPermissionSettings()
         settingsNavigator.section("In the car")
+        buildConnectionSettings()
         buildCarScreenSettings()
         buildDisplaySettings()
         buildOutputSettings()
@@ -781,17 +784,20 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildHome(home: LinearLayout) {
-        ui.iconButton(ui.brandHeader(home, "NewEra"), R.drawable.ic_settings, "Settings") { openSettings(true) }
+        settingsButton = ui.iconButton(ui.brandHeader(home, "NewEra"), R.drawable.ic_settings, "Settings") {
+            RestrictedSettings.hideNotice(this) // Its list says what is missing, so the dot has done its work.
+            openSettings(true)
+        }
 
+        // First what can be done now, then how long it may go on. How to connect is chosen once, so it is in Settings.
         val connection = ui.section(home)
-        val gauge = ui.group(connection)
         homeStatus = ui.status(connection)
         connectButton = ui.button(connection, "Connect", DesktopSetupViews.Emphasis.PRIMARY) {
             // Honor the action the user saw, even if USB disconnected since the last refresh.
             when (homeAction) {
                 PhoneHomeActionPolicy.Action.DISCONNECT, PhoneHomeActionPolicy.Action.CANCEL -> stop()
                 PhoneHomeActionPolicy.Action.CONNECT -> beginConnect(explicit = true)
-                PhoneHomeActionPolicy.Action.ADD_TIME -> { reservePanel?.act(); requestRender() }
+                PhoneHomeActionPolicy.Action.ADD_TIME -> Unit // The card of the drive time has the button.
                 PhoneHomeActionPolicy.Action.FINISH_SETUP -> openRequiredSetup()
                 // With nothing left to do by hand, one tap is enough.
                 PhoneHomeActionPolicy.Action.ACTIVATE -> if (prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
@@ -799,7 +805,6 @@ open class DexSetupActivity : Activity() {
                 PhoneHomeActionPolicy.Action.ACTIVATING -> Unit
             }
         }
-        val offer = ui.group(connection)
         statusLogButton = ui.button(connection, "Send log", DesktopSetupViews.Emphasis.QUIET) { LogShare.shareLog(this) }.apply { visibility = View.GONE }
         phoneScreenButton = ui.button(connection, "Turn off phone screen") { togglePhoneScreen() }
         phoneCurtainButton = ui.button(connection, "Dim phone screen") {
@@ -807,31 +812,33 @@ open class DexSetupActivity : Activity() {
         }
         phoneScreenHint = ui.text(connection, "", 13f)
 
-        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, gauge, offer,
+        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, home,
             parked = {
                 homePage.visibility == View.VISIBLE && !setupRemaining && !CarLifeState.running && !DexState.running && !BridgeService.alive &&
                     !PhonePairingService.active && !phoneLaunchCommitted && !monitorBridge
             },
-            mainButton = { homeAction == PhoneHomeActionPolicy.Action.ADD_TIME },
+            needed = { homeAction == PhoneHomeActionPolicy.Action.ADD_TIME },
             timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() },
             explain = { openPage("reserve") })
 
-        // One line each, and only while there is something to do. The next step itself is the button above.
+        // One line, and only while there is something to do that no button above does.
         notices = ui.card(home)
         setupNotice = ui.notice(notices.rows, R.drawable.ic_alert, DesktopSetupViews.Tone.WARNING, null) { openRequiredSetup() }
         grantsNotice = ui.notice(notices.rows, R.drawable.ic_shield, DesktopSetupViews.Tone.PROGRESS,
             { prefs.grantsNoticeHidden = true; renderSetupStatus() }) { grantSheet.ask(missingGrants) }
-        promptsNotice = ui.notice(notices.rows, R.drawable.ic_gauge, DesktopSetupViews.Tone.PROGRESS,
-            { RestrictedSettings.hideNotice(this); renderSetupStatus() }) { RestrictedSettings.request(this, RestrictedSettings.Access.NOTIFICATIONS) }
-        promptsNotice.title("Navigation prompts in the car")
-        promptsNotice.summary("The instrument cluster needs notification access")
         updateNotice = ui.notice(notices.rows, R.drawable.ic_download, DesktopSetupViews.Tone.PROGRESS,
-            { com.headswap.desk.update.Updater.banner(this)?.let { com.headswap.desk.update.Updater.dismiss(this, it.version) }; renderUpdateBanner() }) {
+            { com.headswap.desk.update.Updater.banner(this)?.let { com.headswap.desk.update.Updater.dismiss(this, it.version) }; renderSetupStatus() }) {
             openPage("updates")
         }
         updateNotice.summary("See what's new and install it")
 
-        connectionCard = ui.card(home, "Connection")
+        reservePanel?.attachBanner(homePage)
+    }
+
+    /** How the phone and the car find each other. */
+    private fun buildConnectionSettings() {
+        val page = settingsNavigator.subpage("connection", "Connection", "", R.drawable.ic_plug)
+        connectionCard = ui.card(page)
         val options = connectionCard.rows
         connectionModeChoice = ui.choice(options, "Connect with", R.drawable.ic_car) {
             if (!accessChoiceLocked()) {
@@ -855,7 +862,6 @@ open class DexSetupActivity : Activity() {
         }
         // Only a head unit that asked for a PIN has something to forget.
         forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time", R.drawable.ic_close) { confirmForgetPairing() }
-        reservePanel?.attachBanner(homePage)
     }
 
     /** Chosen once and then rarely again, so it has a page of its own and no place on the home page. */
@@ -1868,7 +1874,7 @@ open class DexSetupActivity : Activity() {
         val desktop = prefs.useDesktopService
         val enabled = !accessChoiceLocked()
         renderSetupStatus()
-        renderUpdateBanner()
+        renderUpdates()
         if (wizardStep) setupDoneButton.isEnabled = !PhonePairingService.active && !phoneLaunchCommitted && wizardCanFinish()
         val activationReady = DesktopAccess.activationSetupComplete(this)
         val activationUi = activationUiStatus(activationReady)
@@ -1879,6 +1885,7 @@ open class DexSetupActivity : Activity() {
         val wirelessSelected = wirelessPrefs.enabled
         connectionModeChoice.summary(connectionLabel(wirelessPrefs.mode))
         connectionModeChoice.enabled = enabled
+        settingsNavigator.summary("connection", "${connectionLabel(wirelessPrefs.mode)}, ${if (prefs.autoConnectUsb) "starts by itself" else "starts when you tap Connect"}")
         wirelessSetupButton.visible(wirelessSelected)
         wirelessSetupButton.enabled = enabled
         if (wirelessSelected) wirelessSetupButton.summary(when {
@@ -1947,18 +1954,21 @@ open class DexSetupActivity : Activity() {
     private fun renderSetupStatus() {
         val quiet = !wizardStep && !accessChoiceLocked()
         val offerAll = quiet && !prefs.grantsNoticeHidden && PhoneGrantPolicy.worthAsking(missingGrants, DesktopUsbDebugging.required(this))
-        grantsNotice.visible(offerAll)
         if (offerAll) {
             val stay = PhoneGrantPolicy.Grant.STAY_ACTIVATED in missingGrants
             grantsNotice.title(if (stay) "Stay activated after a restart" else "Allow the rest")
             grantsNotice.summary(if (missingGrants.size == 1) missingGrants.single().title else "One tap for all ${missingGrants.size} permissions")
         }
-        promptsNotice.visible(!offerAll && quiet && prefs.initialSetupCompleted && RestrictedSettingsPolicy.notice(clusterPrefs.metaNavi,
-            hasNotificationAccess(), RestrictedSettings.noticeHidden(this)))
+        ui.attention(settingsButton, quiet && prefs.initialSetupCompleted &&
+            RestrictedSettingsPolicy.notice(clusterPrefs.metaNavi, hasNotificationAccess(), RestrictedSettings.noticeHidden(this)))
         setupRemaining = !wizardStep && !completeInitialSetupIfReady()
         // While activation is missing, the button above leads through setup and this line would repeat it.
         val beside = setupRemaining && !accessChoiceLocked() && DesktopAccess.activationSetupComplete(this)
-        setupNotice.visible(beside)
+        val notice = PhoneHomeNoticePolicy.shown(beside, updateOffered() != null, offerAll)
+        setupNotice.visible(notice == PhoneHomeNoticePolicy.Notice.SETUP)
+        updateNotice.visible(notice == PhoneHomeNoticePolicy.Notice.UPDATE)
+        grantsNotice.visible(notice == PhoneHomeNoticePolicy.Notice.GRANTS)
+        notices.visible(notice != null)
         if (beside) {
             val missing = setupMissing()
             setupNotice.title(missing.firstOrNull()?.label.orEmpty())
@@ -1985,11 +1995,10 @@ open class DexSetupActivity : Activity() {
     }
 
     /** An update never competes with a car session, so it is offered only while nothing runs. */
-    private fun renderUpdateBanner() {
-        val release = if (accessChoiceLocked() || wizardStep) null else com.headswap.desk.update.Updater.banner(this)
-        updateNotice.visible(release != null)
-        if (release != null) updateNotice.title("Version ${release.version} is ready")
-        notices.visible((0 until notices.rows.childCount).any { notices.rows.getChildAt(it).visibility == View.VISIBLE })
+    private fun updateOffered() = if (accessChoiceLocked() || wizardStep) null else com.headswap.desk.update.Updater.banner(this)
+
+    private fun renderUpdates() {
+        updateOffered()?.let { updateNotice.title("Version ${it.version} is ready") }
         if (!settingsShown) return
         val available = com.headswap.desk.update.Updater.available(this)
         settingsNavigator.summary("updates", if (available != null) "Version ${available.version} is available" else "Version ${BuildConfig.VERSION_NAME}")
@@ -2165,8 +2174,9 @@ open class DexSetupActivity : Activity() {
         val activationBusy = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
         homeAction = PhoneHomeActionPolicy.action(state, activationBusy,
             DesktopAccess.activationSetupComplete(this), setupRemaining, DriveReserve.allowed(this) || reservePanel == null)
-        val offer = reservePanel?.offer?.takeIf { homeAction == PhoneHomeActionPolicy.Action.ADD_TIME }
-        connectButton.updateText(offer?.label ?: homeAction.label)
+        connectButton.updateText(homeAction.label)
+        val buttonVisibility = if (homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) View.GONE else View.VISIBLE
+        if (connectButton.visibility != buttonVisibility) connectButton.visibility = buttonVisibility
         val fill = when (homeAction) {
             PhoneHomeActionPolicy.Action.DISCONNECT -> NewEraPalette.dangerFill
             PhoneHomeActionPolicy.Action.CANCEL -> NewEraPalette.surfaceRaised
@@ -2180,7 +2190,7 @@ open class DexSetupActivity : Activity() {
         val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage ?: activationProblem.takeIf {
                 homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP || homeAction == PhoneHomeActionPolicy.Action.ACTIVATE },
             if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) setupMissing() else emptyList(),
-            WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb, offer?.detail)
+            WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb)
         when (shown.kind) {
             PhoneHomeStatusPolicy.Kind.CONNECTED -> R.drawable.ic_check to DesktopSetupViews.Tone.SUCCESS
             PhoneHomeStatusPolicy.Kind.WORKING -> R.drawable.ic_car to DesktopSetupViews.Tone.PROGRESS
@@ -2189,9 +2199,15 @@ open class DexSetupActivity : Activity() {
             PhoneHomeStatusPolicy.Kind.TIME -> R.drawable.ic_clock to DesktopSetupViews.Tone.WARNING
             PhoneHomeStatusPolicy.Kind.NOTE, PhoneHomeStatusPolicy.Kind.READY -> R.drawable.ic_car to DesktopSetupViews.Tone.PROGRESS
         }.let { (icon, tone) -> homeStatus.show(icon, tone, shown.heading, shown.detail, shown.kind == PhoneHomeStatusPolicy.Kind.WORKING) }
+        when (shown.kind) {
+            PhoneHomeStatusPolicy.Kind.SETUP -> homeStatus.leadsTo("Activation") { openPage("activation") }
+            PhoneHomeStatusPolicy.Kind.PROBLEM, PhoneHomeStatusPolicy.Kind.NOTE, PhoneHomeStatusPolicy.Kind.READY ->
+                homeStatus.leadsTo("Connection") { openPage("connection") }
+            PhoneHomeStatusPolicy.Kind.TIME, PhoneHomeStatusPolicy.Kind.CONNECTED, PhoneHomeStatusPolicy.Kind.WORKING -> homeStatus.leadsTo("", null)
+        }
         val logVisibility = if (shown.offersLog) View.VISIBLE else View.GONE
         if (statusLogButton.visibility != logVisibility) statusLogButton.visibility = logVisibility
-        connectButton.isEnabled = homeAction.enabled && offer?.act != com.headswap.desk.reserve.ReserveOfferPolicy.Act.WAIT && !phoneLaunchCommitted && !PhonePairingService.active &&
+        connectButton.isEnabled = homeAction.enabled && !phoneLaunchCommitted && !PhonePairingService.active &&
             (homeAction.stopsSession || !accessChoiceLocked())
         connectButton.contentDescription = connectButton.text
         connectButton.tooltipText = null

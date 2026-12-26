@@ -7,23 +7,27 @@ internal enum class Video { IDLE, LOADING, READY, NONE, OFFLINE }
 
 /** The one thing that can be done about the drive time now, in the words of its button. */
 internal object ReserveOfferPolicy {
-    enum class Act { ALLOW, WATCH, FREE, AGAIN, WAIT, FULL }
-    data class Offer(val act: Act, val label: String, val detail: String)
-    private const val ADD = "Add ${ReservePolicy.VIDEO / HOUR} hours"
+    enum class Act { ALLOW, WATCH, ADVANCE, AGAIN, WAIT, FULL }
+    /** [adds] is what a tap can bring, for the dial. */
+    data class Offer(val act: Act, val label: String, val detail: String, val adds: Long = 0)
 
-    fun offer(adsAllowed: Boolean, video: Video, left: Long, freeWait: Long): Offer {
-        val low = left < ReservePolicy.LOW
+    /** [owed]: hours in advance that are not paid back; [wait]: how long until there may be more of them. */
+    fun offer(adsAllowed: Boolean, video: Video, left: Long, owed: Long, wait: Long): Offer {
+        val adds = ReservePolicy.videoAdds(owed)
+        val lent = "${ReservePolicy.ADVANCE / HOUR} hours in advance"
+        val watch = if (adds < ReservePolicy.VIDEO) "One video, less the ${(ReservePolicy.VIDEO - adds) / HOUR} hours you had in advance."
+            else "Watch one video on the phone."
+        val why = if (video == Video.OFFLINE) "The phone is offline." else "There is no video right now."
+        val again = if (video == Video.OFFLINE) "Try again" else "Look again"
         return when {
             !ReservePolicy.hasRoom(left) -> Offer(Act.FULL, "", "You can add more when less than ${(ReservePolicy.MAX - ReservePolicy.VIDEO) / HOUR} hours are left.")
-            !adsAllowed -> Offer(Act.ALLOW, ADD, "Watch one video on the phone.")
-            video == Video.READY -> Offer(Act.WATCH, ADD, "Watch one video on the phone.")
-            video == Video.OFFLINE -> Offer(Act.AGAIN, "Try again", "The phone is offline. A video needs the internet.")
-            video == Video.NONE && low && freeWait <= 0 -> Offer(Act.FREE, "Take ${ReservePolicy.FREE / HOUR} free hours",
-                "There is no video right now. The hours are free once a day.")
-            video == Video.NONE && low -> Offer(Act.AGAIN, "Look again",
-                "There is no video right now. Free hours again in ${ReservePolicy.text((freeWait + HOUR - 1) / HOUR * HOUR)}.")
-            video == Video.NONE -> Offer(Act.AGAIN, "Look again", "There is no video right now.")
-            else -> Offer(Act.WAIT, "Looking for a video…", "It adds ${ReservePolicy.VIDEO / HOUR} hours.")
+            !adsAllowed -> Offer(Act.ALLOW, "Add ${adds / HOUR} hours", watch, adds)
+            video == Video.READY -> Offer(Act.WATCH, "Add ${adds / HOUR} hours", watch, adds)
+            video == Video.IDLE || video == Video.LOADING -> Offer(Act.WAIT, "Looking for a video…", "It adds ${adds / HOUR} hours.")
+            left >= ReservePolicy.LOW -> Offer(Act.AGAIN, again, if (video == Video.OFFLINE) "$why A video needs the internet." else why)
+            wait > 0 -> Offer(Act.AGAIN, again, "$why\n$lent again in ${ReservePolicy.text((wait + HOUR - 1) / HOUR * HOUR)}.")
+            else -> Offer(Act.ADVANCE, "Take $lent", "$why\nThe next video then adds ${ReservePolicy.videoAdds(owed + ReservePolicy.ADVANCE) / HOUR} hours.",
+                ReservePolicy.ADVANCE)
         }
     }
 

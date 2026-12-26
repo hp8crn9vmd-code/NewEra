@@ -23,28 +23,26 @@ import com.unity3d.mediation.banner.LevelPlayBannerAdView
 import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
 
 /**
- * The drive time on the home page of the phone: the gauge above the state of the connection, what can be added below its
- * button, and the banner at the bottom of the screen. The gauge stays during a trip, the rest is gone as soon as the car
- * is involved. With no time left the main button of the page takes the offer over, so nothing is said twice.
+ * The drive time on the home page of the phone, in a card of its own: the dial, and below it what can be added. The dial
+ * stays during a trip, the button is gone as soon as the car is involved. The banner stands at the bottom of the screen.
  */
 internal class ReservePanel(
     private val host: Activity,
     private val ui: DesktopSetupViews,
-    top: LinearLayout,
-    below: LinearLayout,
+    home: LinearLayout,
     /** The home page is seen, and nothing is connected or being connected. */
     private val parked: () -> Boolean,
-    /** The main button of the page offers this already. */
-    private val mainButton: () -> Boolean,
+    /** Nothing can start without more time, so this is the one thing to do on the page. */
+    private val needed: () -> Boolean,
     /** Hours came in after there were none. */
     private val timeAdded: () -> Unit,
-    /** The gauge was tapped: the page with the rules. */
+    /** The page with the rules. */
     explain: () -> Unit,
 ) {
-    private val gauge = ReserveGauge(host) { DriveReserve.left(host) }
-    private val place = ui.group(below).apply { visibility = View.GONE }
+    private val place = ui.column().apply { visibility = View.GONE }
     private val button: Button
     private val detail: TextView
+    private var filled = false
     private val slot = FrameLayout(host).apply { visibility = View.GONE; setBackgroundColor(ui.background); setPadding(0, ui.dp(8), 0, 0) }
     private var page: View? = null
     private var active = false
@@ -60,8 +58,11 @@ internal class ReservePanel(
         private set
 
     init {
-        gauge.setOnClickListener { explain() }
-        top.addView(gauge, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = ui.dp(12) })
+        val card = ui.section(home)
+        ui.cardHeader(card, "Drive time", explain)
+        val gauge = ReserveGauge(host, { DriveReserve.left(host) }) { if (place.visibility == View.VISIBLE) offer.adds else 0L }
+        card.addView(gauge, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ui.dp(8) })
+        card.addView(place, LinearLayout.LayoutParams(-1, -2))
         button = ui.button(place, "") { act() }
         detail = ui.text(place, "", 13f).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(8), 0, 0) }
     }
@@ -88,7 +89,8 @@ internal class ReservePanel(
     private fun free() = active && !host.isFinishing && !host.isDestroyed && parked() && !DriveReserve.showing &&
         host.display?.displayId == Display.DEFAULT_DISPLAY
 
-    private fun look(): ReserveOfferPolicy.Offer = ReserveOfferPolicy.offer(PhoneAds.allowed(host), PhoneAds.video, DriveReserve.left(host), DriveReserve.freeWait(host))
+    private fun look(): ReserveOfferPolicy.Offer = ReserveOfferPolicy.offer(PhoneAds.allowed(host), PhoneAds.video, DriveReserve.left(host),
+        DriveReserve.owed(host), DriveReserve.advanceWait(host))
 
     fun refresh() {
         if (active) PhoneAds.pageInFront(resumedAt)
@@ -101,7 +103,9 @@ internal class ReservePanel(
             if (wasAllowed == false && allowed) timeAdded()
             wasAllowed = allowed
         }
-        show(place, parked() && !mainButton())
+        show(place, parked())
+        val fill = needed()
+        if (fill != filled) { filled = fill; with(ui) { button.setEmphasis(if (fill) DesktopSetupViews.Emphasis.PRIMARY else DesktopSetupViews.Emphasis.SECONDARY) } }
         set(detail, offer.detail)
         set(button, offer.label)
         show(button, offer.act != Act.FULL)
@@ -116,10 +120,10 @@ internal class ReservePanel(
         when (offer.act) {
             Act.ALLOW -> askForAds(host) { refresh() }
             Act.WATCH -> Sheet.Builder(host).setTitle("Only while parked")
-                .setMessage("Watch the video to its end to add ${ReservePolicy.VIDEO / ReservePolicy.HOUR} hours. It may play sound on the phone.")
+                .setMessage("Watch the video to its end to add ${offer.adds / ReservePolicy.HOUR} hours. It may play sound on the phone.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("I'm parked") { _, _ -> if (free()) { clearBanner(); PhoneAds.show(host); refresh() } }.show()
-            Act.FREE -> { DriveReserve.addFree(host); refresh() }
+            Act.ADVANCE -> { DriveReserve.takeAdvance(host); refresh() }
             Act.AGAIN -> { PhoneAds.again(); refresh() }
             Act.WAIT, Act.FULL -> Unit
         }

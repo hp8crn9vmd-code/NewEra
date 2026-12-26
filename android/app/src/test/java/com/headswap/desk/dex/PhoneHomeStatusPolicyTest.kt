@@ -7,6 +7,7 @@ import com.headswap.desk.dex.PhoneHomeStatusPolicy.Message
 import com.headswap.desk.link.car.CarLifeConnectionMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,8 +29,9 @@ class PhoneHomeStatusPolicyTest {
 
     @Test fun withoutDriveTimeAnOldFailureIsNotTheReason() {
         val shown = PhoneHomeStatusPolicy.view(Action.ADD_TIME, failed = true, stopped = false, message = problem, missing = emptyList(),
-            mode = CarLifeConnectionMode.USB, automatic = true, offer = "One video adds 6 hours.")
-        assertEquals(PhoneHomeStatusPolicy.View(Kind.TIME, "No drive time left", "One video adds 6 hours."), shown)
+            mode = CarLifeConnectionMode.USB, automatic = true)
+        assertEquals(Kind.TIME, shown.kind)
+        assertFalse(shown.offersLog)
     }
 
     @Test fun stoppedFailureIsNotAnError() = assertEquals(Kind.READY, view(Action.CONNECT, failed = true, stopped = true).kind)
@@ -70,5 +72,12 @@ class PhoneHomeStatusPolicyTest {
         assertFalse(PhoneHomeStatusPolicy.recent(1_000, 601_000))
         assertFalse("the phone has restarted since", PhoneHomeStatusPolicy.recent(9_000_000, 60_000))
         assertFalse("no attempt", PhoneHomeStatusPolicy.recent(0, 60_000))
+    }
+
+    @Test fun oneNoticeAtATimeAndTheNextOneFollows() {
+        assertEquals(PhoneHomeNoticePolicy.Notice.SETUP, PhoneHomeNoticePolicy.shown(setupLeft = true, updateReady = true, grantsLeft = true))
+        assertEquals(PhoneHomeNoticePolicy.Notice.UPDATE, PhoneHomeNoticePolicy.shown(setupLeft = false, updateReady = true, grantsLeft = true))
+        assertEquals(PhoneHomeNoticePolicy.Notice.GRANTS, PhoneHomeNoticePolicy.shown(setupLeft = false, updateReady = false, grantsLeft = true))
+        assertNull(PhoneHomeNoticePolicy.shown(setupLeft = false, updateReady = false, grantsLeft = false))
     }
 }

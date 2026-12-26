@@ -89,7 +89,7 @@ internal object HelpAnswers {
             "Android holds some permissions back when an app was installed from a file. Tap the permission in NewEra: it opens the right page, and shows the way if Android refuses.",
             "permissions", "Permissions"),
         Answer("What is drive time?",
-            "It lets NewEra start a connection. A video adds hours; while there is no video to watch, you get some for free. A trip that has begun is never cut off.",
+            "It lets NewEra start a connection. A video adds hours; without a video or the internet you can take some in advance. A trip that has begun is never cut off.",
             DRIVE_TIME, "Drive time"),
         Answer("The instrument cluster shows no directions",
             "Only some cars ask for directions, and only over CarLife. The page shows what is missing and can send a sample turn to the car.", "cluster", "Instrument cluster"),

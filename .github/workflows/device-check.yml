@@ -10,12 +10,20 @@ on:
       - 'tools/qa/device_check.py'
       - 'android/app/src/androidTest/**'
   workflow_dispatch:
+    inputs:
+      from:
+        description: Only the update inside the app, from this published version. Its file still has to be on the releases page
+        required: false
+      to:
+        description: The version it updates to, the newest one
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: ${{ !inputs.from }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -67,12 +75,14 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # Only published versions carry the key of NewEra, and older files are taken down. So it runs once, right after a release.
   update:
+    if: ${{ inputs.from }}
     uses: ./.github/workflows/device-run.yml
     with:
       name: update
       api: '["33", "35"]'
-      command: update --from 0.0.49 --to 0.0.50
+      command: update --from ${{ inputs.from }} --to ${{ inputs.to }}
 
   check:
     needs: build
@@ -97,7 +107,7 @@ jobs:
             command: offer --apk apks/old.apk
           - name: measure
             api: '["33", "35"]'
-            command: measure --release 0.0.50 --apk apks/candidate.apk
+            command: measure --release latest --apk apks/candidate.apk
     uses: ./.github/workflows/device-run.yml
     with:
       name: ${{ matrix.name }}

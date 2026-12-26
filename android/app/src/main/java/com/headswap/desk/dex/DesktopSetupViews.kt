@@ -155,6 +155,16 @@ internal class DesktopSetupViews(private val context: Context) {
             parent.addView(this, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
+    /** A small dot on a button: something behind it waits for the user. */
+    fun attention(button: android.widget.ImageButton, on: Boolean) {
+        if ((button.foreground != null) == on) return
+        button.foreground = if (on) android.graphics.drawable.LayerDrawable(arrayOf(
+            GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(NewEraPalette.warning) })).apply {
+            setLayerGravity(0, Gravity.TOP or Gravity.END); setLayerSize(0, dp(8), dp(8)); setLayerInset(0, 0, dp(9), dp(9), 0)
+        } else null
+        button.stateDescription = if (on) "Something waits for you there" else null
+    }
+
     /** Wraps a page column so wide head-unit or tablet screens keep a readable line length. */
     fun readableWidth(content: LinearLayout, maxDp: Int = 720): View = object : android.widget.FrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -239,6 +249,22 @@ internal class DesktopSetupViews(private val context: Context) {
         }
     }
 
+    /** The name of a card that is not a list, with the way to the page behind it. */
+    fun cardHeader(card: LinearLayout, title: String, action: () -> Unit) {
+        val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48) }
+        text(row, title, 16f, true).apply {
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        row.setPaddingRelative(dp(16), 0, dp(16), 0)
+        row.asButton(title, action)
+        row.mark(com.headswap.desk.R.drawable.ic_chevron)
+        // The touch covers the whole width of the card, up to its rounded edge.
+        card.clipToOutline = true
+        card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(-card.paddingLeft, -dp(8), -card.paddingRight, 0) })
+    }
+
     /** Rows that belong together, their heading above and their explanation below. Hidden as one. */
     class Card(val block: LinearLayout, val rows: LinearLayout, private val footer: TextView) {
         fun footer(value: String) {
@@ -270,6 +296,20 @@ internal class DesktopSetupViews(private val context: Context) {
     class Status(val view: LinearLayout, val title: TextView, val detail: TextView, private val sign: ImageView,
         private val progress: ProgressBar, private val ui: DesktopSetupViews) {
         private var shown: List<Any>? = null
+        private var opens: (() -> Unit)? = null
+        private lateinit var mark: ImageView
+        internal fun marked(with: ImageView) { mark = with; mark.visibility = View.GONE }
+        /** The page behind what is said, or none. */
+        fun leadsTo(label: String, open: (() -> Unit)?) {
+            opens = open
+            val name = label.takeIf { open != null }
+            if (view.tooltipText == name) return
+            view.tooltipText = name
+            view.setOnClickListener(if (open == null) null else View.OnClickListener { opens?.invoke() })
+            view.isClickable = open != null
+            view.isFocusable = open != null
+            mark.visibility = if (open != null) View.VISIBLE else View.GONE
+        }
         fun show(icon: Int, tone: Tone, heading: String, explanation: String, busy: Boolean = false) {
             val next = listOf(icon, tone, busy)
             if (shown != next) {
@@ -309,7 +349,7 @@ internal class DesktopSetupViews(private val context: Context) {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val detail = text(copy, "", 14f).apply { setPadding(0, dp(4), 0, 0) }
-        return Status(row, title, detail, sign, progress, this)
+        return Status(row, title, detail, sign, progress, this).also { it.marked(row.mark(com.headswap.desk.R.drawable.ic_chevron)) }
     }
 
     /** One step of a way with several: its number until it is done. */

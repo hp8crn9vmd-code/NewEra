@@ -66,7 +66,7 @@ object WirelessCarLife {
 
     /** No sockets, Bluetooth listeners or activation are started before this check. */
     fun unavailableReason(context: Context): String? = when {
-        !BuildConfig.WIRELESS_BETA || !WirelessPrefs(context).enabled -> "Choose Wi-Fi or Automatic under Connect with"
+        !BuildConfig.WIRELESS_BETA || !WirelessPrefs(context).enabled -> "Choose Wi-Fi or Automatic under Settings, Connection"
         WirelessPrefs(context).mode == CarLifeConnectionMode.AUTO && !hasConfiguredCar(context) ->
             "Set up a wireless head unit to connect automatically without USB"
         missingPermissions(context).isNotEmpty() -> "Allow access to nearby devices and the local network"
