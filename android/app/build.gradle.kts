@@ -21,8 +21,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 100
-        versionName = "0.0.44"
+        versionCode = 101
+        versionName = "0.0.45"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         // Head-unit RSA key for CarLife authentication: never committed. CI passes the repository secret MY as
