@@ -54,9 +54,9 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 Every car screen is included. More about the launcher: [NewEra Launcher](docs/NEWERA_LAUNCHER.md).
 
-## Drive time and ads
+## Drive Reserve and ads
 
-NewEra needs **drive time** to start a connection. It begins with 6 hours, once, which run from the first trip on, whether or not you drive. A video on the phone adds 6 hours, up to 30. Without the internet or a video to watch you can take 2 hours in advance when less than 2 are left. The next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. A trip that has begun is never cut off, and after a stop of less than an hour it starts again, for 3 hours even with no time left. The count belongs to the phone: it goes on when NewEra is removed and installed again.
+NewEra needs time in the **Drive Reserve** to start a connection. It begins with 6 hours, once, which run from the first trip on, whether or not you drive. A video on the phone adds 6 hours, up to 30. Without the internet or a video to watch you can take 2 hours in advance when less than 2 are left. The next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. A trip that has begun is never cut off, and after a stop of less than an hour it starts again, for 3 hours even with no time left. The count belongs to the phone: it goes on when NewEra is removed and installed again.
 
 Ads appear only on the phone, never in the car, and only after you allowed them. More, including what the ad service receives: [docs/ADS.md](docs/ADS.md).
 
@@ -71,7 +71,7 @@ For Android Desktop, components and DeX via Shizuku, you choose the video qualit
 3. **Activate.** Grant desktop access once over **Wi-Fi** (NewEra opens each page of Android and leads to the pairing code), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing, and with **Stay activated** NewEra brings the access back by itself after a restart.
 4. **Connect.** Open CarLife or CarLink on the head unit, plug in the USB cable and tap **Connect**. Turn on **Settings → Connection → Connect automatically** to leave out the tap.
 
-The home screen has two cards: the connection with one button, and the drive time that is left. How NewEra connects (USB, Wi-Fi or Automatic) is chosen under **Settings → Connection**, the car screen under **Settings → Car screen**. Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
+The home screen has two cards: the Drive Reserve with the hours that are left, and the connection with one button. How NewEra connects (USB, Wi-Fi or Automatic) is chosen under **Settings → Connection**, the car screen under **Settings → Car screen**. Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
 
 Full setup guide: [INSTALL.md](INSTALL.md)
 

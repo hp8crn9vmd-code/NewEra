@@ -60,6 +60,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("first-run".equals(probe)) { FirstRunProbe.run(this); return; }
         if ("wireless-pairing".equals(probe)) { WirelessPairingProbe.run(this, probeOptions); return; }
         if ("ads-start".equals(probe)) { AdsStartProbe.run(this); return; }
+        if ("unity-ads".equals(probe)) { UnityAdsProbe.run(this); return; }
         if ("drive-time".equals(probe)) { DriveTimeProbe.run(this, probeOptions.containsKey("again")); return; }
         if ("phone-curtain".equals(probe)) { PhoneCurtainProbe.run(this); return; }
         Bundle result = new Bundle(); int code = Activity.RESULT_CANCELED;

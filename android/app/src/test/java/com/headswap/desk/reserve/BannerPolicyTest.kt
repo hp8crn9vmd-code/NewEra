@@ -11,6 +11,11 @@ class BannerPolicyTest {
         assertFalse("a banner on the page is not waited for", BannerPolicy.silent(shown = true, waited = 10 * BannerPolicy.ANSWER_MS))
     }
 
+    @Test fun theNextAttemptComesWhileThePageIsStillOpen() {
+        for (failures in 1..4) assertTrue(BannerPolicy.again(failures) <= 30_000)
+        assertTrue("a service without ads is not asked all day", BannerPolicy.again(5) >= 120_000)
+    }
+
     @Test fun aRefreshWithoutANewAdKeepsTheOneOnThePage() {
         assertTrue(BannerPolicy.stays(shown = true, couldNotBeShown = false))
         assertFalse(BannerPolicy.stays(shown = true, couldNotBeShown = true))

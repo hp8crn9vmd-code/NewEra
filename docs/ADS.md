@@ -1,4 +1,4 @@
-# Ads and drive time
+# Ads and the Drive Reserve
 
 Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the phone only. The code is in `android/app/src/main/java/com/headswap/desk/reserve` and `dex/ReservePanel.kt`.
 
@@ -16,7 +16,7 @@ Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the 
 - Nothing of the ad packages starts before the user allowed ads. The manifest takes away their automatic start and the permission for interest topics.
 - NewEra answers "no" to the use of interests (`setGDPRConsent(false)`, `setCCPA(true)`). The ad networks still receive technical data such as the model of the phone, its advertising ID and its network address.
 - Videos and the banner are shown only on the home page, while no car is connected or being connected. No connection starts behind a video.
-- The banner stands at the bottom of the screen and the page ends above it. The place opens only when an ad has come. LevelPlay asks for the next banner only while this one can be seen.
+- The banner stands at the bottom of the screen and the page ends above it. The place opens only when an ad has come. LevelPlay asks for the next banner only while this one can be seen. It stays while the page is left for up to ten minutes and is gone as soon as the car is involved. When none comes, NewEra asks again after 30 seconds, and after four attempts every two minutes.
 - Hours in advance are offered once ads are allowed, when the phone is offline or the service has no video, does not answer or refuses.
 - Debug builds ask for no ads and count no time.
 
@@ -51,10 +51,12 @@ They are in `PhoneAds.kt`, are part of every APK and are not secret.
 
 ## When no ads come
 
-**Settings → Drive time** shows the last answer of the ad service about the video and about the banner, and the log holds all of them in lines that begin with `ads:`.
+**Settings → Drive Reserve** shows the last answer of the ad service about the video and about the banner, and the log holds all of them in lines that begin with `ads:`.
 
 | Answer | Meaning |
 | --- | --- |
+| `video · came`, `banner · came` | An ad is there |
+| `not asked yet` | The home page has not asked: the car is involved, the setup is not finished, the service has not started, or there is no room for a video |
 | `video · 509`, `1024` or `1058`, `banner · 606` | The networks were asked and have no ad right now |
 | `video · 626` | The ad unit is unknown: compare it with the dashboard |
 | `start · …` | The service refused the app: compare the app key, and see whether the app and the account are approved |

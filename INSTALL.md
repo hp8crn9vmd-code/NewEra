@@ -97,13 +97,13 @@ In a macOS or Linux terminal, keep the single quotes.
 
 If the connection drops earlier and the log shows a USB read or write error, check that the cable supports data and try another USB port. The Private HU timer only explains the normal end of its own test session.
 
-## Drive time
+## Drive Reserve
 
-A connection needs drive time. The card **Drive time** on the home page shows how much is left; a tap on its name opens the rules. Tap **Add 6 hours**, allow ads once and watch a video while parked. You can have up to 30 hours. Without the internet or a video, NewEra lends 2 hours when less than 2 are left; the next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. Ads can be turned off under **Settings → Drive time**; the hours you have stay.
+A connection needs time in the **Drive Reserve**. The dial on the home page shows how much is left; a tap on it opens the rules. Tap **Recharge Reserve +6H**, allow ads once and watch a video while parked. You can have up to 30 hours. Without the internet or a video, NewEra lends 2 hours when less than 2 are left; the next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. Ads can be turned off under **Settings → Drive Reserve**; the hours you have stay.
 
 ## Settings and updates
 
-The home screen has two cards: the connection with one button, and the drive time. Everything that is chosen once is under the gear, also how to connect (**Settings → Connection**) and the car screen (**Settings → Car screen**). A tap on the state of the connection leads to its settings. A dot on the gear says that something is still missing there. Each row of the settings says how it is set now.
+The home screen has two cards: the Drive Reserve with the hours that are left, and the connection with one button. Everything that is chosen once is under the gear, also how to connect (**Settings → Connection**) and the car screen (**Settings → Car screen**). A tap on the state of the connection leads to its settings. A dot on the gear says that something is still missing there. Each row of the settings says how it is set now.
 
 | Page | Settings |
 |---|---|

@@ -18,6 +18,18 @@ internal object InterfaceDesign {
     val WARNING = Palette.WARNING
     val DANGER = Palette.DANGER
     val DANGER_FILL = Palette.DANGER_FILL
+    /** What the button of the Drive Reserve is made of. */
+    val PLATINUM = 0xFFC8D2DC.toInt()
+    // Glass: cool white, seen through. It stands on the ground of the phone's pages, and text on it stays readable (a test).
+    val GLASS_LIT = 0x1BD3E3F5
+    val GLASS = 0x0CD3E3F5
+    val GLASS_EDGE_LIT = 0x5CE4EEF8
+    val GLASS_EDGE = 0x17E4EEF8
+    val GLASS_EDGE_FAR = 0x30E4EEF8
+    /** On glass: quiet buttons and the lines between rows. */
+    val GLASS_RAISED = 0x1CD9E6F4
+    /** The brightest place of the ground. */
+    val GROUND_LIGHT = 0xFF1C2127.toInt()
     /** The corner of buttons and messages; cards are rounder. */
     const val RADIUS_DP = 18
     const val CARD_RADIUS_DP = 26

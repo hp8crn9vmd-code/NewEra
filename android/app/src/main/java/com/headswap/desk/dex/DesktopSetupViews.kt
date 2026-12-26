@@ -1,5 +1,7 @@
 package com.headswap.desk.dex
 
+import com.headswap.desk.ui.Glass
+import com.headswap.desk.ui.GlassGround
 import com.headswap.desk.ui.drawBehindBars
 import android.content.Context
 import android.content.res.ColorStateList
@@ -52,11 +54,10 @@ internal class NewEraButton(context: Context) : Button(context) {
  *
  * A page is a title, then cards. A card holds rows that belong together, divided by hairlines; its heading stands
  * above it and its explanation below it. A row says one thing and shows its present value. No cards inside cards,
- * and one filled button per page.
+ * and one filled button per card. The cards are panes of glass before a dark ground.
  */
 internal class DesktopSetupViews(private val context: Context) {
-    val background = NewEraPalette.background
-    private val cardColor = NewEraPalette.surface
+    private fun glass() = Glass(context.resources.displayMetrics.density)
     private val primary = NewEraPalette.textPrimary
     private val secondary = NewEraPalette.textSecondary
 
@@ -124,6 +125,38 @@ internal class DesktopSetupViews(private val context: Context) {
         return header
     }
 
+    /** The mark and the name of NewEra in platinum, with room for one control at the end. The head of a card. */
+    fun wordmark(card: LinearLayout): LinearLayout {
+        val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(sign(com.headswap.desk.R.drawable.ic_mark, InterfaceDesign.PLATINUM), LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) })
+        head.addView(object : TextView(context) {
+            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                super.onSizeChanged(w, h, oldw, oldh)
+                paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), primary, InterfaceDesign.PLATINUM, android.graphics.Shader.TileMode.CLAMP)
+            }
+        }.apply {
+            text = "NEWERA"
+            setTextColor(primary)
+            contentDescription = "NewEra"
+            textSize = 21f
+            letterSpacing = 0.28f
+            typeface = strong
+            includeFontPadding = false
+            isSingleLine = true
+            isAccessibilityHeading = true
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        // The control at the end keeps its whole target and still stands on the edge of the content.
+        card.clipToPadding = false
+        card.addView(head, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = -dp(8); marginEnd = -dp(12) })
+        return head
+    }
+
+    /** [value] behind a small sign, as one line that is centered as a whole. */
+    fun signed(value: String, icon: Int, color: Int, sizeDp: Int): CharSequence = android.text.SpannableString("\u2002  $value").apply {
+        val sign = context.getDrawable(icon)!!.mutate().apply { setTint(color); setBounds(0, 0, dp(sizeDp), dp(sizeDp)) }
+        setSpan(android.text.style.ImageSpan(sign, android.text.style.ImageSpan.ALIGN_CENTER), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
     /** Back control and page title on one line, for secondary screens. */
     fun pageHeader(parent: LinearLayout, title: String, backLabel: String = "Back", back: () -> Unit): TextView {
         val row = LinearLayout(context).apply {
@@ -186,7 +219,7 @@ internal class DesktopSetupViews(private val context: Context) {
     fun phoneScroll(activity: android.app.Activity, content: LinearLayout): ScrollView {
         activity.window.drawBehindBars()
         return ScrollView(context).apply {
-            setBackgroundColor(NewEraPalette.background)
+            background = GlassGround()
             isFillViewport = true
             defaultFocusHighlightEnabled = false // Android would shade the whole page after a key press.
             addView(readableWidth(content))
@@ -244,25 +277,9 @@ internal class DesktopSetupViews(private val context: Context) {
         if (heading != null) caption(parent, heading)
         return column().apply {
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = shape(cardColor, InterfaceDesign.CARD_RADIUS_DP)
+            background = glass()
             parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (heading == null) dp(12) else 0 })
         }
-    }
-
-    /** The name of a card that is not a list, with the way to the page behind it. */
-    fun cardHeader(card: LinearLayout, title: String, action: () -> Unit) {
-        val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48) }
-        text(row, title, 16f, true).apply {
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        row.setPaddingRelative(dp(16), 0, dp(16), 0)
-        row.asButton(title, action)
-        row.mark(com.headswap.desk.R.drawable.ic_chevron)
-        // The touch covers the whole width of the card, up to its rounded edge.
-        card.clipToOutline = true
-        card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(-card.paddingLeft, -dp(8), -card.paddingRight, 0) })
     }
 
     /** Rows that belong together, their heading above and their explanation below. Hidden as one. */
@@ -281,10 +298,10 @@ internal class DesktopSetupViews(private val context: Context) {
         val block = group(parent)
         if (heading != null) caption(block, heading)
         val rows = column().apply {
-            background = shape(cardColor, InterfaceDesign.CARD_RADIUS_DP)
+            background = glass()
             clipToOutline = true
             showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-            dividerDrawable = GradientDrawable().apply { setColor(NewEraPalette.surfaceRaised); setSize(0, maxOf(1, dp(1))) }
+            dividerDrawable = GradientDrawable().apply { setColor(InterfaceDesign.GLASS_RAISED); setSize(0, maxOf(1, dp(1))) }
             dividerPadding = dp(16)
         }
         block.addView(rows, LinearLayout.LayoutParams(-1, -2).apply { if (heading == null) topMargin = dp(12) })
@@ -329,7 +346,7 @@ internal class DesktopSetupViews(private val context: Context) {
     fun status(parent: LinearLayout): Status {
         val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         parent.addView(row, LinearLayout.LayoutParams(-1, -2))
-        val plate = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(NewEraPalette.surfaceRaised) }
+        val plate = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(InterfaceDesign.GLASS_RAISED) }
         val holder = android.widget.FrameLayout(context).apply {
             background = plate
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -362,7 +379,7 @@ internal class DesktopSetupViews(private val context: Context) {
             number.visibility = if (done) View.INVISIBLE else View.VISIBLE
             check.visibility = if (done) View.VISIBLE else View.INVISIBLE
             number.setTextColor(if (now) InterfaceDesign.foreground(NewEraPalette.accent) else ui.secondary)
-            (number.background as GradientDrawable).setColor(if (now) NewEraPalette.accent else NewEraPalette.surfaceRaised)
+            (number.background as GradientDrawable).setColor(if (now) NewEraPalette.accent else InterfaceDesign.GLASS_RAISED)
             title.setTextColor(if (state == ActivationStepsPolicy.State.LATER) ui.secondary else ui.primary)
         }
     }
@@ -400,7 +417,7 @@ internal class DesktopSetupViews(private val context: Context) {
                 gravity = Gravity.CENTER
                 setTextColor(NewEraPalette.accent)
                 typeface = strong
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(NewEraPalette.surfaceRaised) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(InterfaceDesign.GLASS_RAISED) }
             }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) })
             val copy = column()
             row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
@@ -433,7 +450,7 @@ internal class DesktopSetupViews(private val context: Context) {
     fun Button.setEmphasis(emphasis: Emphasis, fill: Int? = null) {
         val color = when (emphasis) {
             Emphasis.PRIMARY -> fill ?: NewEraPalette.accent
-            Emphasis.SECONDARY -> NewEraPalette.surfaceRaised
+            Emphasis.SECONDARY -> InterfaceDesign.GLASS_RAISED
             Emphasis.QUIET -> Color.TRANSPARENT
         }
         // Disabled state is shown by NewEraButton's alpha, so the fill never depends on drawable state.
@@ -496,7 +513,7 @@ internal class DesktopSetupViews(private val context: Context) {
 
     /** The sign of a row, on a plate of its own so that signs of any shape line up. The plate is always neutral. */
     private fun plate(icon: Int, color: Int = NewEraPalette.accent) = sign(icon, color).apply {
-        background = shape(NewEraPalette.surfaceRaised, 13)
+        background = shape(InterfaceDesign.GLASS_RAISED, 13)
         setPadding(dp(9), dp(9), dp(9), dp(9))
         layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) }
     }
@@ -615,7 +632,7 @@ internal class DesktopSetupViews(private val context: Context) {
             minHeight = dp(36)
             setPadding(dp(16), 0, dp(16), 0)
             setTextColor(NewEraPalette.accent)
-            background = shape(NewEraPalette.surfaceRaised, 18)
+            background = shape(InterfaceDesign.GLASS_RAISED, 18)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }
         })
@@ -665,7 +682,7 @@ internal class DesktopSetupViews(private val context: Context) {
             gravity = Gravity.CENTER
             minHeight = dp(36)
             setPadding(dp(16), 0, dp(16), 0)
-            background = shape(NewEraPalette.surfaceRaised, 18)
+            background = shape(InterfaceDesign.GLASS_RAISED, 18)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }
         }
@@ -752,7 +769,7 @@ internal class DesktopSetupViews(private val context: Context) {
         setPadding(dp(16), dp(12), dp(16), dp(12))
         setTextColor(primary)
         setHintTextColor(secondary)
-        fun frame(stroke: Int, color: Int) = shape(NewEraPalette.surfaceRaised, 16).apply { setStroke(dp(stroke), color) }
+        fun frame(stroke: Int, color: Int) = shape(InterfaceDesign.GLASS_RAISED, 16).apply { setStroke(dp(stroke), color) }
         background = android.graphics.drawable.StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), frame(2, NewEraPalette.accent))
             addState(intArrayOf(), frame(1, NewEraPalette.outline))

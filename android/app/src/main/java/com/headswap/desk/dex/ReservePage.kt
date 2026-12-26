@@ -8,7 +8,7 @@ import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReservePolicy
 import com.newera.launcher.ui.Sheet
 
-/** The rules of the drive time, and the ads that pay for it. */
+/** The rules of the Drive Reserve, and the ads that pay for it. */
 internal class ReservePage(private val activity: Activity, private val ui: DesktopSetupViews, page: LinearLayout, private val changed: () -> Unit) {
     private val status = ui.status(ui.section(page))
     private val ads: DesktopSetupViews.Toggle
@@ -38,11 +38,10 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         val left = DriveReserve.left(activity)
         val text = if (left > 0) "${ReservePolicy.text(left)} left" else "No time left"
         status.show(R.drawable.ic_clock, if (left > 0) DesktopSetupViews.Tone.PROGRESS else DesktopSetupViews.Tone.WARNING, text,
-            DriveReserve.owed(activity).let { if (it > 0) "${ReservePolicy.text(it)} in advance come off your next videos." else "Add more on the home page." })
+            DriveReserve.owed(activity).let { if (it > 0) "${ReservePolicy.text(it)} in advance come off your next videos." else "Recharge it on the home page." })
         val allowed = PhoneAds.allowed(activity)
         if (shown != allowed) { shown = allowed; ads.control.isChecked = allowed }
-        val answers = listOfNotNull(PhoneAds.trouble, PhoneAds.bannerTrouble).takeIf { allowed }.orEmpty()
-        card.footer(if (answers.isEmpty()) "" else "Last answer of the ad service: ${answers.joinToString("\n")}")
+        card.footer(if (allowed) "Last answer of the ad service\n${PhoneAds.answers().joinToString("\n")}" else "")
         return text
     }
 }

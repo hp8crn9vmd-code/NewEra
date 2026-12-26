@@ -5,7 +5,11 @@ internal object BannerPolicy {
     const val WIDTH_DP = 320
     const val HEIGHT_DP = 50
     const val ANSWER_MS = 45_000L
-    const val AGAIN_MS = 120_000L
+    /** The page may be left and come back. A banner that has come waits this long for it. */
+    const val KEEP_MS = 10 * 60_000L
+
+    /** How long until the next attempt after [failures] in a row: soon at first, since a visit to the page is short. */
+    fun again(failures: Int) = if (failures <= 4) 30_000L else 120_000L
 
     /** The service never said yes or no. */
     fun silent(shown: Boolean, waited: Long) = !shown && waited > ANSWER_MS

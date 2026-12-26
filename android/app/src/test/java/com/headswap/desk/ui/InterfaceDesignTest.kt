@@ -18,6 +18,23 @@ class InterfaceDesignTest {
                 assertTrue(Integer.toHexString(color), Contrast.ratio(color, surface) >= Contrast.AA_TEXT)
     }
 
+    /** Glass lets the ground through, so its brightest place counts, with the light that falls on the pane. */
+    @Test fun textStaysReadableOnGlass() {
+        val pane = over(InterfaceDesign.GLASS_LIT, InterfaceDesign.GROUND_LIGHT)
+        for (color in listOf(InterfaceDesign.TEXT, InterfaceDesign.MUTED, InterfaceDesign.ACCENT,
+            InterfaceDesign.SUCCESS, InterfaceDesign.WARNING, InterfaceDesign.DANGER))
+            assertTrue(Integer.toHexString(color), Contrast.ratio(color, pane) >= Contrast.AA_TEXT)
+        val button = over(InterfaceDesign.GLASS_RAISED, pane)
+        assertTrue(Contrast.ratio(InterfaceDesign.TEXT, button) >= Contrast.AA_TEXT)
+        assertTrue(Contrast.ratio(InterfaceDesign.PLATINUM, InterfaceDesign.foreground(InterfaceDesign.PLATINUM)) >= Contrast.AA_TEXT)
+    }
+
+    private fun over(top: Int, ground: Int): Int {
+        val a = (top ushr 24) / 255.0
+        fun mix(shift: Int) = ((top shr shift and 255) * a + (ground shr shift and 255) * (1 - a)).toInt() shl shift
+        return 0xFF000000.toInt() or mix(16) or mix(8) or mix(0)
+    }
+
     @Test fun standardCarRailMeetsTarget() {
         assertEquals(InterfaceDesign.Rail(76, 76), InterfaceDesign.carRail(480, 800, 76))
         assertEquals(InterfaceDesign.Rail(76, 76), InterfaceDesign.carRail(800, 480, 76))

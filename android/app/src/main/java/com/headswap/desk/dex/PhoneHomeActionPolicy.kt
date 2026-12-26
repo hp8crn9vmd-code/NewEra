@@ -6,8 +6,8 @@ internal object PhoneHomeActionPolicy {
         CONNECT("Connect"), ACTIVATE("Activate"), FINISH_SETUP("Continue setup"),
         ACTIVATING("Activating…", false), CANCEL("Cancel", true, true),
         DISCONNECT("Disconnect", true, true),
-        /** Nothing can start without drive time. The button takes the words of what can be done about it. */
-        ADD_TIME("Add drive time")
+        /** Nothing can start with an empty Drive Reserve, which has a button of its own. */
+        ADD_TIME("Recharge")
     }
     fun action(connection: DesktopConnectionButtonPolicy.State, activating: Boolean,
         activationReady: Boolean, setupRemaining: Boolean, driveTime: Boolean = true): Action = when {
