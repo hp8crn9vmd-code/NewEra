@@ -16,7 +16,6 @@ import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.AaLifecycle
 import com.headswap.desk.aa.AaPeer
-import com.headswap.desk.aa.AaState
 import com.headswap.desk.aa.DesktopSurfaceListener
 import com.headswap.desk.aa.DesktopPowerControl
 import com.headswap.desk.aa.DesktopNavigation
@@ -506,7 +505,6 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
 
     private fun status(text: String, placeholder: Boolean = true) {
         DexState.status = text
-        AaState.status = text
         if (placeholder) core.showStatus(text)
         AppLog.i("DEX: $text")
     }

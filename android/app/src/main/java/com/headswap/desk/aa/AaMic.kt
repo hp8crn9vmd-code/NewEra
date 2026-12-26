@@ -1,6 +1,5 @@
 package com.headswap.desk.aa
 
-import java.util.ArrayDeque
 import java.util.Locale
 
 /** Where to take audio for the AA microphone from. */
@@ -30,14 +29,6 @@ object AaMicFormat {
 
     /** Duration of n bytes of PCM in microseconds. */
     fun usForBytes(n: Int): Long = n * 1_000_000L / BYTES_PER_SEC
-
-    /** MEDIA_DATA body on the MIC channel: [timestamp u64 BE, us][PCM]. */
-    fun dataPayload(tsUs: Long, pcm: ByteArray): ByteArray {
-        val out = ByteArray(8 + pcm.size)
-        for (i in 0 until 8) out[i] = (tsUs ushr (56 - 8 * i)).toByte()
-        System.arraycopy(pcm, 0, out, 8, pcm.size)
-        return out
-    }
 }
 
 /** The phone asks the HU for the microphone (MicrophoneRequest). Implemented by the bridge core. */
@@ -54,137 +45,6 @@ interface PhoneMic {
     fun start(sink: (ByteArray) -> Unit): Boolean
 
     fun stop()
-}
-
-/**
- * Microphone stream to the phone: PCM is cut into frames of 4096 B (2048 samples, exactly 128 ms, as Google's guide
- * requires and headunit-revived does), with the maxUnacked window from MicrophoneRequest and Ack confirmations. Sending
- * does not block: emit only puts the message into the AAP queue. Frames accumulate until activate() (the
- * MicrophoneResponse must go out before the first DATA). A tail < 4096 B is discarded on close (not padded with zeros).
- * Frames beyond the window wait in the queue up to maxPending, then OVERFLOW: we do not buffer for a hung phone, the
- * caller closes the session.
- */
-class AaMicUplink(
-    private val emit: (sessionId: Int, tsUs: Long, pcm: ByteArray) -> Unit,
-    private val maxPending: Int = MAX_PENDING_CHUNKS,
-) {
-    enum class Feed { OK, CLOSED, OVERFLOW }
-
-    class Summary(val sessionId: Int, val bytesIn: Long, val chunksSent: Long, val chunksAcked: Long, val discardedBytes: Long) {
-        override fun toString() =
-            "session $sessionId: received ${bytesIn} B, frames sent $chunksSent, acknowledged $chunksAcked, discarded ${discardedBytes} B"
-    }
-
-    private class Chunk(val tsUs: Long, val pcm: ByteArray)
-
-    private val lock = Any()
-    private var open = false
-    private var ready = false
-    private var sid = 0
-    private var window = 0
-    private var inFlight = 0
-    private val pending = ArrayDeque<Chunk>()
-    private val partial = ByteArray(AaMicFormat.CHUNK_BYTES)
-    private var fill = 0
-    private var partialTs = 0L
-    private var bytesIn = 0L
-    private var sent = 0L
-    private var acked = 0L
-    private var discarded = 0L
-
-    val isOpen: Boolean get() = synchronized(lock) { open }
-    val sessionId: Int get() = synchronized(lock) { sid }
-
-    fun open(sessionId: Int, window: Int) {
-        require(window in 1..4096) { "maxUnacked $window is outside 1..4096" }
-        synchronized(lock) {
-            check(!open) { "a microphone session is already open" }
-            open = true
-            ready = false
-            sid = sessionId
-            this.window = window
-            inFlight = 0
-            pending.clear()
-            fill = 0
-            bytesIn = 0
-            sent = 0
-            acked = 0
-            discarded = 0
-        }
-    }
-
-    /** MicrophoneResponse(success) is queued: data may be sent. */
-    fun activate() {
-        synchronized(lock) {
-            if (!open) return
-            ready = true
-            pump()
-        }
-    }
-
-    /** pcm = PCM16 LE mono; capturedAtUs = the moment the first byte was captured (us, the phone's clock). */
-    fun feed(pcm: ByteArray, capturedAtUs: Long): Feed {
-        synchronized(lock) {
-            if (!open) return Feed.CLOSED
-            bytesIn += pcm.size
-            var i = 0
-            while (i < pcm.size) {
-                if (fill == 0) partialTs = capturedAtUs + AaMicFormat.usForBytes(i)
-                val take = minOf(partial.size - fill, pcm.size - i)
-                System.arraycopy(pcm, i, partial, fill, take)
-                fill += take
-                i += take
-                if (fill == partial.size) {
-                    fill = 0
-                    if (pending.size >= maxPending) {
-                        discarded += partial.size + (pcm.size - i)
-                        return Feed.OVERFLOW
-                    }
-                    pending.addLast(Chunk(partialTs, partial.copyOf()))
-                    pump()
-                }
-            }
-            return Feed.OK
-        }
-    }
-
-    /** An Ack from the phone: count of accepted messages of session sessionId. false = not our Ack or an extra one. */
-    fun ack(sessionId: Int, count: Int): Boolean {
-        synchronized(lock) {
-            if (!open || sessionId != sid || count <= 0 || count > inFlight) return false
-            inFlight -= count
-            acked += count
-            pump()
-            return true
-        }
-    }
-
-    /** Close the session; null if it was not open. Whatever has not gone out is discarded. */
-    fun close(): Summary? {
-        synchronized(lock) {
-            if (!open) return null
-            open = false
-            ready = false
-            discarded += fill + pending.sumOf { it.pcm.size.toLong() }
-            pending.clear()
-            fill = 0
-            return Summary(sid, bytesIn, sent, acked, discarded)
-        }
-    }
-
-    private fun pump() {
-        while (open && ready && inFlight < window && pending.isNotEmpty()) {
-            val c = pending.removeFirst()
-            inFlight++
-            sent++
-            emit(sid, c.tsUs, c.pcm)
-        }
-    }
-
-    companion object {
-        /** Four frames of 128 ms: a stuck phone ends the session instead of growing the delay. */
-        const val MAX_PENDING_CHUNKS = 4
-    }
 }
 
 /** Cancellable delayed task (for the fallback timer). */
@@ -208,7 +68,7 @@ class AaMicRouter(
     /** Recording request to the HU: true = start, false = stop. false in reply = sending failed. */
     private val huRecord: (start: Boolean) -> Boolean,
     private val phone: () -> PhoneMic?,
-    /** PCM -> phone (AapSession.sendMicPcm). */
+    /** PCM -> phone (AaPeer.sendMicPcm). */
     private val toAa: (pcm: ByteArray, capturedAtUs: Long) -> Unit,
     private val schedule: (delayMs: Long, task: Runnable) -> MicTimerHandle,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },

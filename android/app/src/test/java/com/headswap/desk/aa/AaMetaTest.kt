@@ -3,10 +3,6 @@ package com.headswap.desk.aa
 import com.headswap.desk.toEngine
 
 import carlife.phone.protocol.*
-import carlife.phone.security.HuAuth
-import carlife.phone.session.Handshake
-import carlife.phone.session.ProtocolHandshake
-import carlife.phone.session.OutCmd
 
 import com.headswap.desk.Msg
 import carlife.phone.protocol.Msgs
@@ -202,33 +198,6 @@ class AaMetaTest {
         assertEquals(90, AaMeta.glyph(3).angle)
         assertEquals(-90, AaMeta.glyph(7).angle)
         assertEquals(AaMeta.GlyphKind.DEST, AaMeta.glyph(24).kind)
-    }
-
-    // --- log labels by channel ---
-    @Test
-    fun logNamesDependOnChannel() {
-        assertEquals("MEDIA_CONFIG", M.messageName(M.CH_AUDIO_MEDIA, 0x8003))
-        assertEquals("MEDIA_START", M.messageName(M.CH_VIDEO, 0x8001))
-        assertEquals("MEDIA_PLAYBACK_STATUS", M.messageName(M.CH_MEDIA_PLAYBACK, 0x8001))
-        assertEquals("MEDIA_PLAYBACK_METADATA", M.messageName(M.CH_MEDIA_PLAYBACK, 0x8003))
-        assertEquals("NAVIGATION_STATUS", M.messageName(M.CH_NAVIGATION, 0x8003))
-        assertEquals("NAVIGATION_TURN_EVENT", M.messageName(M.CH_NAVIGATION, 0x8004))
-        assertEquals("NAVIGATION_CURRENT_POSITION", M.messageName(M.CH_NAVIGATION, 0x8007))
-        assertEquals("UNKNOWN_0x8009", M.messageName(M.CH_NAVIGATION, 0x8009))
-
-        val big = ByteArray(100_000) { 7 }
-        val meta = M.describe(M.CH_MEDIA_PLAYBACK, 0x8003, metadata("Song", art = png + big), 2000)
-        assertTrue(meta, meta.startsWith("{song=\"Song\" artist=\"Artist\" album=\"Album\" album_art=<100007 bytes>"))
-        assertTrue(meta, meta.contains("duration_seconds=215"))
-        assertEquals("{status=2}", M.describe(M.CH_NAVIGATION, 0x8003, AapPb().v(1, 2).toByteArray()))
-        assertEquals("", M.describe(M.CH_AUDIO_MEDIA, 0x8003, AapPb().v(1, 2).v(2, 30).toByteArray()))
-        val st = M.describe(M.CH_NAVIGATION, 0x8006, navState(8, "Main St"), 2000)
-        assertTrue(st, st.contains("maneuver={type=8}") && st.contains("road={name=\"Main St\"}") && st.contains("alternate_text="))
-        val pos = M.describe(M.CH_NAVIGATION, 0x8007, navPosition(110, 12), 2000)
-        assertTrue(pos, pos.contains("step_distance={distance={meters=110") && pos.contains("time_to_step_seconds=12"))
-        assertTrue(M.isPeriodicMeta(M.CH_MEDIA_PLAYBACK, 0x8001))
-        assertFalse(M.isPeriodicMeta(M.CH_MEDIA_PLAYBACK, 0x8003))
-        assertFalse(M.isPeriodicMeta(M.CH_AUDIO_MEDIA, 0x8001))
     }
 
     // --- the relay in the bridge core ---

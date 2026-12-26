@@ -1,12 +1,7 @@
 package com.headswap.desk
 
 import carlife.phone.protocol.*
-import carlife.phone.security.HuAuth
-import carlife.phone.session.Handshake
-import carlife.phone.session.ProtocolHandshake
-import carlife.phone.session.OutCmd
 
-import com.headswap.desk.aa.AapMessages
 import com.headswap.desk.link.BadInnerHeader
 import com.headswap.desk.link.InnerCodec
 import java.io.ByteArrayInputStream
@@ -111,17 +106,6 @@ class ProtocolLogPolicyTest {
         assertEquals("{blob=<8 bytes> text=<8 bytes>}",
             ProtocolLogPolicy.protobuf(PbWriter().bytes(1, marker).bytes(2, marker).toByteArray(), schema))
         assertEquals("{text=\"Hello\"}", ProtocolLogPolicy.protobuf(PbWriter().string(2, "Hello").toByteArray(), schema))
-    }
-
-    @Test fun aaAudioAndUnknownOrMalformedControlDescriptionsHaveNoPayload() {
-        for (channel in AapMessages.AUDIO_CHANNELS.toList() + AapMessages.CH_MIC) {
-            for (type in listOf(AapMessages.MEDIA_DATA, AapMessages.MEDIA_CODEC_CONFIG, AapMessages.MEDIA_START)) {
-                assertEquals("", AapMessages.describe(channel, type, marker))
-            }
-        }
-        assertEquals("", AapMessages.describe(AapMessages.CH_CONTROL, 0x7fff, marker))
-        assertEquals("", AapMessages.describe(AapMessages.CH_CONTROL, AapMessages.PING_REQUEST, marker))
-        assertEquals("", AapMessages.describe(99, AapMessages.PING_REQUEST, PbWriter().int32(1, 123).toByteArray()))
     }
 
     @Test fun malformedFramingErrorsDoNotReencodeUnknownSampleBytes() {

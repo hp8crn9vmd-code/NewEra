@@ -90,34 +90,6 @@ android {
     }
 }
 
-// The connection diagnostics rules live in tools/ and are copied into the APK as assets/logdiag_rules.json
-abstract class CopyLogdiagRules : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val rules: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val outDir: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val dir = outDir.get().asFile
-        dir.deleteRecursively()
-        dir.mkdirs()
-        rules.get().asFile.copyTo(File(dir, "logdiag_rules.json"), overwrite = true)
-    }
-}
-
-val copyLogdiagRules = tasks.register<CopyLogdiagRules>("copyLogdiagRules") {
-    rules.set(rootProject.layout.projectDirectory.file("../tools/logdiag_rules.json"))
-}
-
-androidComponents {
-    onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(copyLogdiagRules, CopyLogdiagRules::outDir)
-    }
-}
-
 val carLinkProFile = layout.projectDirectory.file("libs/carlinkpro-0.1.1.aar")
 
 /** The library is a binary in this repository: only the exact file of the published release may be built in. */
@@ -171,48 +143,6 @@ dependencies {
     // included. verifyCarLinkPro checks its digest before every build; docs/CARLINK.md explains how to update it.
     implementation(files(carLinkProFile))
     testImplementation("junit:junit:4.13.2")
-    // In unit tests android.jar is stubs (isReturnDefaultValues), LogDiag needs the real org.json
+    // In unit tests android.jar is stubs (isReturnDefaultValues), the update check needs the real org.json
     testImplementation("org.json:json:20240303")
 }
-
-// The AA head unit certificates (assets/aa/<profile>/cert.pem, key.pem) are not in git, so a fresh worktree does not
-// have them. They are taken from the main checkout (the parent of the git common dir) or from HEADSWAP_AA_CERTS /
-// -Pheadswap.aaCertsDir.
-val syncAaCerts = tasks.register("syncAaCerts") {
-    val dst = file("src/main/assets/aa")
-    val root = projectDir
-    val override = System.getenv("HEADSWAP_AA_CERTS") ?: (project.findProperty("headswap.aaCertsDir") as String?)
-    val release = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
-    doLast {
-        val need = listOf("hur", "jvc").flatMap { p -> listOf("$p/cert.pem", "$p/key.pem") }
-        fun missing() = need.filter { !File(dst, it).isFile }
-        if (missing().isNotEmpty()) {
-            val src = override?.let(::File) ?: try {
-                val p = ProcessBuilder("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
-                    .directory(root).redirectErrorStream(true).start()
-                val out = p.inputStream.bufferedReader().readText().trim()
-                if (p.waitFor() == 0) File(out).parentFile.resolve("android/app/src/main/assets/aa") else null
-            } catch (e: Exception) {
-                null
-            }
-            if (src != null && src.canonicalFile != dst.canonicalFile) {
-                for (rel in missing()) {
-                    val from = File(src, rel)
-                    if (from.isFile) {
-                        from.copyTo(File(dst, rel), overwrite = true)
-                        logger.lifecycle("syncAaCerts: $rel <- $from")
-                    }
-                }
-            }
-        }
-        val left = missing()
-        if (left.isNotEmpty()) {
-            // in English: a Windows console in cp1251/cp866 garbles Cyrillic
-            val msg = "AA head unit certs missing in $dst: ${left.joinToString()}. " +
-                "Put them there or point HEADSWAP_AA_CERTS / -Pheadswap.aaCertsDir to a directory with them"
-            if (release) throw GradleException(msg) else logger.warn("syncAaCerts: $msg")
-        }
-    }
-}
-
-// This DeX fork never opens Android Auto. Its builds must not require or copy AA keys.

@@ -5,7 +5,6 @@ import carlife.phone.video.AnnexB
 import carlife.phone.security.HuAuth
 import carlife.phone.session.Handshake
 import carlife.phone.session.ProtocolHandshake
-import carlife.phone.session.OutCmd
 
 import android.os.Build
 import android.os.SystemClock
@@ -91,7 +90,6 @@ class CarLifeSession(
     /** Phone call state: reported to the HU, like Baidu (h428). */
     private val calls: CallStateSource = CallStateSource.NONE,
     /** Frame size from the HU's VIDEO_ENCODER_INIT (for the "As the HU asks" hint in the developer section). */
-    private val onHuSize: (Int, Int) -> Unit = { _, _ -> },
     private val onNavigationInterestChanged: () -> Unit = {},
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
     private val brandArtwork: android.graphics.Bitmap? = null,
@@ -246,9 +244,7 @@ class CarLifeSession(
         bridge.attach(this)
         bridge.onNavigationStreetNames(this, cfg.metaNaviStreetNames)
         AppLog.i("session: start")
-        CarLifeState.resetSession()
         CarLifeState.videoMode = mode
-        CarLifeState.densityOverride = bridge.densityOverride
         AppLog.i(mode.describe(bridge.densityOverride))
         AppLog.i("session: transport=${transport.caps.kind} (${transport.label})")
         WLog.ev(WLog.LINK, "session", "transport" to transport.caps.kind)
@@ -513,7 +509,6 @@ class CarLifeSession(
                     return
                 }
                 huVersion = "${reply.major}.${reply.minor}"
-                CarLifeState.protocol = "head unit reports version $huVersion"
                 AppLog.i("== HU PROTOCOL VERSION: major=${reply.major} minor=${reply.minor}")
                 WLog.ev(WLog.HS, "HU_PROTOCOL_VERSION", "version" to huVersion)
                 matchSent = true
@@ -560,7 +555,6 @@ class CarLifeSession(
                 val v2 = HeadSwapHandshake.isAuthV2(rndStr)
                 AppLog.i("== HU SENDS HU_AUTHEN_REQUEST randomValue=$authRandom")
                 AppLog.i("== AUTHEN randomValue ${if (v2) "starts with \"2.0;\"" else "does not start with \"2.0;\""}")
-                CarLifeState.auth = "HU_AUTHEN_REQUEST received, ${if (v2) "2.0;" else "not 2.0;"}"
                 // like Baidu 8.6.7 (PrivateKeyManager.encryptContentProcess): signed with the Baidu private key right
                 // on request, for "2.0;" an md5 code from MD_INFO; MD_AUTHEN_RESULT{true} still goes out after
                 // STATISTIC_INFO Mobis CCNC (h242) sends "1": in Baidu versionVerify fails on substring(-1), no reply
@@ -581,7 +575,6 @@ class CarLifeSession(
                 } else {
                     if (rndStr != null && HuAuth.isV2Branch(rndStr)) AppLog.i("== AUTHEN 2.0: md5 of \"CARLIFE\" + \"$mdInfoKey\" + date")
                     AppLog.i("== answering MD_AUTHEN_RESPONSE encryptValue=$enc")
-                    CarLifeState.auth += ", MD_AUTHEN_RESPONSE sent"
                     sendCmd(Msg.MD_AUTHEN_RESPONSE, Msgs.authenResponse(enc))
                 }
             }
@@ -632,7 +625,6 @@ class CarLifeSession(
                 val ok = f?.let { PbReader.int(it, 1) }
                 huAuthResult = "authenResult=$ok"
                 AppLog.i("== HU_AUTHEN_RESULT: $ok")
-                CarLifeState.auth += " -> HU_AUTHEN_RESULT=$ok"
             }
             Msg.VIDEO_ENCODER_INIT -> onVideoInit(m)
             Msg.VIDEO_ENCODER_START -> onVideoStart()
@@ -729,7 +721,6 @@ class CarLifeSession(
         mode = selection.resolve(width, height)
         bridge.configureDesktopVideo(this, mode, selection.densityFor(mode))
         CarLifeState.videoMode = mode
-        CarLifeState.densityOverride = selection.densityFor(mode)
     }
 
     private fun chooseVideoFps(requested: Int): Int = if (cfg.desktopVideo != null)
@@ -742,7 +733,6 @@ class CarLifeSession(
         val rh = f?.let { PbReader.int(it, 2) } ?: 0
         val rf = f?.let { PbReader.int(it, 3) } ?: 0
         requested = "${rw}x$rh fps=$rf"
-        if (rw > 0 && rh > 0) onHuSize(rw, rh)
         AppLog.i("== HU REQUESTS RESOLUTION: ${rw}x$rh fps=$rf")
         WLog.ev(WLog.HS, "VIDEO_ENCODER_INIT", "size" to "${rw}x$rh", "fps" to rf)
         if (videoInited && pendingW > 0) {
@@ -768,7 +758,6 @@ class CarLifeSession(
         videoInited = true
         chosen = "${w}x$h ($why)"
         AppLog.i("== ANSWERING INIT_DONE ${w}x$h fps=$fps ($why; the HU asks for fps=$rf, setting ${cfg.fpsSetting.name}${if (bridge.transcodeEnabled) "" else ", passthrough: the rate is not adjustable"})")
-        CarLifeState.video = "head unit requests $requested, encoding ${w}x$h"
         sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(w, h, fps))
         sendCmd(Msg.FOREGROUND, null)
         // VW Tharu XR 2026 (CarLife 2.1) does not send START after INIT_DONE, waits for video and drops USB after ~5.5
@@ -1461,9 +1450,6 @@ class CarLifeSession(
         // Gesture opcodes also normalize to action 3; only raw TOUCH_ACTION means CANCEL.
         val desktopCancel = bridge.desktopInputEnabled && m.type == Msg.TOUCH_ACTION && t.masked == 3
         if (t.masked in TOUCH_TO_AA || desktopCancel) bridge.onCarlifeTouch(t.action, t.x, t.y, t.px, t.py)
-        if (t.masked == 2) return   // the state is for the report: once per press, not for every move
-        CarLifeState.touch = "$touchMode; events=$touchCount; max fingers=$maxFingers; last act=${t.action} x=${t.x} y=${t.y}" +
-            (if (n > 1) " px=${t.px} py=${t.py}" else "")
     }
 
     private fun setTouchMode(mode: String) {
@@ -1673,7 +1659,6 @@ class CarLifeSession(
             AppLog.i("video: sent frames=$vFrames (key=$vKeys) bytes=$vBytes heartbeat=$vBeats dropped=$vDropped queue=${transport.queueSize(Ch.VIDEO)} (+${vFrames - lastStatsFrames} in ${(now - lastStatsAt) / 1000}s)")
             lastStatsAt = now
             lastStatsFrames = vFrames
-            CarLifeState.video = "$chosen; frames=$vFrames hb=$vBeats"
         }
     }
 

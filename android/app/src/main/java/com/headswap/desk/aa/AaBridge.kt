@@ -1,15 +1,10 @@
 package com.headswap.desk.aa
 
 import carlife.phone.protocol.*
-import carlife.phone.security.HuAuth
-import carlife.phone.session.Handshake
-import carlife.phone.session.ProtocolHandshake
-import carlife.phone.session.OutCmd
 
 import carlife.phone.video.AnnexB
 import carlife.phone.protocol.Hex
 import java.util.Locale
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -1613,7 +1608,6 @@ class AaBridgeCore(
                 audioDropped++
             } else {
                 audioBytes += n
-                AaState.audioBytes = audioBytes
             }
             off += n
         }
@@ -1677,7 +1671,6 @@ class AaBridgeCore(
             if (!link.sendAudio(CarlifeAudio.CH_VR, CarlifeAudio.VR_DATA, chunk)) audioDropped++ else audioBytes += n
             off += n
         }
-        AaState.audioBytes = audioBytes
         if (++ttsPackets <= TTS_DIAG_PACKETS) log("BRIDGE VR packet #$ttsPackets: ${pcm.size} B", false)
     }
 
@@ -2064,8 +2057,6 @@ class AaBridgeCore(
     override fun onFrame(annexB: ByteArray, ptsUs: Long) {
         if (desktopSurfaceEnabled) return
         aaVideoSeen = true
-        AaState.frames.incrementAndGet()
-        AaState.bytes += annexB.size
         if (splicePendingSeq != 0L && spliceHold) {
             spliceHeld.add(annexB)              // the own IDR is being built from the last picture: new frames wait for it
             return
@@ -2188,7 +2179,6 @@ class AaBridgeCore(
             } else {
                 log("BRIDGE IDR -> CarLife ${payload.size} B nal=${AnnexB.nalTypes(payload)} (SPS/PPS ${if (payload.size != b.size) "prepended" else "in the frame"})", true)
             }
-            AaState.status = "bridge: AA -> CarLife"
             return
         }
         val out = h295Prepare(b, types).let { if (5 in types) spsCrop(it) else it }
@@ -2206,12 +2196,10 @@ class AaBridgeCore(
             lastIdrSentMs = clockMs()
             h295IdrSeen(b, out)
         }
-        AaState.bridgeSent = sent
     }
 
     private fun drop(why: String) {
         dropped++
-        AaState.bridgeDropped = dropped
         dropLogged++
         if (dropLogged <= 3 || dropLogged % 100 == 0L) log("BRIDGE AA frame dropped (#$dropped): $why", false)
     }
@@ -2991,7 +2979,6 @@ class AaBridgeCore(
             } else {
                 log("BRIDGE encoder IDR -> CarLife ${payload.size} B nal=${AnnexB.nalTypes(payload)}", true)
             }
-            AaState.status = if (desktopSurfaceEnabled) "bridge: DeX -> CarLife (${videoMode.outLabel}, single encode)" else "bridge: AA -> CarLife (transcoding)"
             if (desktopSurfaceEnabled && !desktopSurfaceFirstFrame) {
                 desktopSurfaceFirstFrame = true
                 val generation = desktopSurfaceGeneration
@@ -3021,7 +3008,6 @@ class AaBridgeCore(
             // HUs resume only on a bare IDR.
             if (repeatHeaders) headersOnNextIdr = !includeHeaders
         }
-        AaState.bridgeSent = sent
         if (idr && (huVw20082138 || huMobisNx4c)) link.onEncodedKeyFrame(payload.size)
     }
 
@@ -3375,160 +3361,5 @@ class AaBridgeCore(
         const val H295_TOUCH_IDLE_MS = 4000L      // pause in touches from the HU before the trigger (camera/menu)
         const val H295_WAIT_GIVEUP_MS = 10_000L   // after the cycle, wait for the IDR for the log and the SPS/PPS splice no longer than this
         private const val NEVER = Long.MIN_VALUE / 4
-    }
-}
-
-/**
- * Keeps the bridge's AA session: connects to the head unit server, on a refusal (connection refused) retries every 3 s,
- * and when the session ends tells the core and reconnects. The user turns the head unit server on and restarts it.
- */
-class AaConnector(
-    private val core: AaBridgeCore,
-    private val creds: AapCredentials,
-    private val log: (String, Boolean) -> Unit,
-    private val options: () -> AapOptions = { AapOptions() },
-    private val retryMs: Long = 3000,
-    private val failures: ServerFailures = AaState.serverFailures,
-    private val sessionFactory: (AaVideoSink, AapOptions, (String, Boolean) -> Unit, (String, Boolean) -> Unit) -> AapSession =
-        { sink, o, lg, end -> AapSession(creds, sink, o, lg, onEnd = end) },
-) : AaLifecycle {
-    @Volatile private var stopping = false
-    @Volatile private var current: AapSession? = null
-    private var thread: Thread? = null
-    @Volatile var attempts = 0
-        private set
-
-    override fun start() {
-        val t = Thread({ loop() }, "aa-connector")
-        t.isDaemon = true
-        thread = t
-        t.start()
-    }
-
-    /** Close AA properly (ByeBye, EOF, close) and end the thread; onDone is called from a separate thread. */
-    fun stop() = stop {}
-
-    override fun stop(onDone: () -> Unit) {
-        stopping = true
-        current?.requestStop("the bridge is stopped")
-        val t = thread
-        Thread({
-            try {
-                t?.join(10_000)
-            } catch (_: InterruptedException) {
-            }
-            onDone()
-        }, "aa-connector-stop").start()
-    }
-
-    /** Consecutive connections that AA closed before a session was established (connect+EOF). */
-    @Volatile var bareEofs = 0
-        private set
-
-    private fun bareEofBackoffMs(n: Int): Long =
-        if (n <= 0) retryMs else minOf(retryMs shl minOf(n - 1, 4), BARE_EOF_BACKOFF_MAX_MS).coerceAtLeast(retryMs)
-
-    private fun loop() {
-        failures.reset()      // refusals of the previous trip are not carried over into this one
-        try {
-            connectLoop()
-        } finally {
-            failures.reset()
-        }
-    }
-
-    private fun connectLoop() {
-        var unavailableLogged = false
-        // the audio decision depends on the HU's FEATURE_CONFIG (BT mode): wait for it up to 2.5 s before the first
-        // connection
-        if (core.usbAudioEnabled && core.expectFeatureConfig) {
-            var waited = 0
-            while (!core.featureConfigSeen && waited < 2500 && !stopping) {
-                Thread.sleep(50)
-                waited += 50
-            }
-            log("BRIDGE FEATURE_CONFIG ${if (core.featureConfigSeen) "received" else "did not arrive within $waited ms"}, audio over USB: ${core.audioViaUsb}", true)
-        }
-        while (!stopping) {
-            // a manual server check (AaServerCheck, the button in "For developers") must not hold server 5277 when we
-            // connect
-            AaServerCheck.beforeBridgeConnect()
-            if (stopping) break      // Stop may have come while waiting: connecting is no longer allowed, a session in handshake cannot be ended cleanly
-            val ended = CountDownLatch(1)
-            var endReason = ""
-            core.onAaConnecting()
-            attempts++
-            val s = sessionFactory(core, options(), log) { reason, _ ->
-                endReason = reason
-                ended.countDown()
-            }
-            current = s
-            core.peer = s
-            s.start()
-            var establishedNoted = false
-            while (!ended.await(500, TimeUnit.MILLISECONDS)) {
-                if (stopping) s.requestStop("the bridge is stopped")
-                core.tick()
-                // passive diagnostics for the home screen: the session was established - the server is alive, earlier
-                // refusals do not count
-                if (s.established) {
-                    if (!establishedNoted) failures.onEstablished()
-                    establishedNoted = true
-                } else if (s.connected) {
-                    failures.onTcpAccepted()
-                }
-            }
-            core.peer = null
-            current = null
-            when {
-                s.established -> {
-                    if (!establishedNoted) failures.onEstablished()
-                    // the session is over: for the next few seconds a refused port is normal, AA is bringing it up
-                    // again
-                    failures.onSessionEnded()
-                }
-                !s.connected && endReason.startsWith(REFUSED_REASON) -> failures.onRefused()
-                s.connected && endReason.startsWith(AapSession.NO_VERSION_RESPONSE_REASON) -> failures.onNoVersionResponse()
-                else -> failures.reset()
-            }
-            // the HU shows "Start the head unit server" only when it really does not respond; a short refusal after
-            // ByeBye is "Connecting"
-            if (failures.needsStart()) core.showStatus(AaBridgeCore.TEXT_START_SERVER)
-            if (!s.connected) {
-                if (!unavailableLogged) {
-                    log("BRIDGE the Android Auto head unit server is unavailable (connection refused), retrying every ${retryMs / 1000.0} s", true)
-                    unavailableLogged = true
-                }
-                AaState.status = "bridge: waiting for head unit server in AA"
-            } else {
-                unavailableLogged = false
-                log("BRIDGE AA session ended (established=${s.established}, video=${s.videoStarted})", true)
-                AaState.status = "bridge: AA disconnected"
-                core.onAaEnded(s.established)
-                if (s.established) {
-                    bareEofs = 0
-                } else {
-                    // the server accepted TCP and closed it at once (h224): it is alive, frequent retries only throw AA
-                    // onto the screen. Wait longer.
-                    bareEofs++
-                }
-            }
-            var left = if (s.connected && !s.established) bareEofBackoffMs(bareEofs) else retryMs
-            while (left > 0 && !stopping) {
-                Thread.sleep(minOf(left, 100))
-                left -= 100
-            }
-        }
-    }
-
-    companion object {
-        /** Ceiling of the pause between connections after bare EOFs: 3, 6, 12, 24, 30 s. */
-        const val BARE_EOF_BACKOFF_MAX_MS = 30_000L
-
-        /**
-         * The reason a session ended with ECONNREFUSED (other connect failures - timeout, EPERM - do not count as a
-         * server refusal).
-         */
-        private const val REFUSED_REASON = AapSession.UNAVAILABLE_REASON + "ConnectException"
     }
 }

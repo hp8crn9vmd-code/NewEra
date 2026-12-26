@@ -1,29 +1,17 @@
 package com.headswap.desk.ui
 
-import android.Manifest
 import android.app.PendingIntent
-import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.hardware.usb.UsbManager
 import android.hardware.usb.UsbAccessory
 import android.os.SystemClock
-import android.os.Handler
-import android.os.Looper
-import android.widget.Toast
 import com.headswap.desk.MainActivity
 import com.headswap.desk.AppLog
 import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
-import com.headswap.desk.R
-import com.headswap.desk.aa.AaCreds
-import com.headswap.desk.aa.AaServerCheck
-import com.headswap.desk.aa.ManualServerCheck
-import com.headswap.desk.aa.ProbeResult
-import com.headswap.desk.aa.TranscodeSelfCheck
 import com.headswap.desk.dex.DexPrefs
 import com.headswap.desk.dex.DesktopAccess
 import com.headswap.desk.dex.DexAutoConnectPolicy
@@ -36,14 +24,8 @@ import com.headswap.desk.link.carlink.CarLinkRetry
 import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.reserve.DriveReserve
 
-/**
- * Actions that used to live directly in MainActivity (UI buttons and intent commands):
- * USB scan, bridge service start/stop, HU server start, diagnostics.
- */
+/** The cable: finds the head unit, asks for access to it, and starts and stops the connection. */
 object Actions {
-    private const val AA_PACKAGE = "com.google.android.projection.gearhead"
-    private const val AA_SETTINGS_ACTIVITY = "com.google.android.projection.gearhead.companion.settings.DefaultSettingsActivity"
-
     enum class UsbScanState { DETACHED, WAITING_FOR_ACCESSORY, PERMISSION_REQUESTED, PIN_REQUIRED, STARTING, ALREADY_RUNNING, FAILED }
 
     /** [detail] goes to the log; [hint] tells the user what to do when the state alone doesn't. */
@@ -77,8 +59,6 @@ object Actions {
         accessory.manufacturer, accessory.model, accessory.description, accessory.version, accessory.uri)
 
     @Synchronized fun isUsbAutoStartStopped(): Boolean = autoConnect.stopped
-
-    @Synchronized fun isManualConnect(): Boolean = autoConnect.manual
 
     @Synchronized fun isUsbDetachedIdle(): Boolean = detachedIdle.idle
 
@@ -196,10 +176,8 @@ object Actions {
             }
             val active = BridgeService.alive && CarLifeState.running && !CarLifeState.wirelessSession
             val step = usbGate.decide(acc?.let(::accessoryKey), granted, active, retryPermission)
-            if (acc != null) CarLifeState.accessory = MainActivity.describe(acc)
             return when (step) {
                 UsbScanGate.Step.WAITING -> {
-                    CarLifeState.accessory = "not found"
                     val other = list.firstOrNull()?.let { UsbAccessoryPolicy.otherHint(it.manufacturer, it.model) }
                     CarLifeState.status = other ?: WAITING
                     publish(UsbScanState.WAITING_FOR_ACCESSORY, other ?: WAITING, reason, hint = other)
@@ -325,8 +303,6 @@ object Actions {
         return result
     }
 
-    fun startBridge(ctx: Context) { scan(ctx, "starting bridge") }
-
     @Synchronized fun stopBridge(ctx: Context, userInitiated: Boolean = true) {
         if (userInitiated) {
             manualRequest = false
@@ -340,73 +316,5 @@ object Actions {
         usbGate.reset() // Any outstanding system USB permission callback is now stale.
         publish(UsbScanState.WAITING_FOR_ACCESSORY, "Connection stopped", "stop")
         if (serviceRequested) ctx.startForegroundService(Intent(ctx, BridgeService::class.java).setAction(BridgeService.ACTION_STOP))
-    }
-
-    /** Offline self-check of the AA certificates and TLS: the result goes to the log and AaState.selftest. */
-    fun aaSelftest(ctx: Context) {
-        val app = ctx.applicationContext
-        Thread({ AaCreds.selfTest(app) }, "aa-selftest").start()
-    }
-
-    fun transcodeTest(ctx: Context, opts: String) = TranscodeSelfCheck.run(ctx, opts)
-
-    /** Android Auto settings (head unit server): HyperOS hides them from the system settings. */
-    fun openAaSettings(ctx: Context) {
-        try {
-            ctx.startActivity(
-                Intent().setComponent(ComponentName(AA_PACKAGE, AA_SETTINGS_ACTIVITY))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-            AppLog.i("Android Auto settings opened")
-        } catch (e: Exception) {
-            AppLog.e("could not open the Android Auto settings", e)
-            Toast.makeText(ctx, ctx.getString(R.string.act_open_aa_failed, "${e.javaClass.simpleName}: ${e.message}"), Toast.LENGTH_LONG).show()
-        }
-    }
-
-    /**
-     * The "Open Android Auto" button on the home screen and in onboarding: the user turns the head unit server on (⋮ →
-     * "Start head unit server"), so only clear "Car disconnected" and open the AA settings.
-     */
-    fun startServerFromUi(ctx: Context) {
-        HeadswapStatus.markServerRequested()
-        openAaSettings(ctx)
-    }
-
-    /**
-     * A manual check of the head unit server ("For developers"): one attempt with a full handshake, the result as a
-     * toast and SRVCHECK lines in the log. Only without the bridge and USB: the check disturbs Android Auto. It does
-     * not affect the home screen state.
-     */
-    fun checkServer(ctx: Context) {
-        val app = ctx.applicationContext
-        val main = Handler(Looper.getMainLooper())
-        fun toast(text: String) = main.post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
-        val refusal = AaServerCheck.start(app) { result, detail ->
-            toast(
-                when (result) {
-                    ProbeResult.ALIVE -> app.getString(R.string.dev_check_server_alive)
-                    ProbeResult.REFUSED -> app.getString(R.string.dev_check_server_refused)
-                    ProbeResult.HUNG -> app.getString(R.string.dev_check_server_hung)
-                    ProbeResult.ERROR -> app.getString(R.string.dev_check_server_error, detail ?: "?")
-                },
-            )
-        }
-        if (refusal != null) {
-            toast(
-                app.getString(
-                    when (refusal) {
-                        ManualServerCheck.Refusal.BRIDGE -> R.string.dev_check_server_bridge
-                        ManualServerCheck.Refusal.USB -> R.string.dev_check_server_usb
-                        ManualServerCheck.Refusal.RUNNING -> R.string.dev_check_server_running
-                    },
-                ),
-            )
-        }
-    }
-
-    /** Legacy AA diagnostics entry; this fork never records microphone audio. */
-    fun micTest(ctx: Context) {
-        AppLog.i("HeadSwap DeX: microphone recording is not supported")
     }
 }

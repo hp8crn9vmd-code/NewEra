@@ -169,12 +169,12 @@ class CustomVideoModeTest {
     }
 
     @Test
-    fun sdrUsesPlateAndMargins() {
-        val o = layout(2240, 976).sdOptions(fullAudio = false)
-        assertEquals("1920x1080", o.resolution)
-        assertEquals(244, o.marginH)
-        assertEquals(0, o.marginW)
-        assertEquals(160, o.density)
-        assertEquals(120, layout(2240, 976).sdOptions(false, 120).density)
+    fun plateAndMargins() {
+        val m = layout(2240, 976)
+        assertEquals("1920x1080", m.aaResolution)
+        assertEquals(244, m.marginH)
+        assertEquals(0, m.marginW)
+        assertEquals(160, m.densityFor(AaDensity.AUTO))
+        assertEquals(120, m.densityFor(120))
     }
 }

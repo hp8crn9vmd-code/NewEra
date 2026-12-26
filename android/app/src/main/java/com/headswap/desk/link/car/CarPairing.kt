@@ -22,12 +22,11 @@ import com.newera.launcher.ui.Sheet
  * the app exemptions for starting a foreground service from the background, and the MAC and name are the filter for the
  * ACL receiver ([CarAclReceiver]).
  *
- * API 33+: the result comes in a callback (onAssociationCreated) and is duplicated in onActivityResult
- * (EXTRA_ASSOCIATION); API 29-32: only onActivityResult (EXTRA_DEVICE), no association id. The write is idempotent:
- * [store] does not write twice.
+ * The result comes in a callback (onAssociationCreated) and is duplicated in onActivityResult (EXTRA_ASSOCIATION). The
+ * write is idempotent: [store] does not write twice.
  */
 object CarPairing {
-    /** The startIntentSenderForResult code of the CDM dialog; MainActivity.onActivityResult catches the result. */
+    /** The startIntentSenderForResult code of the CDM dialog; WirelessSetupActivity.onActivityResult catches the result. */
     const val REQ_CAR_PAIR = 38
 
     fun available(ctx: Context): Boolean =
@@ -83,7 +82,7 @@ object CarPairing {
         }
     }
 
-    /** The CDM dialog result from MainActivity.onActivityResult(REQ_CAR_PAIR). */
+    /** The CDM dialog result from WirelessSetupActivity.onActivityResult(REQ_CAR_PAIR). */
     fun onResult(ctx: Context, resultCode: Int, data: Intent?) {
         if (resultCode != Activity.RESULT_OK || data == null) {
             WLog.ev(WLog.TRIGGER, "pair-cancel", "code" to resultCode)

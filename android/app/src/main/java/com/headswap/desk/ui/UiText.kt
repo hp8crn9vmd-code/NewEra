@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * Text for the user without a Context: a resource + format arguments, or a ready string (e.g. an exception message).
- * Pure logic (HomeLogic, Readiness) returns UiText, the UI or a notification turns it into a string via [get].
+ * Code that has no Context hands it over, the page or the notification turns it into a string via [get].
  */
 sealed class UiText {
     data class Res(val id: Int, val args: List<Any> = emptyList()) : UiText()

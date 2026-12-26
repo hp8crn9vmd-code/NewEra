@@ -124,9 +124,7 @@ internal class CarLinkSession(
     override fun start() {
         DesktopConnectionState.attach(delivery)
         bridge.attach(this)
-        CarLifeState.resetSession()
         CarLifeState.videoMode = null
-        CarLifeState.protocol = "CarLink (ICCOA)"
         AppLog.i("CARLINK session start transport=$transportKind ($label)")
         report("Connecting to the head unit…")
         writer.start()
@@ -179,7 +177,7 @@ internal class CarLinkSession(
     override fun onEvent(event: Event) {
         AppLog.i("CARLINK ${event.phase} ${event.reason ?: ""} +${event.elapsedMs} ms")
         when (event.phase) {
-            Phase.NEGOTIATING -> later { CarLifeState.auth = "paired"; report("Paired. Preparing the picture…") }
+            Phase.NEGOTIATING -> later { report("Paired. Preparing the picture…") }
             Phase.CONNECTED -> later { report("Connected. Preparing the picture…") }
             Phase.CLOSED -> {
                 val reason = event.reason ?: Reason.ERROR
@@ -209,7 +207,6 @@ internal class CarLinkSession(
     /** Runs on [sched]; tests hand in their own port. */
     internal fun begin(next: CarLinkPort) {
         if (port != null || !next.active) return
-        CarLifeState.video = "head unit asks for ${next.width}x${next.height} at ${next.fps} fps, audio ${next.audio}"
         AppLog.i("CARLINK stream ${next.width}x${next.height} fps=${next.fps} bitrate=${next.bitrate} audio=${next.audio}")
         if (!DesktopGeometryPolicy.accepts(next.width, next.height)) {
             close("The head unit asked for ${next.width} × ${next.height}, which the desktop doesn't support", Reason.INVALID)
@@ -219,7 +216,6 @@ internal class CarLinkSession(
         val density = densityFor(mode)
         bridge.configureDesktopVideo(this, mode, density)
         CarLifeState.videoMode = mode
-        CarLifeState.densityOverride = density
         bitratePolicy = DesktopVideoQuality.bitratePolicy(profile, minOf(bitrateCeilingBps, next.bitrate))
         capBitrateForHeat()
         frameRate.reset(next.fps)

@@ -1,20 +1,14 @@
 package com.headswap.desk.aa
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
-import com.headswap.desk.aa.AapSessionTest.Phone as FakePhone
 
 class FakeLifecycle(private val stopDelayMs: Long = 0) : AaLifecycle {
     val starts = AtomicInteger()
@@ -279,86 +273,5 @@ class BridgeHostTest {
         waitFor { lc2.starts.get() == 1 }
         assertEquals(1, lc2.starts.get())
         assertTrue(host1.isTornDown)
-    }
-}
-
-/**
- * A live AA session survives a USB break: the same session, the keyframe cycle, the source went back to AA; when grace
- * expires - ByeBye.
- */
-class BridgeGraceIntegrationTest {
-    @Test
-    fun usbDropAndReturnInsideGraceReusesSameAaSessionAndRecoversByKeyframe() {
-        val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
-        val link1 = FakeLink()
-        val logs = CopyOnWriteArrayList<String>()
-        val core = AaBridgeCore({ l, _ -> logs.add(l) })
-        val creds = AapCerts.load(TestAssets.opener, "jvc")
-        val created = AtomicInteger()
-        val sessionRef = AtomicReference<AapSession>()
-        val connector = AaConnector(
-            core, creds, { l, _ -> logs.add(l) },
-            options = { AapOptions(port = server.localPort) },
-            retryMs = 200,
-            sessionFactory = { sink, o, lg, end ->
-                created.incrementAndGet()
-                AapSession(creds, sink, o, lg, onEnd = end).also { sessionRef.compareAndSet(null, it) }
-            },
-        )
-        val down = CountDownLatch(1)
-        val scheduler = Executors.newSingleThreadScheduledExecutor()
-        val host = BridgeHost(core, connector, scheduler, { l, _ -> logs.add(l) }, graceMs = 1500, onTornDown = { down.countDown() })
-
-        // USB session 1: CarLife START, AA connects and sends config + IDR + P
-        core.attach(link1)
-        host.onUsbSessionStarted()
-        core.onCarlifeStart()
-        val sock = server.accept()
-        val phone = FakePhone(sock, "jvc", false, "bridge_grace")
-        phone.start()
-        waitUntil { link1.sent.size >= 2 }
-        assertEquals("the video before the drop did not arrive\n" + logs.joinToString("\n"), 2, link1.sent.size)
-        assertArrayEquals(FakePhone.SPS_PPS + FakePhone.IDR, link1.sent[0])
-        assertTrue(phone.ready.await(10, TimeUnit.SECONDS))
-        val aaSession = sessionRef.get()
-
-        // USB drop (EIO): CarLife is closed, AA is alive
-        core.onCarlifeClosed(link1)
-        host.onUsbSessionClosed(immediate = false)
-        Thread.sleep(300)
-        assertEquals("the AA session was not recreated", 1, created.get())
-        assertTrue("the AA session is alive", aaSession.established)
-        assertEquals(null, phone.error)
-
-        // USB came back within grace: a new CarLife session, the "waiting for a frame" placeholder, keyframe, an IDR
-        // from the same AA
-        val link2 = FakeLink()
-        core.attach(link2)
-        assertTrue(host.onUsbSessionStarted())
-        assertEquals(listOf(AaBridgeCore.TEXT_WAIT_FRAME), link2.texts.toList())
-        core.onCarlifeStart()
-        waitUntil { link2.sent.isNotEmpty() }
-        assertEquals("no IDR arrived after the keyframe cycle\n" + logs.joinToString("\n"), 1, link2.sent.size)
-        assertArrayEquals(FakePhone.SPS_PPS2 + FakePhone.IDR2, link2.sent[0])      // fresh SPS+PPS+IDR
-        assertEquals(AaBridgeCore.Source.AA, core.activeSource)
-        assertEquals(1, link2.hides)
-        assertEquals("still the same AA session", 1, created.get())
-        assertTrue(aaSession === sessionRef.get() && aaSession.established)
-
-        // USB did not come back within grace: AA closes properly (ByeBye), the phone sees it
-        core.onCarlifeClosed(link2)
-        host.onUsbSessionClosed(immediate = false)
-        assertTrue("AA did not close after the grace period\n" + logs.joinToString("\n"), down.await(15, TimeUnit.SECONDS))
-        phone.join(10_000)
-        assertNull("phone: ${phone.error}", phone.error)
-        assertTrue("the socket was closed properly", phone.sawEof && !phone.reset)
-        assertTrue(aaSession.exitOk)
-        assertEquals(1, created.get())
-        server.close()
-    }
-
-    private fun waitUntil(ms: Long = 20_000, cond: () -> Boolean) {
-        val t0 = System.currentTimeMillis()
-        while (!cond() && System.currentTimeMillis() - t0 < ms) Thread.sleep(10)
     }
 }

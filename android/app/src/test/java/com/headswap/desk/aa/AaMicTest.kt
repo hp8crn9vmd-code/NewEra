@@ -1,160 +1,20 @@
 package com.headswap.desk.aa
 
 import carlife.phone.protocol.*
-import carlife.phone.security.HuAuth
-import carlife.phone.session.Handshake
-import carlife.phone.session.ProtocolHandshake
-import carlife.phone.session.OutCmd
 
 import com.headswap.desk.Msg
 import carlife.phone.protocol.Msgs
-import carlife.phone.protocol.PbReader
 import carlife.phone.protocol.Wire
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** AA microphone: frame formats, slicing and window, routing HU / phone / fallback. */
+/** Microphone routing: head unit, phone, fallback. */
 class AaMicTest {
-    // ---------------------------------------------------------------- formats
-    @Test
-    fun dataPayloadIsU64BigEndianMicrosThenPcm() {
-        val p = AaMicFormat.dataPayload(0x0102030405060708L, byteArrayOf(9, 8, 7))
-        assertArrayEquals(Golden.hex("0102030405060708 090807"), p)
-        val out = M.micData(1_000_000L, ByteArray(4096))
-        assertEquals(M.CH_MIC, out.chan)
-        assertEquals(M.MEDIA_DATA, out.type)
-        assertEquals(8 + 4096, out.payload.size)
-        // an AAP frame: type 0 on the MIC channel -> encrypted bulk without the control flag
-        assertEquals(AapFraming.FLAGS_ENC_BULK, AapFraming.messageFlags(M.CH_MIC, out.type))
-    }
-
-    @Test
-    fun microphoneResponseBytes() {
-        assertArrayEquals(Golden.hex("08 00 10 01"), M.micResponse(true, 1).payload)
-        assertArrayEquals(Golden.hex("08 f9ffffffffffffffff01 10 02"), M.micResponse(false, 2).payload)
-        // MicrophoneRequest from the phone: open=1, max_unacked=4
-        val f = PbReader.parse(AapPb().bool(1, true).v(4, 4).toByteArray())!!
-        assertEquals(1, PbReader.int(f, 1))
-        assertEquals(4, PbReader.int(f, 4))
-    }
-
-    @Test
-    fun chunkIsTwoThousandFortyEightFramesOf128Ms() {
-        assertEquals(4096, AaMicFormat.CHUNK_BYTES)
-        assertEquals(128_000L, AaMicFormat.usForBytes(AaMicFormat.CHUNK_BYTES))
-        assertEquals(32_000, AaMicFormat.BYTES_PER_SEC)
-    }
-
-    // ---------------------------------------------------------------- uplink
-    private class Emitted(val sid: Int, val ts: Long, val pcm: ByteArray)
-
-    private fun uplink(out: MutableList<Emitted>, maxPending: Int = 4) = AaMicUplink({ sid, ts, pcm -> out.add(Emitted(sid, ts, pcm)) }, maxPending)
-
     private fun pcm(n: Int, seed: Int = 0) = ByteArray(n) { (seed + it).toByte() }
-
-    @Test
-    fun accumulatesPartialInputIntoWholeChunksWithFirstByteTimestamp() {
-        val out = ArrayList<Emitted>()
-        val u = uplink(out)
-        u.open(1, 8)
-        u.activate()
-        // 3 chunks of 1500 B: the frame fills on the 3rd (4096 = 1500+1500+1096), the remaining 404 B wait
-        assertEquals(AaMicUplink.Feed.OK, u.feed(pcm(1500, 0), 1_000_000))
-        assertEquals(AaMicUplink.Feed.OK, u.feed(pcm(1500, 1), 1_046_875))
-        assertTrue(out.isEmpty())
-        assertEquals(AaMicUplink.Feed.OK, u.feed(pcm(1500, 2), 1_093_750))
-        assertEquals(1, out.size)
-        assertEquals(4096, out[0].pcm.size)
-        assertEquals("timestamp = the moment of the frame's first byte", 1_000_000L, out[0].ts)
-        // the tail is discarded on close, not padded with zeros
-        val s = u.close()
-        assertNotNull(s)
-        assertEquals(1, s!!.chunksSent)
-        assertEquals(404L, s.discardedBytes)
-    }
-
-    @Test
-    fun timestampOfChunkStartingInsideAReadIsShiftedByItsOffset() {
-        val out = ArrayList<Emitted>()
-        val u = uplink(out)
-        u.open(3, 8)
-        u.activate()
-        u.feed(pcm(3000), 0)                                  // frame 1 is not full
-        u.feed(pcm(6000), 100_000)                             // 1096 B complete frame 1; frame 2 starts at byte 1096 of this chunk
-        assertEquals(2, out.size)
-        assertEquals(0L, out[0].ts)
-        assertEquals(100_000L + AaMicFormat.usForBytes(1096), out[1].ts)
-        assertTrue(out.all { it.sid == 3 })
-    }
-
-    @Test
-    fun windowLimitsInFlightAndAckReleasesNext() {
-        val out = ArrayList<Emitted>()
-        val u = uplink(out)
-        u.open(1, 2)
-        u.activate()
-        u.feed(pcm(4096 * 4), 0)
-        assertEquals("window 2: two frames are sent", 2, out.size)
-        assertFalse("ack of another session", u.ack(9, 1))
-        assertFalse("ack larger than what was sent", u.ack(1, 3))
-        assertFalse("ack 0", u.ack(1, 0))
-        assertTrue(u.ack(1, 1))
-        assertEquals(3, out.size)
-        assertTrue(u.ack(1, 2))
-        assertEquals(4, out.size)
-        assertEquals(listOf(0L, 128_000L, 256_000L, 384_000L), out.map { it.ts })
-    }
-
-    @Test
-    fun dataWaitsForActivation() {
-        val out = ArrayList<Emitted>()
-        val u = uplink(out)
-        u.open(1, 4)
-        u.feed(pcm(4096 * 2), 0)                              // MicrophoneResponse is not queued yet
-        assertTrue(out.isEmpty())
-        u.activate()
-        assertEquals(2, out.size)
-    }
-
-    @Test
-    fun overflowWhenPhoneStopsAcknowledging() {
-        val out = ArrayList<Emitted>()
-        val u = uplink(out)
-        u.open(1, 1)
-        u.activate()
-        // window 1 + queue 4 = 5 frames, the sixth overflows
-        assertEquals(AaMicUplink.Feed.OK, u.feed(pcm(4096 * 5), 0))
-        assertEquals(1, out.size)
-        assertEquals(AaMicUplink.Feed.OVERFLOW, u.feed(pcm(4096), 0))
-        val s = u.close()
-        assertNotNull(s)
-        assertEquals(1, s!!.chunksSent)
-    }
-
-    @Test
-    fun feedAfterCloseIsRejectedAndReopenStartsClean() {
-        val out = ArrayList<Emitted>()
-        val u = uplink(out)
-        u.open(1, 4)
-        u.activate()
-        u.feed(pcm(4096), 0)
-        assertNotNull(u.close())
-        assertNull("repeated close", u.close())
-        assertEquals(AaMicUplink.Feed.CLOSED, u.feed(pcm(4096), 0))
-        assertFalse(u.ack(1, 1))
-        u.open(2, 4)
-        u.activate()
-        u.feed(pcm(4096), 500_000)
-        assertEquals(2, out.size)
-        assertEquals(2, out[1].sid)
-        assertEquals(500_000L, out[1].ts)
-    }
 
     // ---------------------------------------------------------------- router
     private class Timer(val at: Long, val task: Runnable) : MicTimerHandle {

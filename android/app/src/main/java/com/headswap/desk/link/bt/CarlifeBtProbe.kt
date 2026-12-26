@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.headswap.desk.AppLog
-import com.headswap.desk.CarLifeState
 import com.headswap.desk.link.diag.WLog
 import java.io.IOException
 import java.util.UUID
@@ -100,7 +99,6 @@ class CarlifeBtProbe(
             WLog.ev(WLog.BT, "listen", "uuid" to tag, "name" to SERVICE_NAME)
             Thread({ acceptLoop(tag, ss) }, "bt-accept-$tag").apply { isDaemon = true }.start()
         }
-        CarLifeState.btProbe = if (synchronized(lock) { servers.isEmpty() }) "not listening" else "listening for CarLife, head unit has not connected"
         watchAdapter()
     }
 
@@ -154,7 +152,6 @@ class CarlifeBtProbe(
 
     private fun fail(why: String) {
         running = false
-        CarLifeState.btProbe = "not listening: $why"
         WLog.ev(WLog.BT, "off", "why" to why)
     }
 
@@ -183,7 +180,6 @@ class CarlifeBtProbe(
         val name = try { dev?.name } catch (_: SecurityException) { null }
         WLog.ev(WLog.BT, "accept", "uuid" to tag, "dev" to WLog.maskMac(dev?.address), "devName" to name)
         AppLog.i("BT carlife: the HU connected over Bluetooth ($tag, ${name ?: "?"})")
-        CarLifeState.btProbe = "head unit connected ($tag, ${name ?: "?"})"
         val t0 = SystemClock.elapsedRealtime()
         val parser = BtFrameParser()
         var why = "?"
@@ -211,14 +207,12 @@ class CarlifeBtProbe(
                     WLog.ev(WLog.BT, "rx", "type" to BtMsg.name(f.type), "len" to f.body.size, *kv.toTypedArray())
                     when (f.type) {
                         BtMsg.HU_WIRELESS_INFO -> {
-                            CarLifeState.btProbe = "head unit replied: ${kv.joinToString(" ") { "${it.first}=${it.second}" }}"
                             if (!targetAsked) {
                                 targetAsked = true
                                 send(s, BtMsg.MD_TARGET_INFO_REQUEST)
                             }
                         }
                         BtMsg.HU_TARGET_INFO -> {
-                            CarLifeState.btProbe = "head unit sent Wi-Fi Direct credentials, joining group"
                             val t = P2pTarget.parse(f.body)
                             if (t == null) WLog.ev(WLog.P2P, "off", "why" to "TARGET_INFO not parsed")
                             else {
@@ -229,7 +223,6 @@ class CarlifeBtProbe(
                         }
                         BtMsg.HU_IP_REQUEST -> {
                             ipRequested = true
-                            CarLifeState.btProbe = "head unit requests the phone's IP" + if (p2pIp == null) ", waiting to join group" else ""
                             sendIpIfReady()
                         }
                     }
@@ -255,7 +248,6 @@ class CarlifeBtProbe(
 
     private fun onP2pJoined(ip: java.net.Inet4Address) {
         p2pIp = ip.hostAddress
-        CarLifeState.btProbe = "phone joined the head unit group (${ip.hostAddress})" + if (ipRequested) "" else ", head unit has not requested IP yet"
         if (rejoining) WLog.ev(WLog.P2P, "rejoin-joined", "ipRequested" to ipRequested)
         rejoining = false
         rejoinGen++
@@ -320,7 +312,6 @@ class CarlifeBtProbe(
         rejoinGen++
         WLog.ev(WLog.P2P, "rejoin-drop-bt", "attempts" to attempts)
         AppLog.i("Wi-Fi Direct: the HU did not bring the group up after $attempts requests, dropping Bluetooth - waiting for it to reconnect")
-        CarLifeState.btProbe = "Bluetooth reset, waiting for head unit to reconnect"
         p2p.stop("BT reset")
         try { s.close() } catch (_: IOException) {}
     }
@@ -335,7 +326,6 @@ class CarlifeBtProbe(
             try {
                 send(s, BtMsg.MD_WIFI_IP, BtMsg.wifiIp(ip))
                 ipRequested = false
-                CarLifeState.btProbe = "gave IP $ip to head unit, waiting for TCP from head unit"
                 AppLog.i("BT carlife: gave the HU the phone address $ip")
             } catch (e: IOException) {
                 WLog.ev(WLog.BT, "tx-fail", "type" to "WIFI_IP", "err" to e.message)

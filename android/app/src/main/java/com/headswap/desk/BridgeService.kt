@@ -21,7 +21,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.AaPrefs
-import com.headswap.desk.aa.AaState
 import com.headswap.desk.aa.BridgeHost
 import com.headswap.desk.aa.CarPreset
 import com.headswap.desk.aa.CallStateSource
@@ -30,8 +29,6 @@ import com.headswap.desk.aa.MicMode
 import com.headswap.desk.aa.RefDecoder
 import com.headswap.desk.aa.VideoGeometry
 import com.headswap.desk.aa.VideoMode
-import com.headswap.desk.aa.DesktopVideoSelection
-import com.headswap.desk.aa.DesktopVideoGeometry
 import com.headswap.desk.cluster.ClusterMediaSource
 import com.headswap.desk.cluster.CarLifeForegroundGuidance
 import com.headswap.desk.cluster.ClusterNavigationSource
@@ -131,13 +128,9 @@ class BridgeService : Service() {
     @Volatile private var wifiBMode = false
     /**
      * Auto mode: the selected car is nearby over Bluetooth (ACL_CONNECTED); Wi-Fi waiting is kept while it is nearby.
-     * Written by the main thread, read by status callbacks. Mirrored into CarLifeState.carAuto for the report.
+     * Written by the main thread, read by status callbacks.
      */
     @Volatile private var autoMode = false
-        set(v) {
-            field = v
-            CarLifeState.carAuto = v
-        }
     /** Waiting was started/taken over by auto mode: once the car leaves, it is not resumed. Main thread only. */
     private var autoStarted = false
     /**
@@ -158,7 +151,7 @@ class BridgeService : Service() {
      */
     private var carNetImpl: CarNetwork? = null
     private val carNet: CarNetwork
-        get() = carNetImpl ?: CarNetwork(this) { CarLifeState.carNet = it.label }.also { carNetImpl = it }
+        get() = carNetImpl ?: CarNetwork(this).also { carNetImpl = it }
     private val carNetBusy: Boolean
         get() = carNetImpl?.state.let { it == CarNetState.REQUESTING || it == CarNetState.AVAILABLE }
     /** Start of Wi-Fi waiting (auto or manual): [CAR_NET_DELAY_MS] is counted from it. Main thread only. */
@@ -970,7 +963,6 @@ class BridgeService : Service() {
             .setAutoCancel(true)
             .build()
         getSystemService(NotificationManager::class.java).notify(BT_HINT_NOTIF_ID, n)
-        CarLifeState.btProbe = "car connected via Bluetooth, but its screen did not answer: reconnect Bluetooth"
         WLog.ev(WLog.TRIGGER, "bt-hint", "carBt" to carBt, "mode" to mode.name)
     }
 
@@ -1118,7 +1110,6 @@ class BridgeService : Service() {
             var created: HeadUnitSession? = null
             CarLifeSession(transport, cfg, core, PhoneThermal(this), CallStateSource.NONE,
                 brandArtwork = BrandArtwork.bitmap(resources),
-                onHuSize = { w, hh -> AaPrefs(this).saveHuSize(w, hh) },
                 onNavigationInterestChanged = { main.post {
                     if (!stopRequested && session === created) clusterNavigation?.subscriptionChanged()
                 } },
@@ -1159,7 +1150,6 @@ class BridgeService : Service() {
         getSystemService(NotificationManager::class.java).cancel(USB_TO_AIR_NOTIF_ID)
         main.removeCallbacks(carNetTick)      // a session is running: no new car network requests (the request itself is kept, CarNetEvent.SESSION_START)
         cancelBtHint()
-        CarLifeState.accessory = label
         CarLifeState.wirelessSession = kind == TransportCaps.TCP6.kind || kind == CarLinkKind.WIFI
         CarLifeState.carLink = CarLinkKind.owns(kind)
         if (kind != TransportCaps.TCP6.kind) WLog.begin(kind)
@@ -1198,7 +1188,7 @@ class BridgeService : Service() {
             if (h == null) {
                 // Source construction failed; do not leave a USB transport open without a video source.
                 abort()
-                CarLifeState.status = AaState.setupError ?: "bridge failed to start"
+                CarLifeState.status = DexState.error ?: "bridge failed to start"
                 failStart()
                 return
             }
@@ -1318,10 +1308,6 @@ class BridgeService : Service() {
     private fun createHost(aaPrefs: AaPrefs, mode: VideoGeometry, densityOverride: Int, previous: BridgeHost?,
         recoveredCore: AaBridgeCore? = null): BridgeHost? {
         return try {
-            AaState.setupError = null
-            AaState.reset()
-            AaState.cert = "not required (DeX)"
-            AaState.status = "DeX: connecting"
             val log = { line: String, ui: Boolean -> AppLog.i(line, ui) }
             val core = recoveredCore ?: AaBridgeCore(
                 log,
@@ -1369,8 +1355,6 @@ class BridgeService : Service() {
         } catch (e: Exception) {
             AppLog.e("DEX: the bridge did not start", e)
             DexState.error = "${e.javaClass.simpleName}: ${e.message}"
-            AaState.setupError = DexState.error
-            AaState.status = "error: DeX failed to start"
             null
         }
     }

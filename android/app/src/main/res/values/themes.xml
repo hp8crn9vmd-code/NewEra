@@ -7,46 +7,4 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
-    <!-- The theme follows the system one (DayNight); colors come from values/colors.xml and values-night/colors.xml -->
-    <style name="Theme.Headswap" parent="android:Theme.DeviceDefault.DayNight">
-        <item name="android:windowActionBar">false</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="android:colorBackground">@color/bg</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:enforceNavigationBarContrast">false</item>
-        <item name="android:enforceStatusBarContrast">false</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:colorAccent">@color/acc</item>
-        <item name="android:colorControlActivated">@color/acc</item>
-        <item name="android:colorControlHighlight">@color/ripple</item>
-        <item name="android:textColorPrimary">@color/on</item>
-        <item name="android:textColorSecondary">@color/on2</item>
-        <item name="android:textColor">@color/on</item>
-        <item name="android:fontFamily">@font/nl_text</item>
-        <item name="android:alertDialogTheme">@style/Theme.Headswap.Dialog</item>
-    </style>
-
-    <!-- Medium theme: MainActivity forces uiMode night (AppTheme.wrap), colors are replaced with *_mid -->
-    <style name="Theme.Headswap.Medium" parent="Theme.Headswap">
-        <item name="android:windowBackground">@color/bg_mid</item>
-        <item name="android:colorBackground">@color/bg_mid</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:colorAccent">@color/acc_mid</item>
-        <item name="android:colorControlActivated">@color/acc_mid</item>
-        <item name="android:colorControlHighlight">@color/ripple_mid</item>
-        <item name="android:textColorPrimary">@color/on_mid</item>
-        <item name="android:textColorSecondary">@color/on2_mid</item>
-        <item name="android:textColor">@color/on_mid</item>
-    </style>
-
-    <!-- The dialog is always dark: it has its own accent and text colors, otherwise the dark @color/acc and @color/on of the light app theme leak in (the title and buttons blend into the background) -->
-    <style name="Theme.Headswap.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
-        <item name="android:colorAccent">@color/acc_dlg</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
-        <item name="android:fontFamily">@font/nl_text</item>
-    </style>
 </resources>

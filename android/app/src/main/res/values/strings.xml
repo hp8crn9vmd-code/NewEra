@@ -3,6 +3,4 @@
 <resources>
     <string name="app_name" translatable="false">NewEra</string>
     <string name="notif_channel_bridge" translatable="false">NewEra</string>
-    <string name="action_stop">Stop</string>
-    <string name="action_open_aa">Open Android Auto</string>
 </resources>
