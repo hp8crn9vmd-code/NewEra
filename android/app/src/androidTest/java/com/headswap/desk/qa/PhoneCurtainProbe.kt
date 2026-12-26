@@ -37,9 +37,11 @@ internal object PhoneCurtainProbe {
         var controller: PhoneScreenIdleController? = null
         val prefs = DexPrefs(test.targetContext)
         val setupWasCompleted = prefs.initialSetupCompleted
+        val panelWasControlled = prefs.desktopPanelControl
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Emulator only" }
             prefs.initialSetupCompleted = true
+            prefs.desktopPanelControl = true
             val ctx = test.targetContext
             val phone = test.startActivitySync(Intent(ctx, DexSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             activity = phone
@@ -84,6 +86,7 @@ internal object PhoneCurtainProbe {
         } finally {
             main(test) { controller?.onStop(); presentation?.dismiss(); activity?.finish() }
             prefs.initialSetupCompleted = setupWasCompleted
+            prefs.desktopPanelControl = panelWasControlled
             display?.release()
             reader?.close()
             test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)

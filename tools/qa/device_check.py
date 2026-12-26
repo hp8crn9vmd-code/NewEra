@@ -22,6 +22,8 @@ RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 PROBES = ["branding", "surface-timing", "av-playout", "audio", "density", "display-isolation", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "hardware-input", "phone-curtain", "pairing-ui",
           "activation-flow", "settings", "ads-start"]
+# These run through the virtual device of the car picture.
+ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
 PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
 
 
@@ -268,6 +270,8 @@ def instrument(name, seconds=100, **options):
     except subprocess.TimeoutExpired:
         text = "no end"
     passed = "INSTRUMENTATION_CODE: -1" in text and "error=" not in text
+    if "NOT_RUN" in text:
+        print("    " + " ".join(line for line in text.splitlines() if "NOT_RUN" in line)[:200])
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)
@@ -310,7 +314,8 @@ def probes(args, out):
     shell(f"appops set {PACKAGE} SYSTEM_ALERT_WINDOW allow", check=False)
     wait_for_network()
     results = {}
-    for name in args.probe or PROBES:
+    android = int(shell("getprop ro.build.version.sdk"))
+    for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
         results[name], text = instrument(name)
         log = shell("logcat -d -t 3000", check=False)
@@ -325,7 +330,7 @@ def probes(args, out):
         (out / "wireless-pairing.txt").write_text(text + "\n\n" + shell("logcat -d -t 3000", check=False))
     (out / "probes.json").write_text(json.dumps(results, indent=1))
     print("RESULT " + json.dumps(results))
-    return 0
+    return 0 if all(results.values()) else 1
 
 
 def main():

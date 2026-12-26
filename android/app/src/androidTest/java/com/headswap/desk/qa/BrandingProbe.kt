@@ -31,21 +31,21 @@ internal object BrandingProbe {
                 val second = checkNotNull(source.snapshot())
                 try {
                     check(first.width == width && first.height == height && first.sameAs(second))
-                    var blue = 0; var green = 0; var title = 0; var status = 0
+                    var symbol = 0; var plate = 0; var title = 0; var status = 0
                     for (y in 0 until height step 2) for (x in 0 until width step 2) {
                         val color = first.getPixel(x, y)
                         val r = Color.red(color); val g = Color.green(color); val b = Color.blue(color)
                         if (y < height * .58) {
-                            if (b > 150 && b > r * 1.5) blue++
-                            if (g > 150 && g > r * 1.5 && g > b * 1.5) green++
+                            if (r > 170 && g > 170 && b > 170) symbol++
+                            if (maxOf(r, g, b) < 40) plate++
                         }
                         if (r > 170 && g > 170 && b > 170) {
                             if (y in (height * .58).toInt()..(height * .68).toInt()) title++
                             if (y > height * .73) status++
                         }
                     }
-                    check(blue > 100 && green > 50 && title > 40 && status > 40) {
-                        "Missing branded content $width x $height: blue=$blue green=$green title=$title status=$status"
+                    check(symbol > 100 && plate > 500 && title > 40 && status > 40) {
+                        "Missing branded content $width x $height: symbol=$symbol plate=$plate title=$title status=$status"
                     }
                     File(context.filesDir, "brand-placeholder-${width}x$height.png").outputStream().use {
                         check(first.compress(Bitmap.CompressFormat.PNG, 100, it))

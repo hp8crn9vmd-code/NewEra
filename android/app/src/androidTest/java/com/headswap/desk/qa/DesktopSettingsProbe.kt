@@ -22,7 +22,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.ScrollView
-import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.TextView
 import com.headswap.desk.R
 import com.headswap.desk.aa.AaPrefs
@@ -141,7 +141,7 @@ internal object DesktopSettingsProbe {
         for (row in listOf(choice.view, navigation.view)) check(row.isClickable && row.isFocusable)
         check(choice.view.top >= toggle.row.bottom && navigation.view.top >= choice.view.bottom)
         check(next.height >= ui.dp(48))
-        for (text in root.nodes().filterIsInstance<TextView>().filter { it !is CheckBox && it.isShownIn(root) }) {
+        for (text in root.nodes().filterIsInstance<TextView>().filter { it !is CompoundButton && it.isShownIn(root) }) {
             val layout = checkNotNull(text.layout)
             check(layout.getLineEnd(layout.lineCount - 1) == text.text.length) { text.text }
             check(layout.getEllipsisCount(layout.lineCount - 1) == 0) { text.text }
@@ -330,7 +330,7 @@ internal object DesktopSettingsProbe {
     private fun checkIndex(root: View) {
         for (name in listOf("Activation", "Permissions", "Picture", "Sound", "Phone screen", "Instrument cluster", "Updates", "Help"))
             check(root.navigation(name).isShown)
-        check(root.nodes().filterIsInstance<CheckBox>().none { it.isShown })
+        check(root.nodes().filterIsInstance<CompoundButton>().none { it.isShown })
         check(root.nodes().none { it.isShown && it.contentDescription == "Show notification shade" })
     }
 
@@ -342,7 +342,7 @@ internal object DesktopSettingsProbe {
                 check(info.className.toString() == Button::class.java.name && info.isClickable && !info.isCheckable)
                 check(!info.stateDescription.isNullOrBlank())
             } finally { info.recycle() }
-            check(row.nodes().none { it is CheckBox })
+            check(row.nodes().none { it is CompoundButton })
         }
     }
 
@@ -380,7 +380,7 @@ internal object DesktopSettingsProbe {
         if (this@nodes is ViewGroup) for (i in 0 until childCount) yieldAll(getChildAt(i).nodes())
     }
     private fun View.navigation(label: String) = nodes().first { it.isShown && it.isClickable && it.contentDescription == label }
-    private fun View.toggle(label: String) = nodes().filterIsInstance<CheckBox>().first {
+    private fun View.toggle(label: String) = nodes().filterIsInstance<CompoundButton>().first {
         it.isShown && it.contentDescription?.toString()?.let { spoken -> spoken == label || spoken.startsWith("$label. ") } == true
     }
     private fun onUi(test: Instrumentation, run: () -> Unit) {
