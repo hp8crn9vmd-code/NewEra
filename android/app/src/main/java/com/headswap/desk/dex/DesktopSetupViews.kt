@@ -603,9 +603,10 @@ internal class DesktopSetupViews(private val context: Context) {
             row.summary(detail)
             check.visibility = if (granted == true) View.VISIBLE else View.GONE
             word.visibility = if (granted == true) View.GONE else View.VISIBLE
-            word.text = if (granted == null) "Check" else "Allow"
+            val ask = if (granted == null) "Check" else "Allow"
+            if (word.text.toString() != ask) word.text = ask
             val color = if (granted == false && required) NewEraPalette.warning else NewEraPalette.accent
-            word.setTextColor(color)
+            if (word.currentTextColor != color) word.setTextColor(color)
             view.stateDescription = (when (granted) {
                 true -> "Access granted. "
                 false -> if (required) "No access. " else "Not enabled; optional. "

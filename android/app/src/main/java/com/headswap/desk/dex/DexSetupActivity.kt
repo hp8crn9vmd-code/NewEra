@@ -1852,7 +1852,7 @@ open class DexSetupActivity : Activity() {
         desktopChoice.show(desktopProfileName, DesktopProfilePicker.detail(prefs.desktopMode, panel), DesktopProfilePicker.art(prefs.desktopMode, panel))
         desktopChoice.row.enabled = enabled
         carScreenCard.visible(panel?.builtIn == true)
-        carScreenNote.text = lockedNote(enabled)
+        carScreenNote.updateText(lockedNote(enabled))
         carScreenNote.visibility = if (carScreenNote.text.isEmpty()) View.GONE else View.VISIBLE
         settingsNavigator.summary("car-screen", desktopProfileName)
         if (settingsShown) renderSettingsControls(desktop, enabled, activationInProgress)
