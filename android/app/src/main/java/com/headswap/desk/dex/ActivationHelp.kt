@@ -2,6 +2,11 @@ package com.headswap.desk.dex
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.widget.LinearLayout
@@ -9,24 +14,87 @@ import android.widget.Toast
 import com.headswap.desk.AppLog
 import com.newera.launcher.ui.Sheet
 
-/** The two things an activation needs from Android's own pages before it can begin. */
-internal object ActivationHelp {
-    private fun open(activity: Activity, vararg actions: String) {
-        for (action in actions) if (runCatching { activity.startActivity(Intent(action)) }.isSuccess) return
+/** Opens one of Android's pages for a step and comes back as soon as the step is done there. */
+internal class SettingsTrip(private val activity: Activity, private val facts: () -> ActivationStepsPolicy.Facts,
+    private val goOn: () -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+    private var step: ActivationStepsPolicy.Step? = null
+    private var until = 0L
+    private var doneAt = 0L
+    private val look = object : Runnable {
+        override fun run() {
+            val waiting = step ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (!ActivationStepsPolicy.done(waiting, facts())) doneAt = 0 else if (doneAt == 0L) doneAt = now
+            if (doneAt != 0L && (now - doneAt >= PAGE_LATE_MS || nextPageOpens(waiting))) comeBack()
+            else if (now < until) main.postDelayed(this, LOOK_MS)
+        }
     }
 
-    fun developerOptions(activity: Activity, confirmed: () -> Unit) {
+    /** Up to Android 14 the page answers "enable developer options first" until the settings have shown themselves once more. */
+    private fun nextPageOpens(step: ActivationStepsPolicy.Step): Boolean = step != ActivationStepsPolicy.Step.DEVELOPER_OPTIONS ||
+        activity.packageManager.resolveActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS), 0)
+            ?.activityInfo?.name?.contains("Disabled") != true
+
+    fun start(step: ActivationStepsPolicy.Step, vararg pages: Intent) {
+        cancel()
+        // The page belongs to this task, so that it can be closed from here.
+        if (pages.none { page -> runCatching { @Suppress("DEPRECATION") activity.startActivityForResult(page, REQUEST) }.isSuccess }) return
+        this.step = step
+        doneAt = 0
+        until = SystemClock.elapsedRealtime() + LOOK_FOR_MS
+        main.postDelayed(look, LOOK_MS)
+    }
+
+    private fun comeBack() {
+        AppLog.i("PHONE activation: $step is done, back to NewEra", false)
+        activity.finishActivity(REQUEST)
+        // A page that was opened from there would stay on top.
+        runCatching {
+            activity.startActivity(Intent(activity, activity.javaClass).putExtra(EXTRA_CAME_BACK, true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }.onFailure { AppLog.i("PHONE activation: Android kept its page open", false) }
+    }
+
+    /** By itself or by hand, the way goes on where it stopped. */
+    fun resumed() {
+        val finished = step ?: return
+        cancel()
+        if (ActivationStepsPolicy.done(finished, facts())) goOn()
+    }
+
+    fun cancel() { step = null; main.removeCallbacks(look) }
+
+    companion object {
+        const val EXTRA_CAME_BACK = "com.headswap.desk.CAME_BACK"
+        private const val REQUEST = 1407
+        private const val LOOK_MS = 400L
+        private const val LOOK_FOR_MS = 10 * 60_000L
+        private const val PAGE_LATE_MS = 3_000L
+    }
+}
+
+/** What an activation needs from Android's own pages before it can begin. */
+internal object ActivationHelp {
+    /** Android scrolls to the row and marks it, where its settings know the name. */
+    fun page(action: String, row: String): Intent = Intent(action).putExtra(ROW, row)
+        .putExtra(":settings:show_fragment_args", Bundle().apply { putString(ROW, row) })
+    private const val ROW = ":settings:fragment_args_key"
+
+    val aboutPhone get() = arrayOf(page(Settings.ACTION_DEVICE_INFO_SETTINGS, "build_number"), Intent(Settings.ACTION_SETTINGS))
+    val wifi get() = arrayOf(Intent(Settings.ACTION_WIFI_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+
+    fun open(activity: Activity, vararg pages: Intent) {
+        for (page in pages) if (runCatching { activity.startActivity(page) }.isSuccess) return
+    }
+
+    fun developerOptions(activity: Activity, openAbout: () -> Unit = { open(activity, *aboutPhone) }, confirmed: () -> Unit) {
         Sheet.Builder(activity).setTitle("Turn on Developer options")
-            .setMessage("Android hides them until you ask for them.\n\n1. Open About phone.\n2. Tap “Build number” 7 times. " +
-                "Some phones keep it under “Software information”, or call it “OS version”.\n3. Enter the screen lock and come back.")
+            .setMessage(DeveloperOptionsPolicy.whereToTap(Build.MANUFACTURER) + " Then enter the screen lock.")
             .setNegativeButton("Later", null)
             .setNeutralButton("Already on") { _, _ -> DexPrefs(activity).developerOptionsConfirmed = true; confirmed() }
-            .setPositiveButton("Open About phone") { _, _ ->
-                open(activity, Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
-            }.show()
+            .setPositiveButton("Open About phone") { _, _ -> openAbout() }.show()
     }
-
-    fun wifi(activity: Activity) = open(activity, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_SETTINGS)
 }
 
 /** "Allow everything": the list first, then one tap. What Android refuses is named, with the way to do it by hand. */
@@ -78,7 +146,7 @@ internal class GrantSheet(private val activity: Activity, private val ui: Deskto
             .setMessage(if (wifi) "Turn on Wireless debugging, then try again." else "Connect the phone to Wi-Fi and turn on Wireless debugging, then try again.")
             .setNegativeButton("Close", null)
             .setPositiveButton(if (wifi) "Open Wireless debugging" else "Open Wi-Fi") { _, _ ->
-                if (wifi) runCatching { activity.startActivity(PhonePairingService.wirelessDebuggingIntent()) } else ActivationHelp.wifi(activity)
+                if (wifi) runCatching { activity.startActivity(PhonePairingService.wirelessDebuggingIntent()) } else ActivationHelp.open(activity, *ActivationHelp.wifi)
             }.show()
     }
 }

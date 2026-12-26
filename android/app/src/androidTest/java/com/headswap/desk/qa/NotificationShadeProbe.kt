@@ -215,6 +215,8 @@ internal object NotificationShadeProbe {
         val notifications = context.getSystemService(NotificationManager::class.java)
         shell(ui, "pm grant com.newera.app android.permission.POST_NOTIFICATIONS")
         if (Build.VERSION.SDK_INT >= 37) shell(ui, "pm grant com.newera.app android.permission.ACCESS_LOCAL_NETWORK")
+        val debugging = android.provider.Settings.Global.getString(context.contentResolver, "adb_wifi_enabled")
+        shell(ui, "settings delete global adb_wifi_enabled") // While it is off there is nothing to type yet.
         try {
             test.runOnMainSync { PhonePairingService.start(context, true) }
             await { notifications.activeNotifications.any { it.id == 72 && !it.notification.actions.isNullOrEmpty() } }
@@ -225,6 +227,7 @@ internal object NotificationShadeProbe {
         } finally {
             context.stopService(Intent(context, PhonePairingService::class.java))
             await { !PhonePairingService.active && notifications.activeNotifications.none { it.id == 71 || it.id == 72 } }
+            if (debugging != null) shell(ui, "settings put global adb_wifi_enabled $debugging")
         }
     }
     private fun await(predicate: () -> Boolean) {

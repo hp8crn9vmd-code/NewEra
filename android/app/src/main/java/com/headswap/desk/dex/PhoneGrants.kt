@@ -12,6 +12,7 @@ import android.os.Process
 import android.provider.Settings
 import com.flyfishxu.kadb.Kadb
 import com.headswap.desk.AppLog
+import com.headswap.desk.BridgeService
 import com.headswap.desk.cluster.ClusterNavigationListener
 import java.util.concurrent.atomic.AtomicReference
 
@@ -28,6 +29,7 @@ internal object PhoneGrantPolicy {
         NEARBY("Bluetooth and nearby devices", "Connects to a wireless head unit"),
         LOCAL_NETWORK("Local network", "Finds the phone and the head unit on the local network"),
         INSTALL("Install updates", "Installs verified updates of NewEra"),
+        USB_DEBUGGING("USB debugging", "Activates from a computer and restores the car screen over the cable. Each computer still has to be allowed on the phone"),
     }
 
     private const val PREFIX = "android.permission."
@@ -53,8 +55,13 @@ internal object PhoneGrantPolicy {
             Grant.NEARBY -> nearby.map(::permission)
             Grant.LOCAL_NETWORK -> listOf(permission(LOCAL_NETWORK))
             Grant.INSTALL -> listOf(operation("REQUEST_INSTALL_PACKAGES"))
+            Grant.USB_DEBUGGING -> listOf(DesktopUsbDebuggingPolicy.TURN_ON)
         }
     }
+
+    /** Asking on its own is only worth it for what this phone needs. In the list everything is offered. */
+    fun worthAsking(missing: List<Grant>, usbDebuggingRequired: Boolean): Boolean =
+        missing.any { it != Grant.USB_DEBUGGING || usbDebuggingRequired }
 }
 
 /** Runs [PhoneGrantPolicy] over the paired debugging connection, and believes only what Android says afterwards. */
@@ -73,6 +80,9 @@ internal object PhoneGrants {
             PhoneGrantPolicy.Grant.NEARBY -> PhoneGrantPolicy.nearby.all(::has)
             PhoneGrantPolicy.Grant.LOCAL_NETWORK -> has(Manifest.permission.ACCESS_LOCAL_NETWORK)
             PhoneGrantPolicy.Grant.INSTALL -> context.packageManager.canRequestPackageInstalls()
+            // The switch sets up the USB port anew, so it is left alone during a connection, and where the phone does not say.
+            PhoneGrantPolicy.Grant.USB_DEBUGGING -> DesktopUsbDebugging.state(context) != DesktopUsbDebuggingPolicy.State.DISABLED ||
+                BridgeService.alive || DexState.running
         }
     }.getOrDefault(false)
 
@@ -103,7 +113,10 @@ internal object PhoneGrants {
                 }) { false } ?: throw DesktopPreparationException("Turn on Wi-Fi and Wireless debugging.", canPair = true)
                 request.withConnection(endpoint) { adb ->
                     IndependentRecoveryAccess.requireThisPhone(app, adb, endpoint)
-                    wanted.forEach { apply(it, adb) }
+                    wanted.filter { it != PhoneGrantPolicy.Grant.USB_DEBUGGING }.forEach { apply(it, adb) }
+                    // Last: some phones restart their debugging with it, and this connection ends.
+                    if (PhoneGrantPolicy.Grant.USB_DEBUGGING in wanted) runCatching { apply(PhoneGrantPolicy.Grant.USB_DEBUGGING, adb) }
+                        .onFailure { AppLog.i("PHONE grant USB_DEBUGGING: connection ended ${it.javaClass.simpleName}", false) }
                 }
             }
             // Android tells other processes about a change a moment later.

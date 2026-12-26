@@ -185,9 +185,10 @@ class DexPrefs(context: Context) {
     var initialSetupInProgress: Boolean
         get() = prefs.getBoolean("initial_setup_in_progress", false)
         set(value) { prefs.edit().putBoolean("initial_setup_in_progress", value).apply() }
+    /** Up to 0.0.50 there was a page with permissions between the two. Both later pages lead to the activation. */
     var initialSetupStep: Int
-        get() = prefs.getInt("initial_setup_step", 0).coerceIn(0, 2)
-        set(value) { prefs.edit().putInt("initial_setup_step", value.coerceIn(0, 2)).apply() }
+        get() = prefs.getInt("initial_setup_step", 0).coerceIn(0, 1)
+        set(value) { prefs.edit().putInt("initial_setup_step", value.coerceIn(0, 1)).apply() }
 
     /** The user's "Stay activated": NewEra may turn on Wireless debugging and activate itself after a restart. */
     var keepActivated: Boolean
@@ -201,6 +202,10 @@ class DexPrefs(context: Context) {
     var developerOptionsConfirmed: Boolean
         get() = prefs.getBoolean("developer_options_confirmed", false)
         set(value) { prefs.edit().putBoolean("developer_options_confirmed", value).apply() }
+    /** The phone was just paired: everything else is offered once, with one tap. */
+    var offerGrants: Boolean
+        get() = prefs.getBoolean("offer_grants", false)
+        set(value) { prefs.edit().putBoolean("offer_grants", value).apply() }
     var grantsNoticeHidden: Boolean
         get() = prefs.getBoolean("grants_notice_hidden", false)
         set(value) { prefs.edit().putBoolean("grants_notice_hidden", value).apply() }

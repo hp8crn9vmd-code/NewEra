@@ -3,6 +3,7 @@
 update   installs a published release and updates it to another one from inside the app
 measure  size, cold start, memory and processor time of an APK
 probes   runs the probes of the test APK against an APK, and pairs with the wireless debugging of this Android
+activation  goes the whole way of a first activation on a phone where nothing is switched on yet
 """
 import argparse
 import json
@@ -44,21 +45,41 @@ class Screen:
     def __init__(self, out):
         self.out, self.count = out, 0
 
-    def nodes(self):
+    @staticmethod
+    def tree():
         shell("rm -f /sdcard/ui.xml", check=False)
         shell("uiautomator dump /sdcard/ui.xml", check=False)
         text = shell("cat /sdcard/ui.xml", check=False)
         try:
-            root = ET.fromstring(text[text.index("<?xml"):])
+            return ET.fromstring(text[text.index("<?xml"):])
         except (ValueError, ET.ParseError):
+            return None
+
+    @staticmethod
+    def middle(node):
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
+        return (left + right) // 2, (top + bottom) // 2
+
+    def nodes(self):
+        root = self.tree()
+        if root is None:
             return []
         found = []
         for node in root.iter("node"):
             label = node.get("text") or node.get("content-desc") or ""
-            left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
             if label:
-                found.append((label, (left + right) // 2, (top + bottom) // 2, node.get("package"), node.get("enabled") == "true"))
+                found.append((label, *self.middle(node), node.get("package"), node.get("enabled") == "true"))
         return found
+
+    def switch(self, label):
+        """The switch in the row of [label]: the words themselves open a page."""
+        root = self.tree()
+        if root is None:
+            return None
+        rows = [node for node in root.iter("node") if any(child.get("text") == label for child in node.iter("node"))
+                and any(child.get("checkable") == "true" for child in node.iter("node"))]
+        # The innermost row that holds both comes last.
+        return next((self.middle(child) for child in rows[-1].iter("node") if child.get("checkable") == "true"), None) if rows else None
 
     def show(self, name):
         self.count += 1
@@ -287,6 +308,9 @@ def pairing(screen):
     time.sleep(3)
     if any(re.search("Allow wireless debugging", node[0]) for node in screen.show("wireless")):
         screen.tap(r"^(Allow|ALLOW)$", wait=5)
+    # Up to Android 14 the page opens only after the settings themselves have been opened once.
+    shell("am start -W -a android.settings.SETTINGS", check=False)
+    time.sleep(3)
     print("    " + shell("am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS", check=False).replace("\n", " "))
     time.sleep(3)
     for _ in range(12):
@@ -342,9 +366,135 @@ def probes(args, out):
     return 0 if all(results.values()) else 1
 
 
+def front():
+    """The activity a person sees."""
+    match = re.search(r"topResumedActivity=ActivityRecord\{\S+ \S+ (\S+)", shell("dumpsys activity activities", check=False))
+    return match.group(1) if match else ""
+
+
+def notice(number=72):
+    """Title and text of a notification of NewEra, and whether the code can be typed into it."""
+    text = shell("dumpsys notification --noredact", check=False)
+    for record in re.split(r"\n\s+NotificationRecord\(", text)[1:]:
+        if f"pkg={PACKAGE}" in record[:300] and re.search(rf"\bid={number}\b", record[:300]):
+            said = {key: match.group(1) if (match := re.search(rf"android\.{key}=\w+ \((.*?)\)\n", record, re.S)) else "" for key in ("title", "text")}
+            return said["title"], said["text"], "Type the code" in record
+    return "", "", False
+
+
+def activation(args, out):
+    """Nothing is switched on: no developer options, no wireless debugging, no permission. The phone has a screen lock."""
+    screen, steps, started = Screen(out), [], time.time()
+
+    def step(name, done, more=""):
+        steps.append(bool(done))
+        print(f"=== {'PASS' if done else 'FAIL'} {name} {more}", flush=True)
+        return done
+
+    def until(condition, seconds=20):
+        begin = time.time()
+        while time.time() - begin < seconds:
+            if condition():
+                return round(time.time() - begin, 1)
+            time.sleep(0.3)
+        return None
+
+    def allow_what_android_asks():
+        for _ in range(3):
+            if not re.search("permission", front(), re.I) or not screen.tap(r"^(Allow|ALLOW)$", wait=4):
+                return
+            time.sleep(1.5)
+
+    adb("install", args.apk[0])
+    shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+    shell("settings put global adb_wifi_enabled 0; settings put global development_settings_enabled 0; locksettings set-pin 1234", check=False)
+    wait_for_network()
+    shell(f"logcat -c; am start -W -n {START}")
+    time.sleep(3)
+    screen.show("first-start")
+    screen.tap(r"^Continue$")
+    time.sleep(2)
+    screen.show("activation")
+    screen.tap(r"^(Activate|Turn on Developer options)$")
+    time.sleep(2)
+    step("NewEra asks for its notifications first", re.search("permission", front(), re.I))
+    allow_what_android_asks()
+    screen.show("developer-options-are-off")
+    screen.tap(r"^Open About phone$")
+    time.sleep(3)
+    row = next((node for node in screen.show("about-phone") if node[0] == "Build number"), None)
+    if step("About phone shows the Build number without a search", row):
+        shell(f"for i in 1 2 3 4 5 6 7; do input tap {row[1]} {row[2]}; done")
+        time.sleep(2)
+        screen.show("after-seven-taps")
+        shell("input text 1234; input keyevent KEYCODE_ENTER")
+    # From here on nobody touches the phone until the page with the switch is open.
+    took = until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()) and "ettings" in front(), 30)
+    allow_what_android_asks()
+    took = took or until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()), 15)
+    screen.show("developer-options")
+    step("NewEra came back by itself and opened Developer options", took, f"after {took} s, {front()}")
+    step("The notification says what to do there", notice()[0] == "Turn on Wireless debugging" and not notice()[2], str(notice()))
+    switch = screen.switch("Wireless debugging")
+    if switch:
+        shell(f"input tap {switch[0]} {switch[1]}")
+    time.sleep(2)
+    if any("Allow wireless debugging" in node[0] for node in screen.show("allow-this-network")):
+        screen.tap(r"^Always allow on this network$", wait=3)
+        screen.tap(r"^(Allow|ALLOW)$", wait=5)
+    took = until(lambda: notice()[0] == "Get the pairing code")
+    step("The next notification follows the switch", took is not None, f"after {took} s, {notice()}")
+    screen.tap(r"^Wireless debugging$", wait=10)
+    time.sleep(2)
+    screen.tap(r"^Pair device with pairing code$", wait=15)
+    code = None
+    if until(lambda: any(re.fullmatch(r"\d{6}", node[0]) for node in screen.nodes())) is not None:
+        code = next((node[0] for node in screen.nodes() if re.fullmatch(r"\d{6}", node[0])), None)
+    took = until(lambda: notice()[0] == "Enter the 6 digits")
+    step("The notification comes up as Android shows the code", code and took is not None, f"after {took} s, {notice()}")
+    screen.show("the-code")
+    shell("cmd statusbar expand-notifications")
+    time.sleep(2)
+    screen.show("shade")
+    if not screen.tap(r"^(?i:Type the code)$", wait=5):
+        # A shade that holds more than one opens this one only a little.
+        screen.tap(r"^Enter the 6 digits$", wait=3)
+        screen.tap(r"^(?i:Type the code)$", wait=5)
+    time.sleep(1)
+    shell(f"input text {code or '000000'}")
+    screen.show("typed")
+    shell("input keyevent KEYCODE_ENTER")
+    took = until(lambda: any("Allow everything?" == node[0] for node in screen.nodes()), 100)
+    screen.show("activated")
+    step("Activated, NewEra is back and offers the rest", took is not None and PACKAGE in front(), f"after {took} s, {front()}")
+    screen.tap(r"^Allow all$", wait=5)
+    until(lambda: not any(node[0] == "Allowing…" for node in screen.nodes()), 40)
+    time.sleep(2)
+    screen.show("allowed")
+    permissions = shell(f"dumpsys package {PACKAGE}", check=False)
+    allowed = {
+        "stay activated": "android.permission.WRITE_SECURE_SETTINGS: granted=true" in permissions,
+        "notifications": PACKAGE in shell("settings get secure enabled_notification_listeners", check=False),
+        "over other apps": "allow" in shell(f"cmd appops get {PACKAGE} SYSTEM_ALERT_WINDOW", check=False),
+        "battery": PACKAGE in shell("cmd deviceidle whitelist", check=False),
+        "updates": may_install(),
+        "nearby": "android.permission.BLUETOOTH_CONNECT: granted=true" in permissions,
+    }
+    step("One tap allowed the rest", all(allowed.values()), str(allowed))
+    shell(f"am force-stop {PACKAGE}; am start -W -n {START}")
+    time.sleep(5)
+    labels = [node[0] for node in screen.show("next-start")]
+    step("The next start shows the home page", "Settings" in labels and "Set up NewEra" not in labels)
+    print(f"the whole way: {time.time() - started:.0f} s on this emulator")
+    log = shell("logcat -d -s NewEra:* AndroidRuntime:E", check=False)
+    (out / "activation.txt").write_text(log)
+    print("\n".join(line[:260] for line in log.splitlines() if not re.search(r"\bat [\w.$]+\(", line))[-9000:])
+    return 0 if all(steps) and len(steps) == 9 else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["update", "offer", "measure", "probes"])
+    parser.add_argument("what", choices=["update", "offer", "measure", "probes", "activation"])
     parser.add_argument("--from", dest="before")
     parser.add_argument("--to", dest="after")
     parser.add_argument("--apk", action="append", default=[])
@@ -357,7 +507,7 @@ def main():
     if shell("getprop ro.kernel.qemu") != "1":
         parser.error("Only for a disposable Android emulator")
     args.out.mkdir(parents=True, exist_ok=True)
-    return {"update": update, "offer": offer, "measure": measure, "probes": probes}[args.what](args, args.out)
+    return {"update": update, "offer": offer, "measure": measure, "probes": probes, "activation": activation}[args.what](args, args.out)
 
 
 if __name__ == "__main__":

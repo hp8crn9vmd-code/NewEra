@@ -20,6 +20,21 @@ class WirelessDebuggingPolicyTest {
         assertTrue(DeveloperOptionsPolicy.on(null, null, null, confirmed = true))
     }
 
+    /** Android refuses to open its page then, whatever still runs. */
+    @Test fun aPhoneThatSaysTheyAreOffIsBelieved() {
+        assertFalse(DeveloperOptionsPolicy.on("0", "1", "1", confirmed = false))
+        assertTrue(DeveloperOptionsPolicy.on("0", "1", "1", confirmed = true))
+    }
+
+    @Test fun theRowToTapIsNamedAsThePhoneNamesIt() {
+        fun where(manufacturer: String) = DeveloperOptionsPolicy.whereToTap(manufacturer)
+        assertTrue("Software information" in where("samsung"))
+        assertTrue("OS version" in where("Xiaomi"))
+        assertEquals(where("OPPO"), where("OnePlus"))
+        assertEquals("Tap “Build number” 7 times.", where("Google"))
+        for (maker in listOf("samsung", "Xiaomi", "OPPO", "realme", "Google", "HUAWEI", "")) assertTrue(maker, "7 times" in where(maker))
+    }
+
     @Test fun theStepsFollowOneAnother() {
         fun next(developer: Boolean, wifi: Boolean, debugging: Boolean, paired: Boolean) =
             ActivationStepsPolicy.next(Facts(developer, wifi, debugging, paired))
@@ -61,6 +76,11 @@ class WirelessDebuggingPolicyTest {
         for (grant in Grant.entries) {
             val commands = PhoneGrantPolicy.commands(grant, 1_010_234)
             assertTrue(grant.name, commands.isNotEmpty())
+            if (grant == Grant.USB_DEBUGGING) {
+                // The only one that is a switch of the phone, not a permission of an app.
+                assertEquals(listOf("settings put global adb_enabled 1"), commands)
+                continue
+            }
             for (command in commands) {
                 assertTrue(command, harmless.matches(command))
                 assertTrue(command, command.split(' ').any { it.removePrefix("+").substringBefore('/') == ManualAccessPolicy.PACKAGE })
@@ -75,6 +95,13 @@ class WirelessDebuggingPolicyTest {
     @Test fun theLocalNetworkPermissionIsAskedOnlyWhereItExists() {
         assertFalse(Grant.LOCAL_NETWORK in PhoneGrantPolicy.offered(36))
         assertTrue(Grant.LOCAL_NETWORK in PhoneGrantPolicy.offered(37))
+    }
+
+    @Test fun aSwitchThisPhoneDoesNotNeedIsNoReasonToAsk() {
+        assertFalse(PhoneGrantPolicy.worthAsking(emptyList(), usbDebuggingRequired = true))
+        assertFalse(PhoneGrantPolicy.worthAsking(listOf(Grant.USB_DEBUGGING), usbDebuggingRequired = false))
+        assertTrue(PhoneGrantPolicy.worthAsking(listOf(Grant.USB_DEBUGGING), usbDebuggingRequired = true))
+        assertTrue(PhoneGrantPolicy.worthAsking(listOf(Grant.OVERLAY, Grant.USB_DEBUGGING), usbDebuggingRequired = false))
     }
 
     @Test fun whatIsAllowedIsSaidBefore() {

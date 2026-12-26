@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/device-check.yml'
       - 'tools/qa/device_check.py'
+      - 'android/app/src/androidTest/**'
   workflow_dispatch:
 
 permissions:
@@ -86,6 +87,9 @@ jobs:
           - name: probes-release
             api: '["33", "35", "37.0"]'
             command: probes --apk apks/release.apk --tests apks/release-tests.apk
+          - name: activation
+            api: '["33", "35", "37.0"]'
+            command: activation --apk apks/release.apk
           - name: offer
             api: '["33", "35"]'
             command: offer --apk apks/old.apk

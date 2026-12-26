@@ -316,10 +316,6 @@ internal object DesktopSettingsProbe {
             val view = checkNotNull(wizard).window.decorView
             awaitVisibleWindow(test, view)
             onUi(test) {
-                val next = view.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Continue" }
-                next.performClick()
-                check(view.navigation("NewEra notifications").isShown)
-                check(view.nodes().none { it.isShown && it.contentDescription == "Install updates" })
                 check(view.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Continue" })
                 view.nodes().filterIsInstance<Button>().first { it.isShown && it.text == "Later" }.performClick()
             }

@@ -1,6 +1,54 @@
 package com.headswap.desk.dex
 
 /** Entering Android's existing pairing code never depends on discovering its transient port. */
+/** What is left to do on Android's own pages. A notification of NewEra comes up there once for each of them. */
+internal enum class PairingStage(val title: String, val text: String) {
+    TURN_ON("Turn on Wireless debugging", "Flip the switch, then allow this network."),
+    OPEN_CODE("Get the pairing code", "Tap the words “Wireless debugging”, then “Pair device with pairing code”."),
+    ENTER_CODE("Enter the 6 digits", "They are in Android's window. Keep it open.");
+
+    /** The window may be open without being announced, so only a switch that is off leaves nothing to type. */
+    val takesCode get() = this != TURN_ON
+}
+
+/** Follows the person through Android's pages: which stage is shown, and when it has to come to the front again. */
+internal class PairingStageTracker {
+    data class Look(val stage: PairingStage, val changed: Boolean, val alert: Boolean)
+    private var shown: PairingStage? = null
+    private var port: Int? = null
+    private var windowAt = 0L
+
+    /** [debugging] is null on a phone that does not say. [windowPort]: Android announces its window with the code. */
+    fun look(debugging: Boolean?, windowPort: Int?, now: Long): Look {
+        val newWindow = windowPort != null && windowPort != port
+        if (windowPort != null) { port = windowPort; windowAt = now }
+        val stage = when {
+            // The announcement may pause while the digits are being typed. That must not disturb.
+            windowPort != null || shown == PairingStage.ENTER_CODE && now - windowAt < WINDOW_GONE_MS -> PairingStage.ENTER_CODE
+            debugging == false -> PairingStage.TURN_ON
+            else -> PairingStage.OPEN_CODE
+        }
+        val before = shown
+        shown = stage
+        return Look(stage, changed = stage != before || newWindow,
+            alert = newWindow || before == null || stage.ordinal > before.ordinal)
+    }
+
+    private companion object { const val WINDOW_GONE_MS = 8_000L }
+}
+
+/** The words for a stage. With a saved pairing a new code is only the second way. */
+internal object PairingStageText {
+    fun title(stage: PairingStage, saved: Boolean): String =
+        if (saved && stage == PairingStage.OPEN_CODE) "Checking the saved pairing" else stage.title
+
+    fun text(stage: PairingStage, saved: Boolean): String = when {
+        saved && stage == PairingStage.TURN_ON -> "NewEra then goes on by itself, without a new code."
+        saved && stage == PairingStage.OPEN_CODE -> "It was not removed. If this takes long, get a new code: ${stage.text}"
+        else -> stage.text
+    }
+}
+
 internal object PhonePairingPromptPolicy {
     fun offer(ready: Boolean, forcePair: Boolean, reconfigurationRequired: Boolean): Boolean =
         forcePair || !ready && !reconfigurationRequired

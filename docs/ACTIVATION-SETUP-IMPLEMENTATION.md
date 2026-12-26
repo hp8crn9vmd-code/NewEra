@@ -77,3 +77,14 @@ The first activation still needs the 6-digit code. The Activation page shows the
 **Display over other apps** is used to darken the phone over any app. A window for the pairing code over Android's own dialog was considered and left out: since Android 12 the Settings app hides such windows, so the code goes through the notification or the field on the Activation page.
 
 Covered by `WirelessDebuggingPolicyTest`, `RestrictedSettingsPolicyTest` and `InitialSetupStatusPolicyTest`. The restart itself, Android's question about a network and the manufacturers' limits have to be tried on a real phone.
+
+## The first activation, from a phone where nothing is on (after 0.0.50)
+
+The first run has two pages: the car screen, then the activation. The page with permissions between them is gone: the activation asks only for what it needs itself (notifications, and the local network on Android 17), and the rest follows afterwards with one tap.
+
+- **Coming back by itself** (`SettingsTrip`). About phone is opened at the build number inside NewEra's own task. While the person is there, NewEra looks at the setting every 400 ms, for 10 minutes at most. When Developer options are on, it closes that page, brings itself to the front and goes on with the next step. Up to Android 14, the settings switch their developer page on only when they show themselves the next time; NewEra waits for that page to answer, 3 seconds at most, because it would only say "enable developer options first". If Android froze NewEra in the meantime, or the person came back by hand, the way goes on when NewEra is opened. The same holds for Wi-Fi.
+- **A notification that follows the person** (`PairingStageTracker`): turn on Wireless debugging, get the pairing code, enter the 6 digits. It comes to the front once per stage, once per new window with a code (Android announces it on the network) and after a wrong code, never while the digits are being typed. The code can be typed at any time except while Wireless debugging is off, because neither the switch nor the window is certain to be reported.
+- **The code is typed by a person.** Reading it from the screen would need an accessibility service or a picture of the screen; both were left out on purpose.
+- **The rest with one tap.** After the first pairing, "Allow everything?" is shown once. It now holds USB debugging too (`settings put global adb_enabled 1`), last in the list, because some phones restart their debugging with it. On Android 17 the activation itself needs USB debugging, so it turns it on at the start and says so on the page before. NewEra never turns it off, and never touches it without a person or during a connection.
+
+Covered by `PairingStageTrackerTest` and `WirelessDebuggingPolicyTest`, and on real Android 13, 15 and 17 by `device_check.py activation` (see [BUILDING.md](../BUILDING.md)). The pages of Samsung, Xiaomi, Oppo and the others have to be tried on their phones.

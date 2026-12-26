@@ -59,19 +59,20 @@ class DesktopPrefsTest {
         DexPrefs(context).apply {
             initialSetupAutoPending = false
             initialSetupInProgress = true
-            initialSetupStep = 2
+            initialSetupStep = 1
             initialSetupReviewed = true
         }
         val restored = DexPrefs(context)
         assertTrue(restored.initialSetupInProgress)
-        assertEquals(2, restored.initialSetupStep)
+        assertEquals(1, restored.initialSetupStep)
         assertTrue(restored.initialSetupReviewed)
         assertFalse(restored.initialSetupCompleted)
         restored.initialSetupInProgress = false
         assertFalse(DexPrefs(context).initialSetupInProgress)
         assertFalse(DexPrefs(context).initialSetupCompleted)
-        context.values["initial_setup_step"] = 100
-        assertEquals(2, DexPrefs(context).initialSetupStep)
+        // A setup that was left on the activation page of an older version goes on there.
+        context.values["initial_setup_step"] = 2
+        assertEquals(DesktopOnboardingActivity.ACTIVATION, DexPrefs(context).initialSetupStep)
         context.values["initial_setup_step"] = -1
         assertEquals(0, DexPrefs(context).initialSetupStep)
     }

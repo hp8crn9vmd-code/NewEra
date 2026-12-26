@@ -9,9 +9,9 @@ Android 13 or newer is required. **Wi-Fi** activation needs a Wi-Fi network for 
 ## 1. Install the apps
 
 1. Install the NewEra APK on your phone. If Android asks, allow installs from the browser or file manager you opened the file with.
-2. On a fresh install, NewEra opens the setup: **Car screen → Permissions → Activation**. Choose **Android Desktop** or **NewEra Launcher** as the car screen. Both are part of NewEra; nothing else needs to be installed.
-3. The second step lists only what NewEra needs, with the reason for each. **NewEra notifications** let you enter the pairing code right from the phone's notification shade. Everything else can be allowed later under **Settings → Permissions**.
-4. In the third step, choose **Wi-Fi**, **Shizuku** or **From computer** and follow the instructions for that method. For Wi-Fi, tap **Activate** (or **Activate again** if access is already granted). When NewEra is active, tap **Finish setup** on the same screen.
+2. On a fresh install, NewEra opens the setup: **Car screen → Activation**. Choose **Android Desktop** or **NewEra Launcher** as the car screen. Both are part of NewEra; nothing else needs to be installed.
+3. In the second step, choose **Wi-Fi**, **Shizuku** or **From computer** and follow the instructions for that method. For Wi-Fi, tap **Activate** (or **Activate again** if access is already granted): NewEra asks for its notifications first, because they lead you through the pages of Android.
+4. After a first activation over Wi-Fi, NewEra lists what else it can use and why. **Allow all** grants it with one tap, including USB debugging; with **Not now** everything stays under **Settings → Permissions**. With Shizuku or a computer, tap **Finish setup** once NewEra is active.
 
 **Later** closes the setup; the home screen then offers **Continue setup**. You can run it again from **Settings → Help → Run setup again**. To activate again, use **Settings → Activation**.
 
@@ -23,15 +23,17 @@ Choose where the sound goes under **Settings → Sound**, and whether the phone 
 
 ## 2. Activate the app
 
-On first launch, choose **Wi-Fi**, **Shizuku** or **From computer** right on the third page of the setup. Once access is granted, tap **Finish setup**. Later, activation is available under **Settings → Activation**. While NewEra is not active, the button on the home screen is **Activate** instead of **Connect**.
+On first launch, choose **Wi-Fi**, **Shizuku** or **From computer** right on the second page of the setup. Later, activation is available under **Settings → Activation**. While NewEra is not active, the button on the home screen is **Activate** instead of **Connect**.
 
 ### Wi-Fi (no computer needed)
 
-1. Connect the phone to Wi-Fi. In Android settings, turn on **Developer options → Wireless debugging**.
-2. In NewEra, choose **Wi-Fi** and tap **Activate**. If permissions were already granted, the button is called **Activate again**. On Android 17, allow local network access if Android asks.
-3. On Android 17, the first time you enable automatic restoration, a separate explanation of network debugging appears. Tap **Allow and activate** to prepare restoration together with activation. **Cancel** neither enables this mode nor starts activation. Once you have agreed, the dialog is not shown again.
-4. For the first pairing, open **Pair device with pairing code** in wireless debugging. Keep that dialog open and enter the six digits **in the NewEra notification** or **in the app itself** using split screen. The input field is available right away, without waiting for port discovery. It's a single attempt, so one entry is enough. If notifications are blocked, you can continue with entry in the app.
-5. Wait for the ready confirmation. On first launch, tap **Finish setup**. With a saved pairing, a new code is usually not needed. If Android no longer accepts the key, NewEra asks for a new code within the same attempt. Until the launch is handed to Android, you can stop the attempt with **Cancel activation**, even with notifications turned off.
+1. Connect the phone to Wi-Fi, choose **Wi-Fi** in NewEra and tap **Activate**. Allow the notifications of NewEra, and on Android 17 the local network. If access was already granted, the button is called **Activate again**.
+2. **Developer options** (only if Android still hides them): NewEra opens **About phone**. Tap **Build number** 7 times and enter the screen lock. NewEra comes back by itself and goes on. Some phones keep the row under **Software information** (Samsung) or **Version** (Oppo, Realme, OnePlus), or call it **OS version** (Xiaomi); NewEra names the right one.
+3. **Wireless debugging:** NewEra opens the page at this switch. Turn it on and allow the network.
+4. **The code:** tap the words **Wireless debugging**, then **Pair device with pairing code**. As soon as the window with the code is open, a notification of NewEra comes up: type the 6 digits there, or in the app itself using split screen. Keep the window open until then. NewEra never reads the code by itself.
+5. NewEra activates, comes back and offers **Allow all**. With a saved pairing, a new code is usually not needed. If Android no longer accepts the key, NewEra asks for a new code within the same attempt. Until the launch is handed to Android, you can stop the attempt with **Cancel activation**, even with notifications turned off.
+
+On Android 17, the first time you enable automatic restoration, a separate explanation of network debugging appears. Tap **Allow and activate** to prepare restoration together with activation. **Cancel** neither enables this mode nor starts activation. Once you have agreed, the dialog is not shown again.
 
 If the main debugging port doesn't respond, that doesn't mean the pairing is lost. Keep Wi-Fi and **Wireless debugging** on: NewEra keeps looking for the current address and port using the saved key. A new code is optional; enter one only if you opened a new pairing dialog in Android. Don't remove the saved pairing because of a single connection error.
 

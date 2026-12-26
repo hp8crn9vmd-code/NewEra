@@ -47,6 +47,8 @@
     <!-- Other apps NewEra has to see: Android hides what is not listed. -->
     <queries>
         <intent><action android:name="android.intent.action.DIAL" /></intent>
+        <!-- Which page answers says whether Android has switched Developer options on. -->
+        <intent><action android:name="android.settings.APPLICATION_DEVELOPMENT_SETTINGS" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MAPS" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent>
         <intent>
