@@ -9,8 +9,9 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.link.car.CarLifeConnectionMode
 import com.headswap.desk.link.car.WirelessPrefs
 
-/** Observes settings only. Enabling debugging always remains an explicit action in Android Settings. */
+/** NewEra turns it on only while a person activates or taps "Allow all", and says so before. It never turns it off. */
 internal object DesktopUsbDebugging {
+    const val ANNOUNCEMENT = "Activating also turns on USB debugging. It restores the car screen over the cable."
     const val INSTRUCTION = "In Developer options, turn on “USB debugging” and leave it on. " +
         "It is needed to restore the desktop when the cable is connected. “Wireless debugging” is a separate setting for activation over Wi-Fi."
     const val MISSING = "“USB debugging” is off. $INSTRUCTION Pairing and permissions already granted are kept; you don't need to uninstall the app or enter a new code."
@@ -40,15 +41,20 @@ internal object DesktopUsbDebugging {
     fun confirmedMissing(context: Context): Boolean = required(context) &&
         confirmation?.stillMissing(appSetting(context), usbAdb(context)) == true
 
-    /** Call only after verifying shell UID and this installation's private proof. */
-    fun requireEnabled(context: Context, adb: Kadb) {
+    /** Call only after verifying shell UID and this installation's private proof. [turnOn]: a person started this and was told. */
+    fun requireEnabled(context: Context, adb: Kadb, turnOn: Boolean = false) {
         if (!required(context)) return
         fun read(command: String): String? = adb.shell(command).let { result ->
             result.output.trim().takeIf { result.exitCode == 0 && it.length <= 256 }
         }
-        val setting = read("settings get global adb_enabled")
-        val functions = read("getprop sys.usb.config")
-        val current = DesktopUsbDebuggingPolicy.verifiedState(setting, functions)
+        fun verified() = DesktopUsbDebuggingPolicy.verifiedState(read("settings get global adb_enabled"), read("getprop sys.usb.config"))
+        var current = verified()
+        if (turnOn && current == DesktopUsbDebuggingPolicy.State.DISABLED) {
+            val result = adb.shell(DesktopUsbDebuggingPolicy.TURN_ON)
+            Thread.sleep(1_000) // A phone that takes it back does so at once.
+            current = verified()
+            AppLog.i("Desktop USB debugging switched on by NewEra: exit=${result.exitCode} state=$current", false)
+        }
         confirmation = DesktopUsbDebuggingPolicy.Confirmation(appSetting(context), current)
         AppLog.i("Desktop USB debugging preflight: state=$current", false)
         if (current == DesktopUsbDebuggingPolicy.State.DISABLED)

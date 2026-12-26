@@ -1,6 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application>
+    <!-- The probes read what the windows of this APK wrote with run-as, also beside a release of NewEra. -->
+    <application android:debuggable="true" tools:ignore="HardcodedDebugMode">
         <activity android:name="com.headswap.desk.qa.FullscreenCallerFixture" android:exported="true"
             android:permission="android.permission.DUMP" android:resizeableActivity="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen"/>

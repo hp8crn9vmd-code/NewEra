@@ -38,6 +38,9 @@ internal object PhoneHomeStatusPolicy {
         else -> of(Kind.NOTE, message) ?: View(Kind.READY, "Ready to connect", howToConnect(mode, automatic))
     }
 
+    /** After a restart or a day the reason of an old attempt says nothing any more. Both times count from the start of the phone. */
+    fun recent(startedMs: Long, nowMs: Long): Boolean = startedMs > 0 && nowMs - startedMs in 0 until 10 * 60_000L
+
     private fun of(kind: Kind, message: Message?) = message?.let { View(kind, it.heading, it.detail) }
 
     /** "Allow NewEra notifications, then activate NewEra." */

@@ -3,6 +3,7 @@ package com.headswap.desk.dex
 /** USB reconfiguration must be able to restart the shell host's parent, adbd. */
 internal object DesktopUsbDebuggingPolicy {
     enum class State { ENABLED, DISABLED, UNKNOWN }
+    const val TURN_ON = "settings put global adb_enabled 1"
 
     fun required(sdk: Int, delegated: Boolean, nativeDex: Boolean, wifiOnly: Boolean): Boolean =
         sdk >= 37 && delegated && !nativeDex && !wifiOnly

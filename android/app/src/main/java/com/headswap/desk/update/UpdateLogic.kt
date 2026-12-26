@@ -10,6 +10,8 @@ object UpdateLogic {
     const val API_RELEASES = "https://api.github.com/repos/$REPO/releases"
     const val CHECK_INTERVAL_MS = 6 * 3600_000L
     const val RETRY_MS = 3600_000L
+    /** Without internet nothing was asked: the next look at the home page may find a network. */
+    const val RETRY_OFFLINE_MS = 60_000L
     private const val MAX_NOTES = 16_000
 
     private val tagPattern = Regex("""v(\d+\.\d+\.\d+)""")
@@ -51,6 +53,12 @@ object UpdateLogic {
             if (a != b) return a > b
         }
         return false
+    }
+
+    /** The release a page of github.com belongs to: https://github.com/hp8crn9vmd-code/NewEra/releases/tag/v0.0.50. */
+    fun releaseAt(address: String?): Release? {
+        val start = "https://github.com/$REPO/releases/tag/"
+        return if (address?.startsWith(start) == true) Release.fromTag(address.removePrefix(start)) else null
     }
 
     /** Include published prereleases. Upstream HeadSwap or a renamed APK is not an update. */

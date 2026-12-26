@@ -19,53 +19,39 @@ class DesktopOnboardingActivity : Activity() {
     private val prefs by lazy { DexPrefs(this) }
     private var step = 0
     private var ready = false
-    private var positions = IntArray(2)
-    private var displayedStep = -1
+    private var position = 0
     private var viewport: ScrollView? = null
-    private fun rememberScroll() {
-        if (displayedStep in positions.indices) viewport?.let { positions[displayedStep] = it.scrollY }
-    }
+    private fun rememberScroll() { viewport?.let { position = it.scrollY } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        positions = savedInstanceState?.getIntArray("positions")?.takeIf { it.size == 2 } ?: positions
+        position = savedInstanceState?.getInt("position") ?: 0
         step = (savedInstanceState?.getInt("step")
-            ?: if (prefs.initialSetupInProgress) prefs.initialSetupStep else 0).coerceIn(0, 2)
+            ?: if (prefs.initialSetupInProgress) prefs.initialSetupStep else 0).coerceIn(0, ACTIVATION)
         prefs.initialSetupAutoPending = false
         prefs.initialSetupInProgress = true
         saveProgress()
         ready = true
     }
-    override fun onResume() { super.onResume(); RestrictedSettings.returned(this); if (ready) { if (step == 2) openActivationStep() else render() } }
-    override fun onSaveInstanceState(outState: Bundle) { rememberScroll(); outState.putIntArray("positions", positions); outState.putInt("step", step); super.onSaveInstanceState(outState) }
+    override fun onResume() { super.onResume(); if (ready) { if (step == ACTIVATION) openActivationStep() else render() } }
+    override fun onSaveInstanceState(outState: Bundle) { rememberScroll(); outState.putInt("position", position); outState.putInt("step", step); super.onSaveInstanceState(outState) }
 
     private fun render() {
         rememberScroll()
         val body = ui.page()
         val scroll = ui.phoneScroll(this, body)
-        viewport = scroll; displayedStep = step
+        viewport = scroll
         setContentView(scroll)
-        val y = positions.getOrNull(step) ?: 0
+        val y = position
         if (y > 0) scroll.post { scroll.scrollTo(0, y) }
         ui.brandHeader(body, "Set up NewEra")
         ui.stepper(body, STEPS, step)
-        when (step) {
-            0 -> carScreens(body)
-            1 -> permissions(body)
-            else -> return
-        }
-        ui.button(body, "Continue", DesktopSetupViews.Emphasis.PRIMARY) { moveTo(step + 1) }.apply {
+        carScreens(body)
+        ui.button(body, "Continue", DesktopSetupViews.Emphasis.PRIMARY) { moveTo(ACTIVATION) }.apply {
             (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(24)
-            isEnabled = step != 0 || profileAvailable()
+            isEnabled = profileAvailable()
         }
-        val footer = ui.buttonRow(body)
-        if (step > 0) ui.inRow(ui.button(footer, "Back", DesktopSetupViews.Emphasis.QUIET) { moveTo(step - 1) }, first = true)
-        ui.inRow(ui.button(footer, "Later", DesktopSetupViews.Emphasis.QUIET) { closeSetup() }, first = step == 0)
-    }
-
-    private fun permissions(parent: LinearLayout) {
-        intro(parent, "Allow what NewEra needs", "Android asks for each one separately.")
-        DesktopPermissionList(this, ui).headswap(parent, includeOptional = false)
+        ui.button(body, "Later", DesktopSetupViews.Emphasis.QUIET) { closeSetup() }
     }
 
     /** The choice itself is on the page: a picture, a name and one line for each car screen. */
@@ -121,9 +107,9 @@ class DesktopOnboardingActivity : Activity() {
 
     private fun saveProgress() {
         prefs.initialSetupStep = step
-        if (step == 2) prefs.initialSetupReviewed = true
+        if (step == ACTIVATION) prefs.initialSetupReviewed = true
     }
-    private fun moveTo(next: Int) { step = next.coerceIn(0, 2); saveProgress(); if (step == 2) openActivationStep() else render() }
+    private fun moveTo(next: Int) { step = next.coerceIn(0, ACTIVATION); saveProgress(); if (step == ACTIVATION) openActivationStep() else render() }
     private fun closeSetup() { prefs.initialSetupInProgress = false; finish() }
     private fun openActivation() {
         saveProgress()
@@ -131,16 +117,12 @@ class DesktopOnboardingActivity : Activity() {
             .putExtra(DexSetupActivity.EXTRA_SHOW_ACTIVATION, true)
             .putExtra(DexSetupActivity.EXTRA_RETURN_TO_SETUP, true))
     }
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == DesktopPermissionList.REQUEST) DesktopPermissionList.answered(this, permissions)
-        if (requestCode == DesktopPermissionList.REQUEST && step == 1) render()
-    }
     @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (step > 0) moveTo(step - 1) else closeSetup() }
 
     companion object {
         /** The names of the setup steps, also shown on the last one, which is its own screen. */
-        val STEPS = listOf("Car screen", "Permissions", "Activation")
+        val STEPS = listOf("Car screen", "Activation")
+        const val ACTIVATION = 1
 
         internal fun profileAvailable(context: Context, prefs: DexPrefs): Boolean = when (prefs.desktopMode) {
             DesktopModePolicy.SAMSUNG_DEX -> SamsungDexCapability.isAvailable(context)

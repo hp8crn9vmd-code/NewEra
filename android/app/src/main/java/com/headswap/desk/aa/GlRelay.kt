@@ -135,27 +135,37 @@ class GlRelay(
             stop()
             throw IllegalStateException("GL initialization: ${it.message}", it)
         }
-        handler.postDelayed(tick, 20)
     }
 
-    private val tick = object : Runnable {
-        override fun run() {
-            if (released) return
-            if (haveFrame && introArmed) {
-                // transition: draw every gate period, otherwise on static AA the animation would run at 10 frames per
-                // second
-                if (drawGated()) redraws.incrementAndGet()
-            } else if (haveFrame) {
-                val now = SystemClock.elapsedRealtimeNanos()
-                // redraw: static content (no new frames for idleRedrawMs) or the last frame the gate held back with no
-                // new one during the period (while the stream flows, a held frame is replaced by a fresh one and tick
-                // does not touch it: the output rate stays even)
-                val idle = now - lastDrawNs >= idleRedrawMs * 1_000_000
-                val lateSkipped = skipped && now - lastFreshNs >= gate.periodNs()
-                if ((idle || lateSkipped) && drawGated()) redraws.incrementAndGet()
-            }
-            handler.postDelayed(this, 20)
+    private val schedule = RelaySchedule(idleRedrawMs * 1_000_000)
+    /** When [tick] comes next, in elapsedRealtimeNanos; NEVER while nothing waits. GL thread only. */
+    private var tickAt = NEVER
+
+    /**
+     * Looks at the picture while no new one comes: the transition is drawn every gate period, a picture the gate held
+     * back is passed on when the gate opens (while the stream flows a fresh one replaces it, so the rate stays even),
+     * and a still one is repeated every idleRedrawMs.
+     */
+    private val tick = Runnable {
+        tickAt = NEVER
+        if (released || !haveFrame) return@Runnable
+        val due = schedule.due(SystemClock.elapsedRealtimeNanos(), introArmed, skipped, lastDrawNs, lastFreshNs, gate.periodNs())
+        if (due != null && drawGated()) redraws.incrementAndGet()
+        lookAgain()
+    }
+
+    /** Sets [tick] to the next moment something can be due. A later one that is already set comes first and sets it again. */
+    private fun lookAgain() {
+        if (released || !haveFrame) return
+        val now = SystemClock.elapsedRealtimeNanos()
+        val wait = schedule.waitMs(now, introArmed, skipped, lastDrawNs, lastFreshNs, gate.periodNs())
+        val at = now + wait * 1_000_000
+        if (tickAt != NEVER) {
+            if (tickAt <= at) return
+            handler.removeCallbacks(tick)
         }
+        tickAt = at
+        handler.postDelayed(tick, wait)
     }
 
     /**
@@ -167,7 +177,10 @@ class GlRelay(
         if (released) return
         handler.post {
             try {
-                if (!released) uploadIntro(banner)
+                if (!released) {
+                    uploadIntro(banner)
+                    lookAgain()
+                }
             } catch (t: Throwable) {
                 introArmed = false
                 log("GlRelay.startIntro: ${t.javaClass.simpleName}: ${t.message}")
@@ -298,7 +311,7 @@ class GlRelay(
                 val hadFallback = clock.fallbacks > 0
                 when (clock.latch(texture.timestamp, System.nanoTime())) {
                     SurfaceFrameClock.Latch.REJECTED -> { haveFrame = false; return }
-                    SurfaceFrameClock.Latch.SAME_BUFFER -> { haveFrame = true; return }
+                    SurfaceFrameClock.Latch.SAME_BUFFER -> { haveFrame = true; lookAgain(); return }
                     SurfaceFrameClock.Latch.FRESH -> Unit
                 }
                 if (!hadFallback && clock.fallbacks > 0) log("GlRelay: native source timestamp unavailable; using arrival-time fallback")
@@ -307,6 +320,7 @@ class GlRelay(
             fresh.incrementAndGet()
             lastFreshNs = SystemClock.elapsedRealtimeNanos()
             drawGated(fresh = true)
+            lookAgain()
         } catch (t: Throwable) {
             log("GlRelay.onFrame: ${t.javaClass.simpleName}: ${t.message}")
         }
@@ -377,6 +391,7 @@ class GlRelay(
 
     companion object {
         private const val EGL_RECORDABLE_ANDROID = 0x3142
+        private const val NEVER = Long.MAX_VALUE
 
         /**
          * Duration of the placeholder -> AA transition. Longer - at low CBR bitrate the dissolve breaks into blocks.

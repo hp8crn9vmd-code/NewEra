@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import com.headswap.desk.update.*
 import com.newera.launcher.ui.Sheet
 
-/** The wizard and Settings show the same grantable capabilities. Never request another package's grants. */
+/** What NewEra may do on this phone, each with its own way there. Never request another package's grants. */
 internal class DesktopPermissionList(private val activity: Activity, private val ui: DesktopSetupViews) {
     private val pm get() = activity.packageManager
     private fun pkgUri(pkg: String) = Uri.fromParts("package", pkg, null)
@@ -33,8 +33,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
         mightExplain = activity.shouldShowRequestPermissionRationale(permission)
         activity.requestPermissions(arrayOf(permission), REQUEST)
     }
-    /** Without [more], only what NewEra needs is listed. */
-    private fun runtime(needed: LinearLayout, more: LinearLayout?, pkg: String) {
+    private fun runtime(needed: LinearLayout, more: LinearLayout, pkg: String) {
         @Suppress("DEPRECATION")
         val info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
         val mine = pkg == activity.packageName
@@ -44,7 +43,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             if (declared.protection != PermissionInfo.PROTECTION_DANGEROUS ||
                 (mine && permission == Manifest.permission.POST_NOTIFICATIONS)) return@forEach
             val localNetwork = mine && permission == "android.permission.ACCESS_LOCAL_NETWORK"
-            val parent = if (localNetwork) needed else more ?: return@forEach
+            val parent = if (localNetwork) needed else more
             val granted = pm.checkPermission(permission, pkg) == PackageManager.PERMISSION_GRANTED
             val label = labels[permission] ?: declared.loadLabel(pm).toString()
             row(parent, label, granted, when {
@@ -64,13 +63,12 @@ internal class DesktopPermissionList(private val activity: Activity, private val
      * Ordered by what activation needs first: debugging, then [afterDebugging] (e.g. desktop access),
      * notifications, then the rest. [RestrictedSettings] leads through what Android holds back.
      */
-    fun headswap(parent: LinearLayout, includeOptional: Boolean = true, afterDebugging: ((LinearLayout) -> Unit)? = null) {
+    fun headswap(parent: LinearLayout, afterDebugging: ((LinearLayout) -> Unit)? = null) {
         val pkg = activity.packageName
         val debug = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         val wireless = PhonePairingService.wirelessDebuggingIntent()
-        val needed = ui.card(parent, "Needed", if (includeOptional) "" else "Everything else can be allowed later, with one tap.").rows
-        // During the first setup the next page leads through this step by step.
-        if (includeOptional) row(needed, "Wireless debugging", WirelessDebugging.state(activity),
+        val needed = ui.card(parent, "Needed").rows
+        row(needed, "Wireless debugging", WirelessDebugging.state(activity),
             "Activates NewEra on this phone with a 6-digit code",
             required = DexPrefs(activity).activationMethod == ActivationMethod.WIFI) {
             if (WirelessDebugging.developerOptions(activity)) settings(wireless, debug, Intent(Settings.ACTION_SETTINGS))
@@ -96,10 +94,6 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                 ask(Manifest.permission.POST_NOTIFICATIONS)
             else settings(PhonePairingService.notificationSettings(activity, blocked ?: PairingNotificationBlock.APP), details(pkg))
-        }
-        if (!includeOptional) {
-            runtime(needed, null, pkg)
-            return
         }
         val more = ui.card(parent, "For more features").rows
         fun held(access: RestrictedSettings.Access, reason: String) =

@@ -67,8 +67,8 @@ For Android Desktop, components and DeX via Shizuku, you choose the video qualit
 ## Getting started
 
 1. **Install.** Install the NewEra APK on an Android 13+ phone.
-2. **Set up.** On first launch, a short setup walks you through **Car screen → Permissions → Activation**.
-3. **Activate.** Grant desktop access once over **Wi-Fi** (wireless debugging pairing code), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing, and with **Stay activated** NewEra brings the access back by itself after a restart.
+2. **Set up.** On first launch, a short setup walks you through **Car screen → Activation**.
+3. **Activate.** Grant desktop access once over **Wi-Fi** (NewEra opens each page of Android and leads to the pairing code), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing, and with **Stay activated** NewEra brings the access back by itself after a restart.
 4. **Connect.** Open CarLife or CarLink on the head unit, plug in the USB cable and tap **Connect**. Turn on **Connection options → Connect automatically** to leave out the tap.
 
 The home screen shows how much drive time is left, one state with one button, and how NewEra connects (USB, Wi-Fi or Automatic). The car screen is chosen under **Settings → Car screen**. Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).

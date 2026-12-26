@@ -16,16 +16,20 @@ import com.headswap.desk.dex.PairingNotificationBlock
 
 /** Exercises real service/RemoteInput identity. The synthetic six-digit value is not a system pairing code. */
 internal object PhonePairingUiProbe {
+    private const val SWITCH = "adb_wifi_enabled"
+
     @JvmStatic fun run(test: Instrumentation) {
         val result = Bundle()
         val ui = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         val context = test.targetContext
         val manager = context.getSystemService(NotificationManager::class.java)
+        val debugging = android.provider.Settings.Global.getString(context.contentResolver, SWITCH)
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
             shell(ui, "pm grant com.newera.app android.permission.POST_NOTIFICATIONS")
             if (Build.VERSION.SDK_INT >= 37) shell(ui,"pm grant com.newera.app android.permission.ACCESS_LOCAL_NETWORK")
             ui.adoptShellPermissionIdentity()
+            verifyStages(test, ui, manager, result)
             test.runOnMainSync { PhonePairingService.start(context, true) }
             await { manager.activeNotifications.any { it.id == 72 && !it.notification.actions.isNullOrEmpty() } }
             val notice = manager.activeNotifications.first { it.id == 72 }.notification
@@ -35,6 +39,7 @@ internal object PhonePairingUiProbe {
             check(!PhonePairingService.submitCode(context, firstAttempt, "12x"))
             check(PhonePairingService.replyAttempt() == firstAttempt && currentService(test) === firstService)
             result.putBoolean("emptyAppReplyKeepsSameAttempt", true)
+            check(notice.group != manager.activeNotifications.first { it.id == 71 }.notification.group) { "Android would fold the code away" }
             val action = notice.actions.single()
             val input = action.remoteInputs.single()
             result.putBoolean("inlineReply", input.allowFreeFormInput)
@@ -77,8 +82,8 @@ internal object PhonePairingUiProbe {
             test.runOnMainSync {
                 PhonePairingService::class.java.getDeclaredMethod("finish", String::class.java).apply { isAccessible = true }
                     .invoke(firstService, null)
-                PhonePairingService::class.java.getDeclaredMethod("update", String::class.java).apply { isAccessible = true }
-                    .invoke(firstService, "stale instance A")
+                PhonePairingService::class.java.getDeclaredMethod("update", String::class.java, PhonePairingService.Phase::class.java)
+                    .apply { isAccessible = true }.invoke(firstService, "stale instance A", PhonePairingService.Phase.CHECKING)
             }
             SystemClock.sleep(500)
             check(PhonePairingService.active) { "Old cancel stopped the new attempt" }
@@ -107,19 +112,37 @@ internal object PhonePairingUiProbe {
         } catch (error: Throwable) { result.putString("error",android.util.Log.getStackTraceString(error)) }
         finally {
             context.stopService(Intent(context, PhonePairingService::class.java))
+            shell(ui, if (debugging == null) "settings delete global $SWITCH" else "settings put global $SWITCH $debugging")
             ui.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK,result)
     }
+    /** The notification follows the switch of Wireless debugging. Its real window with the code needs a person, see device_check.py. */
+    private fun verifyStages(test: Instrumentation, ui: UiAutomation, manager: NotificationManager, result: Bundle) {
+        fun shown(title: String, reply: Boolean) = manager.activeNotifications.any { it.id == 72 &&
+            it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() == title &&
+            it.notification.actions.isNullOrEmpty() != reply }
+        shell(ui, "settings put global $SWITCH 0")
+        test.runOnMainSync { PhonePairingService.start(test.targetContext, true) }
+        await { shown("Turn on Wireless debugging", reply = false) }
+        // Without the value the phone does not say; a real switch would ask for the network.
+        shell(ui, "settings delete global $SWITCH")
+        await { shown("Get the pairing code", reply = true) }
+        result.putBoolean("notificationFollowsTheSwitch", true)
+        manager.activeNotifications.first { it.id == 71 }.notification.actions.single().actionIntent.send()
+        await { !PhonePairingService.active && manager.activeNotifications.none { it.id == 71 || it.id == 72 } }
+    }
+
     private fun verifyAppReplyUi(test: Instrumentation, attempt: String, result: Bundle, submit: Boolean = false) {
         val intent = Intent(test.targetContext, com.headswap.desk.dex.DexSetupActivity::class.java)
+            .putExtra(com.headswap.desk.dex.DexSetupActivity.EXTRA_SHOW_ACTIVATION, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val activity = test.startActivitySync(intent)
         try {
             test.runOnMainSync {
                 val type = com.headswap.desk.dex.DexSetupActivity::class.java
                 val code = type.getDeclaredField("phonePairCode").apply { isAccessible = true }.get(activity) as android.widget.EditText
-                val button = type.getDeclaredField("phonePairButton").apply { isAccessible = true }.get(activity) as android.widget.Button
+                val button = type.getDeclaredField("phoneActivationButton").apply { isAccessible = true }.get(activity) as android.widget.Button
                 type.getDeclaredMethod("renderAccessControls").apply { isAccessible = true }.invoke(activity)
                 check(code.isEnabled && code.isShown && button.isEnabled && button.isShown) { "Active notification disabled the app reply form" }
                 code.setText("")

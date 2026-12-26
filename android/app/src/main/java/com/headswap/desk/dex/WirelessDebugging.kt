@@ -94,8 +94,18 @@ internal object WirelessDebugging {
 }
 
 internal object DeveloperOptionsPolicy {
+    /** A clear "off" counts. What still runs says something only on a phone that does not report the switch itself. */
     fun on(developer: String?, usbDebugging: String?, wirelessDebugging: String?, confirmed: Boolean): Boolean =
-        developer == "1" || usbDebugging == "1" || wirelessDebugging == "1" || confirmed
+        developer == "1" || developer != "0" && (usbDebugging == "1" || wirelessDebugging == "1") || confirmed
+
+    /** The row that is tapped 7 times has another place on some phones. */
+    fun whereToTap(manufacturer: String): String = when (manufacturer.trim().lowercase(java.util.Locale.ROOT)) {
+        "samsung" -> "Open “Software information”, then tap “Build number” 7 times."
+        "xiaomi", "redmi", "poco" -> "Tap “OS version” (or “MIUI version”) 7 times."
+        "oppo", "realme", "oneplus" -> "Open “Version”, then tap “Build number” (or “Version number”) 7 times."
+        "google" -> "Tap “Build number” 7 times."
+        else -> "Tap “Build number” 7 times. Some phones keep it under “Software information”."
+    }
 }
 
 /** What an activation on the phone needs, in the order in which a person can do it. */
@@ -124,15 +134,14 @@ internal object ActivationStepsPolicy {
     fun blocker(facts: Facts): Step? = next(facts).takeIf { it == Step.DEVELOPER_OPTIONS || it == Step.WIFI }
 
     fun detail(step: Step, state: State, facts: Facts): String = when (step) {
-        Step.DEVELOPER_OPTIONS -> if (state == State.DONE) "On" else "In About phone, tap “Build number” 7 times"
+        Step.DEVELOPER_OPTIONS -> if (state == State.DONE) "On" else "Android hides them. NewEra opens the right page"
         Step.WIFI -> if (state == State.DONE) "Connected" else "Connect the phone to a Wi-Fi network"
         Step.WIRELESS_DEBUGGING -> when {
             facts.debugging -> "On"
             state == State.DONE -> "NewEra turns it on"
-            else -> "Tap Activate and turn it on in Android"
+            else -> "One switch in Developer options"
         }
-        Step.CODE -> if (state == State.DONE) "Entered. It is not needed again"
-            else "Tap “Pair device with pairing code”, then type the 6 digits into the NewEra notification"
+        Step.CODE -> if (state == State.DONE) "Entered. It is not needed again" else "6 digits from Android, typed once"
     }
 
     /** Nothing is left to do by hand, so the button on the home page can activate without another page. */

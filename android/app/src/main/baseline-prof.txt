@@ -1,0 +1,12 @@
+# What Android compiles ahead of time after an installation, instead of learning it while the driver waits. The code of
+# NewEra and of the protocols: every picture, sound and touch passes through it. The libraries bring their own lists.
+HSPLcom/headswap/desk/**->**(**)**
+HSPLcom/newera/**->**(**)**
+HSPLcarlife/**->**(**)**
+HSPLcarlinkpro/**->**(**)**
+HSPLorg/aionlink/**->**(**)**
+Lcom/headswap/desk/**;
+Lcom/newera/**;
+Lcarlife/**;
+Lcarlinkpro/**;
+Lorg/aionlink/**;

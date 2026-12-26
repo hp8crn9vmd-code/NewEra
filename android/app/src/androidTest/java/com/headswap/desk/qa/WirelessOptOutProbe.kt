@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import com.headswap.desk.BridgeService
+import com.headswap.desk.DebugTransport
 import com.headswap.desk.link.car.WirelessPrefs
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -20,8 +21,14 @@ object WirelessOptOutProbe {
         var peer: Socket? = null
         try {
             check(!BridgeService.alive) { "Run this probe with no existing projection" }
+            val start = Intent(context, BridgeService::class.java).putExtra("debug_tcp6", true)
+            if (!DebugTransport.tcp6(start)) {
+                result.putString("wirelessOptOut", "NOT_RUN: only a debug build opens the listener without a car")
+                return
+            }
             preferences.enabled = true
-            context.startForegroundService(Intent(context, BridgeService::class.java).putExtra("debug_tcp6", true))
+            com.headswap.desk.ui.Actions.resumeUsbAutoStart(explicit = true) // The tap on Connect.
+            context.startForegroundService(start)
             val limit = SystemClock.elapsedRealtime() + 8_000
             while (peer == null && SystemClock.elapsedRealtime() < limit) {
                 val candidate = Socket()

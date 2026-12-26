@@ -156,7 +156,7 @@ object DexAccess {
                 check(installed.exitCode == 0 && installed.output.lineSequence().any { it.trim() == "package:$path" }) {
                     "The installed NewEra version has changed; reopen the app"
                 }
-                DesktopUsbDebugging.requireEnabled(context, adb)
+                DesktopUsbDebugging.requireEnabled(context, adb, turnOn = !quiet)
                 val commands = adb.shell("test -x /system/bin/setsid && test -x /system/bin/nohup && test -x /system/bin/app_process")
                 check(commands.exitCode == 0) { "The firmware doesn't support safe launch on the phone" }
 

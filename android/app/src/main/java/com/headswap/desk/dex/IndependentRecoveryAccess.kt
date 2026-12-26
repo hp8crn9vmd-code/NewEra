@@ -177,11 +177,18 @@ internal object IndependentRecoveryAccess {
     }
 
     /** Called only inside explicit phone activation, after its private request was verified. */
-    fun prepare(context: Context, authenticated: Kadb, endpoint: DexEndpoint, ensureActive: () -> Unit): DexEndpoint = try {
-        prepareInternal(context, authenticated, endpoint, ensureActive)
-    } catch (error: Exception) {
+    fun prepare(context: Context, authenticated: Kadb, endpoint: DexEndpoint, ensureActive: () -> Unit): DexEndpoint {
+        val error = try {
+            return prepareInternal(context, authenticated, endpoint, ensureActive)
+        } catch (error: Exception) { error }
         AppLog.i("Local ADB preparation: ${DexAccessDiagnostics.safeTrace(error)}", false)
         val pending = snapshot(context).kind in setOf(Kind.PENDING, Kind.RESTORE_REQUIRED)
+        if (error is IndependentRecoveryPolicy.Unavailable && !pending) {
+            ensureActive()
+            DexPrefs(context).independentRecoveryWithoutWifi = false
+            AppLog.i("Activation continues without the restoration: ${error.message}", false)
+            return endpoint
+        }
         if (pending) runCatching { read(context)?.let { write(context, it.copy(phase = IndependentRecoveryPolicy.Phase.RESTORE_REQUIRED)) } }
         if (error is DexAccessException && !pending) throw error
         throw DexAccessException(DexAccessStage.CONNECT, if (pending) DexAccessReason.LOCAL_ADB_RESTORE_REQUIRED else DexAccessReason.LOCAL_ADB_CONFIGURATION)
@@ -207,7 +214,8 @@ internal object IndependentRecoveryAccess {
                     if (selection.startListener) {
                         // AOSP may use 5555 when USB is unavailable even with empty properties.
                         // Never replace that listener, or an unrelated service occupying our port.
-                        check(refused(selection.port) && refused(5555)) { "Debug port already in use; setting not changed" }
+                        if (!refused(selection.port) || !refused(5555))
+                            throw IndependentRecoveryPolicy.Unavailable("Debug port already in use; setting not changed")
                         val pending = IndependentRecoveryPolicy.Record(boot(context), selection.port, true, null, IndependentRecoveryPolicy.Phase.PENDING)
                         check(pending.boot >= 0)
                         ensureActive()
@@ -246,9 +254,8 @@ internal object IndependentRecoveryAccess {
                     if (current == null) {
                         if (selection.startListener) write(context, checkNotNull(read(context)).copy(phase = IndependentRecoveryPolicy.Phase.RESTORE_REQUIRED))
                         AppLog.i("Local ADB preparation failed: ${failure?.javaClass?.simpleName ?: "deadline"}", false)
-                        error(if (selection.startListener)
-                            "Network debugging mode requested, but access wasn't confirmed. Turn on Wi-Fi and tap “Fix it” under Settings → Activation; if debugging is unavailable, use a computer: adb usb."
-                            else "Couldn't use the already configured network debugging. Check NewEra pairing; the other configuration was not changed.")
+                        if (!selection.startListener) throw IndependentRecoveryPolicy.Unavailable("The network debugging that is already set up doesn't accept NewEra")
+                        error("Network debugging mode requested, but access wasn't confirmed. Turn on Wi-Fi and tap “Fix it” under Settings → Activation; if debugging is unavailable, use a computer: adb usb.")
                     }
                     ensureActive()
                     check(scope.alive()) { "Debugging setup timed out" }
@@ -349,7 +356,7 @@ internal object IndependentRecoveryAccess {
     }
 
     private fun device(adb: Kadb): IndependentRecoveryPolicy.Device {
-        check(shell(adb, "getprop ro.adb.secure") == "1") { "Network debugging requires a key check" }
+        if (shell(adb, "getprop ro.adb.secure") != "1") throw IndependentRecoveryPolicy.Unavailable("Network debugging requires a key check")
         val pid = shell(adb, "pidof adbd")
         check(pid.matches(Regex("[0-9]+"))) { "Couldn't check the debugging service" }
         return IndependentRecoveryPolicy.Device(shell(adb, "getprop service.adb.tcp.port"),

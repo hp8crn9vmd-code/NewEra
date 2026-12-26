@@ -6,6 +6,7 @@ import carlife.phone.session.Handshake
 import carlife.phone.session.ProtocolHandshake
 import carlife.phone.session.OutCmd
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -88,7 +89,10 @@ class PhonePairingService : Service() {
     private var completionReceiptStarted = Long.MIN_VALUE
     private var attemptStarted = 0L
     private var postedPrompt: String? = null
-    private var postedPromptMessage: String? = null
+    private var postedFor: Prompt? = null
+    private var prompt: Prompt? = null
+    private val stages = PairingStageTracker()
+    @Volatile private var nextStageLook = 0L
     private lateinit var notifications: NotificationManager
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -185,6 +189,9 @@ class PhonePairingService : Service() {
                 }
                 if (worker == null) stopSelf()
             }
+            // By then the shade is closed, and the notification comes up over Android's window again.
+            BRING_UP -> if (worker == null) stopSelf()
+                else main.postDelayed({ postAttempt { presentCode(asked = true, again = true) } }, 700)
             CANCEL -> {
                 if (worker == null) stopSelf()
                 else cancelAttempt(intent.getStringExtra(TOKEN))
@@ -220,7 +227,7 @@ class PhonePairingService : Service() {
         }
         PhoneActivationStatus.clearFinished(this)
         publish(Phase.PAIRING, "Code accepted. Continuing pairing…")
-        notifications.notify(CODE_ID, codeNotification(status, allowReply = false))
+        notifications.notify(CODE_ID, codeNotification("Code accepted", "Continuing the pairing…", allowReply = false))
         AppLog.i("PHONE notification reply resumed interrupted input", false)
         worker = Thread({ activate(false) }, "headswap-desk-activation").also { it.start() }
         return true
@@ -332,9 +339,10 @@ class PhonePairingService : Service() {
                     when {
                         error is DesktopActivationCoordinator.PairingRequired -> pairWithNotification()
                         error is DexAccessException && !dispatched && PhonePairingPromptPolicy.canRetryWithCode(error.reason) ->
-                            if (error.reason in setOf(DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED))
-                                pairWithNotification("The saved key wasn't accepted. Open a new pairing dialog and enter the code.")
-                            else waitForSavedConnectionOrCode()
+                            if (error.reason !in setOf(DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED))
+                                waitForSavedConnectionOrCode()
+                            else if (PhonePairingPromptPolicy.keyStillBeingStored(sincePairing())) Thread.sleep(500)
+                            else pairWithNotification("Android no longer accepts the saved pairing.")
                         error is DesktopPreparationException && error.canPair && !dispatched ->
                             waitForSavedConnectionOrCode()
                         else -> throw error
@@ -359,6 +367,8 @@ class PhonePairingService : Service() {
             }
         }
     }
+
+    private fun sincePairing(): Long = if (pairedAt < 0) Long.MAX_VALUE else SystemClock.elapsedRealtime() - pairedAt
 
     private fun ensureDiscovery() {
         if (discovery != null || !discoveryAllowed()) return
@@ -425,7 +435,7 @@ class PhonePairingService : Service() {
         val deadline = now + if (unattended) 45_000L else CODE_TIMEOUT_MS
         // Android needs a few seconds to announce the debugging port (longer right after pairing).
         // Only if it stays silent is the optional code entry shown again.
-        val sincePairing = if (pairedAt < 0) Long.MAX_VALUE else now - pairedAt
+        val sincePairing = sincePairing()
         val promptAt = now + PhonePairingPromptPolicy.savedRetryGraceMs(sincePairing)
         var prompted = false
         update(if (sincePairing < PhonePairingPromptPolicy.FRESH_PAIRING_MS) "Paired. Connecting to wireless debugging…"
@@ -445,6 +455,7 @@ class PhonePairingService : Service() {
             }
             if (codeGate?.hasCode() == true) return
             ensureDiscovery()
+            if (prompted) followStage()
             val environment = PhoneAdbEndpointRequest.environment(this)
             if (PhoneAdbEndpointRequest.discoveryAllowed(this)) {
                 if (savedRetry.fresh(connection, environment) || savedRetry.fresh(PhoneAdbEndpointRequest.tlsEndpoint(), environment)) {
@@ -475,6 +486,7 @@ class PhonePairingService : Service() {
                 while (suppliedCode == null && SystemClock.elapsedRealtime() < deadline) {
                     checkActive()
                     ensureDiscovery()
+                    followStage()
                     suppliedCode = codeGate?.takeCode()
                     if (suppliedCode == null) Thread.sleep(PhonePairingPromptPolicy.lookAgainMs(SystemClock.elapsedRealtime() - shownAt))
                 }
@@ -487,7 +499,7 @@ class PhonePairingService : Service() {
                 refreshPairingDiscovery()
                 val endpoint = awaitEndpoint(20_000) { pairing }
                 if (endpoint == null) {
-                    problem = "Pairing dialog not found. Turn on Wi-Fi and “Wireless debugging”, open “Pair device with pairing code” and enter the new code, keeping that dialog open."
+                    problem = "Android's window with the code was not found."
                     continue
                 }
                 PairingRequest().use { request ->
@@ -499,6 +511,7 @@ class PhonePairingService : Service() {
                     } finally { pairingRequest = null }
                 }
                 pairedAt = SystemClock.elapsedRealtime()
+                DexPrefs(this).offerGrants = true
                 postAttempt { notifications.cancel(CODE_ID) }
                 update("Paired. Connecting to wireless debugging…", Phase.PAIRING)
                 // Pairing restarts discovery; wait for the connect port before the first probe.
@@ -507,7 +520,8 @@ class PhonePairingService : Service() {
                 return
             } catch (e: DexAccessException) {
                 if (!PhonePairingPromptPolicy.canRetryWithCode(e.reason)) throw e
-                problem = "Pairing not accepted. Open a new code dialog and try again."
+                problem = "Android did not accept the code."
+                stages.windowUsed()
             } finally { codeGate?.pairingFinished() }
         }
     }
@@ -561,28 +575,43 @@ class PhonePairingService : Service() {
         // Keep this attempt and its reply token; only switch the visible input surface.
         val blocked = notificationBlock(this, needsCode = true) != null
         if (blocked) inAppOnly = true
-        val prompt = if (savedRetryAllowed)
-            "The saved pairing was not removed. Turn on Wi-Fi and “Wireless debugging”; the check will continue automatically. A new code is optional; enter it only if you opened a new Android pairing dialog."
-        else if (inAppOnly)
-            "Open the pairing dialog in wireless debugging. Enter the 6 digits in the NewEra app."
-        else "Open the pairing dialog in wireless debugging. Enter the 6 digits here or in the NewEra notification."
-        val message = listOfNotNull(problem, if (blocked) "The code entry notification is turned off." else null, prompt).joinToString("\n")
-        if (!optional) {
-            publish(Phase.WAITING_CODE, message)
-            notifications.notify(PROGRESS_ID, progress(status))
-        }
+        prompt = Prompt(listOfNotNull(problem, if (blocked) "The code entry notification is turned off." else null), savedRetryAllowed)
         // While saved access is still being checked, the code stays available in the app only:
         // a high-priority code notification is posted only when a code is actually needed.
-        if (optional) return@postAttempt
-        if (inAppOnly) notifications.cancel(CODE_ID) else {
-            val token = codeGate?.token() ?: return@postAttempt
-            val text = if (optional) "Saved access is checked automatically. If you've already opened a dialog with a new Android code, you can enter it now." else message
-            if (postedPrompt != token || postedPromptMessage != text) {
-                PairingContinuationStore.save(this, checkNotNull(replyToken), token, attemptStarted)
-                notifications.notify(CODE_ID, codeNotification(text))
-                postedPrompt = token
-                postedPromptMessage = text
-            }
+        if (!optional) presentCode(asked = true, again = problem != null)
+    }
+
+    /** What the notification and the page say around the present stage. */
+    private data class Prompt(val notes: List<String>, val saved: Boolean)
+
+    /** Called while a code is awaited: the notification follows what the person has done in Android. */
+    private fun followStage() {
+        val now = SystemClock.elapsedRealtime()
+        if (now < nextStageLook) return
+        nextStageLook = now + STAGE_LOOK_MS
+        postAttempt { presentCode(asked = false) }
+    }
+
+    /** On the main thread. [again]: even an unchanged text is posted, which also ends SystemUI's send spinner. */
+    private fun presentCode(asked: Boolean, again: Boolean = false) {
+        val shown = prompt ?: return
+        if (!waitingCode || unattended) return
+        val token = codeGate?.token() ?: return
+        val look = stages.look(WirelessDebugging.state(this), pairing?.port, SystemClock.elapsedRealtime())
+        val other = postedFor != shown
+        val repost = look.changed || other || again || postedPrompt != token
+        if (!repost && !asked) return
+        val title = PairingStageText.title(look.stage, shown.saved)
+        val text = PairingStageText.text(look.stage, shown.saved)
+        if (look.changed) AppLog.i("PHONE pairing stage=${look.stage.name}", false)
+        publish(Phase.WAITING_CODE, (shown.notes + "$title. $text").joinToString("\n"))
+        notifications.notify(PROGRESS_ID, progress(if (inAppOnly) status else "Waiting for the pairing code"))
+        if (inAppOnly) notifications.cancel(CODE_ID) else if (repost) {
+            if (postedPrompt != token) PairingContinuationStore.save(this, checkNotNull(replyToken), token, attemptStarted)
+            notifications.notify(CODE_ID, codeNotification(title, (shown.notes + text).joinToString("\n"), look.stage.takesCode,
+                alert = look.alert || other || again, windowOpen = look.stage == PairingStage.ENTER_CODE))
+            postedPrompt = token
+            postedFor = shown
         }
     }
     private fun acceptCode(token: String, value: String): Boolean {
@@ -594,7 +623,7 @@ class PhonePairingService : Service() {
         }
         // This request owns only verification/recovery. Never interrupt the committed bootstrap.
         AppLog.i("PHONE pairing code accepted for the current attempt", false)
-        postAttempt { if (!inAppOnly) notifications.notify(CODE_ID, codeNotification("Code accepted. Preparing pairing…", allowReply = false)) }
+        postAttempt { if (!inAppOnly) notifications.notify(CODE_ID, codeNotification("Code accepted", "Pairing…", allowReply = false)) }
         closeOffMain(interrupted)
         return true
     }
@@ -603,27 +632,32 @@ class PhonePairingService : Service() {
         .setLargeIcon(BrandArtwork.bitmap(resources))
         .setContentTitle("NewEra activation")
         .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
-        .setContentIntent(openApp(this)).setOnlyAlertOnce(true).setOngoing(true)
+        .setContentIntent(openApp(this)).setOnlyAlertOnce(true).setOngoing(true).setGroup(PROGRESS_CHANNEL)
         .setVisibility(Notification.VISIBILITY_SECRET)
         .apply { if (!dispatched) addAction(Notification.Action.Builder(null, "Cancel", serviceAction(CANCEL, 2, false)).build()) }
         .build()
 
-    private fun codeNotification(text: String, allowReply: Boolean = true): Notification {
+    private fun codeNotification(title: String, text: String, allowReply: Boolean, alert: Boolean = false,
+        windowOpen: Boolean = false): Notification {
         val promptToken = codeGate?.token()
         val settings = PendingIntent.getActivity(this, 8, wirelessDebuggingIntent(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CODE_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_headswap)
             .setLargeIcon(BrandArtwork.bitmap(resources))
-            .setContentTitle("NewEra · enter pairing code")
+            .setContentTitle(title)
             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(settings).setOngoing(true).setOnlyAlertOnce(true)
+            // Any other page would close Android's window, and its code with it. Below other notifications this one is folded:
+            // a tap then brings it up again, with the place to type.
+            .setContentIntent(if (windowOpen) serviceAction(BRING_UP, 3, false) else settings).setOngoing(true).setOnlyAlertOnce(!alert)
+            // Android folds notifications of one app together, and the place to type disappears. A group of its own prevents it.
+            .setGroup(CODE_CHANNEL)
             .setVisibility(Notification.VISIBILITY_SECRET)
             .apply {
                 if (allowReply && promptToken != null) {
                     val reply = RemoteInput.Builder(CODE).setLabel("6 digits, e.g. 123456")
                         .setAllowFreeFormInput(true).build()
                     addAction(Notification.Action.Builder(Icon.createWithResource(this@PhonePairingService, android.R.drawable.ic_menu_edit),
-                        "Enter 6 digits", serviceAction(REPLY, 1, true, promptToken)).addRemoteInput(reply)
+                        "Type the code", serviceAction(REPLY, 1, true, promptToken)).addRemoteInput(reply)
                         .setAllowGeneratedReplies(false).setAuthenticationRequired(true).build())
                 }
             }.build()
@@ -653,7 +687,9 @@ class PhonePairingService : Service() {
         codeGate?.cancel()
         waitingCode = false
         notifications.cancel(CODE_ID)
-        if (failure != null && !cancelled) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure)
+        if (failure != null && !cancelled) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
+            // Somebody who has just typed the code still looks at Android's page.
+            alert = !unattended && !inFront())
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -680,10 +716,8 @@ class PhonePairingService : Service() {
         @Volatile private var currentInstance: PhonePairingService? = null
 
         /** Developer options scrolled to and highlighting “Wireless debugging” where Settings supports it. */
-        internal fun wirelessDebuggingIntent(): Intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-            .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
-            .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", "toggle_adb_wireless") })
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        internal fun wirelessDebuggingIntent(): Intent =
+            ActivationHelp.page(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, "toggle_adb_wireless").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         internal fun wirelessDebuggingOn(context: Context): Boolean =
             runCatching { Settings.Global.getString(context.contentResolver, "adb_wifi_enabled") }.getOrNull() == "1"
@@ -703,6 +737,7 @@ class PhonePairingService : Service() {
 
         private const val START = "com.headswap.desk.activation.START"
         private const val REPLY = "com.headswap.desk.activation.REPLY"
+        private const val BRING_UP = "com.headswap.desk.activation.BRING_UP"
         private const val CANCEL = "com.headswap.desk.activation.CANCEL"
         private const val FORCE_PAIR = "force_pair"
         private const val IN_APP_ONLY = "in_app_only"
@@ -715,6 +750,7 @@ class PhonePairingService : Service() {
         private const val PROGRESS_ID = 71
         private const val CODE_ID = 72
         private const val RESULT_ID = 73
+        private const val STAGE_LOOK_MS = 300L
         private const val CODE_TIMEOUT_MS = 30 * 60_000L // the code prompt stays until the user enters it
         @Volatile var active = false
             private set
@@ -800,9 +836,11 @@ class PhonePairingService : Service() {
         }
         private fun openApp(context: Context) = PendingIntent.getActivity(context, 7,
             Intent(context, DexSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        private fun notifyResult(context: Context, text: String) {
+        private fun inFront(): Boolean = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState).importance <=
+            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        private fun notifyResult(context: Context, text: String, alert: Boolean = false) {
             createChannels(context)
-            context.getSystemService(NotificationManager::class.java).notify(RESULT_ID, Notification.Builder(context, PROGRESS_CHANNEL)
+            context.getSystemService(NotificationManager::class.java).notify(RESULT_ID, Notification.Builder(context, if (alert) CODE_CHANNEL else PROGRESS_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_headswap)
                 .setLargeIcon(BrandArtwork.bitmap(context.resources)).setContentTitle("NewEra")
                 .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))

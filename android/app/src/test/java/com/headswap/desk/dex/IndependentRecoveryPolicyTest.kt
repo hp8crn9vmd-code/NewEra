@@ -28,7 +28,7 @@ class IndependentRecoveryPolicyTest {
     }
     @Test fun disabledForeignPersistentConfigAndCustomBindCannotBeOverwritten() {
         listOf(device("0", "4321"), device("5555", "", "tcp:5555"), device("", "", "tcp:127.0.0.1:5555"), device("garbage"), device("65536")).forEach {
-            assertThrows(IllegalStateException::class.java) { IndependentRecoveryPolicy.select(it) }
+            assertThrows(IndependentRecoveryPolicy.Unavailable::class.java) { IndependentRecoveryPolicy.select(it) }
         }
     }
     @Test fun automaticRollbackRequiresExactBootProcessPortAndOwnConfirmedState() {

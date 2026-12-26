@@ -1,0 +1,584 @@
+"""Uses the installed NewEra on a disposable Android emulator the way a person does, and measures it.
+
+update   installs a published release and updates it to another one from inside the app
+measure  size, cold start, memory and processor time of an APK
+probes   runs the probes of the test APK against an APK, and pairs with the wireless debugging of this Android
+activation  goes the whole way of a first activation on a phone where nothing is switched on yet
+"""
+import argparse
+import json
+import re
+import statistics
+import subprocess
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PACKAGE = "com.newera.app"
+START = f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity"
+RELEASES = "https://github.com/hp8crn9vmd-code/NewEra/releases/download"
+RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
+# Those that need nothing but a fresh emulator.
+PROBES = ["branding", "surface-timing", "av-playout", "audio", "density", "display-isolation", "wireless-opt-out", "media-artwork",
+          "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "hardware-input", "phone-curtain", "pairing-ui",
+          "activation-flow", "settings", "ads-start"]
+# These run through the virtual device of the car picture.
+ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
+PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
+
+
+def adb(*args, timeout=120, check=True, binary=False):
+    done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    if check and done.returncode:
+        raise RuntimeError(f"adb {' '.join(args)}: {done.stdout.decode(errors='replace')} {done.stderr.decode(errors='replace')}")
+    return done.stdout if binary else done.stdout.decode(errors="replace").strip()
+
+
+def shell(command, timeout=120, check=True):
+    return adb("shell", command, timeout=timeout, check=check)
+
+
+class Screen:
+    """What is on the screen now, by the texts a person reads."""
+
+    def __init__(self, out):
+        self.out, self.count, self.silent = out, 0, []
+
+    def tree(self):
+        shell("rm -f /sdcard/ui.xml", check=False)
+        said = shell("uiautomator dump /sdcard/ui.xml", check=False)
+        text = shell("cat /sdcard/ui.xml", check=False)
+        try:
+            return ET.fromstring(text[text.index("<?xml"):])
+        except (ValueError, ET.ParseError):
+            # Android gives nothing while anything on the screen still changes, such as in the first minute of a system.
+            self.silent.append(said.strip()[-120:] or "nothing")
+            return None
+
+    @staticmethod
+    def middle(node):
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
+        return (left + right) // 2, (top + bottom) // 2
+
+    def nodes(self):
+        root = self.tree()
+        if root is None:
+            return []
+        found = []
+        for node in root.iter("node"):
+            label = node.get("text") or node.get("content-desc") or ""
+            if label:
+                found.append((label, *self.middle(node), node.get("package"), node.get("enabled") == "true"))
+        return found
+
+    def switch(self, label):
+        """The switch in the row of [label]: the words themselves open a page."""
+        root = self.tree()
+        if root is None:
+            return None
+        rows = [node for node in root.iter("node") if any(child.get("text") == label for child in node.iter("node"))
+                and any(child.get("checkable") == "true" for child in node.iter("node"))]
+        # The innermost row that holds both comes last.
+        return next((self.middle(child) for child in rows[-1].iter("node") if child.get("checkable") == "true"), None) if rows else None
+
+    def show(self, name):
+        self.count += 1
+        nodes = self.nodes()
+        for label, x, y, package, _ in nodes:
+            if package == "android" and label == "Wait":
+                shell(f"input tap {x} {y}")
+                time.sleep(2)
+                nodes = self.nodes()
+                break
+        print(f"--- {self.count:02d} {name}")
+        self.shoot(name)
+        for label, _, _, package, enabled in nodes:
+            print(f"    [{package.rsplit('.', 1)[-1]}]{'' if enabled else ' (off)'} {label[:160]}")
+        return nodes
+
+    def shoot(self, name):
+        """The screen as a picture. Android 13 gives none of a page that asks for the screen lock."""
+        picture = adb("exec-out", "screencap", "-p", binary=True, check=False)
+        if picture.startswith(b"\x89PNG"):
+            (self.out / f"{self.count:02d}-{name}.png").write_bytes(picture)
+
+    def tap(self, pattern, wait=30, package=None):
+        end = time.time() + wait
+        self.silent = []
+        while time.time() < end:
+            for label, x, y, owner, enabled in self.nodes():
+                if enabled and re.search(pattern, label) and (package is None or package in owner):
+                    print(f"    tap: {label[:80]}")
+                    shell(f"input tap {x} {y}")
+                    return True
+            time.sleep(1)
+        print(f"    not found: {pattern}" + (f"; {len(self.silent)} times no screen: {self.silent[-1]}" if self.silent else ""))
+        return False
+
+
+def download(version, folder):
+    name = f"NewEra-{version}-{PACKAGE}.apk"
+    target = folder / name
+    if not target.exists():
+        with urllib.request.urlopen(f"{RELEASES}/v{version}/{name}", timeout=60) as source:
+            target.write_bytes(source.read())
+    return target
+
+
+def installed():
+    match = re.search(r"versionName=(\S+)", shell(f"dumpsys package {PACKAGE}"))
+    return match.group(1) if match else None
+
+
+def wait_for_network(seconds=60):
+    """A system that has just started has no network yet."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if re.search(r"NetworkAgentInfo.*VALIDATED", shell("dumpsys connectivity", check=False)):
+            return True
+        time.sleep(2)
+    print("no validated network")
+    return False
+
+
+def may_install():
+    return "allow" in shell(f"cmd appops get {PACKAGE} REQUEST_INSTALL_PACKAGES", check=False)
+
+
+def prepare():
+    """A phone on which the first setup is done."""
+    adb("root", check=False)
+    adb("wait-for-device")
+    shell(f"am start -W -n {START}")
+    time.sleep(4)
+    shell(f"am force-stop {PACKAGE}")
+    owner = shell(f"stat -c %u /data/data/{PACKAGE}")
+    shell(f"mkdir -p {PREFS.rsplit('/', 1)[0]}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>"
+          f"<map><boolean name=\"initial_setup_auto_pending\" value=\"false\" /><boolean name=\"initial_setup_completed\" value=\"true\" />"
+          f"</map>' > {PREFS}; chown {owner}:{owner} {PREFS}; chmod 660 {PREFS}")
+    # A slow emulator reports that its own launcher hangs, and that message covers the screen.
+    shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+
+
+def stack():
+    """The activities from front to back, and whether NewEra still runs in the same process."""
+    text = shell("dumpsys activity activities", check=False)
+    names = re.findall(r"\* Hist\s+#\d+: ActivityRecord\{\S+ \S+ (\S+)", text)
+    return f"process {shell(f'pidof {PACKAGE}', check=False) or 'gone'}, activities {' > '.join(names[:5])}"
+
+
+def one_update(args, screen, allowed):
+    """From the notice on the home page to the installed version. [allowed]: NewEra may install apps already."""
+    print(f"=== {args.before} to {args.after}, installing apps {'was allowed before' if allowed else 'has to be allowed on the way'}")
+    adb("uninstall", PACKAGE, check=False)
+    adb("install", str(download(args.before, screen.out)))
+    if allowed:
+        shell(f"cmd appops set {PACKAGE} REQUEST_INSTALL_PACKAGES allow")
+    prepare()
+    wait_for_network()
+    shell(f"rm -f /data/data/{PACKAGE}/shared_prefs/*update*.xml; logcat -c", check=False)
+    shell(f"am start -W -n {START}")
+    time.sleep(8)
+    screen.show("home")
+    screen.tap(rf"Version {re.escape(args.after)}", wait=20)
+    time.sleep(2)
+    screen.show("updates")
+    screen.tap(r"^Install", wait=15)
+    switched = False
+    for step in range(12):
+        time.sleep(3)
+        labels = " | ".join(node[0] for node in screen.show("installing"))
+        print("    " + stack())
+        if installed() == args.after:
+            break
+        if "Allow from this source" in labels:
+            if not switched:
+                switched = screen.tap(r"Allow from this source", wait=2)
+                time.sleep(2)
+                # Android brings its own question to the front as soon as the permission is given.
+                print(f"    may install: {may_install()}, {stack()}")
+        elif not screen.tap(r"^Settings$", wait=1, package="installer"):
+            screen.tap(r"^(Update|Install|Update anyway|Install anyway)$", wait=1, package="installer")
+    screen.show("after")
+    done = installed() == args.after
+    print(f"=== {'PASS' if done else 'FAIL'} installed now: {installed()}")
+    events = shell("logcat -d -b events,main,system", check=False)
+    (screen.out / f"logcat-{'allowed' if allowed else 'first'}.txt").write_text(events)
+    # Whether the installed version found the new one at all: that depends on GitHub, which limits questions per address.
+    said = [index for index, line in enumerate(events.splitlines()) if "NewEra update" in line]
+    print("\n".join(line[:230] for index in said for line in events.splitlines()[index:index + 2]) or "NewEra said nothing about updates")
+    wanted = r"am_kill|am_proc_died|am_proc_start|wm_(create|finish|destroy)_activity|wm_restart|PackageInstaller|InstallStart|InstallStag|StorageManager.*(kill|op)|Killing"
+    lines = [line for line in events.splitlines() if re.search(wanted, line) and re.search(r"newera|packageinstaller|InstallS|PackageInst|ettings", line)]
+    print("\n".join(line[:230] for line in lines[-70:]))
+    return done
+
+
+def update(args, out):
+    screen = Screen(out)
+    results = [one_update(args, screen, allowed) for allowed in (True, False)]
+    (out / "app.log").write_text(shell(f"cat /sdcard/Android/data/{PACKAGE}/files/*.log", check=False))
+    return 0 if all(results) else 1
+
+
+def offer(args, out):
+    """The update inside a build that isn't published yet, up to the signature: only a published NewEra has the real key.
+    The internet is off at the first tap, as in a car park, and back at the second."""
+    screen = Screen(out)
+    adb("install", args.apk[0])
+    prepare()
+    wait_for_network()
+    shell(f"rm -f /data/data/{PACKAGE}/shared_prefs/*update*.xml", check=False)
+    shell(f"am start -W -n {START}")
+    screen.tap(r"^Version [\d.]+ is", wait=120)
+    time.sleep(2)
+    screen.show("updates")
+    shell("svc wifi disable; svc data disable")
+    screen.tap(r"^Install", wait=15)
+    time.sleep(5)
+    said = any("no internet connection" in node[0] for node in screen.show("without-internet"))
+    shell("svc wifi enable; svc data enable")
+    time.sleep(3)
+    wait_for_network()
+    screen.tap(r"^Install", wait=15)
+    text, end = "", time.time() + 90
+    while "NewEra key" not in text and time.time() < end:
+        time.sleep(2)
+        text = " | ".join(node[0] for node in screen.nodes())
+    screen.show("after")
+    print(shell("logcat -d -s NewEra:*", check=False)[-3000:])
+    done = said and "NewEra key" in text
+    print(f"=== {'PASS' if done else 'FAIL'} said that there is no internet: {said}, downloaded and checked afterwards: {'NewEra key' in text}")
+    return 0 if done else 1
+
+
+def cold_starts(count):
+    times = []
+    for _ in range(count):
+        shell(f"am force-stop {PACKAGE}")
+        time.sleep(1.5)
+        times.append(int(re.search(r"TotalTime: (\d+)", shell(f"am start -W -n {START}")).group(1)))
+        time.sleep(2)
+    return times
+
+
+def measure(args, out):
+    results = []
+    for apk in [download(version, out) for version in args.release] + [Path(apk) for apk in args.apk]:
+        adb("uninstall", PACKAGE, check=False)
+        wait_for_network()
+        adb("install", str(apk))
+        prepare()
+        fresh = cold_starts(args.starts)
+        # What Android does by itself in the first nights: it compiles the parts the APK and the use name.
+        shell(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE {PACKAGE}/androidx.profileinstaller.ProfileInstallReceiver", check=False)
+        time.sleep(2)
+        shell(f"cmd package compile -m speed-profile -f {PACKAGE}", check=False)
+        starts = cold_starts(args.starts)
+        time.sleep(8)
+        memory = shell(f"dumpsys meminfo {PACKAGE}")
+        pid = shell(f"pidof {PACKAGE}").split()[0]
+        ticks = lambda: sum(map(int, shell(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()[11:13]))
+        shell(f"dumpsys gfxinfo {PACKAGE} reset", check=False)
+        before = ticks()
+        time.sleep(20)
+        spent = (ticks() - before) * 10
+        frames = re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {PACKAGE}", check=False))
+        row = {"apk": apk.name, "bytes": apk.stat().st_size, "start_ms_after_installation": statistics.median(fresh),
+               "start_ms_compiled": statistics.median(starts), "starts": [fresh, starts],
+               "pss_kb": int(re.search(r"TOTAL PSS:\s+(\d+)", memory).group(1)), "cpu_ms_in_20_s_on_the_home_page": spent,
+               "frames_in_20_s_on_the_home_page": int(frames.group(1)) if frames else None,
+               "code_bytes": int(shell(f"du -sk $(dirname $(pm path {PACKAGE} | head -1 | cut -d: -f2)) | cut -f1")) * 1024,
+               "threads": int(shell(f"ls /proc/{pid}/task | wc -l"))}
+        (out / f"meminfo-{apk.stem}.txt").write_text(memory)
+        results.append(row)
+        print(json.dumps(row, indent=1))
+    (out / "measure.json").write_text(json.dumps(results, indent=1))
+    return 0
+
+
+def instrument(name, seconds=100, **options):
+    extras = " ".join(f"-e {key} {value}" for key, value in options.items())
+    started = time.time()
+    try:
+        text = shell(f"timeout {seconds} am instrument --no-hidden-api-checks -w -e probe {name} {extras} {RUNNER}", timeout=seconds + 20, check=False)
+    except subprocess.TimeoutExpired:
+        text = "no end"
+    passed = "INSTRUMENTATION_CODE: -1" in text and "error=" not in text
+    # The ad service may have no ad for an emulator. That is an answer too, so it is printed.
+    told = [line for line in text.splitlines() if "NOT_RUN" in line or re.search(r"RESULT: (video|banner)=", line)]
+    if told:
+        print("    " + " ".join(told)[:300])
+    reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
+    print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
+    shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)
+    return passed, text
+
+
+def tap_build_number():
+    """The last row of About phone, once that page was opened at it."""
+    width, height = map(int, re.search(r"(\d+)x(\d+)", shell("wm size")).groups())
+    shell(f"for i in 1 2 3 4 5 6 7; do input tap {width // 3} {int(height * 0.92)}; done")
+
+
+def pairing(screen):
+    """The pairing window of Android shows a code and a port, as on the phone of a driver."""
+    shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
+    time.sleep(3)
+    if any(re.search("Allow wireless debugging", node[0]) for node in screen.show("wireless")):
+        screen.tap(r"^(Allow|ALLOW)$", wait=5)
+    page = "am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"
+    opened = shell(page, check=False)
+    if "Disabled" in opened:
+        # Up to Android 14 the page is switched on by the settings alone, when the build number is tapped.
+        shell("settings put global development_settings_enabled 0")
+        shell("am force-stop com.android.settings; am start -W -a android.settings.DEVICE_INFO_SETTINGS --es :settings:fragment_args_key build_number "
+              "--ez :settings:show_fragment_args 1", check=False)
+        time.sleep(3)
+        # The clock on this page keeps uiautomator from reading it, so its last row is brought to where it is tapped.
+        for _ in range(4):
+            shell("input swipe 500 1700 500 500 200")
+            time.sleep(0.7)
+        time.sleep(1)
+        tap_build_number()
+        time.sleep(2)
+        print(f"    developer options after seven taps: {shell('settings get global development_settings_enabled', check=False)}")
+        shell("settings put global adb_wifi_enabled 1")
+        opened = shell(page, check=False)
+    print("    " + opened.replace("\n", " "))
+    time.sleep(3)
+    for _ in range(12):
+        if any(node[0] == "Wireless debugging" for node in screen.nodes()):
+            break
+        shell("input swipe 500 1700 500 700 400")
+        time.sleep(1)
+    screen.show("developer-options")
+    screen.tap(r"^Wireless debugging$", wait=5)
+    time.sleep(2)
+    address = re.compile(r"[\d.]+:(\d+)")
+    connect = next((match.group(1) for match in (address.fullmatch(node[0]) for node in screen.nodes()) if match), None)
+    if not screen.tap(r"^Pair device with pairing code$", wait=15):
+        screen.show("no-pairing")
+        return False, "no pairing window"
+    time.sleep(2)
+    labels = [node[0] for node in screen.nodes()]
+    code = next((label for label in labels if re.fullmatch(r"\d{6}", label)), None)
+    port = next((match.group(1) for match in map(address.fullmatch, labels) if match), None)
+    if not (code and port and connect):
+        screen.show("no-code")
+        return False, f"code {bool(code)}, port {port}, connect {connect}"
+    return instrument("wireless-pairing", pairing_port=port, code=code, connect_port=connect)
+
+
+def probes(args, out):
+    adb("install", "-t", args.apk[0])
+    adb("install", "-t", args.tests)
+    prepare()
+    shell(f"appops set {PACKAGE} SYSTEM_ALERT_WINDOW allow", check=False)
+    wait_for_network()
+    # NewEra gets a shell, not root, and its helpers refuse anything else.
+    adb("unroot", check=False)
+    time.sleep(2)
+    adb("wait-for-device")
+    results = {}
+    android = int(shell("getprop ro.build.version.sdk"))
+    for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
+        shell("logcat -c", check=False)
+        results[name], text = instrument(name, 260 if name == "ads-start" else 100)
+        log = shell("logcat -d -t 3000", check=False)
+        (out / f"{name}.txt").write_text(text + "\n\n" + log)
+        if "banner=none" in text:
+            told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]
+            print("\n".join("    " + line[:330] for line in told[-25:]))
+        if not results[name]:
+            crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
+            told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwapVDM|System.err) *:", line)][-12:]
+            print("\n".join("    " + line[:230] for line in crash + told))
+    if not args.probe:
+        shell("logcat -c", check=False)
+        results["wireless-pairing"], text = pairing(Screen(out))
+        (out / "wireless-pairing.txt").write_text(text + "\n\n" + shell("logcat -d -t 3000", check=False))
+    (out / "probes.json").write_text(json.dumps(results, indent=1))
+    print("RESULT " + json.dumps(results))
+    return 0 if all(results.values()) else 1
+
+
+def front():
+    """The activity a person sees."""
+    match = re.search(r"topResumedActivity=ActivityRecord\{\S+ \S+ (\S+)", shell("dumpsys activity activities", check=False))
+    return match.group(1) if match else ""
+
+
+def notice(number=72):
+    """Title and text of a notification of NewEra, and whether the code can be typed into it."""
+    text = shell("dumpsys notification --noredact", check=False)
+    for record in re.split(r"\n\s+NotificationRecord\(", text)[1:]:
+        if f"pkg={PACKAGE}" in record[:300] and re.search(rf"\bid={number}\b", record[:300]):
+            said = {key: match.group(1) if (match := re.search(rf"android\.{key}=\w+ \((.*?)\)\n", record, re.S)) else "" for key in ("title", "text")}
+            return said["title"], said["text"], "Type the code" in record
+    return "", "", False
+
+
+def activation(args, out):
+    """Nothing is switched on: no developer options, no wireless debugging, no permission. The phone has a screen lock."""
+    screen, steps, started = Screen(out), [], time.time()
+
+    def step(name, done, more=""):
+        steps.append(bool(done))
+        print(f"=== {'PASS' if done else 'FAIL'} {name} {more}", flush=True)
+        return done
+
+    def until(condition, seconds=20):
+        begin = time.time()
+        while time.time() - begin < seconds:
+            if condition():
+                return round(time.time() - begin, 1)
+            time.sleep(0.3)
+        return None
+
+    def allow_what_android_asks():
+        for _ in range(3):
+            if not re.search("permission", front(), re.I):
+                return
+            if not screen.tap(r"^(Allow|ALLOW)$", wait=15):
+                print(f"    nothing to allow: {front()}, {[node[0] for node in screen.nodes()]}")
+                return
+            time.sleep(1.5)
+
+    print("the system:", *(f"{name}={shell('getprop ' + name)}" for name in ("ro.build.type", "ro.adb.secure", "service.adb.tcp.port", "persist.adb.tcp.port")))
+    shell("settings put global verifier_verify_adb_installs 0", check=False)
+    adb("install", args.apk[0])
+    if int(shell("getprop ro.build.version.sdk")) >= 36:
+        # Android holds notifications back in the first two minutes after a start.
+        until(lambda: float(shell("cat /proc/uptime").split()[0]) > 210, 210)
+    shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+    shell("settings put global adb_wifi_enabled 0; settings put global development_settings_enabled 0; locksettings set-pin 1234", check=False)
+    wait_for_network()
+    shell(f"logcat -c; am start -W -n {START}")
+    time.sleep(3)
+    screen.show("first-start")
+    screen.tap(r"^Continue$")
+    time.sleep(2)
+    screen.show("activation")
+    screen.tap(r"^(Activate|Turn on Developer options)$")
+    time.sleep(2)
+    step("NewEra asks for its notifications first", re.search("permission", front(), re.I))
+    allow_what_android_asks()
+    if any(node[0] == "Automatic restoration" for node in screen.nodes()):
+        screen.show("before-android-pages")  # Android 17
+        screen.tap(r"^Allow and continue$")
+        time.sleep(1)
+    screen.show("developer-options-are-off")
+    screen.tap(r"^Open About phone$")
+    time.sleep(3)
+    (out / "about-phone.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    # The running clock on this page keeps uiautomator from reading it. The build number is the last row, and it is only
+    # there without scrolling because NewEra opened the page at it.
+    tap_build_number()
+    time.sleep(2)
+    screen.show("after-seven-taps")
+    shell("input text 1234; input keyevent KEYCODE_ENTER")
+    if not step("About phone opened at the build number", until(lambda: shell("settings get global development_settings_enabled") == "1", 10)):
+        return 1
+    # From here on nobody touches the phone until the page with the switch is open.
+    took = until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()) and "ettings" in front(), 30)
+    allow_what_android_asks()
+    took = took or until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()), 15)
+    screen.show("developer-options")
+    step("NewEra came back by itself and opened Developer options", took, f"after {took} s, {front()}")
+    step("The notification says what to do there", notice()[0] == "Turn on Wireless debugging" and not notice()[2], str(notice()))
+    switch = screen.switch("Wireless debugging")
+    if switch:
+        shell(f"input tap {switch[0]} {switch[1]}")
+    time.sleep(2)
+    if any("Allow wireless debugging" in node[0] for node in screen.show("allow-this-network")):
+        screen.tap(r"^Always allow on this network$", wait=3)
+        screen.tap(r"^(Allow|ALLOW)$", wait=5)
+    took = until(lambda: notice()[0] == "Get the pairing code")
+    step("The next notification follows the switch", took is not None, f"after {took} s, {notice()}")
+    screen.tap(r"^Wireless debugging$", wait=10)
+    time.sleep(2)
+    screen.tap(r"^Pair device with pairing code$", wait=15)
+    for name in ("window-1", "window-2", "window-3"):
+        time.sleep(0.5)
+        screen.shoot(name)
+    code = None
+    if until(lambda: any(re.fullmatch(r"\d{6}", node[0]) for node in screen.nodes())) is not None:
+        code = next((node[0] for node in screen.nodes() if re.fullmatch(r"\d{6}", node[0])), None)
+    took = until(lambda: notice()[0] == "Enter the 6 digits")
+    step("The notification comes up as Android shows the code", code and took is not None, f"after {took} s, {notice()}")
+    screen.show("the-code")
+    shell("cmd statusbar expand-notifications")
+    time.sleep(2)
+    if not any(node[0].lower() == "type the code" for node in screen.show("shade")):
+        # Below other notifications this one is folded. A tap brings it up again over the window, which has to stay open.
+        screen.tap(r"^Enter the 6 digits$", wait=5)
+        for name in ("up-again-1", "up-again-2"):
+            time.sleep(1)
+            screen.shoot(name)
+        step("A tap on the folded notification keeps the window with the code open", any(node[0] == code for node in screen.nodes()))
+        shell("cmd statusbar expand-notifications")
+        time.sleep(2)
+        labels = screen.nodes()
+        folded = next((index for index, node in enumerate(labels) if node[0] == "Enter the 6 digits"), len(labels))
+        arrow = next((node for node in labels[folded:folded + 6] if node[0] == "Expand"), None)
+        if arrow:
+            shell(f"input tap {arrow[1]} {arrow[2]}")
+            time.sleep(1)
+    step("The shade offers the place to type", screen.tap(r"^(?i:Type the code)$", wait=8))
+    time.sleep(1)
+    shell(f"input text {code or '000000'}")
+    screen.show("typed")
+    shell("input keyevent KEYCODE_ENTER")
+    # Reading the screen would take away what NewEra needs for a moment, so its own words tell when it is done.
+    took = until(lambda: re.search(r"ACTIVATION (ready|failed)|phase=FAILED", shell("logcat -d -s NewEra:*", check=False)), 100)
+    if took is not None:
+        time.sleep(4)
+        took = until(lambda: any("Allow everything?" == node[0] for node in screen.nodes()), 20)
+    screen.show("activated")
+    step("Activated, NewEra is back and offers the rest", took is not None and PACKAGE in front(), f"after {took} s, {front()}")
+    screen.tap(r"^Allow all$", wait=5)
+    until(lambda: not any(node[0] == "Allowing…" for node in screen.nodes()), 40)
+    time.sleep(2)
+    screen.show("allowed")
+    permissions = shell(f"dumpsys package {PACKAGE}", check=False)
+    allowed = {
+        "stay activated": "android.permission.WRITE_SECURE_SETTINGS: granted=true" in permissions,
+        "notifications": PACKAGE in shell("settings get secure enabled_notification_listeners", check=False),
+        "over other apps": "allow" in shell(f"cmd appops get {PACKAGE} SYSTEM_ALERT_WINDOW", check=False),
+        "battery": PACKAGE in shell("cmd deviceidle whitelist", check=False),
+        "updates": may_install(),
+        "nearby": "android.permission.BLUETOOTH_CONNECT: granted=true" in permissions,
+    }
+    step("One tap allowed the rest", all(allowed.values()), str(allowed))
+    shell(f"am force-stop {PACKAGE}; am start -W -n {START}")
+    time.sleep(5)
+    labels = [node[0] for node in screen.show("next-start")]
+    step("The next start shows the home page", "Settings" in labels and "Set up NewEra" not in labels)
+    print(f"the whole way: {time.time() - started:.0f} s on this emulator")
+    log = shell("logcat -d -s NewEra:* AndroidRuntime:E", check=False)
+    (out / "activation.txt").write_text(log)
+    print("\n".join(line[:260] for line in log.splitlines() if not re.search(r"\bat [\w.$]+\(", line))[-9000:])
+    return 0 if all(steps) and len(steps) >= 10 else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("what", choices=["update", "offer", "measure", "probes", "activation"])
+    parser.add_argument("--from", dest="before")
+    parser.add_argument("--to", dest="after")
+    parser.add_argument("--apk", action="append", default=[])
+    parser.add_argument("--release", action="append", default=[], help="a published version")
+    parser.add_argument("--tests")
+    parser.add_argument("--probe", action="append", default=[])
+    parser.add_argument("--starts", type=int, default=9)
+    parser.add_argument("--out", type=Path, default=Path("device-check"))
+    args = parser.parse_args()
+    if shell("getprop ro.kernel.qemu") != "1":
+        parser.error("Only for a disposable Android emulator")
+    args.out.mkdir(parents=True, exist_ok=True)
+    return {"update": update, "offer": offer, "measure": measure, "probes": probes, "activation": activation}[args.what](args, args.out)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

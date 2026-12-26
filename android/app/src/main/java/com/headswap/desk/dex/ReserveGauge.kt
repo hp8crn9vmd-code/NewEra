@@ -23,10 +23,13 @@ internal class ReserveGauge(context: Context, private val left: () -> Long) : Vi
     private val figure = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.font(context, false); textAlign = Paint.Align.CENTER }
     private val word = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.font(context, false); textAlign = Paint.Align.CENTER; letterSpacing = 0.18f; color = NewEraPalette.textSecondary }
     private var metal: Shader? = null
+    /** The figure in the last picture. */
+    private var drawn = ""
     private val second = object : Runnable {
         override fun run() {
-            describe()
-            invalidate()
+            // While no trip runs the time stands still, and so does the picture.
+            val text = ReservePolicy.clock(left())
+            if (text != drawn) { describe(); invalidate() }
             postDelayed(this, (left() % 1000).let { if (it == 0L) 1000 else it })
         }
     }
@@ -92,6 +95,7 @@ internal class ReserveGauge(context: Context, private val left: () -> Long) : Vi
 
         val room = 2 * (radius - arc.strokeWidth / 2) - 30 * density
         val text = ReservePolicy.clock(time)
+        drawn = text
         figure.color = if (low) NewEraPalette.warning else NewEraPalette.textPrimary
         figure.textSize = 42 * scaled
         // Every digit gets the same room, so the figure stands still while the seconds run.

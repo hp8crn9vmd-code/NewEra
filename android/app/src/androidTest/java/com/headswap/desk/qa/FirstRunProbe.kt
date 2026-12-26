@@ -60,38 +60,27 @@ internal object FirstRunProbe {
 
             val listenersBefore = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
             val activationMonitor = monitor(DesktopWizardActivationActivity::class.java)
-            onUi(test) {
-                wizard.window.decorView.button("Continue").performClick()
-                val page = wizard.window.decorView
-                check(page.hasText("Permissions"))
-                check(page.hasText("Wireless debugging") && page.hasText("USB debugging"))
-                check(page.hasText("NewEra notifications"))
-                check(page.hasText("Everything else can be allowed later in Settings."))
-                check(!page.hasText("Notification access") && !page.hasText("Install updates"))
-                check(page.button("Back").isEnabled)
-                page.button("Continue").performClick()
-            }
-            check(Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") == listenersBefore) {
-                "Viewing setup permissions must not grant notification listener access"
-            }
-            result.putString("permissions", "Required setup steps visible, optional grants deferred; listener state unchanged")
-
+            onUi(test) { wizard.window.decorView.button("Continue").performClick() }
             var activation = opened(activationMonitor)
+            check(Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") == listenersBefore) {
+                "Viewing the setup must not grant notification listener access"
+            }
+            result.putString("permissions", "The activation follows at once; everything else waits for its own question")
             val backMonitor = monitor(DesktopOnboardingActivity::class.java)
             onUi(test) {
                 val page = activation.window.decorView
-                check(page.nodes().any { it.isShown && it.contentDescription?.toString() == "Step 3 of 3: Activation" })
+                check(page.nodes().any { it.isShown && it.contentDescription?.toString() == "Step 2 of 2: Activation" })
                 check(!page.button("Finish setup").isEnabled)
                 check(page.button("Later").isShown)
                 page.nodes().first { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
             }
             wizard = opened(backMonitor)
-            check(prefs.initialSetupStep == 1 && !prefs.initialSetupCompleted)
+            check(prefs.initialSetupStep == 0 && !prefs.initialSetupCompleted)
             val again = monitor(DesktopWizardActivationActivity::class.java)
             onUi(test) { wizard.window.decorView.button("Continue").performClick() }
             activation = opened(again)
-            check(prefs.initialSetupStep == 2 && prefs.initialSetupReviewed && prefs.initialSetupInProgress)
-            result.putString("flow", "Required permissions, activation finish gate and Back to permissions")
+            check(prefs.initialSetupStep == 1 && prefs.initialSetupReviewed && prefs.initialSetupInProgress)
+            result.putString("flow", "Activation finish gate and Back to the car screens")
             onUi(test) { activation.finish() }
             awaitWindow(test, main.window.decorView)
             val resumed = monitor(DesktopWizardActivationActivity::class.java)
