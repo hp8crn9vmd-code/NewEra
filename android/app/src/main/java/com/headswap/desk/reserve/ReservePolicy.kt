@@ -4,18 +4,20 @@ import java.util.Locale
 
 /**
  * Drive time: how long NewEra may start a connection. It runs whether or not the phone is in the car, and a video adds
- * to it. Two things matter more than the count: a trip that has begun goes on, and a day without a single video to watch
- * still has hours to drive.
+ * to it. Two things matter more than the count: a trip that has begun goes on, and a day without the internet or without
+ * a single video still has hours to drive. Those are lent: the next videos pay them back.
  */
 internal object ReservePolicy {
     const val HOUR = 3_600_000L
     const val VIDEO = 6 * HOUR
     const val MAX = 30 * HOUR
-    /** What everyone starts with, and what is given once a day while there is no video to watch. */
-    const val FREE = 6 * HOUR
-    const val FREE_EVERY = 24 * HOUR
-    /** Free hours are for those who are about to run out. */
-    const val LOW = VIDEO
+    /** What everyone starts with, once. */
+    const val START = 6 * HOUR
+    /** What is lent while there is no video to watch or no internet. */
+    const val ADVANCE = 2 * HOUR
+    const val ADVANCE_EVERY = 24 * HOUR
+    /** An advance is for those who are about to run out. */
+    const val LOW = ADVANCE
     /** After a stop this long the same trip still goes on: a petrol station, a loose cable, a car that restarts. */
     const val BREAK = HOUR
     /** A trip whose end was never seen, because Android ended NewEra, counts for no longer than this. */
@@ -26,8 +28,8 @@ internal object ReservePolicy {
 
     data class Trip(val at: Moment, val open: Boolean)
 
-    /** [balance] was true at [at]; [free] is when hours were last given for want of a video. */
-    data class Account(val balance: Long, val at: Moment, val free: Moment? = null)
+    /** [balance] was true at [at]; [advance] is when hours were last lent, [owed] what of them is not paid back. */
+    data class Account(val balance: Long, val at: Moment, val advance: Moment? = null, val owed: Long = 0)
 
     /**
      * Until the phone restarts only its own clock counts, so a changed date changes nothing. Across a restart the date is
@@ -39,22 +41,30 @@ internal object ReservePolicy {
 
     /** Without an account the time has not begun to run. */
     fun left(account: Account?, now: Moment): Long =
-        if (account == null) FREE else (account.balance - passed(account.at, now)).coerceIn(0L, MAX)
+        if (account == null) START else (account.balance - passed(account.at, now)).coerceIn(0L, MAX)
 
     fun hasRoom(left: Long) = left <= MAX - VIDEO
 
-    fun begin(account: Account?, now: Moment) = account ?: Account(FREE, now)
+    fun begin(account: Account?, now: Moment) = account ?: Account(START, now)
 
-    fun afterVideo(account: Account?, now: Moment) = Account((left(account, now) + VIDEO).coerceAtMost(MAX), now, account?.free)
+    /** What a video adds. It pays back what is [owed], but it always adds something. */
+    fun videoAdds(owed: Long) = VIDEO - owed.coerceIn(0L, VIDEO - ADVANCE)
 
-    /** How long until free hours may be given again; 0 when they are due. */
-    fun freeWait(account: Account?, now: Moment): Long =
-        account?.free?.let { (FREE_EVERY - passed(it, now)).coerceIn(0L, FREE_EVERY) } ?: 0L
+    fun afterVideo(account: Account?, now: Moment): Account {
+        val adds = videoAdds(account?.owed ?: 0L)
+        val owed = (account?.owed ?: 0L) - (VIDEO - adds)
+        return Account((left(account, now) + adds).coerceAtMost(MAX), now, account?.advance?.takeIf { owed > 0 }, owed)
+    }
+
+    /** How long until hours may be lent again; 0 when they are due. Once a video has paid them back, nobody waits. */
+    fun advanceWait(account: Account?, now: Moment): Long =
+        account?.advance?.let { (ADVANCE_EVERY - passed(it, now)).coerceIn(0L, ADVANCE_EVERY) } ?: 0L
 
     /** Null when nothing is due. */
-    fun afterFree(account: Account?, now: Moment): Account? {
+    fun afterAdvance(account: Account?, now: Moment): Account? {
         val left = left(account, now)
-        return if (left >= LOW || freeWait(account, now) > 0) null else Account(left + FREE, now, now)
+        return if (account == null || left >= LOW || advanceWait(account, now) > 0) null
+            else Account(left + ADVANCE, now, now, account.owed + ADVANCE)
     }
 
     fun onTheRoad(trip: Trip?, now: Moment) = trip != null && passed(trip.at, now) < if (trip.open) LONGEST_TRIP else BREAK

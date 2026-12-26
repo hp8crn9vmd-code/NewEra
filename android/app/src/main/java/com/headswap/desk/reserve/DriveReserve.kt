@@ -41,25 +41,27 @@ internal object DriveReserve {
     private fun text(m: Moment) = "${m.boot} ${m.elapsed} ${m.wall}"
 
     private fun account(c: Context): Account? = prefs(c).let { p ->
-        moment(p.getString("at", null))?.let { Account(p.getLong("balance", 0L), it, moment(p.getString("free", null))) }
+        moment(p.getString("at", null))?.let { Account(p.getLong("balance", 0L), it, moment(p.getString("free", null)), p.getLong("owed", 0L)) }
     }
     private fun save(c: Context, account: Account) = prefs(c).edit().putLong("balance", account.balance).putString("at", text(account.at))
-        .putString("free", account.free?.let(::text)).commit()
+        .putString("free", account.advance?.let(::text)).putLong("owed", account.owed).commit()
     private fun trip(c: Context): Trip? = prefs(c).let { p -> moment(p.getString("trip", null))?.let { Trip(it, p.getBoolean("trip_open", false)) } }
 
     @Synchronized fun left(c: Context): Long = ReservePolicy.left(account(c), now(c))
-    @Synchronized fun freeWait(c: Context): Long = ReservePolicy.freeWait(account(c), now(c))
+    @Synchronized fun advanceWait(c: Context): Long = ReservePolicy.advanceWait(account(c), now(c))
+    /** Hours that were lent and are not paid back yet. */
+    @Synchronized fun owed(c: Context): Long = account(c)?.owed ?: 0L
 
     /** Every start of a connection asks here, by the cable, over the air and by hand. */
     @Synchronized fun allowed(c: Context): Boolean =
         !counted || ReservePolicy.mayStart(CarLifeState.running, showing, left(c), ReservePolicy.onTheRoad(trip(c), now(c)))
 
     @Synchronized fun addVideo(c: Context): Boolean = added(c, ReservePolicy.afterVideo(account(c), now(c)), "video")
-    @Synchronized fun addFree(c: Context): Boolean = ReservePolicy.afterFree(account(c), now(c))?.let { added(c, it, "free") } ?: false
+    @Synchronized fun takeAdvance(c: Context): Boolean = ReservePolicy.afterAdvance(account(c), now(c))?.let { added(c, it, "advance") } ?: false
 
     private fun added(c: Context, account: Account, why: String): Boolean {
         val saved = save(c, account)
-        AppLog.i("drive time: $why, now ${ReservePolicy.text(account.balance)}${if (saved) "" else ", not saved"}", ui = false)
+        AppLog.i("drive time: $why, now ${ReservePolicy.text(account.balance)}, owed ${ReservePolicy.text(account.owed)}${if (saved) "" else ", not saved"}", ui = false)
         if (saved) forget(c)
         return saved
     }

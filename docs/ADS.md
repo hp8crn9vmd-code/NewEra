@@ -6,9 +6,10 @@ Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the 
 
 | Rule | Value |
 | --- | --- |
-| Hours at the beginning | 6, counted from the first trip |
+| Hours at the beginning | 6, once, counted from the first trip |
 | A video | adds 6 hours, up to 30 |
-| No video to watch | 6 hours for free, once in 24 hours, when less than 6 are left |
+| No internet or no video to watch | 2 hours in advance when less than 2 are left. Until a video has paid them back there are no more for 24 hours |
+| Hours in advance | come off the next videos: after one advance the next video adds 4 hours instead of 6. A video always adds at least 2; what is still owed comes off the one after it |
 | The count | runs on whether or not the phone is in the car |
 | A running trip | is never cut off; after a stop of less than an hour it starts again |
 
@@ -16,7 +17,7 @@ Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the 
 - NewEra answers "no" to the use of interests (`setGDPRConsent(false)`, `setCCPA(true)`). The ad networks still receive technical data such as the model of the phone, its advertising ID and its network address.
 - Videos and the banner are shown only on the home page, while no car is connected or being connected. No connection starts behind a video.
 - The banner stands at the bottom of the screen and the page ends above it. The place opens only when an ad has come. LevelPlay asks for the next banner only while this one can be seen.
-- Free hours are given when the phone is online and the service has no video, does not answer or refuses. They are not given when the phone is offline.
+- Hours in advance are offered once ads are allowed, when the phone is offline or the service has no video, does not answer or refuses.
 - The hours are kept on the phone. A changed date does not change them until the phone restarts.
 - Debug builds ask for no ads and count no time.
 

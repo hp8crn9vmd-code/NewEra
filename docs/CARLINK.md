@@ -10,14 +10,14 @@ of the two the car speaks. The protocol comes from [CarLinkPro](https://github.c
 There is no separate CarLink screen. NewEra needs computer activation or Shizuku; the older ADB desktop is not supported.
 
 **Over the cable:** open CarLink on the head unit, plug in the phone and tap **Connect**, as for CarLife. The first time,
-NewEra asks for the PIN shown on the car screen. With **Connect automatically** on, later connections need no tap.
+NewEra asks for the PIN shown on the car screen. With **Settings → Connection → Connect automatically** on, later connections need no tap.
 
-**Over Wi-Fi:** choose **Wi-Fi** under **Connect with** and tap **Connect**, or open **Wireless head unit**. While NewEra
+**Over Wi-Fi:** choose **Wi-Fi** under **Settings → Connection → Connect with** and tap **Connect** on the home page, or open **Wireless head unit**. While NewEra
 waits for CarLife and no wireless head unit is set up yet, it also searches for CarLink, and asks for the PIN of the unit
 it finds. CarLink needs the
 PIN for every wireless connection, so this never happens by itself.
 
-**Connection options → Forget the paired head unit** appears once a PIN has been accepted over the cable.
+**Settings → Connection → Forget the paired head unit** appears once a PIN has been accepted over the cable.
 
 ### How the head unit is recognised
 

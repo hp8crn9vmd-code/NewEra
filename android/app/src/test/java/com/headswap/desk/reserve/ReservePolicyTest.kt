@@ -1,12 +1,13 @@
 package com.headswap.desk.reserve
 
+import com.headswap.desk.reserve.ReservePolicy.ADVANCE
 import com.headswap.desk.reserve.ReservePolicy.Account
 import com.headswap.desk.reserve.ReservePolicy.BREAK
-import com.headswap.desk.reserve.ReservePolicy.FREE
 import com.headswap.desk.reserve.ReservePolicy.HOUR
 import com.headswap.desk.reserve.ReservePolicy.LONGEST_TRIP
 import com.headswap.desk.reserve.ReservePolicy.MAX
 import com.headswap.desk.reserve.ReservePolicy.Moment
+import com.headswap.desk.reserve.ReservePolicy.START
 import com.headswap.desk.reserve.ReservePolicy.Trip
 import com.headswap.desk.reserve.ReservePolicy.VIDEO
 import org.junit.Assert.assertEquals
@@ -22,10 +23,11 @@ class ReservePolicyTest {
     private fun restarted(time: Long, up: Long = 0) = Moment(6, up, start.wall + time)
 
     @Test fun theCountBeginsWithTheFirstTrip() {
-        assertEquals(FREE, ReservePolicy.left(null, start))
-        assertEquals(FREE, ReservePolicy.left(null, after(1_000 * HOUR)))
+        assertEquals(6 * HOUR, START)
+        assertEquals(START, ReservePolicy.left(null, start))
+        assertEquals(START, ReservePolicy.left(null, after(1_000 * HOUR)))
         val begun = ReservePolicy.begin(null, start)
-        assertEquals(FREE - 2 * HOUR, ReservePolicy.left(begun, after(2 * HOUR)))
+        assertEquals(START - 2 * HOUR, ReservePolicy.left(begun, after(2 * HOUR)))
         assertEquals("a later trip starts nothing anew", begun, ReservePolicy.begin(begun, after(HOUR)))
     }
 
@@ -53,18 +55,38 @@ class ReservePolicyTest {
         assertEquals(0L, ReservePolicy.left(account, restarted(31 * HOUR)))
     }
 
-    @Test fun freeHoursOnceADayAndOnlyWhenTheyAreNeeded() {
-        assertNull(ReservePolicy.afterFree(null, start))
-        assertNull("enough left", ReservePolicy.afterFree(Account(VIDEO, start), start))
-        val given = ReservePolicy.afterFree(Account(HOUR, start), start)!!
-        assertEquals(HOUR + FREE, given.balance)
+    @Test fun noMoreThanTwoHoursInADayBeforeAVideo() {
+        assertNull("the first hours are not used yet", ReservePolicy.afterAdvance(null, start))
+        assertNull("enough left", ReservePolicy.afterAdvance(Account(ADVANCE, start), start))
+        val lent = ReservePolicy.afterAdvance(Account(HOUR, start), start)!!
+        assertEquals(HOUR + 2 * HOUR, lent.balance)
+        assertEquals(2 * HOUR, lent.owed)
         val empty = after(20 * HOUR)
-        assertEquals(0L, ReservePolicy.left(given, empty))
-        assertNull(ReservePolicy.afterFree(given, empty))
-        assertEquals(4 * HOUR, ReservePolicy.freeWait(given, empty))
-        val video = ReservePolicy.afterVideo(given, empty)
-        assertEquals("a video does not move the day", 4 * HOUR, ReservePolicy.freeWait(video, empty))
-        assertEquals(FREE, ReservePolicy.afterFree(given, after(24 * HOUR))!!.balance)
+        assertEquals(0L, ReservePolicy.left(lent, empty))
+        assertNull(ReservePolicy.afterAdvance(lent, empty))
+        assertEquals(4 * HOUR, ReservePolicy.advanceWait(lent, empty))
+        val paid = ReservePolicy.afterVideo(lent, empty)
+        assertEquals("paid back by a video", 0L, ReservePolicy.advanceWait(paid, empty))
+        assertNull("but not needed yet", ReservePolicy.afterAdvance(paid, empty))
+        assertEquals(ADVANCE, ReservePolicy.afterAdvance(paid, after(30 * HOUR))!!.owed)
+        val twice = ReservePolicy.afterAdvance(lent, after(24 * HOUR))!!
+        assertEquals("the first hours come only once", ADVANCE, twice.balance)
+        assertEquals(4 * HOUR, twice.owed)
+    }
+
+    @Test fun theNextVideosPayTheAdvanceBack() {
+        val lent = Account(0, start, start, ADVANCE)
+        val paid = ReservePolicy.afterVideo(lent, start)
+        assertEquals(4 * HOUR, paid.balance)
+        assertEquals(0L, paid.owed)
+        assertEquals(10 * HOUR, ReservePolicy.afterVideo(paid, start).balance)
+
+        var account = Account(0, start, start, 3 * ADVANCE)
+        val adds = List(3) { val before = account.balance; account = ReservePolicy.afterVideo(account, start); (account.balance - before) / HOUR }
+        assertEquals("each one adds something", listOf(2L, 4L, 6L), adds)
+        assertEquals(0L, account.owed)
+        val part = ReservePolicy.afterVideo(Account(0, start, start, 3 * ADVANCE), start)
+        assertEquals("a part is still owed", 24 * HOUR, ReservePolicy.advanceWait(part, start))
     }
 
     @Test fun aTripIsNeverCutOff() {

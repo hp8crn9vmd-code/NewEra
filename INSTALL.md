@@ -63,7 +63,7 @@ The `HEADSWAP_READY` response confirms that permissions were granted and that th
 
 ## 3. Connect your car
 
-Unlock the phone, open **Baidu CarLife** or **CarLink** on the head unit and connect the cable. NewEra recognises by itself which one it is. On the first connection, confirm NewEra's access to the USB accessory on the phone. A CarLink head unit shows a PIN: enter it on the phone once. Tap **Connect**, or turn on **Connection options → Connect automatically**. When the desktop appears, open an app by tapping it on the head unit.
+Unlock the phone, open **Baidu CarLife** or **CarLink** on the head unit and connect the cable. NewEra recognises by itself which one it is. On the first connection, confirm NewEra's access to the USB accessory on the phone. A CarLink head unit shows a PIN: enter it on the phone once. Tap **Connect**, or turn on **Settings → Connection → Connect automatically**. When the desktop appears, open an app by tapping it on the head unit.
 
 On **Android Desktop**, the dock is on the left. To add an app, press and hold it in the grid, drag it onto the dock and release. You can also hold it, release it in place and choose **Pin to dock**. To remove it, hold it in the dock and choose **Unpin from dock**. The app itself stays on the phone and returns to the grid. While an app is open, free places in the dock show up to three suggested apps. Your choices are kept when USB disconnects and when NewEra restarts.
 
@@ -99,11 +99,11 @@ If the connection drops earlier and the log shows a USB read or write error, che
 
 ## Drive time
 
-A connection needs drive time. The gauge on the home page shows how much is left; a tap on it opens the rules. Tap **Add 6 hours**, allow ads once and watch a video while parked. You can have up to 30 hours. If there is no video, NewEra offers 6 free hours once a day when less than 6 are left. Ads can be turned off under **Settings → Drive time**; the hours you have stay.
+A connection needs drive time. The card **Drive time** on the home page shows how much is left; a tap on its name opens the rules. Tap **Add 6 hours**, allow ads once and watch a video while parked. You can have up to 30 hours. Without the internet or a video, NewEra lends 2 hours when less than 2 are left; the next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. Ads can be turned off under **Settings → Drive time**; the hours you have stay.
 
 ## Settings and updates
 
-The home screen shows the drive time, one state with one button, and the connection. Everything else is under the gear, also the car screen: **Settings → Car screen**. Each row of the settings says how it is set now.
+The home screen has two cards: the connection with one button, and the drive time. Everything that is chosen once is under the gear, also how to connect (**Settings → Connection**) and the car screen (**Settings → Car screen**). A tap on the state of the connection leads to its settings. A dot on the gear says that something is still missing there. Each row of the settings says how it is set now.
 
 | Page | Settings |
 |---|---|
@@ -152,7 +152,7 @@ On first launch, NewEra uses the size the car asks for, the interface size **Aut
 
 ## Features in 0.6.13
 
-- **Connection type.** **Connect with** on the home screen offers **Automatic**, **USB** and **Wi-Fi**. Automatic, the default, prefers a connected USB cable and otherwise uses the configured wireless head unit. Without one, it uses only the cable. To set up Wi-Fi, choose Wi-Fi and open **Wireless head unit**. If your car appears under **Found nearby**, tap it and enter the PIN shown on the car screen; CarLink asks for it on every wireless connection. For CarLife, select your car from the paired Bluetooth devices. Grant the permissions Android asks for. A USB-only head unit does not become wireless by changing this setting. Activation over wireless debugging and the wireless connection to the car are separate.
+- **Connection type.** **Settings → Connection → Connect with** offers **Automatic**, **USB** and **Wi-Fi**. Automatic, the default, prefers a connected USB cable and otherwise uses the configured wireless head unit. Without one, it uses only the cable. To set up Wi-Fi, choose Wi-Fi and open **Wireless head unit**. If your car appears under **Found nearby**, tap it and enter the PIN shown on the car screen; CarLink asks for it on every wireless connection. For CarLife, select your car from the paired Bluetooth devices. Grant the permissions Android asks for. A USB-only head unit does not become wireless by changing this setting. Activation over wireless debugging and the wireless connection to the car are separate.
 - **Video bitrate.** Under **Settings → Picture → Video quality**, choose **Smooth**, **Balanced** or **Best**. In Android Desktop, components and DeX via Shizuku, the frame rate adapts automatically to the head unit's request, the send queue and device temperature. This setting is unavailable for the DeX fallback over built-in ADB. Resolution and DPI are chosen separately. Each list ends with a choice for your own value, which is checked against the allowed range.
 - **Music.** With Wi-Fi or computer activation, a switch automatically resumes the selected paused local media session once the connection is ready. Open the player and start a track first: a player is never cold-started without a session. Auto-resume isn't available with Shizuku activation yet. If the connection of an activated NewEra drops, playback is paused. Available bitmap cover art is sent together with the title; whether it's shown depends on the instrument cluster.
 - **Notification shade.** Temporarily disabled while its interface is redesigned. This does not affect pairing-code entry in the phone notification or navigation prompts on the instrument cluster.

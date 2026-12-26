@@ -41,9 +41,12 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 |---|---|
 | The home screen said three different things at once: "Activation needed", "Stopped" and "Tap Connect to start", above a button that said "Activate NewEra" | One state, one sentence, one button. The rules are in `PhoneHomeStatusPolicy` and tested |
 | A technical line ("USB CarLife · …") and a list of what remained repeated the button | Removed |
-| A second large button for restricted settings competed with the first | A quiet notice that can be closed |
+| A second large button for restricted settings competed with the first | A small dot on the gear until the settings were opened once; there the row says what is missing |
 | The car screen was hidden behind a plain list of names | It has a page of its own with a large picture, **Settings → Car screen**. “Change” opens a list with a picture and one line for each choice. Until 0.0.48 the picture stood on the home page; it is chosen once and took the room of what is needed every day |
-| The drive time was a line of text with a bar, in a card of its own | A gauge at the top of the home page: one part of the arc for each video that fits, and the time left in its middle. Below an hour it turns amber. The same fact stands nowhere else on the page (`ReserveGauge`) |
+| The drive time was a line of text with a bar. The gauge that followed shared its card with the connection, so two questions stood in one place: may I drive, and is the car connected | Two cards. The connection comes first, with the one button of the page. The drive time has its own dial below it: a line for each hour, a figure for each video that fits, and hours and minutes large in the middle. A faint part of the arc shows what the button would add. Below an hour it turns amber (`ReserveGauge`) |
+| Without drive time the button of the connection turned into a button for a video | The connection says that it waits, without a button, and the button of the drive time becomes the main one. There is still one main button on the page |
+| "Connect with", "Wireless head unit", "Connect automatically" and "Forget the paired head unit" took a third of the home page and are chosen once | A page of their own, **Settings → Connection**. A tap on the state of the connection leads there |
+| Up to four notices could stand below each other | One at a time, the most important first: a setup step, an update, more permissions (`PhoneHomeNoticePolicy`, tested) |
 | Eight equal boxes in the settings. Their names were long and two had the same icon | Three groups (Setup, In the car, App) with short names. Each row says how it is set now |
 | Help stood behind small ⓘ buttons | The row or the choice explains itself. The ⓘ buttons are gone |
 | "Optional ·" on every line of the permissions | Two groups: Needed, and For more features |
