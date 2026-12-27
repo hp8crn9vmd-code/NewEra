@@ -210,6 +210,7 @@ class CarLifeSession(
     /** brand + model + sdk from the sent MD_INFO: key of the 2.0 authorization branch. */
     private var mdInfoKey = ""
     private var huAuthResult: String? = null
+    @Volatile private var refused = false
     private var touchMode = "no touches received"
     private var touchCount = 0
     private var maxFingers = 0
@@ -412,8 +413,15 @@ class CarLifeSession(
 
     override fun close(reason: String) = close(reason, transportLost = false)
 
+    /** How the connection went, for the check of the help page. Set when it closes. */
+    @Volatile var record: com.headswap.desk.diag.ConnectionRecord? = null
+        private set
+
     private fun close(reason: String, transportLost: Boolean) {
         if (!closed.compareAndSet(false, true)) return
+        record = com.headswap.desk.diag.ConnectionRecord(System.currentTimeMillis(), ((SystemClock.elapsedRealtime() - t0) / 1000).toInt(),
+            heard = transport.rxBytes > 0, picture = desktopVideoDelivery.hasPicture() || vFrames >= PICTURE_FRAMES, lost = transportLost, paused = paused,
+            refused = refused, air = air)
         // A USB fd or wireless channel can fail before a lifecycle event arrives. Notify before
         // stopping the encoder and releasing the audio route back to the handset speaker.
         if (transportLost) onDesktopOutputLost(this, desktopVideoDelivery.hasPicture())
@@ -649,6 +657,7 @@ class CarLifeSession(
                 val f = PbReader.parse(m.body)
                 val ok = f?.let { PbReader.int(it, 1) }
                 huAuthResult = "authenResult=$ok"
+                refused = ok == 0
                 AppLog.i("== HU_AUTHEN_RESULT: $ok")
             }
             Msg.VIDEO_ENCODER_INIT -> onVideoInit(m)
@@ -1865,6 +1874,7 @@ class CarLifeSession(
         private const val TTS_TX_LOGGED = 8           // TTS_DATA after INIT with the transport write time (h222)
         private const val MAX_AUDIO_QUEUE = 180       // Legacy AA queue limit; desktop PCM uses capture deadlines.
         private const val PULSE_MS = 100L
+        private const val PICTURE_FRAMES = 30L
         private const val SOUND_MS = 20L
         private const val MEDIA_INFO_REPEAT_MS = 700L
         private const val VW_20082138_CEILING_BPS = 2_000_000
