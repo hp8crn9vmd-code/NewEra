@@ -82,15 +82,25 @@ class Screen:
         # The innermost row that holds both comes last.
         return next((self.middle(child) for child in rows[-1].iter("node") if child.get("checkable") == "true"), None) if rows else None
 
+    @staticmethod
+    def wait_for_app(nodes):
+        """Android covers the screen with "... isn't responding" on a slow emulator. For NewEra itself that is a failure."""
+        button = next((node for node in nodes if node[3] == "android" and node[0] == "Wait"), None)
+        if button is None:
+            return False
+        said = next((node[0] for node in nodes if node[3] == "android" and "responding" in node[0]), "an app does not respond")
+        print(f"    Android: {said}")
+        if "NewEra" in said:
+            raise RuntimeError(said)
+        shell(f"input tap {button[1]} {button[2]}")
+        time.sleep(2)
+        return True
+
     def show(self, name):
         self.count += 1
         nodes = self.nodes()
-        for label, x, y, package, _ in nodes:
-            if package == "android" and label == "Wait":
-                shell(f"input tap {x} {y}")
-                time.sleep(2)
-                nodes = self.nodes()
-                break
+        if self.wait_for_app(nodes):
+            nodes = self.nodes()
         print(f"--- {self.count:02d} {name}")
         self.shoot(name)
         for label, _, _, package, enabled in nodes:
@@ -107,13 +117,16 @@ class Screen:
         end = time.time() + wait
         self.silent = []
         while time.time() < end:
-            for label, x, y, owner, enabled in self.nodes():
+            nodes = self.nodes()
+            if self.wait_for_app(nodes):
+                continue
+            for label, x, y, owner, enabled in nodes:
                 if enabled and re.search(pattern, label) and (package is None or package in owner):
                     print(f"    tap: {label[:80]}")
                     shell(f"input tap {x} {y}")
                     return True
             time.sleep(1)
-        print(f"    not found: {pattern}" + (f"; {len(self.silent)} times no screen: {self.silent[-1]}" if self.silent else ""))
+        print(f"    not found: {pattern}, last seen: {[node[0][:40] for node in nodes][:12]}" + (f"; {len(self.silent)} times no screen: {self.silent[-1]}" if self.silent else ""))
         return False
 
 
@@ -356,16 +369,19 @@ def pairing(screen):
         opened = shell(page, check=False)
     print("    " + opened.replace("\n", " "))
     time.sleep(3)
+    height = int(re.search(r"\d+x(\d+)", shell("wm size")).group(1))
     for _ in range(12):
-        if any(node[0] == "Wireless debugging" for node in screen.nodes()):
+        row = next((node for node in screen.nodes() if node[0] == "Wireless debugging"), None)
+        # At the lower edge the gesture bar of Android takes the tap.
+        if row and row[2] < height * 0.8:
             break
-        shell("input swipe 500 1700 500 700 400")
+        shell("input swipe 500 1700 500 1100 400" if row else "input swipe 500 1700 500 700 400")
         time.sleep(1)
     screen.show("developer-options")
     for _ in range(3):
         # A list that is still moving takes a tap as "stop", and the page stays closed.
         screen.tap(r"^Wireless debugging$", wait=5)
-        time.sleep(2)
+        time.sleep(3)
         if not any(node[0] == "USB debugging" for node in screen.nodes()):
             break
     address = re.compile(r"[\d.]+:(\d+)")
