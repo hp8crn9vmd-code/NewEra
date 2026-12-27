@@ -94,6 +94,7 @@ class BridgeService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var session: HeadUnitSession? = null
     private var clusterMedia: ClusterMediaSource? = null
+    private var videoPlayback: com.headswap.desk.dex.VideoPlayback? = null
     private var notificationShade: com.headswap.desk.notify.HuNotificationShade? = null
     private var clusterNavigation: ClusterNavigationSource? = null
     private var foregroundGuidance: CarLifeForegroundGuidance? = null
@@ -1276,6 +1277,12 @@ class BridgeService : Service() {
 
     private fun startClusterSources(owner: CarLifeSession, config: SessionConfig, clusterTransport: Boolean, prefs: AaPrefs) {
         stopClusterSources()
+        config.receiverAudio?.let { receiver ->
+            val video = runCatching { com.headswap.desk.dex.VideoPlayback(applicationContext) }
+                .onFailure { AppLog.e("video playback cannot be seen", it) }.getOrNull()
+            videoPlayback = video
+            owner.keepPicturesForSound({ receiver.own() }, { video?.playing == true })
+        }
         if (config.metaMusic) {
             clusterMedia = ClusterMediaSource(applicationContext) { value ->
                 if (!stopRequested && session === owner) owner.onClusterMedia(value)
@@ -1330,6 +1337,8 @@ class BridgeService : Service() {
         foregroundGuidance = null
         clusterMedia = null
         clusterNavigation = null
+        runCatching { videoPlayback?.close() }
+        videoPlayback = null
     }
 
     /** DeX uses the existing CarLife video pipeline; Android Auto certificates are not involved. */

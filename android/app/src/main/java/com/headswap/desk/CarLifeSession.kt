@@ -183,7 +183,7 @@ class CarLifeSession(
     private val desktopFrameRate = com.headswap.desk.aa.DesktopFrameRatePolicy()
     private val mediaClock = com.headswap.desk.aa.DesktopMediaClock(System.currentTimeMillis(), System.nanoTime() / 1000)
     private val desktopAv = com.headswap.desk.link.DesktopAvTimeline({ System.nanoTime() / 1000 },
-        { cfg.receiverAudio?.milliseconds() ?: 0 }, transport::sendTimed)
+        { cfg.receiverAudio?.own()?.coerceAtLeast(0) ?: 0 }, transport::sendTimed)
     private var videoInited = false
     private var source: VideoSource? = null
     @Volatile private var csd: ByteArray? = null
@@ -275,6 +275,12 @@ class CarLifeSession(
     /** A periodic task on cl-sched. */
     private fun every(name: String, delayMs: Long, periodMs: Long, task: () -> Unit) {
         sched.scheduleWithFixedDelay(GuardedTask("session: $name", task = task), delayMs, periodMs, TimeUnit.MILLISECONDS)
+    }
+
+    /** [own]: what the person set for this head unit, below 0 for a later picture. null = what is known for it. */
+    fun keepPicturesForSound(own: () -> Int?, videoPlays: () -> Boolean) {
+        bridge.pictureDelayMsProvider = { own()?.let { (-it).coerceAtLeast(0) } ?: bridge.soundBehindMs }
+        bridge.videoPlaysProvider = videoPlays
     }
 
     /** Only the active link may update the shared core (it survives a short USB reconnect). */

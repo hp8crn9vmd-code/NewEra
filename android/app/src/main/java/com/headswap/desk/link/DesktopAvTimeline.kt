@@ -30,6 +30,8 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     private var firstWritten: Long? = null
     private val firstLags = ArrayDeque<Long>()
     private var soundReady = false
+    private var checkedFrom = 0L
+    private val laterLags = ArrayList<Long>()
     private var expiredVideo = 0L
     private var skippedAudio = 0L
     // Allow ordinary codec/transport latency plus jitter. A fixed cutoff measured from
@@ -42,7 +44,7 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     @Synchronized fun reset(active: Boolean) {
         epoch++; lastPicture = null; decoding = false; needKey = false
         projecting = active; lag = 0; audioLag = 0; clearAudio()
-        firstWritten = null; firstLags.clear(); soundReady = false
+        firstWritten = null; firstLags.clear(); soundReady = false; laterLags.clear()
     }
 
     /** The camera or the HU's own screen replaces the picture: video starts over, the music keeps its timeline. */
@@ -88,7 +90,7 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
                             if (firstWritten == null) firstWritten = now
                             if (firstLags.size == SETTLE_PICTURES) firstLags.removeFirst()
                             firstLags.addLast(sample)
-                        }
+                        } else catchUp(now, sample)
                     }
                     flush(now)
                 }
@@ -125,6 +127,23 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
         return true
     }
 
+    /**
+     * A phone that was busy in the first second learned too long a delay, and the sound stayed behind the picture for the
+     * whole drive. When the pictures are faster for [CHECK], the sound catches up in one step. It never waits longer later:
+     * that would put silence into the music. So it can only happen a few times, not back and forth.
+     */
+    private fun catchUp(now: Long, sample: Long) {
+        if (laterLags.isEmpty()) checkedFrom = now
+        laterLags.add(sample)
+        if (now - checkedFrom < CHECK || laterLags.size < CHECK_PICTURES) return
+        val usual = laterLags.sorted()[laterLags.size / 2]
+        laterLags.clear()
+        if (audioLag - usual <= maxOf(CATCH_UP, period)) return
+        audioLag = usual
+        // Sent all at once, this sound would only fill the buffer of the head unit and stay late there.
+        while (audio.isNotEmpty() && audio.first().pts + audioLag + trim < now - period) drop()
+    }
+
     private fun drop() { audioBytes -= audio.removeFirst().bytes.size; skippedAudio++ }
     private fun flush(now: Long) {
         val mayStart = soundMayStart(now)
@@ -146,6 +165,9 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
         private const val AUDIO_SLACK = 150_000L
         private const val SETTLE = 1_000_000L
         private const val SETTLE_PICTURES = 5
+        private const val CHECK = 3_000_000L
+        private const val CHECK_PICTURES = 15
+        private const val CATCH_UP = 40_000L
         private const val MAX_BYTES = 128 * 1024
         private const val MAX_PACKETS = 96
     }

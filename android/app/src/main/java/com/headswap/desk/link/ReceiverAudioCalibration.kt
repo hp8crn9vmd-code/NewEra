@@ -1,6 +1,7 @@
 package com.headswap.desk.link
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -19,18 +20,21 @@ class ReceiverAudioCalibration(context: Context, private val kind: String) {
         // The name of a head unit is not shown: it may be that of another car.
         store.edit().putString("selected", id).putString("route", route).remove("name").apply()
     }
-    fun milliseconds(): Int = store.getInt("delay.$key", 0).coerceIn(0, MAX_MS)
-    data class Selection(val key: String, val route: String, val ms: Int)
+    /** What the person set: the sound later (above 0) or the picture of a video later (below 0). null = automatic. */
+    fun own(): Int? = own(store, key)
+    data class Selection(val key: String, val route: String, val ms: Int?)
     companion object {
         const val MAX_MS = 2000
         private fun prefs(c: Context) = c.getSharedPreferences("desktop_receiver_audio_v1", Context.MODE_PRIVATE)
         fun selected(c: Context): Selection? = prefs(c).let { p ->
             val key = p.getString("selected", null) ?: return null
-            Selection(key, p.getString("route", "").orEmpty(), p.getInt("delay.$key", 0).coerceIn(0, MAX_MS))
+            Selection(key, p.getString("route", "").orEmpty(), own(p, key))
         }
-        fun set(c: Context, target: Selection, value: Int) {
-            require(value in 0..MAX_MS)
-            prefs(c).edit().putInt("delay.${target.key}", value).apply()
+        private fun own(p: SharedPreferences, key: String): Int? =
+            if (p.contains("delay.$key")) p.getInt("delay.$key", 0).coerceIn(-MAX_MS, MAX_MS) else null
+        fun set(c: Context, target: Selection, value: Int?) {
+            require(value == null || value in -MAX_MS..MAX_MS)
+            prefs(c).edit().apply { if (value == null) remove("delay.${target.key}") else putInt("delay.${target.key}", value) }.apply()
         }
     }
 }

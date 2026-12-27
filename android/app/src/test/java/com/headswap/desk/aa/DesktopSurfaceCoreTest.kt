@@ -235,6 +235,38 @@ class DesktopSurfaceCoreTest {
         assertEquals(3, f.link.transport.sent.size)
     }
 
+    /** A head unit that plays the sound late: the picture of a video waits, the timeline does not see it, a touch ends it. */
+    @Test fun thePictureOfAVideoWaitsForItsSoundUntilATouch() = Fixture().use { f ->
+        val generation = f.start()
+        val encoder = f.link.encoders.single(); val out = encoder.output
+        assertTrue(f.core.desktopSurfaceReady(generation))
+        out.onEncoderConfig(cfg); out.onEncoderFrameAt(idr, true, 1_000_000)
+        f.core.pictureDelayMsProvider = { 500 }
+        var plays = false
+        f.core.videoPlaysProvider = { plays }
+        fun picture(ms: Long) { f.now += ms; out.onEncoderFrameAt(p, false, f.now * 1000) }
+        picture(40)
+        assertEquals(2, f.link.presentationTimes.size)
+        plays = true
+        val first = f.now + 40
+        repeat(12) { picture(40) }
+        assertEquals("the pictures wait", 2, f.link.presentationTimes.size)
+        picture(40); picture(40)
+        assertEquals(3, f.link.presentationTimes.size)
+        assertEquals("as old as when it came", first * 1000 + 520_000, f.link.presentationTimes.last())
+        val before = encoder.fake.syncs.get()
+        f.core.onCarlifeTouch(0, 10, 10)
+        picture(40)
+        assertEquals("nothing old after a touch", 3, f.link.presentationTimes.size)
+        assertEquals(before + 1, encoder.fake.syncs.get())
+        f.now += 40; out.onEncoderFrameAt(idr, true, f.now * 1000)
+        picture(40)
+        assertEquals("live again", listOf((f.now - 40) * 1000, f.now * 1000), f.link.presentationTimes.takeLast(2))
+        assertEquals(0, f.core.soundBehindMs)
+        f.core.onHuStatistic("20832125")
+        assertEquals(500, f.core.soundBehindMs)
+    }
+
     @Test fun encoderTuningReadsCurrentCeilingAfterWaitAndRejectsAnOldLink() = Fixture().use { f ->
         f.start()
         val encoder = f.link.encoders.single()

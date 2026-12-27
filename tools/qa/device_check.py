@@ -328,8 +328,8 @@ def instrument(name, seconds=100, **options):
     told = [line for line in text.splitlines() if "NOT_RUN" in line or re.search(r"RESULT: (video|banner)=", line)]
     if told:
         print("    " + " ".join(told)[:300])
-    # What the apps of this system show to the voice search, and each step after a failure.
-    if name == "voice":
+    # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
+    if name in ("voice", "av-playout"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -437,13 +437,14 @@ def probes(args, out):
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
-        results[name], text = instrument(name, 260 if name in ("ads-start", "unity-ads", "voice") else 100)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice") else 100)
+        results[name] = passed and results.get(name, True)
         log = shell("logcat -d -t 3000", check=False)
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
         if "banner=none" in text:
             told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]
             print("\n".join("    " + line[:330] for line in told[-25:]))
-        if not results[name]:
+        if not passed:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwapVDM|System.err) *:", line)][-12:]
             print("\n".join("    " + line[:230] for line in crash + told))
@@ -646,7 +647,7 @@ def main():
     parser.add_argument("--apk", action="append", default=[])
     parser.add_argument("--release", action="append", default=[], help="a published version, or latest")
     parser.add_argument("--tests")
-    parser.add_argument("--probe", action="append", default=[])
+    parser.add_argument("--probe", action="extend", nargs="+", default=[])
     parser.add_argument("--starts", type=int, default=9)
     parser.add_argument("--out", type=Path, default=Path("device-check"))
     args = parser.parse_args()
