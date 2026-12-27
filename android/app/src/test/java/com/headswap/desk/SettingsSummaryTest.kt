@@ -12,7 +12,7 @@ class SettingsSummaryTest {
 
     @Test fun nothingAboutTheNetworkAKeyOrThePersonsAppsIsWritten() {
         val hidden = listOf("host", "pairing_port", "connect_port", "has_paired", "adb_key_lifetime_before",
-            "auto_reactivation_key", "app_scales", "wifiPass", "ssid", "token")
+            "auto_reactivation_key", "app_scales", "wifiPass", "ssid", "token", "lastHuAt")
         assertEquals("SETTINGS changed: none", SettingsSummary.line(mapOf("headswap_dex" to hidden.associateWith { "secret" })))
     }
 }

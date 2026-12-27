@@ -95,6 +95,9 @@ class CarLifeSession(
     private val onNavigationInterestChanged: () -> Unit = {},
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
     private val brandArtwork: android.graphics.Bitmap? = null,
+    private val encodes: (Int, Int) -> Boolean = com.headswap.desk.aa.DesktopEncoderSupport::encodes,
+    /** The name and the firmware channel of the head unit, once per session. */
+    private val onHeadUnit: (name: String?, channel: String?) -> Unit = { _, _ -> },
     deviceInfoProvider: (() -> DeviceInfo)? = null,
     private val onClosed: (String) -> Unit,
 ) : com.headswap.desk.link.HeadUnitSession, VideoSource.Listener, CarlifeLink {
@@ -114,7 +117,8 @@ class CarLifeSession(
     private val air = transport.caps == TransportCaps.TCP6
     private val bitrateProfile = if (air) BitrateProfile.WIFI else BitrateProfile.USB
     private val legacyBitratePolicy = BitratePolicy(mode.bitrate, profile = bitrateProfile)
-    private val surfaceBitratePolicy: BitratePolicy by lazy { DesktopVideoQuality.bitratePolicy(bitrateProfile, cfg.desktopBitrateBps) }
+    private val surfaceBitratePolicy: BitratePolicy by lazy { DesktopVideoQuality.bitratePolicy(bitrateProfile, cfg.desktopBitrateBps,
+        steady = bridge.car?.settings?.steadyPace == true) }
     @Volatile private var encodingSurface = false
     // The source starts after this session is constructed. Select its independent policy
     // only when the direct Surface encoder is requested, never from an early source flag.
@@ -530,6 +534,7 @@ class CarLifeSession(
                 PbReader.parse(m.body)?.let {
                     WLog.ev(WLog.HS, "HU_INFO", "manufacturer" to PbReader.str(it, 13), "model" to PbReader.str(it, 14))
                     cfg.receiverAudio?.identify(PbReader.str(it, 13), PbReader.str(it, 14))
+                    huName = listOfNotNull(PbReader.str(it, 13), PbReader.str(it, 14)).joinToString(" ").trim().ifEmpty { null }
                     bridge.onHuInfo(PbReader.str(it, 13), PbReader.str(it, 14), PbReader.str(it, 15), PbReader.str(it, 2))
                 }
                 applyMobis()
@@ -542,6 +547,7 @@ class CarLifeSession(
                 PbReader.parse(m.body)?.let {
                     WLog.ev(WLog.HS, "STATISTIC_INFO", "channel" to PbReader.str(it, 4))
                     bridge.onHuStatistic(PbReader.str(it, 4))
+                    reportHeadUnit(PbReader.str(it, 4)?.ifEmpty { null })
                     queueCallUpdate(::reportCallState)
                 }
                 applyMobis()
@@ -589,6 +595,15 @@ class CarLifeSession(
                 if (bridge.huMobisNx4c && !addr.isNullOrEmpty()) {
                     AppLog.i("== BT_START_IDENTIFY_REQ $addr: Mobis CCNC, answering BT_IDENTIFY_RESULT_IND status=0")
                     sendCmd(Msg.BT_IDENTIFY_RESULT_IND, Msgs.btIdentifyResult(0, addr))
+                }
+            }
+            Msg.LAUNCH_MODE_PHONE -> bridge.onCarlifeLaunchPhone()
+            Msg.HU_GEAR_INFO -> if (bridge.onHuGear(PbReader.parse(m.body)?.let { PbReader.int(it, 1) })) {
+                AppLog.i("== out of reverse: key frames for the head unit", true)
+                for (delay in AaBridgeCore.GEAR_KEY_FRAME_MS) try {
+                    sched.schedule({ if (!closed.get()) bridge.onCarlifeKeyFrameRequest() }, delay, TimeUnit.MILLISECONDS)
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    // the session is already closing
                 }
             }
             Msg.CARLIFE_DATA_SUBSCRIBE -> synchronized(bridge) { replyToSubscribe(m.body) }
@@ -723,7 +738,7 @@ class CarLifeSession(
 
     private fun resolveDesktopGeometry(width: Int = 0, height: Int = 0) {
         val selection = cfg.desktopVideo ?: return
-        mode = selection.resolve(width, height)
+        mode = selection.resolve(width, height, bridge.car?.settings?.picture, encodes)
         bridge.configureDesktopVideo(this, mode, selection.densityFor(mode))
         CarLifeState.videoMode = mode
     }
@@ -739,6 +754,7 @@ class CarLifeSession(
         val rf = f?.let { PbReader.int(it, 3) } ?: 0
         requested = "${rw}x$rh fps=$rf"
         AppLog.i("== HU REQUESTS RESOLUTION: ${rw}x$rh fps=$rf")
+        reportHeadUnit(null)
         WLog.ev(WLog.HS, "VIDEO_ENCODER_INIT", "size" to "${rw}x$rh", "fps" to rf)
         if (videoInited && pendingW > 0) {
             // like VideoMsgHandler (:84-88): a repeated INIT -> only INIT_DONE with the previous size
@@ -1155,7 +1171,18 @@ class CarLifeSession(
     private fun huMaxFps(): Int? = when {
         bridge.huPioneerRm56 -> AaBridgeCore.PIONEER_RM56_MAX_FPS
         cfg.desktopVideo != null && bridge.huMobisNx4c -> AaBridgeCore.MOBIS_FPS
+        cfg.desktopVideo != null -> bridge.car?.settings?.maxFps
         else -> null
+    }
+
+    private var huName: String? = null
+    private var headUnitReported = false
+
+    /** With the channel as soon as it comes; without it when the head unit asks for video, for the few that send none. */
+    private fun reportHeadUnit(channel: String?) {
+        if (headUnitReported || huName == null && channel == null) return
+        headUnitReported = true
+        onHeadUnit(huName, channel)
     }
 
     /**
@@ -1442,7 +1469,8 @@ class CarLifeSession(
             baidu = mobis, directSurface = directSurface,
             capabilityFps = if (mobis) AaBridgeCore.MOBIS_FPS else targetFps,
             keyFrameQpMin = bridge.huVideoLimits?.keyFrameQpMin,
-            limitedRange = bridge.huSemidriveX9,
+            limitedRange = bridge.huSemidriveX9 || bridge.car?.settings?.limitedRange == true,
+            steadyPace = bridge.car?.settings?.steadyPace == true,
         ).also { it.start() }
     } catch (e: Exception) {
         AppLog.e("BRIDGE transcoder was not created", e)

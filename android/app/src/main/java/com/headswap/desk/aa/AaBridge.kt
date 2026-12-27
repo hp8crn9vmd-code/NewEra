@@ -428,7 +428,29 @@ class AaBridgeCore(
     private val cn7HeadersTimer = AudioTimer()
     @Volatile var huMobisNx4c = false          // Hyundai Tucson NX4 (Mobis CCNC, channel 20022188, h242): everything as in Baidu (AOA writes, keepalive, MIC, 20 fps encoder)
         private set
-    @Volatile var musicRateProvider: () -> MusicRate = { MusicRate.DEFAULT }
+    /** What the person decided about the car; [BridgeService] sets it for every session. */
+    @Volatile var carChoice = CarChoice.AUTOMATIC
+        set(value) { field = value; car = value.inUse(null) }
+    /** The car whose settings count: chosen, or recognised by the channel of STATISTIC_INFO. */
+    @Volatile var car: CarPreset? = null
+        private set
+    @Volatile var huKia20032131 = false        // Kia Seltos (channel 20032131, h672): the wheel's handset button is LAUNCH_MODE_PHONE, and after R it waits for a key frame
+        private set
+    private var lastLaunchPhoneMs = NEVER
+    private var huGear = -1
+    @Volatile var carVolume = CarVolume()
+    @Volatile var phoneVolume: (Int) -> Unit = {}
+    private val volumeByTouch get() = desktopInputEnabled && (huHondaVezel || car == CarPreset.HONDA_VEZEL_2022)
+    private val volumeSwipe = VolumeSwipe(
+        onCancel = {
+            log("BRIDGE touch: two fingers at the right edge, a volume gesture; the touch is cancelled", true)
+            touchDecimator.reset()
+            touchPacer.reset()
+            dispatchTouch(3, 0, 0, 0, 0)
+        },
+        onStep = { steps -> if (audioViaUsb) carVolume.change(steps) else phoneVolume(steps) },
+    )
+    @Volatile var musicRateProvider: () -> MusicRate = { car?.settings?.musicRate ?: MusicRate.DEFAULT }
     private var resampler: MusicResampler? = null    // null at 48000: PCM goes as is
     private var mediaRateLogged = MEDIA_RATE
     @Volatile var mediaChunkProvider: () -> MediaChunk = { MediaChunk.DEFAULT }
@@ -663,6 +685,11 @@ class AaBridgeCore(
         huToyotaDesay = false
         huHondaVezel = false
         huSemidriveX9 = false
+        car = carChoice.inUse(null)
+        huKia20032131 = false
+        lastLaunchPhoneMs = NEVER
+        huGear = -1
+        volumeSwipe.reset()
         cn7Call = false
         cn7CallEndedAt = NEVER
         cn7CallTimer.cancel()
@@ -1017,8 +1044,8 @@ class AaBridgeCore(
     private var vwIdName: String? = null       // HU_INFO manufacturer = the HU's BT name ("VW BT NNNN", the digits differ per car)
     private var vwIdChannel: String? = null    // STATISTIC_INFO channel = HU firmware
 
-    /** "My car" = VW ID. UNYX: a cap by IDR size and no HU recognition. BridgeService sets it for every session. */
-    @Volatile var carVwId = false
+    /** The chosen car is VW ID. UNYX: a cap by IDR size without asking the HU. */
+    private val carVwId get() = car == CarPreset.VW_ID_UNYX
 
     /**
      * VW ID - firmware 20082138 with any BT name except VW BT 1420 (a tester: 8 Mbit/s wireless and USB without drops,
@@ -1050,6 +1077,10 @@ class AaBridgeCore(
         if (channel == HONDA_20832125_CHANNEL) huHondaVezel = true
         if (channel in TOYOTA_DESAY_CHANNELS) huToyotaDesay = true
         if (channel == SEMIDRIVE_X9_CHANNEL) huSemidriveX9 = true
+        if (channel == KIA_20032131_CHANNEL) huKia20032131 = true
+        car = carChoice.inUse(channel)
+        log("CAR: " + (car?.let { "${it.name} (${if (carChoice.automatic) "recognised" else "chosen"}): ${it.settings}" }
+            ?: if (carChoice.automatic) "not recognised, channel $channel" else "chosen as one without settings"), true)
         if (huVideoLimits == null) huVideoLimits = HeadUnitVideoLimits.of(channel)?.also {
             log("BRIDGE ${it.name} HU: video ceiling ${it.ceilingBps / 1000} kbit/s" +
                 (it.messageBytes?.let { max -> ", messages ≤ $max B" } ?: ""), true)
@@ -1183,6 +1214,9 @@ class AaBridgeCore(
             dispatchTouch(action, x, y, px, py)
             return
         }
+        // The Vezel has no volume knob, but reports two fingers.
+        if (volumeByTouch &&
+            volumeSwipe.onTouch(action, x, y, px, py, videoMode.outW, videoMode.outH)) return
         val every = touchDecimationProvider().every
         if (every != touchDecimationLogged) {
             touchDecimationLogged = every
@@ -1470,6 +1504,29 @@ class AaBridgeCore(
     }
 
     /**
+     * LAUNCH_MODE_PHONE: the handset button on the wheel of the Kia 20032131 (h672), sent twice within 200 ms. A second
+     * CALL would dial. What it means elsewhere is not known, so it is only logged.
+     */
+    fun onCarlifeLaunchPhone() {
+        if (!huKia20032131) return log("BRIDGE LAUNCH_MODE_PHONE: not known for this HU, ignored", false)
+        val now = clockMs()
+        val again = lastLaunchPhoneMs != NEVER && now - lastLaunchPhoneMs < LAUNCH_PHONE_DEBOUNCE_MS
+        lastLaunchPhoneMs = now
+        if (!again) onCarlifeHardKey(HARD_KEY_PHONE_CALL)
+    }
+
+    /**
+     * HU_GEAR_INFO: after the reversing camera the Kia 20032131 (h672) shows its own logo until a key frame comes. true:
+     * it has just left R and needs one.
+     */
+    @Synchronized
+    fun onHuGear(gear: Int?): Boolean {
+        val before = huGear
+        huGear = gear ?: -1
+        return huKia20032131 && before == GEAR_REVERSE && gear != GEAR_REVERSE
+    }
+
+    /**
      * Newer VW wheels have no handset button: while ringing or during a call, the seek buttons handle the call.
      * As on a phone: green on the left, red on the right. Ringing: back = answer (CALL), forward = reject (ENDCALL).
      * In a call: forward = hang up.
@@ -1586,6 +1643,7 @@ class AaBridgeCore(
         } else if (!admitMedia()) {
             return
         }
+        if (ch == CarlifeAudio.CH_MEDIA && volumeByTouch) carVolume.apply(pcm)
         if (audioInited[ch] != true) {
             val setting = if (ch == CarlifeAudio.CH_MEDIA) musicRateProvider() else MusicRate.AUTO
             val rate = when {
@@ -3344,6 +3402,11 @@ class AaBridgeCore(
         const val KEYCODE_CALL = 5
         const val KEYCODE_ENDCALL = 6
         const val HARD_KEY_SEEK_SUB = 0x0F
+        const val HARD_KEY_PHONE_CALL = 0x02
+        const val LAUNCH_PHONE_DEBOUNCE_MS = 1_000L
+        const val GEAR_REVERSE = 5
+        /** The head unit takes the picture back some time after R; one of these key frames meets it. */
+        val GEAR_KEY_FRAME_MS = longArrayOf(0, 500, 1_200)
         const val HARD_KEY_SEEK_ADD = 0x10
         /** VW CNS2 Delphi 20082114: holding forward/back arrives as keycode 0 (a tester, 24.10). */
         const val HARD_KEY_SEEK_HOLD = 0
@@ -3415,6 +3478,7 @@ class AaBridgeCore(
         const val VW_CNS3_20082141_CHANNEL = "20082141"   // VW CNS3 Teramont Pro: USB ends 5-9 s after leaving the CarLife screen (HeadSwap ADR 0085)
         /** Toyota with Desay G6SA: RAV4, bZ4X, Venza. Confirmed on the bZ4X (HeadSwap ADR 0057). */
         val TOYOTA_DESAY_CHANNELS = setOf("21050015", "21050016", "21050023")
+        const val KIA_20032131_CHANNEL = "20032131"       // Kia Seltos (h672)
         const val SEMIDRIVE_X9_CHANNEL = "21580005"       // Honda CR-V 6 (HeadSwap ADR 0067)
         const val SEMIDRIVE_X9_ART_BYTES = 16_000         // a cover of 25.8 KB was not shown, 13-16 KB were
         /** Hyundai CN7: how long after a call the head unit is waited for (it answered after 0.8 s). */

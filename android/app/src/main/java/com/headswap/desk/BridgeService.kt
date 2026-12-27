@@ -22,7 +22,8 @@ import android.provider.Settings
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.BridgeHost
-import com.headswap.desk.aa.CarPreset
+import com.headswap.desk.aa.CarVolume
+import com.headswap.desk.aa.HeadUnitId
 import com.headswap.desk.aa.MetaRelay
 import com.headswap.desk.aa.MicMode
 import com.headswap.desk.aa.RefDecoder
@@ -1122,7 +1123,9 @@ class BridgeService : Service() {
                 onNavigationInterestChanged = { main.post {
                     if (!stopRequested && session === created) clusterNavigation?.subscriptionChanged()
                 } },
-                onDesktopOutputLost = lost, onClosed = closed).also { created = it }
+                onDesktopOutputLost = lost,
+                onHeadUnit = { name, channel -> AaPrefs(this).lastHeadUnit = HeadUnitId(name, channel, System.currentTimeMillis()) },
+                onClosed = closed).also { created = it }
         }
 
     /** CarLink (ICCOA): only the head-unit side differs, the desktop and its lifecycle are shared. */
@@ -1209,7 +1212,15 @@ class BridgeService : Service() {
         // Preserve CarLife pacing, repeated static frames and the established H.264 encoder.
         h.core.transcodeEnabled = true
         h.core.spliceMs = 0L
-        h.core.carVwId = aaPrefs.carPreset == CarPreset.VW_ID_UNYX
+        h.core.carChoice = aaPrefs.car
+        h.core.carVolume = CarVolume(aaPrefs.carVolume) { aaPrefs.carVolume = it }
+        h.core.phoneVolume = { steps ->
+            val audio = getSystemService(android.media.AudioManager::class.java)
+            repeat(kotlin.math.abs(steps)) { runCatching {
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (steps > 0) android.media.AudioManager.ADJUST_RAISE
+                    else android.media.AudioManager.ADJUST_LOWER, 0)
+            } }
+        }
         // Every session renews the time limit: the service outlives a session, and an expired lock would let the phone doze.
         val lock = wakeLock ?: getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headswap:session")

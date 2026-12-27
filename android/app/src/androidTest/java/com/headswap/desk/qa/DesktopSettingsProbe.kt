@@ -176,8 +176,14 @@ internal object DesktopSettingsProbe {
         val oldScales = prefs.appScales
         val oldStep = prefs.initialSetupStep
         val oldReviewed = prefs.initialSetupReviewed
+        val oldCar = AaPrefs(context).car
+        val oldHeadUnit = AaPrefs(context).lastHeadUnit
+        val oldResolution = prefs.desktopResolution
         var activity: Activity? = null
         try {
+            AaPrefs(context).car = com.headswap.desk.aa.CarChoice.AUTOMATIC
+            AaPrefs(context).lastHeadUnit = com.headswap.desk.aa.HeadUnitId("Example", "21050015", System.currentTimeMillis())
+            prefs.desktopResolution = com.headswap.desk.aa.DesktopResolution.AUTO
             prefs.desktopMode = DesktopModePolicy.ANDROID_DESKTOP
             prefs.activationMethod = ActivationMethod.WIFI
             prefs.initialSetupCompleted = true
@@ -197,6 +203,19 @@ internal object DesktopSettingsProbe {
             saveScreenshot(test, "newera-settings-index.png")
 
             onUi(test) {
+                root.navigation("Your car").performClick()
+                check(root.nodes().any { it.isShown && it is TextView && it.text.toString() == "Toyota RAV4 2025" })
+                check(root.nodes().any { it.isShown && it.contentDescription == "Picture" && it.stateDescription == "1920 × 720" })
+            }
+            test.waitForIdleSync()
+            saveScreenshot(test, "newera-settings-car.png")
+            onUi(test) {
+                root.nodes().filterIsInstance<Button>().first { it.isShown && it.text.toString() == "Change" }.performClick()
+                val list = android.view.inspector.WindowInspector.getGlobalWindowViews().last()
+                list.nodes().first { it.contentDescription == "Mazda CX-50. 1920 × 720" }.performClick()
+                check(AaPrefs(context).car.car == com.headswap.desk.aa.CarPreset.MAZDA_CX50)
+                check(root.nodes().any { it.isShown && it is TextView && it.text.toString() == "Mazda CX-50" })
+                root.navigation("Back").performClick()
                 root.navigation("Picture").performClick()
                 for (name in listOf("Resolution", "Interface size", "Video quality"))
                     check(!root.navigation(name).stateDescription.isNullOrBlank())
@@ -277,6 +296,9 @@ internal object DesktopSettingsProbe {
             }
         } finally {
             onUi(test) { activity?.finish() }
+            AaPrefs(context).car = oldCar
+            AaPrefs(context).lastHeadUnit = oldHeadUnit
+            prefs.desktopResolution = oldResolution
             prefs.desktopMode = oldMode
             prefs.activationMethod = oldActivation
             prefs.initialSetupCompleted = oldSetup
@@ -324,7 +346,7 @@ internal object DesktopSettingsProbe {
     }
 
     private fun checkIndex(root: View) {
-        for (name in listOf("Activation", "Permissions", "Picture", "Sound", "Phone screen", "Instrument cluster", "Updates", "Help"))
+        for (name in listOf("Activation", "Permissions", "Your car", "Picture", "Sound", "Phone screen", "Instrument cluster", "Updates", "Help"))
             check(root.navigation(name).isShown)
         check(root.nodes().filterIsInstance<CompoundButton>().none { it.isShown })
         check(root.nodes().none { it.isShown && it.contentDescription == "Show notification shade" })

@@ -9,7 +9,7 @@ import android.content.Context
  */
 internal object SettingsSummary {
     private val STORES = listOf("aa", "headswap_dex")
-    private val PRIVATE = Regex("(?i)pass|ssid|token|nonce|secret|psk|key|host|port|paired|app")
+    private val PRIVATE = Regex("(?i)pass|ssid|token|nonce|secret|psk|key|host|port|paired|app|lastHu")
     private const val VALUE_MAX = 80
 
     fun log(context: Context) = AppLog.i(line(STORES.associateWith {

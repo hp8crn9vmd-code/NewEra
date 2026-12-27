@@ -903,13 +903,13 @@ class AaMetaTest {
     @Test
     fun vwIdFlagByCarPresetWithoutHuMatch() {
         val r = Rig()
-        r.core.carVwId = true
+        r.core.carChoice = CarChoice(false, CarPreset.VW_ID_UNYX)
         r.core.onHuInfo("VW BT 1420", "VW BT 1420")             // a preset chosen by hand is stronger than recognition
         r.core.onHuStatistic("20082138")
         assertTrue(r.core.huVw20082138)
         r.core.onCarlifeClosed()
         r.core.attach(MetaLink())
-        r.core.carVwId = false
+        r.core.carChoice = CarChoice.AUTOMATIC
         r.core.onHuInfo("Honda", "CR-V")
         r.core.onHuStatistic("20772119")
         assertTrue("without the preset another HU does not match", !r.core.huVw20082138)

@@ -567,6 +567,14 @@ internal class DesktopSetupViews(private val context: Context) {
         return Row(row, title, detail).also { it.summary(summary) }
     }
 
+    /** A name and its value, only to read. */
+    fun info(parent: LinearLayout, label: String): Row {
+        val (row, title, detail) = rowShell(parent, label, "", null)
+        row.contentDescription = label
+        row.isScreenReaderFocusable = true
+        return Row(row, title, detail)
+    }
+
     /** Something to read, not to tap: a short name and what it means. */
     fun note(parent: LinearLayout, title: String, text: String) {
         val block = column().apply { setPadding(dp(16), dp(12), dp(16), dp(12)) }

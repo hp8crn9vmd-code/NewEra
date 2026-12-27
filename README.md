@@ -72,7 +72,7 @@ For Android Desktop, components and DeX via Shizuku, you choose the video qualit
 3. **Activate.** Grant desktop access once over **Wi-Fi** (NewEra opens each page of Android and leads to the pairing code), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing, and with **Stay activated** NewEra brings the access back by itself after a restart.
 4. **Connect.** Open CarLife or CarLink on the head unit, plug in the USB cable and tap **Connect**. Turn on **Settings → Connection → Connect automatically** to leave out the tap.
 
-The home screen has two cards: the Drive Reserve with the hours that are left, and the connection with one button. How NewEra connects (USB, Wi-Fi or Automatic) is chosen under **Settings → Connection**, the car screen under **Settings → Car screen**. Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
+The home screen has two cards: the Drive Reserve with the hours that are left, and the connection with one button. How NewEra connects (USB, Wi-Fi or Automatic) is chosen under **Settings → Connection**, the car screen under **Settings → Car screen**. **Settings → Your car** shows the car NewEra recognised and what it does differently in it; there you can also choose yours. Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
 
 Full setup guide: [INSTALL.md](INSTALL.md)
 
@@ -114,7 +114,7 @@ Independent launchers appear in the list under **Settings → Car screen**. They
 
 NewEra stands on the work of these projects and authors:
 
-- **[HeadSwap](https://github.com/YegorkaPomidorka/headswap)** by [YegorkaPomidorka](https://github.com/YegorkaPomidorka): the original USB transport and Baidu CarLife support, and the rules for certain cars that its drivers' logs made possible ([Head units](docs/HEAD-UNITS.md)).
+- **[HeadSwap](https://github.com/YegorkaPomidorka/headswap)** by [YegorkaPomidorka](https://github.com/YegorkaPomidorka): the original USB transport and Baidu CarLife support, and the list of cars with their settings and the rules for certain head units that its drivers' logs made possible ([Head units](docs/HEAD-UNITS.md)).
 - **[HeadSwap Desktop](https://github.com/SadykovIV/headswap_desk)** by [SadykovIV](https://github.com/SadykovIV): the Android desktop, the DriveDeck profile and CarLife output without Android Auto. NewEra is based on its 0.6.13 release.
 - **[DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates)** by [RotkivKiv](https://github.com/RotkivKiv): the car launcher, patched to run on a separate display.
 - **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)**: the CarLife protocol engine.

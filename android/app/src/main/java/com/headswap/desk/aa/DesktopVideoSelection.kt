@@ -13,6 +13,13 @@ object DesktopGeometryPolicy {
     fun accepts(width: Int, height: Int): Boolean =
         width in MIN_WIDTH..MAX_WIDTH && height in MIN_HEIGHT..MAX_HEIGHT &&
             width >= height && width % 2 == 0 && height % 2 == 0
+    /** The same shape within the limits, for a head unit with a screen larger than one desktop (VW CNS3: 2240×976). */
+    fun fit(width: Int, height: Int): CarPicture? {
+        if (width <= 0 || height <= 0) return null
+        val scale = minOf(1.0, MAX_WIDTH.toDouble() / width, MAX_HEIGHT.toDouble() / height)
+        fun even(value: Int) = if (scale == 1.0) value else (value * scale).toInt() / 2 * 2
+        return CarPicture(even(width), even(height)).takeIf { accepts(it.width, it.height) }
+    }
     fun requireDimensions(width: Int, height: Int) {
         require(accepts(width, height)) {
             "Landscape size ${MIN_WIDTH}–${MAX_WIDTH} × ${MIN_HEIGHT}–${MAX_HEIGHT} with even sides required"
@@ -26,7 +33,7 @@ object DesktopGeometryPolicy {
 }
 
 enum class DesktopResolution(val title: String, val width: Int, val height: Int, val detail: String = "") {
-    AUTO("Automatic", 1280, 720, "The size the car asks for. Recommended"),
+    AUTO("Automatic", 1280, 720, "The size that suits your car. Recommended"),
     R800_480("800 × 480", 800, 480, "Small and older screens"),
     R1024_768("1024 × 768", 1024, 768, "Nearly square screens"),
     R1280_720("1280 × 720", 1280, 720, "HD"),
@@ -97,9 +104,16 @@ class DesktopVideoSelection(val resolution: DesktopResolution, val densityOverri
     private var selected: NativeDesktopGeometry? = null
     fun initialGeometry() = if (resolution == DesktopResolution.CUSTOM) NativeDesktopGeometry(customWidth, customHeight)
         else NativeDesktopGeometry(resolution.width, resolution.height)
-    @Synchronized fun resolve(width: Int = 0, height: Int = 0): NativeDesktopGeometry = selected ?: run {
-        val result = if (resolution == DesktopResolution.AUTO && DesktopGeometryPolicy.accepts(width, height))
-            NativeDesktopGeometry(width, height) else initialGeometry()
+    /**
+     * The person's size, else the size known for the [car], else what the head unit asks for. An automatic size that this
+     * phone does not encode ([encodes]) is passed over: it would be no picture at all.
+     */
+    @Synchronized fun resolve(width: Int = 0, height: Int = 0, car: CarPicture? = null,
+        encodes: (Int, Int) -> Boolean = { _, _ -> true }): NativeDesktopGeometry = selected ?: run {
+        val fitting = if (resolution == DesktopResolution.AUTO) listOfNotNull(car, DesktopGeometryPolicy.fit(width, height))
+            else emptyList()
+        val result = fitting.firstOrNull { DesktopGeometryPolicy.accepts(it.width, it.height) && encodes(it.width, it.height) }
+            ?.let { NativeDesktopGeometry(it.width, it.height) } ?: initialGeometry()
         selected = result
         result
     }

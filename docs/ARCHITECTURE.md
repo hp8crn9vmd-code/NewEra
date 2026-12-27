@@ -45,6 +45,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - A desktop that cannot start is tried twice, not forever. One that worked for a minute has both attempts again (`DesktopRecoveryPolicy`).
 - A write that hangs for 15 s ends the connection, and NewEra looks at the cable again (`StreamTransport.checkWriteStall`).
 - Passwords, network names, keys and the list of apps never reach the log.
+- The person's choice comes before the settings of the recognised car, and those before what the head unit asks for.
 - Nothing about a head unit is guessed. A rule for one head unit needs a log of that head unit: [HEAD-UNITS.md](HEAD-UNITS.md).
 
 ## Where to look
@@ -52,6 +53,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | What a person sees | Where |
 |---|---|
 | Frozen picture, then a new connection | `the head unit stopped reading` in the log, `StreamTransport` |
+| Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve` |
 | Blocks or a black screen on one car only | `HeadUnitVideoLimits`, the flags `hu…` in `AaBridge` |
 | No sound after a call or the radio | `huPausedAa` and `onCarlifeMusicControl` in `AaBridge` |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |

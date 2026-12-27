@@ -61,6 +61,8 @@ class AaTranscoder(
      * head unit that needs this (HeadSwap, h264-color-range-headunit.md).
      */
     private val limitedRange: Boolean = false,
+    /** [CarSettings.steadyPace], only for the direct desktop input. */
+    private val steadyPace: Boolean = false,
 ) : VideoTranscoder {
     private var encoder: MediaCodec? = null
     private var surface: Surface? = null
@@ -183,7 +185,9 @@ class AaTranscoder(
             // decoder -> GL relay -> encoder Surface: the relay redraws the last frame on static content (>= 10 fps)
             try {
                 relay = GlRelay(surface!!, width, height, REDRAW_IDLE_MS, log, srcWidth, srcHeight, crop, target,
-                    limitHighFps = directSurface, preserveSourceTimestamps = directSurface).also { it.start() }
+                    limitHighFps = directSurface, preserveSourceTimestamps = directSurface,
+                    steady = directSurface && steadyPace).also { it.start() }
+                relay?.let { askSourceFor(it, target) }
             } catch (e: Exception) {
                 if (directSurface) {
                     // Direct input depends on GL for pacing and idle redraw. Never silently
@@ -224,8 +228,15 @@ class AaTranscoder(
         val old = target
         target = fps
         val r = relay
-        if (r != null) r.setTargetFps(fps) else log("transcoder: the rate cannot be limited without the GL relay, target fps $fps is only in the statistics")
+        if (r != null) { r.setTargetFps(fps); askSourceFor(r, fps) } else log("transcoder: the rate cannot be limited without the GL relay, target fps $fps is only in the statistics")
         log("transcoder: target fps $old -> $fps")
+    }
+
+    /** Tells the compositor the rate, so that it does not draw 60 pictures of which every second one is thrown away. */
+    private fun askSourceFor(relay: GlRelay, fps: Int) {
+        if (!directSurface || !steadyPace || fps <= 0) return
+        runCatching { relay.inputSurface.setFrameRate(fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
+            .onFailure { log("transcoder: the source does not take a rate of $fps: ${it.message}") }
     }
 
     override val currentBitrate: Int get() = curBitrate

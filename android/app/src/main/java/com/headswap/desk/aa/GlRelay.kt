@@ -42,7 +42,11 @@ class GlRelay(
     targetFps: Int = 0,
     limitHighFps: Boolean = false,
     preserveSourceTimestamps: Boolean = false,
+    /** Draw the latest picture on an even grid of the target rate instead of when it comes ([CarSettings.steadyPace]). */
+    private val steady: Boolean = false,
 ) {
+    private val steadyClock = SteadyClock()
+    private var gridNs = 0L
     private val gate = FrameGate(targetFps, limitHighFps)
     private val sourceClock = if (preserveSourceTimestamps) SurfaceFrameClock() else null
     private val thread = HandlerThread("aa-gl-relay")
@@ -135,6 +139,27 @@ class GlRelay(
             stop()
             throw IllegalStateException("GL initialization: ${it.message}", it)
         }
+        if (steady) handler.post {
+            gridNs = SystemClock.elapsedRealtimeNanos()
+            pacer.run()
+        }
+    }
+
+    /** The desktop delivers unevenly, sometimes with gaps of 100 ms; this gives the encoder the same rhythm all the time. */
+    private val pacer = object : Runnable {
+        override fun run() {
+            if (released) return
+            val period = gate.periodNs().takeIf { it > 0 } ?: STEADY_PERIOD_NS
+            if (haveFrame) try {
+                draw(steadyClock.next(System.nanoTime(), period))
+            } catch (t: Throwable) {
+                log("GlRelay.pacer: ${t.javaClass.simpleName}: ${t.message}")
+            }
+            val now = SystemClock.elapsedRealtimeNanos()
+            gridNs += period
+            if (gridNs < now - period) gridNs = now + period
+            handler.postDelayed(this, ((gridNs - now) / 1_000_000).coerceAtLeast(0))
+        }
     }
 
     private val schedule = RelaySchedule(idleRedrawMs * 1_000_000)
@@ -156,7 +181,7 @@ class GlRelay(
 
     /** Sets [tick] to the next moment something can be due. A later one that is already set comes first and sets it again. */
     private fun lookAgain() {
-        if (released || !haveFrame) return
+        if (steady || released || !haveFrame) return
         val now = SystemClock.elapsedRealtimeNanos()
         val wait = schedule.waitMs(now, introArmed, skipped, lastDrawNs, lastFreshNs, gate.periodNs())
         val at = now + wait * 1_000_000
@@ -245,6 +270,7 @@ class GlRelay(
         handler.post {
             try {
                 handler.removeCallbacks(tick)
+                handler.removeCallbacks(pacer)
                 st?.release()
                 // init() may have failed before inputSurface: without the check the exception would skip the EGL
                 // release below
@@ -319,7 +345,7 @@ class GlRelay(
             haveFrame = true
             fresh.incrementAndGet()
             lastFreshNs = SystemClock.elapsedRealtimeNanos()
-            drawGated(fresh = true)
+            if (!steady) drawGated(fresh = true)
             lookAgain()
         } catch (t: Throwable) {
             log("GlRelay.onFrame: ${t.javaClass.simpleName}: ${t.message}")
@@ -393,6 +419,7 @@ class GlRelay(
         private const val EGL_RECORDABLE_ANDROID = 0x3142
         private const val NEVER = Long.MAX_VALUE
 
+        private const val STEADY_PERIOD_NS = 1_000_000_000L / 30
         /**
          * Duration of the placeholder -> AA transition. Longer - at low CBR bitrate the dissolve breaks into blocks.
          */

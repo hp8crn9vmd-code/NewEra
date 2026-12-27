@@ -19,8 +19,24 @@ class AaPrefs(ctx: Context) {
         get() = FpsSetting.parse(sp.getString("fpsSetting", FpsSetting.DEFAULT.name))
 
     /** The car an earlier version stored (name CarPreset); null = none. */
-    val carPreset: CarPreset?
-        get() = CarPreset.parse(sp.getString("carPreset", null))
+    var car: CarChoice
+        get() = CarChoice.parse(sp.getString("carPreset", null))
+        set(value) { sp.edit().putString("carPreset", value.stored).apply() }
+
+    /** The step of [CarVolume]. */
+    var carVolume: Int
+        get() = sp.getInt("carVolume", CarVolume.MAX)
+        set(value) { sp.edit().putInt("carVolume", value).apply() }
+
+    /** The last head unit, in one write: a name never stands next to the channel of another car. */
+    var lastHeadUnit: HeadUnitId?
+        get() = sp.getLong("lastHuAt", 0L).takeIf { it > 0 }?.let {
+            HeadUnitId(sp.getString("lastHuName", null), sp.getString("lastHuChannel", null), it)
+        }
+        set(value) {
+            sp.edit().putString("lastHuName", value?.name).putString("lastHuChannel", value?.channel)
+                .putLong("lastHuAt", value?.atMs ?: 0L).apply()
+        }
 
     /** Track, cover and progress from AA -> MEDIA_INFO / MEDIA_PROGRESS_BAR. Read on connection. */
     val metaMusic: Boolean

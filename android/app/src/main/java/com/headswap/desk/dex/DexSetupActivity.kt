@@ -144,6 +144,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var idleTimeoutChoice: DesktopSetupViews.Row
     private lateinit var overlayRow: DesktopSetupViews.Row
     private lateinit var clusterPage: ClusterPage
+    private lateinit var yourCarPage: YourCarPage
     private lateinit var updatesPage: UpdatesPage
     private lateinit var helpPage: HelpPage
     private val phoneIdle by lazy {
@@ -670,6 +671,8 @@ open class DexSetupActivity : Activity() {
         val activation = settingsNavigator.subpage("activation", "Activation", "", R.drawable.ic_power)
         buildPermissionSettings()
         settingsNavigator.section("In the car")
+        yourCarPage = YourCarPage(this, ui, settingsNavigator.subpage("your-car", "Your car", "", R.drawable.ic_car),
+            clusterPrefs) { renderAccessControls() }
         buildConnectionSettings()
         buildCarScreenSettings()
         buildDisplaySettings()
@@ -872,7 +875,7 @@ open class DexSetupActivity : Activity() {
 
     /** Chosen once and then rarely again, so it has a page of its own and no place on the home page. */
     private fun buildCarScreenSettings() {
-        val page = settingsNavigator.subpage("car-screen", "Car screen", "", R.drawable.ic_car)
+        val page = settingsNavigator.subpage("car-screen", "Car screen", "", R.drawable.ic_screen)
         desktopChoice = ui.carScreen(ui.section(page)) {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, ui, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }
@@ -954,7 +957,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildDisplaySettings() {
-        val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_screen)
+        val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_video)
         videoCard = ui.card(page)
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {
@@ -2090,6 +2093,7 @@ open class DexSetupActivity : Activity() {
             prefs.useDelegated && !DelegatedPanelAccess.isAvailable(this) -> "Works after the next activation."
             else -> note
         })
+        settingsNavigator.summary("your-car", yourCarPage.render(prefs))
         settingsNavigator.summary("video", if (!desktop) "Set by Samsung DeX" else
             (if (prefs.desktopResolution == DesktopResolution.AUTO) "Automatic size" else prefs.desktopResolutionLabel) + " · " +
                 PictureQuality.of(prefs.desktopBitrateMbps).let { it?.title?.lowercase()?.plus(" quality") ?: "up to ${prefs.desktopBitrateMbps} Mbps" })
