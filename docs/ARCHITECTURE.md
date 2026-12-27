@@ -1,0 +1,62 @@
+# How NewEra works
+
+A map for whoever changes the code: where things are, how picture and sound travel, and what must stay true. Reasons for single decisions stand next to the code and in the documents linked here.
+
+## Modules
+
+| Module | What it is |
+|---|---|
+| `android/app` | The phone app: activation, the car's desktop, CarLife and CarLink |
+| `android/launcher` | NewEra Launcher, the car screen with cards. Its own document: [NEWERA_LAUNCHER.md](NEWERA_LAUNCHER.md) |
+| `sdk/desktop-panel-v1` | The interface for panels of other apps: [DESKTOP-COMPONENT-API.md](DESKTOP-COMPONENT-API.md) |
+| `emulator` | A head unit on a computer, for work without a car |
+| `tools/qa` | The checks that run on emulated phones |
+
+The CarLife protocol itself (messages, frames, handshake) comes from the library `carlife-engine`.
+
+## Packages of the app (`com.headswap.desk`)
+
+| Package | Task |
+|---|---|
+| root | `BridgeService` owns a connection from start to end. `CarLifeSession` speaks CarLife with one head unit |
+| `link` | Transports: USB (`StreamTransport`), Wi-Fi (`MultiSocketTransport`), finding the car (`link/car`), CarLink (`link/carlink`) |
+| `aa` | `AaBridge` joins the desktop with the head unit: video, sound, touch, music data, and the peculiarities of head units. `AaTranscoder` encodes the picture. `BitratePolicy` fits it to the connection |
+| `dex` | Activation, and the helper processes that own the car's display (`DexUserService`, `DelegatedDexConnector`, `ShizukuDexConnector`) |
+| `desktop` | The Android Desktop screen in the car |
+| `voice` | Voice search in the open app |
+| `component`, `embed` | Panels of other apps inside the desktop |
+| `notify`, `cluster` | Navigation hints, notifications, data for the instrument cluster |
+| `reserve` | The Drive Reserve and the ads on the phone |
+| `update` | Finding and installing a new version |
+
+## The way of the picture and the sound
+
+1. A helper process with shell rights creates a virtual display. The desktop and the apps draw on it.
+2. The display draws into the input surface of one H.264 encoder. There is no second encoding.
+3. `AaBridge` waits for a key frame, then hands frames to `CarLifeSession`, which refuses a frame that this head unit cannot take.
+4. The transport writes it. The time of each write tells `BitratePolicy` how fast the head unit reads.
+5. The sound of the apps is captured, brought to the rate of the head unit and sent with a time limit: sound that is too late is dropped, not played later.
+
+## What must stay true
+
+- The head unit never gets more than it reads. The bitrate follows the measured speed, frames above 600 KiB are never sent.
+- After a frame that was not sent, the next one is a key frame. A dependent frame would show as grey blocks.
+- A late input is lost; it never ends the desktop (`DesktopInputTurn`). A display service that has not moved for 20 s does end it.
+- A desktop that cannot start is tried twice, not forever. One that worked for a minute has both attempts again (`DesktopRecoveryPolicy`).
+- A write that hangs for 15 s ends the connection, and NewEra looks at the cable again (`StreamTransport.checkWriteStall`).
+- Passwords, network names, keys and the list of apps never reach the log.
+- The name of a car is only shown after the person chose it, and only with the head unit it was chosen for.
+- The person's choice comes before the settings known for the head unit, and those before what the head unit asks for.
+- Nothing about a head unit is guessed. A rule for one head unit needs a log of that head unit: [HEAD-UNITS.md](HEAD-UNITS.md).
+
+## Where to look
+
+| What a person sees | Where |
+|---|---|
+| Frozen picture, then a new connection | `the head unit stopped reading` in the log, `StreamTransport` |
+| Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve` |
+| Blocks or a black screen on one car only | `HeadUnitVideoLimits`, the flags `hu…` in `AaBridge` |
+| No sound after a call or the radio | `huPausedAa` and `onCarlifeMusicControl` in `AaBridge` |
+| "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
+| Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
+| Which settings the person had | the line `SETTINGS changed` at the start of the connection |

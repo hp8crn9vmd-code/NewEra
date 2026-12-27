@@ -54,6 +54,15 @@ class AaTranscoder(
     private val directSurface: Boolean = false,
     /** Validate the requested ceiling even when thermal protection starts the encoder at a lower rate. */
     private val capabilityFps: Int = fps,
+    /** The finest quantiser of key frames, for a head unit with a limit on their size; null = the encoder decides. */
+    private val keyFrameQpMin: Int? = null,
+    /**
+     * Ask for the limited colour range. Only the range: with a forced BT.709 matrix too, strong colours flickered on the
+     * head unit that needs this (HeadSwap, h264-color-range-headunit.md).
+     */
+    private val limitedRange: Boolean = false,
+    /** [CarSettings.steadyPace], only for the direct desktop input. */
+    private val steadyPace: Boolean = false,
 ) : VideoTranscoder {
     private var encoder: MediaCodec? = null
     private var surface: Surface? = null
@@ -118,11 +127,13 @@ class AaTranscoder(
         var configured = false
         var lastErr: Exception? = null
         // Baidu format: first with level 256, on refusal without it (with a log entry), then the usual ladder
-        val levels = if (baidu) listOf(BAIDU_WITH_LEVEL, BAIDU_NO_LEVEL, 0, 1, 2) else listOf(0, 1, 2)
+        val ladder = if (baidu) listOf(BAIDU_WITH_LEVEL, BAIDU_NO_LEVEL, 0, 1, 2) else listOf(0, 1, 2)
+        val levels = if (keyFrameQpMin == null) ladder else listOf(ladder.first()) + ladder
         for ((attempt, level) in levels.withIndex()) {
             try {
                 if (attempt > 0) c.reset()
-                c.configure(format(level), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                // An encoder may refuse the quantiser, so only the first attempt asks for it.
+                c.configure(format(level, keyFrameQpMin.takeIf { attempt == 0 }), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 encoderNote = when (level) {
                     BAIDU_WITH_LEVEL -> "baidu: baseline+level256+VBR+repeat100ms"
                     BAIDU_NO_LEVEL -> "baidu: baseline+VBR+repeat100ms, no level"
@@ -174,7 +185,9 @@ class AaTranscoder(
             // decoder -> GL relay -> encoder Surface: the relay redraws the last frame on static content (>= 10 fps)
             try {
                 relay = GlRelay(surface!!, width, height, REDRAW_IDLE_MS, log, srcWidth, srcHeight, crop, target,
-                    limitHighFps = directSurface, preserveSourceTimestamps = directSurface).also { it.start() }
+                    limitHighFps = directSurface, preserveSourceTimestamps = directSurface,
+                    steady = directSurface && steadyPace).also { it.start() }
+                relay?.let { askSourceFor(it, target) }
             } catch (e: Exception) {
                 if (directSurface) {
                     // Direct input depends on GL for pacing and idle redraw. Never silently
@@ -215,8 +228,15 @@ class AaTranscoder(
         val old = target
         target = fps
         val r = relay
-        if (r != null) r.setTargetFps(fps) else log("transcoder: the rate cannot be limited without the GL relay, target fps $fps is only in the statistics")
+        if (r != null) { r.setTargetFps(fps); askSourceFor(r, fps) } else log("transcoder: the rate cannot be limited without the GL relay, target fps $fps is only in the statistics")
         log("transcoder: target fps $old -> $fps")
+    }
+
+    /** Tells the compositor the rate, so that it does not draw 60 pictures of which every second one is thrown away. */
+    private fun askSourceFor(relay: GlRelay, fps: Int) {
+        if (!directSurface || !steadyPace || fps <= 0) return
+        runCatching { relay.inputSurface.setFrameRate(fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
+            .onFailure { log("transcoder: the source does not take a rate of $fps: ${it.message}") }
     }
 
     override val currentBitrate: Int get() = curBitrate
@@ -239,12 +259,14 @@ class AaTranscoder(
         }
     }
 
-    private fun format(level: Int): MediaFormat {
+    private fun format(level: Int, qpMin: Int? = null): MediaFormat {
         val f = MediaFormat.createVideoFormat(MIME, width, height)
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
         f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
         f.setInteger(MediaFormat.KEY_FRAME_RATE, fps)
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        if (limitedRange) f.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+        qpMin?.let { f.setInteger(MediaFormat.KEY_VIDEO_QP_I_MIN, it) }
         // Encoder lookahead is expressed in frames. Keep the existing capability fallback
         // (levels 1 and 2) for encoders that reject the optional zero-latency request.
         if (directSurface && (level == 0 || level == BAIDU_WITH_LEVEL || level == BAIDU_NO_LEVEL))

@@ -18,4 +18,9 @@ class PermissionAnswerTest {
         assertFalse(PermissionAnswer.onlyInSettings(granted = true, mayExplain = false))
         assertFalse(PermissionAnswer.withoutQuestion(true, mightExplain = false, mayExplain = false))
     }
+
+    @Test fun aQuestionNobodySawIsNoRefusal() {
+        assertTrue(PermissionAnswer.interrupted(intArrayOf()))
+        assertFalse(PermissionAnswer.interrupted(intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED)))
+    }
 }

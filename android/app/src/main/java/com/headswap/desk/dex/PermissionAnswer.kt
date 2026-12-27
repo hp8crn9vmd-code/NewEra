@@ -15,6 +15,9 @@ internal object PermissionAnswer {
     /** [mayExplain]: what Android says about explaining the request. It is true only between a first and a second refusal. */
     fun onlyInSettings(granted: Boolean, mayExplain: Boolean): Boolean = !granted && !mayExplain
 
+    /** No answer at all: something came in between before the person could answer. That is not a refusal. */
+    fun interrupted(results: IntArray): Boolean = results.isEmpty()
+
     /** Whether Android refused without having asked: it would not have explained the request before, either. */
     fun withoutQuestion(granted: Boolean, mightExplain: Boolean, mayExplain: Boolean): Boolean =
         !mightExplain && onlyInSettings(granted, mayExplain)

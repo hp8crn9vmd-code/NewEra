@@ -1,8 +1,14 @@
 package com.headswap.desk
 
 import carlife.phone.protocol.DeviceInfo
+import carlife.phone.protocol.Msgs
+import carlife.phone.protocol.PbReader
+import carlife.phone.protocol.PbWriter
 import carlife.phone.protocol.Wire
 import com.headswap.desk.aa.CallStateSource
+import com.headswap.desk.aa.CarChoice
+import com.headswap.desk.aa.CarChoices
+import com.headswap.desk.aa.CarPreset
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.aa.DesktopVideoSelection
@@ -39,6 +45,33 @@ class CarLifeSessionLifecycleTest {
 
     private fun session(peer: CarTransport, config: SessionConfig = SessionConfig(), onClosed: (String) -> Unit) =
         CarLifeSession(peer, config, AaBridgeCore(log = { _, _ -> }), onClosed = onClosed)
+
+    /** The size of the answer to VIDEO_ENCODER_INIT and what is remembered of the head unit. */
+    private fun answer(choice: CarChoice, channel: String, asked: Pair<Int, Int>, fps: Int = 60): List<Int?> {
+        val sent = java.util.Collections.synchronizedList(ArrayList<ByteArray>())
+        val peer = object : Peer() { override fun send(chan: Int, inner: ByteArray) { if (chan == Ch.CMD) sent += inner } }
+        val seen = ArrayList<String?>()
+        val core = AaBridgeCore(log = { _, _ -> }).apply { carChoices = CarChoices(choice) }
+        val session = CarLifeSession(peer, SessionConfig(desktopVideo = DesktopVideoSelection(DesktopResolution.AUTO, 0)), core,
+            encodes = { _, _ -> true }, onHeadUnit = { seen += it }, onClosed = {})
+        try {
+            session.start()
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.HU_INFO, PbWriter().string(13, "Example").string(14, "One").toByteArray()))
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.STATISTIC_INFO, PbWriter().string(4, channel).toByteArray()))
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.VIDEO_ENCODER_INIT, Msgs.videoEncoderInfo(asked.first, asked.second, fps)))
+            assertEquals(listOf<String?>(channel), seen)
+            val done = sent.map { Wire.parseCmd(it)!! }.last { it.type == Msg.VIDEO_ENCODER_INIT_DONE }
+            val fields = PbReader.parse(done.body)!!
+            return (1..3).map { PbReader.int(fields, it) }
+        } finally { session.close("test") }
+    }
+
+    @Test fun theCarSetsThePictureDuringTheHandshake() {
+        assertEquals("recognised", listOf(1920, 720, 60), answer(CarChoice.AUTOMATIC, "21050015", 1280 to 480))
+        assertEquals("not known", listOf(1280, 480, 60), answer(CarChoice.AUTOMATIC, "20622116", 1280 to 480))
+        assertEquals("chosen", listOf(1920, 720, 30), answer(CarChoice(false, CarPreset.HONDA_CRV_2026), "21580005", 1280 to 480))
+        assertEquals("another car", listOf(1280, 480, 60), answer(CarChoice.OTHER_CAR, "21050015", 1280 to 480))
+    }
 
     @Test fun aCableThatFailsDuringStartEndsTheSessionInsteadOfCrashing() {
         val peer = object : Peer() {

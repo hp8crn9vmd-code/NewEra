@@ -903,13 +903,13 @@ class AaMetaTest {
     @Test
     fun vwIdFlagByCarPresetWithoutHuMatch() {
         val r = Rig()
-        r.core.carVwId = true
+        r.core.carChoices = CarChoices(CarChoice(false, CarPreset.VW_ID_UNYX))
         r.core.onHuInfo("VW BT 1420", "VW BT 1420")             // a preset chosen by hand is stronger than recognition
         r.core.onHuStatistic("20082138")
         assertTrue(r.core.huVw20082138)
         r.core.onCarlifeClosed()
         r.core.attach(MetaLink())
-        r.core.carVwId = false
+        r.core.carChoices = CarChoices()
         r.core.onHuInfo("Honda", "CR-V")
         r.core.onHuStatistic("20772119")
         assertTrue("without the preset another HU does not match", !r.core.huVw20082138)
@@ -1211,6 +1211,95 @@ class AaMetaTest {
         assertTrue(q.core.onCarlifeMusicControl(1))
         q.start()
         assertEquals(listOf(127, 126), qPeer.keys.toList())
+    }
+
+    @Test
+    fun toyotaDesayAndHondaVezelPlayAgainWhenTheyReturnToCarLife() {
+        for ((channel, plays) in listOf("21050015" to true, "21050016" to true, "21050023" to true, "20832125" to true, "20082122" to false)) {
+            val r = Rig()
+            val peer = FakePeer()
+            r.core.peer = peer
+            r.core.onHuStatistic(channel)
+            r.start()
+            r.core.onMediaStatus(AaMeta.parseMediaStatus(status(2, 1))!!)
+            r.core.onCarlifeMusicControl(0)
+            r.now += 5_000
+            r.core.onCarlifeMusicControl(1)
+            assertEquals(channel, if (plays) listOf(127, 126) else listOf(127), peer.keys.toList())
+        }
+    }
+
+    private fun Rig.mediaPackets() = link.audio.count { it == CarlifeAudio.MEDIA_DATA }
+
+    @Test
+    fun theDesktopIsHeardAgainAfterTheRadioWithoutMusicMetadata() {
+        val r = Rig()
+        r.core.desktopInputEnabled = true
+        r.start()
+        r.core.onCarlifeMusicControl(0)
+        r.core.onAudioData(M.CH_AUDIO_MEDIA, ByteArray(640), 0)
+        assertEquals("the radio plays", 0, r.mediaPackets())
+        r.core.onCarlifeMusicControl(1)
+        r.core.onAudioData(M.CH_AUDIO_MEDIA, ByteArray(640), 0)
+        assertEquals(1, r.mediaPackets())
+    }
+
+    private class Cn7 {
+        val timers = FakeTimers()
+        val link = MetaLink()
+        val core = AaBridgeCore({ _, _ -> }, clockMs = { timers.now }, audioSchedule = timers::schedule).also {
+            it.attach(link)
+            it.desktopInputEnabled = true
+            it.onHuInfo("QTI", "sm6150_au for arm64", AaBridgeCore.HYUNDAI_CN7_PRODUCT)
+            it.onCarlifeStart()
+        }
+        fun plays(on: Boolean) = core.onMediaStatus(AaMediaStatus(if (on) 2 else 3, "player", 1, null, null, null))
+        fun packets(): Int {
+            core.onAudioData(M.CH_AUDIO_MEDIA, ByteArray(640), 0)
+            return link.audio.count { it == CarlifeAudio.MEDIA_DATA }
+        }
+    }
+
+    @Test
+    fun hyundaiCn7GetsNoMediaAfterACallBeforeItAsksForIt() {
+        val r = Cn7()
+        r.plays(true)
+        r.core.onHuBtHfpIndication(1)
+        r.core.onCarlifeMusicControl(0)
+        r.plays(false)
+        r.core.onHuBtHfpIndication(3)
+        r.core.onHuBtHfpIndication(4)
+        r.plays(true)
+        r.timers.advance(800)
+        assertEquals("the head unit is not done with the call", 0, r.packets())
+        r.core.onCarlifeMusicControl(1)
+        assertEquals(1, r.packets())
+    }
+
+    @Test
+    fun hyundaiCn7ThatNeverAsksGetsMediaAfterFiveSeconds() {
+        val r = Cn7()
+        r.plays(true)
+        r.core.onHuBtHfpIndication(2)
+        r.core.onCarlifeMusicControl(0)
+        r.plays(false)
+        r.core.onHuBtHfpIndication(4)
+        r.plays(true)
+        r.timers.advance(AaBridgeCore.CN7_CALL_HOLD_MS - 1)
+        assertEquals(0, r.packets())
+        r.timers.advance(1)
+        assertEquals(1, r.packets())
+    }
+
+    @Test
+    fun everyTrackHasItsOwnNumberAndANewCoverKeepsIt() {
+        val r = Rig()
+        r.start()
+        r.core.onMediaStatus(AaMeta.parseMediaStatus(status(2, 1))!!)
+        r.core.onMediaMetadata(AaMeta.parseMediaMetadata(metadata("A"))!!)
+        r.core.onMediaMetadata(AaMeta.parseMediaMetadata(metadata("A", art = png + byteArrayOf(9)))!!)
+        r.core.onMediaMetadata(AaMeta.parseMediaMetadata(metadata("B"))!!)
+        assertEquals(listOf("1", "1", "2"), r.link.infos.map { it.songId })
     }
 
     @Test

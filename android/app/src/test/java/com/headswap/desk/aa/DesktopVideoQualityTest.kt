@@ -5,6 +5,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DesktopVideoQualityTest {
+    @Test fun theSteadyPaceKeepsSixMegabitsOverWifiAndChangesNothingOnACable() {
+        val steady = DesktopVideoQuality.bitratePolicy(BitrateProfile.WIFI, 16_000_000, steady = true)
+        assertEquals(6_000_000, steady.ceilingBps)
+        assertEquals(6_000_000, steady.current)
+        assertEquals("the person's lower limit stays", 4_000_000, DesktopVideoQuality.bitratePolicy(BitrateProfile.WIFI, 4_000_000, steady = true).current)
+        assertEquals(DesktopVideoQuality.bitratePolicy(BitrateProfile.USB, 8_000_000).profile,
+            DesktopVideoQuality.bitratePolicy(BitrateProfile.USB, 8_000_000, steady = true).profile)
+    }
+
     @Test fun reducedHuFrameRateIsAppliedWithoutTheLegacyAaTenFpsFloor() {
         for (requested in listOf(3, 5, 9, 10, 30, 60)) {
             assertEquals(requested, DesktopVideoQuality.frameRateChangeTarget(requested))

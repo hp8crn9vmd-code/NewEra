@@ -83,6 +83,7 @@ open class DexSetupActivity : Activity() {
     private val settingsTrip by lazy { SettingsTrip(this, ::activationFacts) { renderAccessControls(); beginPhoneActivation() } }
     /** Asked once per visit; after a refusal the code can be typed in the app. */
     private var notificationsAsked = false
+    private var notificationsAskedAgain = false
     private val grantSheet by lazy { GrantSheet(this, ui) { refreshGrants(); renderAccessControls() } }
     private lateinit var voiceRow: DesktopSetupViews.Row
     /** Read when the page is entered and after a change: Android has to be asked for each of them. */
@@ -144,6 +145,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var idleTimeoutChoice: DesktopSetupViews.Row
     private lateinit var overlayRow: DesktopSetupViews.Row
     private lateinit var clusterPage: ClusterPage
+    private lateinit var yourCarPage: YourCarPage
     private lateinit var updatesPage: UpdatesPage
     private lateinit var helpPage: HelpPage
     private val phoneIdle by lazy {
@@ -286,6 +288,7 @@ open class DexSetupActivity : Activity() {
         const val EXTRA_RETURN_TO_SETUP = "com.headswap.desk.RETURN_TO_SETUP"
         private const val REQUEST_NETWORK = 2
         private const val REQUEST_PAIRING_NOTIFICATIONS = 21
+        private const val ASK_AGAIN_MS = 700L
         private const val REQUEST_PHONE_CALLS = 22
         private const val REQUEST_MICROPHONE = 23
         private const val REQUEST_SHIZUKU = 1005
@@ -670,6 +673,8 @@ open class DexSetupActivity : Activity() {
         val activation = settingsNavigator.subpage("activation", "Activation", "", R.drawable.ic_power)
         buildPermissionSettings()
         settingsNavigator.section("In the car")
+        yourCarPage = YourCarPage(this, ui, settingsNavigator.subpage("your-car", "Your car", "", R.drawable.ic_car),
+            clusterPrefs) { renderAccessControls() }
         buildConnectionSettings()
         buildCarScreenSettings()
         buildDisplaySettings()
@@ -872,7 +877,7 @@ open class DexSetupActivity : Activity() {
 
     /** Chosen once and then rarely again, so it has a page of its own and no place on the home page. */
     private fun buildCarScreenSettings() {
-        val page = settingsNavigator.subpage("car-screen", "Car screen", "", R.drawable.ic_car)
+        val page = settingsNavigator.subpage("car-screen", "Car screen", "", R.drawable.ic_screen)
         desktopChoice = ui.carScreen(ui.section(page)) {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, ui, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }
@@ -954,7 +959,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildDisplaySettings() {
-        val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_screen)
+        val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_video)
         videoCard = ui.card(page)
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {
@@ -1086,7 +1091,7 @@ open class DexSetupActivity : Activity() {
             setText(selected.ms.toString()); selectAll()
             contentDescription = "Additional audio delay, milliseconds"
         }
-        val alert = dialog.setMessage("${selected.name}\n\nIf the sound is still ahead of the picture, enter by how much: 0 to 2000 ms. 0 means automatic. It doesn't apply to Bluetooth.")
+        val alert = dialog.setMessage("${if (selected.route.isEmpty()) "For your last connection." else "For your last connection, over ${selected.route}."}\n\nIf the sound is still ahead of the picture, enter by how much: 0 to 2000 ms. 0 means automatic. It doesn't apply to Bluetooth.")
             .setView(ui.dialogColumn().apply { addView(input) }).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
         alert.setOnShowListener {
             alert.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
@@ -2090,6 +2095,7 @@ open class DexSetupActivity : Activity() {
             prefs.useDelegated && !DelegatedPanelAccess.isAvailable(this) -> "Works after the next activation."
             else -> note
         })
+        settingsNavigator.summary("your-car", yourCarPage.render(prefs))
         settingsNavigator.summary("video", if (!desktop) "Set by Samsung DeX" else
             (if (prefs.desktopResolution == DesktopResolution.AUTO) "Automatic size" else prefs.desktopResolutionLabel) + " · " +
                 PictureQuality.of(prefs.desktopBitrateMbps).let { it?.title?.lowercase()?.plus(" quality") ?: "up to ${prefs.desktopBitrateMbps} Mbps" })
@@ -2760,6 +2766,13 @@ open class DexSetupActivity : Activity() {
         if (requestCode == REQUEST_PAIRING_NOTIFICATIONS) {
             val action = pairingPermissionAction
             pairingPermissionAction = null
+            if (PermissionAnswer.interrupted(grantResults) && action != null && !notificationsAskedAgain) {
+                AppLog.i("NOTIFICATIONS: Android did not ask, asking again", false)
+                notificationsAskedAgain = true
+                notificationsAsked = false
+                main.postDelayed({ if (visible && pairingPermissionAction == null) askForNotifications(action) }, ASK_AGAIN_MS)
+                return
+            }
             action?.invoke()
             return
         }

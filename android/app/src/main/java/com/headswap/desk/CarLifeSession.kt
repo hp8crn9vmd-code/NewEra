@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.graphics.Rect
 import com.headswap.desk.aa.AaBridgeCore
+import com.headswap.desk.aa.HeadUnitVideoLimits
+import com.headswap.desk.aa.LearnedCeilings
 import com.headswap.desk.aa.AaMediaMetadata
 import com.headswap.desk.aa.AaMediaStatus
 import com.headswap.desk.aa.AaMeta
@@ -93,6 +95,9 @@ class CarLifeSession(
     private val onNavigationInterestChanged: () -> Unit = {},
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
     private val brandArtwork: android.graphics.Bitmap? = null,
+    private val encodes: (Int, Int) -> Boolean = com.headswap.desk.aa.DesktopEncoderSupport::encodes,
+    /** The firmware channel of the head unit, once per session. */
+    private val onHeadUnit: (channel: String?) -> Unit = {},
     deviceInfoProvider: (() -> DeviceInfo)? = null,
     private val onClosed: (String) -> Unit,
 ) : com.headswap.desk.link.HeadUnitSession, VideoSource.Listener, CarlifeLink {
@@ -112,7 +117,8 @@ class CarLifeSession(
     private val air = transport.caps == TransportCaps.TCP6
     private val bitrateProfile = if (air) BitrateProfile.WIFI else BitrateProfile.USB
     private val legacyBitratePolicy = BitratePolicy(mode.bitrate, profile = bitrateProfile)
-    private val surfaceBitratePolicy: BitratePolicy by lazy { DesktopVideoQuality.bitratePolicy(bitrateProfile, cfg.desktopBitrateBps) }
+    private val surfaceBitratePolicy: BitratePolicy by lazy { DesktopVideoQuality.bitratePolicy(bitrateProfile, cfg.desktopBitrateBps,
+        steady = bridge.car?.settings?.steadyPace == true) }
     @Volatile private var encodingSurface = false
     // The source starts after this session is constructed. Select its independent policy
     // only when the direct Surface encoder is requested, never from an early source flag.
@@ -540,6 +546,7 @@ class CarLifeSession(
                 PbReader.parse(m.body)?.let {
                     WLog.ev(WLog.HS, "STATISTIC_INFO", "channel" to PbReader.str(it, 4))
                     bridge.onHuStatistic(PbReader.str(it, 4))
+                    reportHeadUnit(PbReader.str(it, 4)?.ifEmpty { null })
                     queueCallUpdate(::reportCallState)
                 }
                 applyMobis()
@@ -587,6 +594,15 @@ class CarLifeSession(
                 if (bridge.huMobisNx4c && !addr.isNullOrEmpty()) {
                     AppLog.i("== BT_START_IDENTIFY_REQ $addr: Mobis CCNC, answering BT_IDENTIFY_RESULT_IND status=0")
                     sendCmd(Msg.BT_IDENTIFY_RESULT_IND, Msgs.btIdentifyResult(0, addr))
+                }
+            }
+            Msg.LAUNCH_MODE_PHONE -> bridge.onCarlifeLaunchPhone()
+            Msg.HU_GEAR_INFO -> if (bridge.onHuGear(PbReader.parse(m.body)?.let { PbReader.int(it, 1) })) {
+                AppLog.i("== out of reverse: key frames for the head unit", true)
+                for (delay in AaBridgeCore.GEAR_KEY_FRAME_MS) try {
+                    sched.schedule({ if (!closed.get()) bridge.onCarlifeKeyFrameRequest() }, delay, TimeUnit.MILLISECONDS)
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    // the session is already closing
                 }
             }
             Msg.CARLIFE_DATA_SUBSCRIBE -> synchronized(bridge) { replyToSubscribe(m.body) }
@@ -652,6 +668,7 @@ class CarLifeSession(
                     else HeadSwapHandshake.frameRateChangeAllowed(fps)
                 if (allowed) {
                     onFrameRateChange(fps)
+                    bridge.onCarlifeFrameRateChange()
                     sendCmd(Msg.VIDEO_ENCODER_FRAME_RATE_CHANGE_DONE, Msgs.frameRate(fps))
                 } else {
                     AppLog.i("video: FRAME_RATE_CHANGE fps=$fps outside 3..${if (cfg.desktopVideo != null) 60 else 30}, ignored")
@@ -685,6 +702,7 @@ class CarLifeSession(
                 val state = PbReader.parse(m.body)?.let { PbReader.int(it, 1) }
                 bridge.onHuBtHfpConnection(state)
             }
+            Msg.BT_HFP_INDICATION -> bridge.onHuBtHfpIndication(PbReader.parse(m.body)?.let { PbReader.int(it, 1) })
             Msg.MD_EXIT -> close("head unit sent MD_EXIT")
             else -> Unit // everything else only in the log
         }
@@ -719,7 +737,7 @@ class CarLifeSession(
 
     private fun resolveDesktopGeometry(width: Int = 0, height: Int = 0) {
         val selection = cfg.desktopVideo ?: return
-        mode = selection.resolve(width, height)
+        mode = selection.resolve(width, height, bridge.car?.settings?.picture, encodes)
         bridge.configureDesktopVideo(this, mode, selection.densityFor(mode))
         CarLifeState.videoMode = mode
     }
@@ -735,6 +753,7 @@ class CarLifeSession(
         val rf = f?.let { PbReader.int(it, 3) } ?: 0
         requested = "${rw}x$rh fps=$rf"
         AppLog.i("== HU REQUESTS RESOLUTION: ${rw}x$rh fps=$rf")
+        reportHeadUnit(null)
         WLog.ev(WLog.HS, "VIDEO_ENCODER_INIT", "size" to "${rw}x$rh", "fps" to rf)
         if (videoInited && pendingW > 0) {
             // like VideoMsgHandler (:84-88): a repeated INIT -> only INIT_DONE with the previous size
@@ -887,12 +906,10 @@ class CarLifeSession(
                 cur.requestKeyFrame()
                 return
             }
-            // Pioneer RM56E8B (h277), Mazda 20622111 (h359): the stub on USB also stays under the HU ceiling (without
-            // setEncoderBitrate: srcLock is held here)
+            // The stub on USB also stays under the HU ceiling (without setEncoderBitrate: srcLock is held here)
             val stubBps = when {
                 bridge.huPioneerRm56 -> minOf(mode.bitrate, AaBridgeCore.PIONEER_RM56_CEILING_BPS)
-                bridge.huMazda20622111 -> minOf(mode.bitrate, AaBridgeCore.MAZDA_20622111_CEILING_BPS)
-                else -> mode.bitrate
+                else -> minOf(mode.bitrate, bridge.huVideoLimits?.ceilingBps ?: mode.bitrate)
             }
             // h529: in passthrough with SPS cropping the stub is in the AA frame with the same margins, the HU sees no
             // size change on AA. On air too: with the "Also over Wi-Fi" checkbox it is passthrough there
@@ -953,6 +970,16 @@ class CarLifeSession(
     /** Reject an oversize access unit before any of its bytes enter the receiver's decoder. */
     private fun admitDesktopFrame(payload: ByteArray): Boolean {
         if (cfg.desktopVideo == null) return true
+        val limits = bridge.huVideoLimits
+        limits?.rejects(payload.size, AnnexB.isKeyFrame(payload), effectiveEncoderBitrate())?.let { bps ->
+            if (bitratePolicy.lowerCeiling(bps)) {
+                if (limits.keyFrameBytes != null) LearnedCeilings.remember(limits, bitratePolicy.ceilingBps)
+                applyEncoderBitrate()
+                AppLog.i("video: ${limits.name} would not take a frame of ${payload.size} B; bitrate=${bitratePolicy.current / 1000} kbit/s", false)
+            }
+            vDropped++
+            return false
+        }
         val reduced = com.headswap.desk.aa.DesktopFrameBudget.reducedBitrate(payload.size, effectiveEncoderBitrate()) ?: return true
         if (bitratePolicy.lowerCeiling(reduced)) {
             applyEncoderBitrate()
@@ -977,21 +1004,21 @@ class CarLifeSession(
     }
     private fun applyEncoderFps(): Boolean = bridge.applyVideoTuning(this, fps = ::effectiveEncoderFps)
 
-    /** The existing Mazda compatibility path keeps one timestamp across all fragments. */
+    /** A frame for a head unit with small messages goes in pieces, all with the timestamp of the frame. */
     private fun sendVideoData(data: ByteArray, presentationUs: Long? = null): Boolean {
         val frame = if (cfg.desktopVideo != null && presentationUs != null)
             desktopAv.frame(presentationUs, AnnexB.isKeyFrame(data), effectiveEncoderFps()) ?: return false else null
         fun fragment(bytes: ByteArray, last: Boolean) {
             if (frame != null) transport.sendVideoFragment(bytes, frame, last) else send(Ch.VIDEO, bytes)
         }
-        val max = AaBridgeCore.MAZDA_20622111_MAX_VIDEO_PACKET
-        if (!bridge.huMazda20622111 || data.size <= max) {
+        val max = bridge.huVideoLimits?.takeIf { it.joinsPieces }?.messageBytes ?: Int.MAX_VALUE
+        if (data.size <= max) {
             fragment(Wire.dataInner(Msg.VIDEO_DATA, videoTime(presentationUs), data), true)
             return true
         }
         if (!splitLogged) {
             splitLogged = true
-            AppLog.i("video: Mazda 20622111, cutting a frame of ${data.size} B into ${(data.size + max - 1) / max} VIDEO_DATA of ≤ $max B")
+            AppLog.i("video: ${bridge.huVideoLimits?.name}, cutting a frame of ${data.size} B into ${(data.size + max - 1) / max} VIDEO_DATA of ≤ $max B")
         }
         val ts = videoTime(presentationUs)
         var off = 0
@@ -1121,19 +1148,20 @@ class CarLifeSession(
         if (bitratePolicy.current != old) applyEncoderBitrate()
     }
 
-    /** Mazda 20622111 (h238/h359): a ceiling of 1.5 Mbit/s so that IDRs exceed the HU's packet limit less often. */
-    private fun applyMazda20622111Ceiling() {
-        if (!bridge.huMazda20622111) return
+    /** The ceiling of [HeadUnitVideoLimits]; after a reconnection, the lower one that this head unit already needed. */
+    private fun applyVideoLimits() {
+        val limits = bridge.huVideoLimits ?: return
         val old = bitratePolicy.current
-        if (!bitratePolicy.lowerCeiling(AaBridgeCore.MAZDA_20622111_CEILING_BPS)) return
-        AppLog.i("Mazda 20622111: bitrate ceiling ${bitratePolicy.ceilingBps / 1000} kbit/s")
+        bitratePolicy.lowerFloor(limits.floorBps)
+        if (!bitratePolicy.lowerCeiling(LearnedCeilings.of(limits))) return
+        AppLog.i("${limits.name}: bitrate ceiling ${bitratePolicy.ceilingBps / 1000} kbit/s")
         if (bitratePolicy.current != old) applyEncoderBitrate()
     }
 
     private fun applyHuCeilings() {
         applyVwCeiling()
         applyPioneerCeiling()
-        applyMazda20622111Ceiling()
+        applyVideoLimits()
         if (cfg.desktopVideo != null && bridge.huMobisNx4c && bitratePolicy.lowerCeiling(AaBridgeCore.MOBIS_BITRATE))
             applyEncoderBitrate()
     }
@@ -1142,7 +1170,17 @@ class CarLifeSession(
     private fun huMaxFps(): Int? = when {
         bridge.huPioneerRm56 -> AaBridgeCore.PIONEER_RM56_MAX_FPS
         cfg.desktopVideo != null && bridge.huMobisNx4c -> AaBridgeCore.MOBIS_FPS
+        cfg.desktopVideo != null -> bridge.car?.settings?.maxFps
         else -> null
+    }
+
+    private var headUnitReported = false
+
+    /** With the channel as soon as it comes; without it when the head unit asks for video, for the few that send none. */
+    private fun reportHeadUnit(channel: String?) {
+        if (headUnitReported) return
+        headUnitReported = true
+        onHeadUnit(channel)
     }
 
     /**
@@ -1181,6 +1219,11 @@ class CarLifeSession(
             mobisKeyFrame(size, mobisAaCeiling, "encoder") { applyEncoderBitrate() }
             return
         }
+        val limits = bridge.huVideoLimits
+        if (limits != null && !bridge.huVw20082138) {
+            onLimitedKeyFrame(limits, size)
+            return
+        }
         if (size <= VW_20082138_IDR_LIMIT) return
         val now = SystemClock.elapsedRealtime()
         if (vwIdrCutMs != NEVER_MS && now - vwIdrCutMs < VW_20082138_CUT_INTERVAL_MS) return
@@ -1190,6 +1233,18 @@ class CarLifeSession(
         vwIdrCutMs = now
         AppLog.i("VW ID: IDR $size B > $VW_20082138_IDR_LIMIT, bitrate ceiling -> ${bitratePolicy.ceilingBps}")
         if (bitratePolicy.current != old) applyEncoderBitrate()
+    }
+
+    /** A key frame close to what the head unit takes: smaller ones from now on, at most one step a second. */
+    private fun onLimitedKeyFrame(limits: HeadUnitVideoLimits, size: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if (vwIdrCutMs != NEVER_MS && now - vwIdrCutMs < VW_20082138_CUT_INTERVAL_MS) return
+        val bps = limits.afterKeyFrame(size, effectiveEncoderBitrate()) ?: return
+        if (!bitratePolicy.lowerCeiling(bps)) return
+        vwIdrCutMs = now
+        LearnedCeilings.remember(limits, bitratePolicy.ceilingBps)
+        AppLog.i("${limits.name}: key frame $size B, bitrate ceiling -> ${bitratePolicy.ceilingBps / 1000} kbit/s")
+        applyEncoderBitrate()
     }
 
     /**
@@ -1298,7 +1353,11 @@ class CarLifeSession(
                     val t = SystemClock.elapsedRealtime()
                     // Mazda 20622111 (h359): a packet > ~16 KiB hangs USB, a 24 KB cover killed the session 3 s after
                     // the picture
-                    val limit = if (bridge.huMazda20622111) AaBridgeCore.MAZDA_20622111_ART_BYTES else MetaImages.MAX_BYTES
+                    val limit = when {
+                        bridge.huVideoLimits?.messageBytes != null -> AaBridgeCore.SMALL_MESSAGE_ART_BYTES
+                        bridge.huSemidriveX9 -> AaBridgeCore.SEMIDRIVE_X9_ART_BYTES
+                        else -> MetaImages.MAX_BYTES
+                    }
                     val j = MetaImages.albumJpeg(art, limit) ?: ByteArray(0)
                     AppLog.i("metadata: cover ${PbText.blob(art)} -> ${PbText.blob(j)} in ${SystemClock.elapsedRealtime() - t} ms", ui = false)
                     lastArtSrc = art
@@ -1306,7 +1365,26 @@ class CarLifeSession(
                     j
                 }
             }
-            if (musicHud === subscription) sendCmd(Msg.MEDIA_INFO, Msgs.mediaInfo(info.toEngine(), jpeg))
+            if (musicHud !== subscription) return@metaSubmit
+            val body = Msgs.mediaInfo(info.toEngine(), jpeg)
+            sendCmd(Msg.MEDIA_INFO, body)
+            val number = ++mediaInfoNumber
+            if (bridge.huSemidriveX9) repeatMediaInfo(number, subscription, body)
+        }
+    }
+
+    /** Only on cl-meta: a repeat must never put an older track over a newer one. */
+    private var mediaInfoNumber = 0L
+
+    private fun repeatMediaInfo(number: Long, subscription: HudSubscription, body: ByteArray) {
+        try {
+            sched.schedule({
+                metaSubmit("MEDIA_INFO again") {
+                    if (number == mediaInfoNumber && musicHud === subscription) sendCmd(Msg.MEDIA_INFO, body)
+                }
+            }, MEDIA_INFO_REPEAT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // the session is already closing
         }
     }
 
@@ -1388,6 +1466,9 @@ class CarLifeSession(
             crop = if (directSurface) com.headswap.desk.aa.VideoCrop.NONE else mode.cropFor(bridge.marginsAtBottom),
             baidu = mobis, directSurface = directSurface,
             capabilityFps = if (mobis) AaBridgeCore.MOBIS_FPS else targetFps,
+            keyFrameQpMin = bridge.huVideoLimits?.keyFrameQpMin,
+            limitedRange = bridge.huSemidriveX9 || bridge.car?.settings?.limitedRange == true,
+            steadyPace = bridge.car?.settings?.steadyPace == true,
         ).also { it.start() }
     } catch (e: Exception) {
         AppLog.e("BRIDGE transcoder was not created", e)
@@ -1466,10 +1547,11 @@ class CarLifeSession(
 
     private fun send(chan: Int, inner: ByteArray) {
         if (closed.get()) return
-        if (bridge.huMazda20622111 && inner.size > AaBridgeCore.MAZDA_20622111_MAX_VIDEO_PACKET + 12) {
+        val limits = bridge.huVideoLimits
+        if (limits?.messageBytes != null && inner.size > limits.messageBytes + 12) {
             // h359 safeguard: VIDEO_DATA is already sliced, anything else larger than the HU limit is not sent -
             // otherwise the HU stops reading USB
-            AppLog.i("Mazda 20622111: packet ch$chan ${inner.size} B is over the HU limit, not sending it")
+            AppLog.i("${limits.name}: packet ch$chan ${inner.size} B is over the HU limit, not sending it")
             return
         }
         transport.send(chan, inner)
@@ -1773,6 +1855,7 @@ class CarLifeSession(
         private const val TTS_TX_LOGGED = 8           // TTS_DATA after INIT with the transport write time (h222)
         private const val MAX_AUDIO_QUEUE = 180       // Legacy AA queue limit; desktop PCM uses capture deadlines.
         private const val BITRATE_POLL_MS = 100L
+        private const val MEDIA_INFO_REPEAT_MS = 700L
         private const val VW_20082138_CEILING_BPS = 2_000_000
         private const val VW_20082138_MIN_BPS = 1_500_000
         private const val VW_20082138_IDR_LIMIT = 450_000

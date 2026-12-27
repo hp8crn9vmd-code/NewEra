@@ -14,12 +14,27 @@ class DesktopVideoSelectionTest {
         assertEquals(1280 to 720, next.outW to next.outH)
     }
     @Test fun invalidOrMissingInitLocksSafe720FallbackEvenIfValidInitArrivesLater() {
-        for ((w, h) in listOf(0 to 0, -2 to 720, 2560 to 1440, 1281 to 720, 720 to 1280, Int.MAX_VALUE to Int.MAX_VALUE)) {
+        for ((w, h) in listOf(0 to 0, -2 to 720, 1281 to 720, 720 to 1280, 2560 to 600)) {
             val selection = DesktopVideoSelection(DesktopResolution.AUTO, 0)
             val fallback = selection.resolve(w, h)
             assertEquals(1280 to 720, fallback.outW to fallback.outH)
             assertSame(fallback, selection.resolve(1024, 768))
         }
+    }
+    @Test fun aScreenLargerThanOneDesktopKeepsItsShape() {
+        for ((asked, given) in listOf((2240 to 976) to (1920 to 836), (2560 to 1440) to (1920 to 1080), (1920 to 1200) to (1728 to 1080))) {
+            val mode = DesktopVideoSelection(DesktopResolution.AUTO, 0).resolve(asked.first, asked.second)
+            assertEquals(given, mode.outW to mode.outH)
+        }
+    }
+    @Test fun aKnownCarComesBeforeTheRequestAndAfterThePerson() {
+        val car = CarPicture(1920, 720)
+        fun resolve(resolution: DesktopResolution, encodes: (Int, Int) -> Boolean = { _, _ -> true }) =
+            DesktopVideoSelection(resolution, 0).resolve(1280, 480, car, encodes).let { it.outW to it.outH }
+        assertEquals(1920 to 720, resolve(DesktopResolution.AUTO))
+        assertEquals(800 to 480, resolve(DesktopResolution.R800_480))
+        assertEquals("the phone cannot encode the car's size", 1280 to 480, resolve(DesktopResolution.AUTO) { w, _ -> w <= 1280 })
+        assertEquals("nor any other", 1280 to 720, resolve(DesktopResolution.AUTO) { _, _ -> false })
     }
     @Test fun fixedPresetsIgnoreHuRequestsAndRemainNativeWithoutCroppingOrTouchScaling() {
         for (preset in DesktopResolution.entries.filter { it != DesktopResolution.AUTO && it != DesktopResolution.CUSTOM }) {

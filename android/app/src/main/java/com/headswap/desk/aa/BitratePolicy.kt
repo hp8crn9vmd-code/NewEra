@@ -39,7 +39,8 @@ data class BitrateProfile(
  * called from one thread, [lowerCeiling] from any; [current] is read from any.
  */
 class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: BitrateProfile = BitrateProfile.USB) {
-    val floorBps = min(floorBps, ceilingBps)
+    @Volatile var floorBps = min(floorBps, ceilingBps)
+        private set
 
     /** Cap, bit/s. Only down and on the fly - [lowerCeiling] (HUs with a frame size limit). */
     @Volatile var ceilingBps = ceilingBps
@@ -148,6 +149,12 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
             if (c < minBps) minBps = c
         }
         return true
+    }
+
+    /** A head unit that takes less than the usual floor: allow it. The bitrate itself does not change. */
+    @Synchronized
+    fun lowerFloor(newFloorBps: Int) {
+        if (newFloorBps < floorBps) floorBps = newFloorBps
     }
 
     /**

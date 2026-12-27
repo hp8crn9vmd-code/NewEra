@@ -559,6 +559,8 @@ class MetaRelay(
             album = m.album ?: "",
             art = m.art,
             durationSeconds = m.durationSeconds ?: 0,
+            // Some head units keep a cover by this number: one number for all tracks left the first cover on the cluster.
+            songId = trackSeq.toString(),
         )
         if (!sameTrack) lastProgressMs = null
         return if (sameTrack) "cover/track fields updated" else "new track"

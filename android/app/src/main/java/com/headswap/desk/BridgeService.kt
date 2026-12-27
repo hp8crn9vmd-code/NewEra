@@ -22,7 +22,8 @@ import android.provider.Settings
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.BridgeHost
-import com.headswap.desk.aa.CarPreset
+import com.headswap.desk.aa.CarVolume
+import com.headswap.desk.aa.HeadUnitId
 import com.headswap.desk.aa.MetaRelay
 import com.headswap.desk.aa.MicMode
 import com.headswap.desk.aa.RefDecoder
@@ -167,6 +168,8 @@ class BridgeService : Service() {
      */
     private var restartingForCarNet = false
     private val carNetTick = Runnable { requestCarNet() }
+    /** How many times in a row this wait heard that the car network is not there: the pause of [CarNetPolicy.retryMs]. */
+    private var carNetFails = 0
     /**
      * During this wait the HU sent TARGET_INFO over Bluetooth: Wi-Fi Direct, the car network is not needed. Main thread
      * only.
@@ -571,6 +574,7 @@ class BridgeService : Service() {
     /** New Wi-Fi wait (auto or manual): reset the counters and the Bluetooth hint timer. */
     private fun beginWait() {
         waitSince = SystemClock.elapsedRealtime()
+        carNetFails = 0
         carBtNear = false
         p2pThisWait = false
         carSkipLogged = false
@@ -678,6 +682,7 @@ class BridgeService : Service() {
 
     private fun onCarNetAvailable(@Suppress("UNUSED_PARAMETER") network: Network) {
         markCarSeen()
+        carNetFails = 0
         restartForCarNet()
     }
 
@@ -700,6 +705,12 @@ class BridgeService : Service() {
     private fun onCarNetUnavailable(reason: String) {
         if (wifiDirectCar) return
         if (autoMode && !hintShown) showWifiHint()      // there will be no car network: let the user connect to Wi-Fi themselves
+        if (!wifiBMode || stopRequested || !linkWaiting || session != null) return
+        val ms = CarNetPolicy.retryMs(reason, CarWifi(this).proven, carNetFails) ?: return
+        carNetFails++
+        WLog.ev(WLog.LINK, "car-net-retry", "ms" to ms, "n" to carNetFails)
+        main.removeCallbacks(carNetTick)
+        main.postDelayed(carNetTick, ms)
     }
 
     private fun onCarNetLost() {
@@ -1112,7 +1123,13 @@ class BridgeService : Service() {
                 onNavigationInterestChanged = { main.post {
                     if (!stopRequested && session === created) clusterNavigation?.subscriptionChanged()
                 } },
-                onDesktopOutputLost = lost, onClosed = closed).also { created = it }
+                onDesktopOutputLost = lost,
+                onHeadUnit = { channel ->
+                    val prefs = AaPrefs(this)
+                    prefs.cars = prefs.cars.connected(channel)
+                    prefs.lastHeadUnit = HeadUnitId(channel, System.currentTimeMillis())
+                },
+                onClosed = closed).also { created = it }
         }
 
     /** CarLink (ICCOA): only the head-unit side differs, the desktop and its lifecycle are shared. */
@@ -1172,6 +1189,8 @@ class BridgeService : Service() {
         )
         MetaRelay.PROGRESS_UNIT = if (aaPrefs.progressSeconds) 1 else 1000
 
+        SettingsSummary.log(this)
+
         // A fresh physical/transport session may retry twice; recovering a helper never resets this budget.
         cancelDesktopRecovery()
         desktopRecovery.newConnection()
@@ -1197,12 +1216,22 @@ class BridgeService : Service() {
         // Preserve CarLife pacing, repeated static frames and the established H.264 encoder.
         h.core.transcodeEnabled = true
         h.core.spliceMs = 0L
-        h.core.carVwId = aaPrefs.carPreset == CarPreset.VW_ID_UNYX
+        h.core.carChoices = aaPrefs.cars
+        h.core.carVolume = CarVolume(aaPrefs.carVolume) { aaPrefs.carVolume = it }
+        h.core.phoneVolume = { steps ->
+            val audio = getSystemService(android.media.AudioManager::class.java)
+            repeat(kotlin.math.abs(steps)) { runCatching {
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (steps > 0) android.media.AudioManager.ADJUST_RAISE
+                    else android.media.AudioManager.ADJUST_LOWER, 0)
+            } }
+        }
         // Every session renews the time limit: the service outlives a session, and an expired lock would let the phone doze.
         val lock = wakeLock ?: getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headswap:session")
             .apply { setReferenceCounted(false) }.also { wakeLock = it }
         lock.acquire(WAKE_LOCK_LIMIT_MS)
+        main.removeCallbacks(wakeRenew)
+        main.postDelayed(wakeRenew, WAKE_RENEW_MS)
         CarLifeState.running = true
         DriveReserve.tripStarted(this)
         stopRequested = false
@@ -1332,8 +1361,11 @@ class BridgeService : Service() {
             val access = DexPrefs(applicationContext)
             val conn = when {
                 access.useDelegated -> DelegatedDexConnector(applicationContext, core) { reason ->
-                    val mapped = if (reason == DelegatedDexConnector.Failure.HELPER_UNAVAILABLE)
-                        ShizukuDexConnector.Failure.HELPER_UNAVAILABLE else ShizukuDexConnector.Failure.OTHER
+                    val mapped = when (reason) {
+                        DelegatedDexConnector.Failure.HELPER_UNAVAILABLE -> ShizukuDexConnector.Failure.HELPER_UNAVAILABLE
+                        DelegatedDexConnector.Failure.NO_FIRST_FRAME -> ShizukuDexConnector.Failure.NO_FIRST_FRAME
+                        DelegatedDexConnector.Failure.OTHER -> ShizukuDexConnector.Failure.OTHER
+                    }
                     main.post { ref[0]?.let { onDesktopSourceFailed(it, mapped) } }
                 }
                 access.useShizuku -> ShizukuDexConnector(applicationContext, core) { reason ->
@@ -1384,8 +1416,10 @@ class BridgeService : Service() {
         }
         val current = session
         val isolatedSession = desktopRecovery.observeIsolation(owner.canRecoverWhilePhoneLocked)
-        val attempt = desktopRecovery.begin(reason == ShizukuDexConnector.Failure.HELPER_UNAVAILABLE &&
-            current != null && canRecoverDesktop(current, isolatedSession))
+        val attempt = desktopRecovery.begin(reason != ShizukuDexConnector.Failure.OTHER &&
+            current != null && canRecoverDesktop(current, isolatedSession), SystemClock.elapsedRealtime(),
+            // A desktop that never drew a frame has not worked, however long it took to find out.
+            renew = reason == ShizukuDexConnector.Failure.HELPER_UNAVAILABLE)
         if (attempt != null && current != null) {
             pendingDesktopRecovery = Recovery(attempt, current, owner, isolatedSession)
             AppLog.i("DESKTOP recovery planned attempt=${attempt.number}/2; server ready, keep CarLife transport", false)
@@ -1452,9 +1486,18 @@ class BridgeService : Service() {
         if (h == null) finish()
     }
 
+    /** One session can outlast the time limit of its wake lock: a long drive must not end with a phone that dozes. */
+    private val wakeRenew = object : Runnable {
+        override fun run() {
+            if (session == null || stopRequested) return
+            wakeLock?.acquire(WAKE_LOCK_LIMIT_MS)
+            main.postDelayed(this, WAKE_RENEW_MS)
+        }
+    }
+
     /** The head unit is still on the cable after a loss. Every gate of a new connection applies again. */
-    private val carLinkAgain = Runnable {
-        if (alive && !stopRequested && session == null) Actions.scan(this, "CarLink lost")
+    private val usbAgain = Runnable {
+        if (alive && !stopRequested && session == null) Actions.scan(this, "session lost, the cable is still there")
     }
 
     private fun onSessionClosed(s: HeadUnitSession, reason: String) {
@@ -1482,7 +1525,11 @@ class BridgeService : Service() {
         if (end?.reason?.let(CarLinkRetry::asksPin) == true) CarLinkPairing.rememberUsb(this, false)
         when {
             s.transportKind == CarLinkKind.WIFI -> { CarLinkState.note = end?.text; Actions.onUsbSessionClosed() }
-            overCable(s.transportKind) -> if (Actions.onUsbSessionClosed(end)) main.postDelayed(carLinkAgain, CARLINK_AGAIN_MS)
+            overCable(s.transportKind) -> {
+                // A head unit that stopped reading is still on the cable, and Android announces a cable only once.
+                val again = Actions.onUsbSessionClosed(end) || !stopRequested && StreamTransport.STALL_REASON in reason
+                if (again) main.postDelayed(usbAgain, USB_AGAIN_MS)
+            }
         }
         markCarSeen()
         CarLifeState.wirelessSession = false
@@ -1594,7 +1641,8 @@ class BridgeService : Service() {
         host?.shutdown("service destroyed")
         // Android can destroy the service without finish(): nothing of this instance may outlive it.
         main.removeCallbacks(usbToAirTick)
-        main.removeCallbacks(carLinkAgain)
+        main.removeCallbacks(usbAgain)
+        main.removeCallbacks(wakeRenew)
         scheduler.shutdown()
         releaseWakeLock()
         super.onDestroy()
@@ -1618,6 +1666,7 @@ class BridgeService : Service() {
         private const val CHANNEL = "bridge"
         /** A drive longer than this without a reconnection is unlikely; the limit stops a leaked lock from draining the phone. */
         private const val WAKE_LOCK_LIMIT_MS = 4 * 60 * 60 * 1000L
+        private const val WAKE_RENEW_MS = 60 * 60 * 1000L
         /** After a session: one full wait for the car ([WIFI_B_WAIT_MS]). */
         private const val WAKE_AFTER_SESSION_MS = 10 * 60_000L
         private const val NOTIF_ID = 1
@@ -1643,7 +1692,7 @@ class BridgeService : Service() {
         private const val WIFI_B_WAIT_MS = 10 * 60_000L
         /** Pause before a new wait after a wireless session drop. */
         private const val WIFI_B_REARM_MS = 1_500L
-        private const val CARLINK_AGAIN_MS = 1_500L
+        private const val USB_AGAIN_MS = 1_500L
         /** Auto mode: how long to wait for a new ACL_CONNECTED after ACL_DISCONNECTED before stopping the wait. */
         private const val AUTO_OFF_DEBOUNCE_MS = 10_000L
         /** Auto mode: after how much waiting without 6/6 to show the Wi-Fi hint. */

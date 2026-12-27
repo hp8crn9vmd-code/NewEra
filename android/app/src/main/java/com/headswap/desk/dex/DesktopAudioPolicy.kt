@@ -18,6 +18,26 @@ object DesktopAudioPolicy {
         enabled && delegated && accessReady && permission && usb && carlifeStarted && routeAllowed
 }
 
+/**
+ * How long to sleep when Android has no sound to read. While something plays it is asked every 5 ms. After a second of
+ * nothing, or while a call holds the sound, every 20 ms: a quarter of the wake-ups, and the buffer still never fills.
+ */
+internal class DesktopAudioPause {
+    private var emptySince = -1L
+
+    fun nothing(now: Long, blocked: Boolean): Long {
+        if (emptySince < 0) emptySince = now
+        return if (blocked || now - emptySince >= QUIET_AFTER_MS) QUIET_MS else BUSY_MS
+    }
+    fun sound() { emptySince = -1L }
+
+    private companion object {
+        const val QUIET_AFTER_MS = 1_000L
+        const val BUSY_MS = 5L
+        const val QUIET_MS = 20L
+    }
+}
+
 /** After a fault the sound comes back by itself: soon at first, then once a minute, for as long as the car is connected. */
 internal class DesktopAudioRetry {
     private var faults = 0

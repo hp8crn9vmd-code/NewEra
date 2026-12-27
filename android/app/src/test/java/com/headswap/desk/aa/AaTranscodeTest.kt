@@ -425,6 +425,34 @@ class AaTranscodeCoreTest {
     }
 
     @Test
+    fun hyundaiCn7GetsHeadersAgainAfterItsReversingCamera() {
+        val timers = FakeTimers()
+        val link = TranscodeLink()
+        val core = AaBridgeCore({ _, _ -> }, { timers.now }, audioSchedule = timers::schedule).also { it.attach(link) }
+        core.transcodeEnabled = true
+        core.onHuInfo("QTI", "sm6150_au for arm64", AaBridgeCore.HYUNDAI_CN7_PRODUCT)
+        core.onCarlifeStart()
+        core.onCodecConfig(aaCfg)
+        core.onFrame(aaIdr, 1)
+        val config = Golden.hex("00000001 6742801fda014016e9a8283028368509a8 00000001 68ce3c80")
+        core.onEncoderConfig(config)
+        repeat(3) { core.onEncoderFrame(encIdr, true) }
+        assertArrayEquals(config + encIdr, link.sent[0])
+        for (frame in link.sent.drop(1)) assertArrayEquals("no headers that nobody asked for", encIdr, frame)
+        val asked = checkNotNull(link.transcoder).syncs.get()
+        core.onCarlifeFrameRateChange()
+        assertEquals(asked + 1, link.transcoder!!.syncs.get())
+        core.onEncoderFrame(encIdr, true)
+        assertArrayEquals(config + encIdr, link.sent.last())
+        timers.advance(AaBridgeCore.CN7_HEADERS_REPEAT_MS)
+        assertEquals("once more, in case the first was lost", asked + 2, link.transcoder!!.syncs.get())
+        core.onEncoderFrame(encIdr, true)
+        assertArrayEquals(config + encIdr, link.sent.last())
+        core.onEncoderFrame(encIdr, true)
+        assertArrayEquals(encIdr, link.sent.last())
+    }
+
+    @Test
     fun desktopEncoderFailureNeverSendsHighBitrateSourceDirectly() {
         core.desktopInputEnabled = true
         core.onCarlifeStart()

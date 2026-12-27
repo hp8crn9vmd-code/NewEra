@@ -41,8 +41,23 @@ class CarWifi(ctx: Context) {
 
     fun save(ssid: String, pass: String) {
         val ed = sp.edit().putString("ssid", ssid).putString("pass", pass)
-        if (ssid != this.ssid) ed.remove("proven")
+        if (ssid != this.ssid) ed.remove("proven").remove("lanAddr").remove("lanPrefix").remove("lanGw")
         if (ssid != this.ssid || pass != this.pass) ed.remove("sec")
+        ed.apply()
+    }
+
+    /** The phone's address in the car network after it joined, for example `10.0.189.58` with prefix 24. */
+    val lanAddr: String? get() = sp.getString("lanAddr", null)
+
+    val lanPrefix: Int get() = sp.getInt("lanPrefix", -1)
+
+    /** The car network's gateway, when it named one. */
+    val lanGateway: String? get() = sp.getString("lanGw", null)
+
+    fun rememberLan(addr: String, prefix: Int, gateway: String?) {
+        if (prefix !in CarNetPolicy.LAN_PREFIXES || addr.isEmpty()) return
+        val ed = sp.edit().putString("lanAddr", addr).putInt("lanPrefix", prefix)
+        if (gateway.isNullOrEmpty()) ed.remove("lanGw") else ed.putString("lanGw", gateway)
         ed.apply()
     }
 

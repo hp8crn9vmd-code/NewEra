@@ -6,6 +6,7 @@ object DesktopVideoQuality {
     // This remains a target: the existing HU, thermal and transport policies may lower it.
     const val BITRATE_CEILING_BPS = 8_000_000
     const val MAX_FPS = 60
+    const val STEADY_WIFI_BPS = 6_000_000
 
     /** Desktop AUTO accepts an actual 60 Hz HU request; legacy Android Auto keeps its own policy. */
     fun chooseFps(setting: FpsSetting, requested: Int, huMaxFps: Int? = null): Int {
@@ -25,7 +26,10 @@ object DesktopVideoQuality {
     fun encoderBitrate(policy: BitratePolicy, receiverLimit: Int? = null): Int =
         minOf(policy.current, receiverLimit ?: Int.MAX_VALUE)
 
-    fun bitratePolicy(profile: BitrateProfile, ceilingBps: Int = BITRATE_CEILING_BPS): BitratePolicy {
+    /** [steady] is [CarSettings.steadyPace]: over Wi-Fi it starts at its ceiling, falls gently and never tries for more. */
+    fun bitratePolicy(profile: BitrateProfile, ceilingBps: Int = BITRATE_CEILING_BPS, steady: Boolean = false): BitratePolicy {
+        if (steady && profile == BitrateProfile.WIFI) return BitratePolicy(ceilingBps.coerceIn(1_000_000, STEADY_WIFI_BPS),
+            profile = profile.copy(startFraction = 1.0, downStep = 0.85, upWaitMs = 30_000L, aboveStartAfterMs = Long.MAX_VALUE))
         // A first oversized native desktop IDR may block before any completed write provides
         // a drain sample. Its measured write age must still be able to reduce the producer.
         val nativeProfile = if (profile == BitrateProfile.USB)

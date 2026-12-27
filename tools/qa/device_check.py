@@ -82,15 +82,25 @@ class Screen:
         # The innermost row that holds both comes last.
         return next((self.middle(child) for child in rows[-1].iter("node") if child.get("checkable") == "true"), None) if rows else None
 
+    @staticmethod
+    def wait_for_app(nodes):
+        """Android covers the screen with "... isn't responding" on a slow emulator. For NewEra itself that is a failure."""
+        button = next((node for node in nodes if node[3] == "android" and node[0] == "Wait"), None)
+        if button is None:
+            return False
+        said = next((node[0] for node in nodes if node[3] == "android" and "responding" in node[0]), "an app does not respond")
+        print(f"    Android: {said}")
+        if "NewEra" in said:
+            raise RuntimeError(said)
+        shell(f"input tap {button[1]} {button[2]}")
+        time.sleep(2)
+        return True
+
     def show(self, name):
         self.count += 1
         nodes = self.nodes()
-        for label, x, y, package, _ in nodes:
-            if package == "android" and label == "Wait":
-                shell(f"input tap {x} {y}")
-                time.sleep(2)
-                nodes = self.nodes()
-                break
+        if self.wait_for_app(nodes):
+            nodes = self.nodes()
         print(f"--- {self.count:02d} {name}")
         self.shoot(name)
         for label, _, _, package, enabled in nodes:
@@ -107,13 +117,16 @@ class Screen:
         end = time.time() + wait
         self.silent = []
         while time.time() < end:
-            for label, x, y, owner, enabled in self.nodes():
+            nodes = self.nodes()
+            if self.wait_for_app(nodes):
+                continue
+            for label, x, y, owner, enabled in nodes:
                 if enabled and re.search(pattern, label) and (package is None or package in owner):
                     print(f"    tap: {label[:80]}")
                     shell(f"input tap {x} {y}")
                     return True
             time.sleep(1)
-        print(f"    not found: {pattern}" + (f"; {len(self.silent)} times no screen: {self.silent[-1]}" if self.silent else ""))
+        print(f"    not found: {pattern}, last seen: {[node[0][:40] for node in nodes][:12]}" + (f"; {len(self.silent)} times no screen: {self.silent[-1]}" if self.silent else ""))
         return False
 
 
@@ -330,6 +343,19 @@ def tap_build_number():
     shell(f"for i in 1 2 3 4 5 6 7; do input tap {width // 3} {int(height * 0.92)}; done")
 
 
+def scroll_to_row(screen, label, back=0):
+    """Brings a row of a settings page into view, looking [back] pages towards its beginning first."""
+    height = int(re.search(r"\d+x(\d+)", shell("wm size")).group(1))
+    for turn in range(back + 12):
+        row = next((node for node in screen.nodes() if node[0] == label), None)
+        # At the lower edge the gesture bar of Android takes the tap.
+        if row and row[2] < height * 0.8:
+            return True
+        shell("input swipe 500 1700 500 1100 400" if row else "input swipe 500 700 500 1700 400" if turn < back else "input swipe 500 1700 500 700 400")
+        time.sleep(1)
+    return False
+
+
 def pairing(screen):
     """The pairing window of Android shows a code and a port, as on the phone of a driver."""
     shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
@@ -356,14 +382,14 @@ def pairing(screen):
         opened = shell(page, check=False)
     print("    " + opened.replace("\n", " "))
     time.sleep(3)
-    for _ in range(12):
-        if any(node[0] == "Wireless debugging" for node in screen.nodes()):
-            break
-        shell("input swipe 500 1700 500 700 400")
-        time.sleep(1)
+    scroll_to_row(screen, "Wireless debugging")
     screen.show("developer-options")
-    screen.tap(r"^Wireless debugging$", wait=5)
-    time.sleep(2)
+    for _ in range(3):
+        # A list that is still moving takes a tap as "stop", and the page stays closed.
+        screen.tap(r"^Wireless debugging$", wait=5)
+        time.sleep(3)
+        if not any(node[0] == "USB debugging" for node in screen.nodes()):
+            break
     address = re.compile(r"[\d.]+:(\d+)")
     connect = next((match.group(1) for match in (address.fullmatch(node[0]) for node in screen.nodes()) if match), None)
     if not screen.tap(r"^Pair device with pairing code$", wait=15):
@@ -466,13 +492,26 @@ def activation(args, out):
         return None
 
     def allow_what_android_asks():
-        for _ in range(3):
+        gone = 0
+        for _ in range(8):
             if not re.search("permission", front(), re.I):
-                return
+                # Android may take its question back and bring it again. A person would answer the second one.
+                gone += 1
+                if gone == 3:
+                    return
+                time.sleep(1)
+                continue
+            gone = 0
             if not screen.tap(r"^(Allow|ALLOW)$", wait=15):
                 print(f"    nothing to allow: {front()}, {[node[0] for node in screen.nodes()]}")
-                return
+                continue
             time.sleep(1.5)
+
+    def what_android_did():
+        """Who closed a question or a page: only Android's own log knows."""
+        text = shell("logcat -d -v time NewEra:I ActivityTaskManager:I GrantPermissionsActivity:V PermissionController:V ActivityManager:I Activity:W *:S", check=False)
+        lines = [line for line in text.splitlines() if re.search(r"ermission|com\.newera|NewEra|died|Killing", line)]
+        print("what Android did:\n" + "\n".join("    " + line[:240] for line in lines[-60:]))
 
     print("the system:", *(f"{name}={shell('getprop ' + name)}" for name in ("ro.build.type", "ro.adb.secure", "service.adb.tcp.port", "persist.adb.tcp.port")))
     shell("settings put global verifier_verify_adb_installs 0", check=False)
@@ -490,14 +529,17 @@ def activation(args, out):
     time.sleep(2)
     screen.show("activation")
     screen.tap(r"^(Activate|Turn on Developer options)$")
-    time.sleep(2)
-    step("NewEra asks for its notifications first", re.search("permission", front(), re.I))
+    asked = until(lambda: re.search("permission", front(), re.I), 10)
+    step("NewEra asks for its notifications first", asked is not None, f"after {asked} s")
     allow_what_android_asks()
     if any(node[0] == "Automatic restoration" for node in screen.nodes()):
         screen.show("before-android-pages")  # Android 17
         screen.tap(r"^Allow and continue$")
         time.sleep(1)
     screen.show("developer-options-are-off")
+    granted = "android.permission.POST_NOTIFICATIONS: granted=true" in shell(f"dumpsys package {PACKAGE}", check=False)
+    if not step("The answer about notifications counts", granted):
+        what_android_did()
     screen.tap(r"^Open About phone$")
     time.sleep(3)
     (out / "about-phone.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
@@ -508,11 +550,16 @@ def activation(args, out):
     screen.show("after-seven-taps")
     shell("input text 1234; input keyevent KEYCODE_ENTER")
     if not step("About phone opened at the build number", until(lambda: shell("settings get global development_settings_enabled") == "1", 10)):
+        what_android_did()
         return 1
     # From here on nobody touches the phone until the page with the switch is open.
     took = until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()) and "ettings" in front(), 30)
     allow_what_android_asks()
     took = took or until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()), 15)
+    if took is None and "DevelopmentSettings" in front():
+        # NewEra asks Android to open the page at this row. A slow Android ends up beside it, and a person scrolls.
+        print("    Android opened the page beside the row")
+        took = 45 if scroll_to_row(screen, "Wireless debugging", back=5) else None
     screen.show("developer-options")
     step("NewEra came back by itself and opened Developer options", took, f"after {took} s, {front()}")
     step("The notification says what to do there", notice()[0] == "Turn on Wireless debugging" and not notice()[2], str(notice()))
