@@ -26,10 +26,26 @@ import java.util.concurrent.atomic.AtomicReference
 internal object SurfaceTimingProbe {
     @JvmStatic fun run(test: Instrumentation) {
         val result = Bundle()
+        try {
+            check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
+            // The first encoder of a process starts slowly on a busy machine, and then nothing was measured yet.
+            var starts = 1
+            while (!gatedFrame(result)) check(starts++ < 6) { "The encoder never started within the gate window" }
+            result.putInt("encoderStarts", starts)
+            result.putString("eglToCodec", "PASS capture delay=200ms; pending gated source PTS preserved; idle repeat monotonic")
+            result.putString("virtualDisplayClock", verifyVirtualDisplayClock(test))
+        } catch (failure: Throwable) {
+            result.putString("error", android.util.Log.getStackTraceString(failure))
+        } finally {
+            test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+        }
+    }
+
+    /** False when the encoder started too slowly to hold a second frame at the gate. */
+    private fun gatedFrame(result: Bundle): Boolean {
         var encoder: AaTranscoder? = null
         var producer: Producer? = null
         try {
-            check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
             val output = LinkedBlockingQueue<Long>()
             val error = AtomicReference<String?>()
             val target = object : TranscodeOutput {
@@ -54,9 +70,7 @@ internal object SurfaceTimingProbe {
             check(kotlin.math.abs(first - firstCapture / 1000) <= 1) {
                 "Fresh frame was restamped: source=${firstCapture / 1000}, encoder=$first"
             }
-            check(System.nanoTime() - firstSentAt < 900_000_000L) {
-                "Fixture encoder startup exceeded gate window; gated-frame result is inconclusive"
-            }
+            if (System.nanoTime() - firstSentAt >= 900_000_000L) return false
             val secondCapture = System.nanoTime() - 100_000_000L
             egl.draw(secondCapture, 0.1f, 0.8f, 0.1f)
             val second = take(output, error)
@@ -66,19 +80,13 @@ internal object SurfaceTimingProbe {
             val repeated = take(output, error)
             check(first < second && second < repeated) { "Encoder timestamps are not strictly monotonic" }
             check(repeated - second > 500_000) { "Idle redraw reused stale capture time" }
-            result.putString("eglToCodec", "PASS capture delay=200ms; pending gated source PTS preserved; idle repeat monotonic")
             result.putLong("firstCaptureUs", first)
             result.putLong("gatedCaptureUs", second)
             result.putLong("idleRepeatUs", repeated)
-            egl.close(); producer = null
-            codec.stop(); encoder = null
-            result.putString("virtualDisplayClock", verifyVirtualDisplayClock(test))
-        } catch (failure: Throwable) {
-            result.putString("error", android.util.Log.getStackTraceString(failure))
+            return true
         } finally {
             runCatching { producer?.close() }
             runCatching { encoder?.stop() }
-            test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
         }
     }
 
