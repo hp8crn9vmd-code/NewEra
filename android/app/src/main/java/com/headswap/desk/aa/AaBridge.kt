@@ -3235,6 +3235,8 @@ class AaBridgeCore(
         if (desktopSurfaceEnabled) requestIdrOnOverflow()
     }
 
+    fun takePictureAgeMs(): Long = transcoder?.takePictureAgeMs() ?: 0L
+
     /**
      * Encoder bitrate on the fly (adapting to the HU drain). false = no transcoder (passthrough or not created yet).
      */

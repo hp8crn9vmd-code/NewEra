@@ -147,6 +147,13 @@ class DesktopAudioCapture(context: Context) {
         }
     }
 
+    private fun stopOnSilence(capture: Capture) {
+        AppLog.i("DESKTOP AUDIO: silence, the music channel of the head unit closes", false)
+        sessions.runIfCurrent(capture.generation) {
+            if (!capture.cancelled.get()) capture.core.onAudioStop(DesktopAudioPolicy.MEDIA_CHANNEL)
+        }
+    }
+
     private fun runCapture(capture: Capture) {
         var mix: RegisteredPlaybackMix? = null
         var started = false
@@ -181,7 +188,7 @@ class DesktopAudioCapture(context: Context) {
             var intervalHadSignal = false
             val input = ByteArray(DesktopAudioPolicy.READ_BYTES)
             val frames = DesktopPcmFrames()
-            val pause = DesktopAudioPause()
+            val gate = DesktopSilenceGate()
             var clock = DesktopAudioClock(bufferCapacityFrames = audio.bufferSizeInFrames)
             var boundary = capture.interruption.state
             var recovering = boundary.blocked
@@ -196,6 +203,7 @@ class DesktopAudioCapture(context: Context) {
                     recovering = true
                     if (!mode.blocked) clock = DesktopAudioClock(bufferCapacityFrames = audio.bufferSizeInFrames)
                     frames.discard()
+                    gate.reset()
                     boundary = mode
                 }
                 val count = audio.read(input, 0, input.size, AudioRecord.READ_NON_BLOCKING)
@@ -210,17 +218,17 @@ class DesktopAudioCapture(context: Context) {
                     nextReport = now + 10_000L
                 }
                 if (count == 0) {
-                    Thread.sleep(pause.nothing(now, mode.blocked))
+                    if (gate.step(0, now) == DesktopSilenceGate.Step.STOP) stopOnSilence(capture)
+                    // Nothing goes to the car: a quarter of the wake-ups is enough, and the buffer still never fills.
+                    Thread.sleep(if (mode.blocked || !gate.open) QUIET_MS else BUSY_MS)
                     continue
                 }
-                pause.sound()
                 DesktopAudioState.pcmBytes += count
                 // Drain the mix while Android owns the call route, without allocating PCM packets.
                 if (mode.blocked || capture.interruption.state.generation != boundary.generation) continue
                 val pcm = frames.append(input, count)
                 if (pcm.isEmpty() || capture.cancelled.get()) continue
                 val peak = DesktopPcmFrames.peak(pcm)
-                if (recovering && peak == 0) continue
                 if (peak > 0) DesktopAudioState.nonSilentBuffers++
                 if (peak > 0 && !reportedSignal) {
                     reportedSignal = true
@@ -231,16 +239,28 @@ class DesktopAudioCapture(context: Context) {
                     updateSignalStatus(capture, hasSignal = true)
                 }
                 intervalPeak = maxOf(intervalPeak, peak)
+                val samples = pcm.size / DesktopAudioPolicy.BYTES_PER_FRAME
+                if (!streamStarted && !recovering) {
+                    // Once per capture: it takes back a pause of the receiver, which sound after a silence must not do.
+                    sessions.runIfCurrent(capture.generation) {
+                        if (!capture.cancelled.get()) capture.core.onAudioStart(DesktopAudioPolicy.MEDIA_CHANNEL)
+                    }
+                    streamStarted = true
+                }
+                val step = gate.step(peak, now)
+                if (step != DesktopSilenceGate.Step.SEND) {
+                    if (step == DesktopSilenceGate.Step.STOP) stopOnSilence(capture)
+                    clock.skip(samples)
+                    continue
+                }
                 val hasTimestamp = runCatching {
                     audio.getTimestamp(stamp, android.media.AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
                 }.getOrDefault(false)
-                val capturedAtUs = clock.read(pcm.size / DesktopAudioPolicy.BYTES_PER_FRAME, System.nanoTime() / 1000,
+                val capturedAtUs = clock.read(samples, System.nanoTime() / 1000,
                     stamp.framePosition.takeIf { hasTimestamp }, (stamp.nanoTime / 1000).takeIf { hasTimestamp })
                 sessions.runIfCurrent(capture.generation) {
                     if (!capture.cancelled.get() && capture.interruption.state.generation == boundary.generation) {
-                        // An interruption must not release a pause requested independently by the receiver.
-                        if (!streamStarted && !recovering) capture.core.onAudioStart(DesktopAudioPolicy.MEDIA_CHANNEL)
-                        streamStarted = true
+                        streamStarted = true // after an interruption without a START: the receiver may have paused by itself
                         recovering = false
                         capture.core.onAudioData(DesktopAudioPolicy.MEDIA_CHANNEL, pcm, capturedAtUs)
                     }
@@ -274,5 +294,10 @@ class DesktopAudioCapture(context: Context) {
             }
             AppLog.i("DESKTOP AUDIO: stopped; PCM bytes=${DesktopAudioState.pcmBytes}, non-silent buffers=${DesktopAudioState.nonSilentBuffers}", false)
         }
+    }
+
+    private companion object {
+        const val BUSY_MS = 5L
+        const val QUIET_MS = 20L
     }
 }

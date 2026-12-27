@@ -55,6 +55,8 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     @Synchronized fun close() { closed = true; reset(false) }
     @Synchronized fun clearAudio() { audio.clear(); audioBytes = 0 }
 
+    val audioPending: Boolean @Synchronized get() = audio.isNotEmpty()
+
     /** Sound whose time has come goes out even if no further picture or sound block arrives. */
     @Synchronized fun drainDueAudio() { if (audio.isNotEmpty()) flush(nowUs()) }
 

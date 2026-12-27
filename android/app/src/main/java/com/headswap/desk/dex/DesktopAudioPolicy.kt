@@ -19,22 +19,36 @@ object DesktopAudioPolicy {
 }
 
 /**
- * How long to sleep when Android has no sound to read. While something plays it is asked every 5 ms. After a second of
- * nothing, or while a call holds the sound, every 20 ms: a quarter of the wake-ups, and the buffer still never fills.
+ * Android hands over sound without a break, also while nothing plays. Silence is not sent: the first packet opens the
+ * music channel of the head unit, and some cars leave the radio for it as soon as the phone is connected. The channel
+ * opens with the first sound and closes after [holdMs] of silence; the gap between two tracks is shorter.
+ * From HeadSwap (GPL-3.0), dex/DesktopSilenceGate.kt.
  */
-internal class DesktopAudioPause {
-    private var emptySince = -1L
+internal class DesktopSilenceGate(private val holdMs: Long = 5_000) {
+    enum class Step { DROP, SEND, STOP }
 
-    fun nothing(now: Long, blocked: Boolean): Long {
-        if (emptySince < 0) emptySince = now
-        return if (blocked || now - emptySince >= QUIET_AFTER_MS) QUIET_MS else BUSY_MS
+    var open = false
+        private set
+    private var lastSoundMs = 0L
+
+    /** [peak]: the loudest sample of the block, 0 if there is no block. */
+    fun step(peak: Int, nowMs: Long): Step {
+        if (peak > INAUDIBLE) {
+            lastSoundMs = nowMs
+            open = true
+            return Step.SEND
+        }
+        if (!open) return Step.DROP
+        if (nowMs - lastSoundMs < holdMs) return Step.SEND
+        open = false
+        return Step.STOP
     }
-    fun sound() { emptySince = -1L }
+
+    fun reset() { open = false }
 
     private companion object {
-        const val QUIET_AFTER_MS = 1_000L
-        const val BUSY_MS = 5L
-        const val QUIET_MS = 20L
+        /** About -66 dB: zeros and dither are silence. */
+        const val INAUDIBLE = 16
     }
 }
 

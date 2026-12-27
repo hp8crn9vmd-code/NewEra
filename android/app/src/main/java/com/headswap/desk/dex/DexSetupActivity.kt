@@ -931,6 +931,7 @@ open class DexSetupActivity : Activity() {
         wirelessNotSetUp = WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI && !WirelessCarLife.hasConfiguredCar(this),
         wirelessPermissionMissing = WirelessPrefs(this).enabled && WirelessCarLife.hasConfiguredCar(this) && WirelessCarLife.missingPermissions(this).isNotEmpty(),
         soundError = DesktopAudioState.error?.takeIf { prefs.useDelegated && prefs.usbPlaybackAudio },
+        lastDrive = com.headswap.desk.diag.ConnectionLog(this).diagnose(),
         soundNextTime = prefs.useDelegated && prefs.usbPlaybackAudio && !DesktopAudioAccess.hasPermission(this),
         mayStayActivated = PhoneGrantPolicy.Grant.STAY_ACTIVATED in missingGrants,
         directionsWithoutAccess = clusterPrefs.metaNavi && !hasNotificationAccess(),
@@ -938,6 +939,19 @@ open class DexSetupActivity : Activity() {
         unrestrictedBattery = DesktopOnboardingActivity.batteryExempt(this),
         batterySaver = getSystemService(android.os.PowerManager::class.java).isPowerSaveMode,
         update = com.headswap.desk.update.Updater.available(this)?.version)
+
+    private fun showLastDrive() {
+        val log = com.headswap.desk.diag.ConnectionLog(this)
+        val found = log.diagnose() ?: return
+        val battery = found.cause == com.headswap.desk.diag.ConnectionDiagnosis.Cause.ENDED_BY_ANDROID && !DesktopOnboardingActivity.batteryExempt(this)
+        Sheet.Builder(this).setTitle(found.title)
+            .setMessage(found.evidence + "\n\n" + found.steps.withIndex().joinToString("\n") { (index, step) -> if (found.steps.size == 1) step else "${index + 1}. $step" })
+            .setPositiveButton(if (battery) "Open battery settings" else "Send log") { _, _ ->
+                if (battery) DesktopOnboardingActivity.requestBatteryExemption(this) else LogShare.shareLog(this)
+            }
+            .setNeutralButton("Solved") { _, _ -> log.clear(); renderAccessControls() }
+            .setNegativeButton("Close", null).show()
+    }
 
     private fun fix(item: HealthCheckPolicy.Item) {
         when (item) {
@@ -948,6 +962,7 @@ open class DexSetupActivity : Activity() {
                 if (grantsPossible()) grantSheet.ask(listOf(PhoneGrantPolicy.Grant.USB_DEBUGGING)) else openPage("permissions")
             HealthCheckPolicy.Item.WIRELESS_SETUP, HealthCheckPolicy.Item.WIRELESS_PERMISSION -> startActivity(Intent(this, WirelessSetupActivity::class.java))
             HealthCheckPolicy.Item.SOUND, HealthCheckPolicy.Item.SOUND_NEXT_TIME -> openPage("audio")
+            HealthCheckPolicy.Item.LAST_DRIVE -> showLastDrive()
             HealthCheckPolicy.Item.STAY_ACTIVATED -> grantSheet.ask(listOf(PhoneGrantPolicy.Grant.STAY_ACTIVATED))
             HealthCheckPolicy.Item.DIRECTIONS -> openPage("cluster")
             HealthCheckPolicy.Item.DARK_PHONE -> RestrictedSettings.request(this, RestrictedSettings.Access.OVERLAY)

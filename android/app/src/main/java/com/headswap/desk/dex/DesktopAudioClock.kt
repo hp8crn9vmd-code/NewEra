@@ -7,6 +7,9 @@ internal class DesktopAudioClock(private val sampleRate: Int = DesktopAudioPolic
     private var fallbackOriginUs: Long? = null
     private var lastUs: Long? = null
 
+    /** Samples that were read but not sent. */
+    fun skip(frames: Int) { framesRead += frames }
+
     fun read(frames: Int, nowUs: Long, hardwareFrame: Long? = null, hardwareTimeUs: Long? = null): Long {
         require(frames >= 0)
         val durationUs = frames * 1_000_000L / sampleRate

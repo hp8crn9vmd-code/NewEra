@@ -26,6 +26,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | `voice` | Voice search in the open app |
 | `component`, `embed` | Panels of other apps inside the desktop |
 | `notify`, `cluster` | Navigation hints, notifications, data for the instrument cluster |
+| `diag` | How the last connections went, and what that says about a fault. No car, phone or person is in it |
 | `reserve` | The Drive Reserve and the ads on the phone |
 | `update` | Finding and installing a new version |
 
@@ -45,6 +46,13 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - A late input is lost; it never ends the desktop (`DesktopInputTurn`). A display service that has not moved for 20 s does end it.
 - A desktop that cannot start is tried twice, not forever. One that worked for a minute has both attempts again (`DesktopRecoveryPolicy`).
 - A write that hangs for 15 s ends the connection, and NewEra looks at the cable again (`StreamTransport.checkWriteStall`).
+- Silence is not sent. The music channel of the head unit opens with the first sound (`DesktopSilenceGate`): some cars leave the radio for it.
+- A still picture is repeated in one place, by `GlRelay`. The repeat of the encoder is only for the way without the relay's own source (`AaTranscoder.format`).
+- The threads of the picture and the touch run with the rank of the screen (`rankLikeTheScreen`), sound above them, everything else below.
+- The frame rate also follows the phone: an encoder that falls behind gets fewer pictures. A rate that was too much is tried again later and later (`DesktopFrameRatePolicy`).
+- The Wi-Fi of the phone is kept awake only while a car is connected over it (`WifiAwake`).
+- A timer runs only while it has work (`WhilePending`), and timers with the same period share one wake-up.
+- A cause is named on the help page only when several connections show it (`ConnectionDiagnosis`). A single break says nothing.
 - Passwords, network names, keys and the list of apps never reach the log.
 - The name of a car is only shown after the person chose it, and only with the head unit it was chosen for.
 - The person's choice comes before the settings known for the head unit, and those before what the head unit asks for.
@@ -55,10 +63,13 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | What a person sees | Where |
 |---|---|
 | Frozen picture, then a new connection | `the head unit stopped reading` in the log, `StreamTransport` |
+| Touch answers late, or the picture jerks | `dynamic fps` in the log: `backlog` is the head unit, `encoder` the phone. `videoWaitMs` in `DESKTOP AV` |
 | Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve` |
 | Blocks or a black screen on one car only | `HeadUnitVideoLimits`, the flags `hu…` in `AaBridge` |
 | No sound after a call or the radio | `huPausedAa` and `onCarlifeMusicControl` in `AaBridge` |
 | Sound before or after the picture | `ReceiverAudioCalibration`, `VideoHold`, the lines `DESKTOP AV` and `the pictures wait` in the log |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
+| A cause on the help page | `ConnectionDiagnosis`; the records are in the preferences `connection_log` |
+| The car stays on the radio, or leaves it | `DesktopSilenceGate`, the lines `MEDIA INIT` and `MEDIA PAUSE` in the log |
 | Which settings the person had | the line `SETTINGS changed` at the start of the connection |

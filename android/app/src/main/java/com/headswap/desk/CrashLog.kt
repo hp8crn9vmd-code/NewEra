@@ -42,6 +42,8 @@ object CrashLog {
     /** Asks Android and reads traces of up to 64 KB, so never on the main thread. */
     fun reportPastExits(ctx: Context) {
         val am = ctx.getSystemService(ActivityManager::class.java) ?: return
+        val connections = com.headswap.desk.diag.ConnectionLog(ctx)
+        val connectedSince = connections.openSince
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val seen = prefs.getLong(KEY_SEEN, 0L)
         val list = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 10)
@@ -68,6 +70,8 @@ object CrashLog {
             }
         }
         prefs.edit().putLong(KEY_SEEN, list.last().timestamp).apply()
+        list.lastOrNull { it.processName == ctx.packageName }?.takeIf { connectedSince in 1..it.timestamp }
+            ?.let { connections.died(connectedSince, it.timestamp, it.reason) }
     }
 
     /**
