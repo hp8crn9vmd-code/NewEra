@@ -97,14 +97,15 @@ internal object VoiceProbe {
                 check(VoiceDelivery(screen).send()) { "No send button" }
                 await("send", ::page) { shows("Chat box=[] done=[$WORDS] password=[]") }
                 result.putString("steps", steps.toString())
-                SystemClock.sleep(9_000)
                 val clip = desktop.getSystemService(ClipboardManager::class.java)
                 automation.adoptShellPermissionIdentity(*(always + "android.permission.READ_CLIPBOARD_IN_BACKGROUND").toTypedArray())
-                try { check(!clip.hasPrimaryClip()) { "The words stayed in the clipboard" } }
+                try { await("clearing the clipboard", { "the words are still there" }) { !clip.hasPrimaryClip() } }
                 finally { automation.adoptShellPermissionIdentity(*always.toTypedArray()) }
                 result.putString("words", "searched, written, sent only on demand; password untouched")
 
                 // What the usual apps of this system show. For the record: they differ between systems.
+                shell(automation, "am set-debug-app --persistent com.android.chrome")
+                shell(automation, "pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS")
                 for (name in listOf("com.android.settings", "com.android.chrome", "com.google.android.apps.maps", "com.google.android.youtube",
                     "com.google.android.apps.messaging", "com.google.android.dialer")) {
                     val main = active.context.packageManager.getLaunchIntentForPackage(name)?.component ?: continue
@@ -114,10 +115,11 @@ internal object VoiceProbe {
                         val from = SystemClock.elapsedRealtime()
                         val seen = kinds() + " in ${SystemClock.elapsedRealtime() - from} ms"
                         val front = EmbeddedSessionRegistry.front(handle)
-                        // The names of the views, to tell a page without a search from one that was not understood.
-                        val views = front?.page?.let { page -> shell(automation, "dumpsys activity $name/$page").lines() }.orEmpty()
-                            .filter { Regex("(?i)\\{[0-9a-f]+ V.*:id/\\w*(search|edit|input|url|query|omni)").containsMatchIn(it) }
-                            .take(5).joinToString(" | ") { it.trim().take(150) }
+                        // Which views the page has, to tell one without a search from one that was not understood.
+                        val views = shell(automation, "dumpsys activity $name").lines()
+                            .mapNotNull { Regex("([\\w$]+)\\{[0-9a-f]+ (V\\S+) \\S+ \\S+ #\\S+ \\w+:id/(\\w+)").find(it)?.destructured?.let { (type, state, id) -> "$type:$state:$id" } }
+                            .distinct().let { all -> all.filter { Regex("(?i)search|edit|input|url|query|omni").containsMatchIn(it) }.take(8) + "of ${all.size}:" + all.take(14) }
+                            .joinToString(" ")
                         "$seen front=${front?.shown}/${front?.page} $views"
                     }.getOrElse { it.toString() })
                 }

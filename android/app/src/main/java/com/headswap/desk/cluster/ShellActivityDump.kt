@@ -21,8 +21,9 @@ internal object ShellActivityDump {
     fun <T : Any> read(displayId: Int, userId: Int, timeoutMs: Long, requireOwnership: () -> Unit, parse: (String, Int) -> T?): T? = try {
         val until = SystemClock.elapsedRealtime() + timeoutMs
         ShellAssist.front(displayId, userId, requireOwnership)?.let { front ->
-            // Only activities of this name, never the whole phone.
-            text(arrayOf(front.component.flattenToString()), until)?.let { parse(it, front.task) }
+            // Only this app, never the whole phone. Not by the name of the page: an app may start it under another name,
+            // and Android then looks for that one.
+            text(arrayOf(front.pkg), until)?.let { parse(it, front.task) }
                 ?.takeIf { ShellAssist.front(displayId, userId, requireOwnership) == front }
         }
     } catch (_: Exception) { null } catch (_: LinkageError) { null }

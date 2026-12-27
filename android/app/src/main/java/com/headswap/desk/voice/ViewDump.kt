@@ -5,10 +5,11 @@ package com.headswap.desk.voice
  * author gave to a view. It holds no text of the screen, and no hint or kind of input either.
  */
 internal object ViewDump {
-    /** The views of the uppermost activity of [task]. null if the text has none. */
+    /** The views of the activity of [task] that the driver uses. null if the text has none. */
     fun root(text: CharSequence, task: Int): FieldFinder.Node? {
         var here = false
-        var activities = 0
+        // null: this activity has not said yet whether it is in front. Others of the same app may lie below it.
+        var resumed: Boolean? = false
         var base = -1
         val path = ArrayList<View?>()
         var root: View? = null
@@ -30,8 +31,9 @@ internal object ViewDump {
             when {
                 header != null -> here = header.groupValues[1].toIntOrNull() == task
                 !here -> Unit
-                line.startsWith("  ACTIVITY ") -> if (++activities > 1) break
-                activities == 1 && line.endsWith("View Hierarchy:") -> base = start
+                line.startsWith("  ACTIVITY ") -> resumed = null
+                resumed == null && line.startsWith("mResumed=", start.coerceAtLeast(0)) -> resumed = line.startsWith("mResumed=true", start)
+                resumed == true && line.endsWith("View Hierarchy:") -> base = start
             }
         }
         return root

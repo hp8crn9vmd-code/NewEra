@@ -8,14 +8,24 @@ class ViewDumpTest {
     private fun page(vararg views: String, decor: String = "DecorView@5f8c1a2[Main]") = """
         |TASK 10201:com.other id=8 userId=0
         |  ACTIVITY com.other/.Main 1a2b3c pid=50
+        |    Local Activity 1122 State:
+        |      mResumed=true mStopped=false mFinished=false
         |    View Hierarchy:
         |      $decor
         |        android.widget.EditText{1 VFED..CL. ........ 0,0-900,60 #7f0a0001 app:id/search_bar}
         |
         |TASK 10203:com.example id=12 userId=0 displayId=7(type=VIRTUAL)
-        |  ACTIVITY com.example/.Main 4d5e6f pid=60 userId=0 uid=10203
+        |  ACTIVITY com.example/.Behind 778899 pid=60
+        |    Local Activity 3344 State:
+        |      mResumed=false mStopped=true mFinished=false
+        |    View Hierarchy:
+        |      $decor
+        |        android.widget.EditText{3 VFED..CL. ........ 0,0-900,60 #7f0a0002 app:id/message_input}
+        |    Local FragmentActivity 3344 State:
+        |      mCreated=true mResumed=true mStopped=false
+        |  ACTIVITY com.example/.OtherName 4d5e6f pid=60 userId=0 uid=10203
         |    Local Activity 7788 State:
-        |      mResumed=true mStopped=false
+        |      mResumed=true mStopped=false mFinished=false
         |    ViewRoot:
         |      mAdded=true
         |    View Hierarchy:
@@ -24,10 +34,6 @@ class ViewDumpTest {
         |${views.joinToString("\n") { "|          $it".substring(1) }}
         |    Looper (main, tid 2) {1}
         |      android.widget.EditText{9 VFED..CL. ........ 0,0-900,60 #7f0a0009 app:id/search_bar}
-        |  ACTIVITY com.example/.Behind 778899 pid=60
-        |    View Hierarchy:
-        |      $decor
-        |        android.widget.EditText{3 VFED..CL. ........ 0,0-900,60 #7f0a0002 app:id/message_input}
         |""".trimMargin()
 
     private fun find(text: String, task: Int = 12) = ViewDump.root(text, task)?.let { FieldFinder.find(it, 1000, 560) }

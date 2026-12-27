@@ -317,7 +317,7 @@ def instrument(name, seconds=100, **options):
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure.
     if name == "voice":
-        print("\n".join("    " + line[:1600] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
+        print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)
@@ -400,6 +400,9 @@ def probes(args, out):
     prepare()
     shell(f"appops set {PACKAGE} SYSTEM_ALERT_WINDOW allow", check=False)
     wait_for_network()
+    # The browser opens a page at once, without its welcome.
+    shell("echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line; "
+          "chmod 644 /data/local/tmp/chrome-command-line", check=False)
     # NewEra gets a shell, not root, and its helpers refuse anything else.
     adb("unroot", check=False)
     time.sleep(2)
