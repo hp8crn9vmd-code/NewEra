@@ -61,6 +61,12 @@ class ViewDumpTest {
             "android.widget.EditText{6 VF.D..CL. ........ 0,160-900,220 #7f0a0005 app:id/search_input}")))
     }
 
+    /** Chrome. What stands in it is not in the list, but its name tells that it takes a search. */
+    @Test fun theAddressBarOfABrowserIsASearch() {
+        assertEquals(listOf(ScreenField(Kind.SEARCH, 60, 10, 800, 70, focused = true)), find(page(
+            "org.chromium.chrome.browser.omnibox.UrlBarApi26{4 VFED..CL. .F....I. 60,10-800,70 #7f0a0003 app:id/url_bar}")))
+    }
+
     @Test fun aScrolledPageHasNoKnownPlaces() {
         fun list(bottom: Int) = page("android.widget.ScrollView{4 VFED.V... ........ 0,0-1000,560}",
             "  android.widget.LinearLayout{5 V.E...... ........ 0,0-1000,$bottom}",

@@ -16,14 +16,15 @@ internal object FieldWords {
             "yanitla yorum bericht reactie wiadomosc odpowiedz pesan"),
         Topic.SEND to words("send ارسال ارسل отправить senden absenden envoyer enviar invia inviare gonder verzenden wyslij kirim"),
         Topic.PASSWORD to words("password passwd passcode pin cvv otp سر пароль passwort kennwort contrasena senha parola sifre wachtwoord haslo"),
-        // Beside the search itself, and different from it.
+        // Beside the search itself, and different from it. Without "settings": Android's own say "Search settings" on their bar.
         Topic.NOT_A_SEARCH_BUTTON to words("voice mic microphone speech clear cancel close back history recent image images lens camera " +
-            "photo filter options settings delete remove results suggestion suggestions engine " +
+            "photo filter options delete remove results suggestion suggestions engine " +
             "صوت صوتي مسح الغاء اغلاق رجوع سجل صوره كاميرا فلتر حذف голосовой очистить закрыть"))
 
     /** Scripts without spaces between words, and expressions of more than one word. */
     private val parts: Map<Topic, List<String>> = mapOf(
-        Topic.SEARCH to listOf("搜索", "搜尋", "検索", "검색", "ค้นหา", "where to", "الي اين", "اين تريد", "search_", "_search", "ask maps"),
+        Topic.SEARCH to listOf("搜索", "搜尋", "検索", "검색", "ค้นหา", "where to", "الي اين", "اين تريد", "search_", "_search", "ask maps",
+            "url_bar", "address_bar", "location_bar"),
         Topic.MESSAGE to listOf("消息", "信息", "メッセージ", "메시지", "اكتب ردا", "text message", "write a ", "ask ", "اسال"),
         Topic.SEND to listOf("发送", "傳送", "送信", "전송", "보내기"),
         Topic.PASSWORD to listOf("密码", "パスワード", "비밀번호", "كلمه المرور", "كلمه السر", "رمز التحقق", "one-time"),

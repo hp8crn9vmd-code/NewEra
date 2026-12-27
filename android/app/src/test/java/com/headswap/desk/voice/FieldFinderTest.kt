@@ -65,6 +65,8 @@ class FieldFinderTest {
         fun kind(view: View) = picked(view)?.kind
         assertEquals(Kind.SEARCH_BUTTON, kind(View("ImageView", 10, 10, 60, 60, id = "menu_search", clickable = true)))
         assertEquals(Kind.SEARCH_BUTTON, kind(View("TextView", 10, 10, 600, 60, text = "Search here", clickable = true)))
+        assertEquals("The bar of Android's settings", Kind.SEARCH_BUTTON, kind(View("LinearLayout", 10, 10, 900, 60, id = "search_action_bar",
+            clickable = true, children = arrayOf(View("TextView", 60, 10, 500, 40, id = "search_bar_title", text = "Search Settings")))))
         assertEquals("The label of a tab", Kind.SEARCH_BUTTON, kind(View("LinearLayout", 10, 560, 200, 70, clickable = true,
             children = arrayOf(View("TextView", 40, 40, 100, 24, text = "بحث")))))
         for (other in listOf("Voice search", "Clear search", "Search history", "البحث الصوتي", "Research news", "Search by image"))
