@@ -33,7 +33,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 - **Resume where you left off.** Playback pauses when USB disconnects and can resume once video and audio are back.
 - **A size for each app.** Make one app larger or smaller on the car screen, without changing the others or the phone.
 - **Phone screen.** NewEra can turn the phone's panel off or cover every app with a black page while projecting. Double-tap to wake it.
-- **Help that finds the fault.** A quick check lists what is missing and leads straight to the fix.
+- **Help that finds the fault.** A quick check lists what is missing and leads straight to the fix. It also tells what went wrong on the last drive, if the connections show it.
 - **Signed release builds in CI.** The head-unit authentication key is injected at build time and never stored in the source.
 
 ## Screenshots
