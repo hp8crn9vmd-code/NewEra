@@ -2,18 +2,10 @@ package com.headswap.desk.qa
 
 import android.app.Activity
 import android.app.Instrumentation
-import android.app.Presentation
-import android.graphics.Color
-import android.graphics.PixelFormat
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplayConfig
-import android.media.ImageReader
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
-import android.view.Choreographer
-import android.view.View
 import com.headswap.desk.aa.AaTranscoder
 import com.headswap.desk.aa.TranscodeOutput
 import java.io.File
@@ -34,8 +26,6 @@ internal object PictureCostProbe {
             // Both ways run on the same machine one after the other. A head unit needs at least about 8 a second.
             check(relay.perSecond in 7.0..11.5) { "A still picture leaves the encoder ${relay.perSecond} times a second" }
             check(relay.ranks.isNotEmpty() && relay.ranks.values.all { it == Process.THREAD_PRIORITY_DISPLAY }) { "Ranks: ${relay.ranks}" }
-            if (Build.VERSION.SDK_INT >= 34) for (rate in listOf(0f, 60f, 30f))
-                report.putString("displayAsked${rate.toInt()}", "%.1f pictures/s".format(java.util.Locale.ROOT, moving(test, rate)))
         } catch (failure: Throwable) {
             report.putString("error", android.util.Log.getStackTraceString(failure))
         } finally {
@@ -89,45 +79,4 @@ internal object PictureCostProbe {
         val name = runCatching { File(task, "comm").readText().trim() }.getOrNull() ?: return@mapNotNull null
         if (name == "aa-gl-relay" || name == "aa-trans-enc") name to Process.getThreadPriority(task.name.toInt()) else null
     }.toMap()
-
-    /** Pictures a second of a display whose content changes all the time. */
-    private fun moving(test: Instrumentation, rate: Float): Double {
-        val count = AtomicInteger()
-        val images = ImageReader.newInstance(320, 192, PixelFormat.RGBA_8888, 3)
-        val worker = android.os.HandlerThread("pictures").apply { start() }
-        images.setOnImageAvailableListener({ it.acquireLatestImage()?.close(); count.incrementAndGet() }, android.os.Handler(worker.looper))
-        val config = VirtualDisplayConfig.Builder("HeadSwap rate probe", 320, 192, 160).setSurface(images.surface)
-            .setFlags(DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION)
-            .apply { if (rate > 0) setRequestedRefreshRate(rate) }.build()
-        val display = checkNotNull(test.targetContext.getSystemService(DisplayManager::class.java).createVirtualDisplay(config))
-        var presentation: Presentation? = null
-        val running = java.util.concurrent.atomic.AtomicBoolean(true)
-        try {
-            test.runOnMainSync {
-                presentation = Presentation(test.targetContext, display.display).also { shown ->
-                    val view = View(shown.context)
-                    shown.setContentView(view)
-                    shown.show()
-                    var step = 0
-                    Choreographer.getInstance().postFrameCallback(object : Choreographer.FrameCallback {
-                        override fun doFrame(now: Long) {
-                            if (!running.get()) return
-                            view.setBackgroundColor(Color.rgb(step++ and 255, 90, 90))
-                            Choreographer.getInstance().postFrameCallback(this)
-                        }
-                    })
-                }
-            }
-            SystemClock.sleep(1_000)
-            val from = count.get()
-            SystemClock.sleep(3_000)
-            return (count.get() - from) / 3.0
-        } finally {
-            running.set(false)
-            test.runOnMainSync { presentation?.dismiss() }
-            display.release()
-            images.close()
-            worker.quitSafely()
-        }
-    }
 }

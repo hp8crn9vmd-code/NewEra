@@ -22,9 +22,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * AA H.264 -> MediaCodec decoder (output to a Surface) -> input Surface of an AVC Baseline encoder -> CarLife. Zero
- * copy through the Surface. The encoder lives from start() to stop() (the whole CarLife session) and itself repeats the
+ * copy through the Surface. The encoder lives from start() to stop() (the whole CarLife session) and repeats the
  * last frame every 100 ms on a static picture (KEY_REPEAT_PREVIOUS_FRAME_AFTER, like Baidu MD:
- * core/screen/video/Recorder.java:1364), so the HU is never left without frames. The decoder is created lazily on the
+ * core/screen/video/Recorder.java:1364), so the HU is never left without frames. For the desktop [GlRelay] does that alone. The decoder is created lazily on the
  * first AA IDR and recreated on a new SPS or resetDecoder(). feedFrame/feedConfig/resetDecoder do not block the calling
  * thread (the AA thread under the bridge monitor): they put into [FeedQueue], and createDecoder, dequeueInputBuffer and
  * queueInputBuffer run on the aa-trans-feed thread. The queue holds [FeedQueue.DEFAULT_MAX_FRAMES] frames (~0.5 s at 30

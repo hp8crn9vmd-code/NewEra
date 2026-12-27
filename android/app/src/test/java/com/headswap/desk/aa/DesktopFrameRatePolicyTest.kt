@@ -44,6 +44,13 @@ class DesktopFrameRatePolicyTest {
         for (now in 3_100L..60_000L step 100) policy.update(now, 0.0, 30, pictureAgeMs = 2_000L / policy.current + 60)
         assertEquals(30, policy.current)
     }
+    @Test fun anEncoderThatAlwaysHoldsFourPicturesDoesNotStayAtTheLowestRate() {
+        val policy = DesktopFrameRatePolicy().apply { reset(30) }
+        for (now in 0L..9_000L step 100) policy.update(now, 500.0, 30, pictureAgeMs = 4_000L / policy.current)
+        assertEquals(10, policy.current)
+        for (now in 9_100L..90_000L step 100) policy.update(now, 0.0, 30, pictureAgeMs = 4_000L / policy.current)
+        assertEquals(30, policy.current)
+    }
     @Test fun overflowReducesProducerRateAndResetForgetsPreviousTransport() {
         val policy = DesktopFrameRatePolicy().apply { reset(30) }
         assertEquals(24, policy.update(0, 0.0, 30, true))

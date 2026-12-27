@@ -27,9 +27,10 @@ internal class DesktopFrameRatePolicy {
         val limit = maximum.coerceIn(1, 60)
         if (current > limit) return change(limit, nowMs)
         if (!backlogMs.isFinite() || backlogMs < 0) return null
-        // Up to two periods are the wait for the next turn at this rate, not work.
-        val slowMs = pictureAgeMs - 2_000 / current
-        if (overflow || backlogMs >= 150 || slowMs >= 150) {
+        // A part of the age is the wait for the next turn at this rate, and an encoder may always hold a few pictures: both
+        // grow as the rate falls. So the age counts only while fewer pictures can help, and does not hold a low rate down.
+        val behind = current > SLOW_ENOUGH && pictureAgeMs - 2_000 / current >= 150
+        if (overflow || backlogMs >= 150 || behind) {
             clearSince = null
             val since = congestedSince ?: nowMs.also { congestedSince = it }
             if ((overflow || nowMs - since >= 500) && (lastChange == null || nowMs - lastChange!! >= 1000)) {
@@ -42,7 +43,7 @@ internal class DesktopFrameRatePolicy {
             }
         } else {
             congestedSince = null
-            if (backlogMs <= 50 && slowMs <= 100) {
+            if (backlogMs <= 50 && pictureAgeMs - 4_000 / current <= 100) {
                 val since = clearSince ?: nowMs.also { clearSince = it }
                 if (nowMs - since >= calm && (lastChange == null || nowMs - lastChange!! >= calm)) {
                     val higher = minOf(limit, STEPS.firstOrNull { it > current } ?: limit)
@@ -66,6 +67,7 @@ internal class DesktopFrameRatePolicy {
 
     companion object {
         private val STEPS = intArrayOf(10, 15, 20, 24, 30, 45, 60)
+        private const val SLOW_ENOUGH = 15
         private const val CALM_MS = 8_000L
         private const val CALM_LONGEST_MS = 64_000L
         private const val TRIED_MS = 10_000L
