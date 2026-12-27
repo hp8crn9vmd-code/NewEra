@@ -93,6 +93,9 @@ interface CarTransport {
     /** Age of the video write currently in progress, or zero when no video is being written. */
     val videoWriteAgeMs: Long get() = 0L
 
+    /** How long the oldest picture waits by now, the one being written included. Measured, unlike bytes divided by the drain. */
+    val videoQueueAgeMs: Long get() = videoWriteAgeMs
+
     /** Video drain rate, bytes/s (0 = not measured yet). */
     val drainBytesPerSec: Double
 }

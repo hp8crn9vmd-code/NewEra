@@ -194,6 +194,7 @@ class BridgeService : Service() {
     private var wifiOffShown = false
     private val btHintTick = Runnable { checkBtHint() }
     private var wakeLock: PowerManager.WakeLock? = null
+    private val wifiAwake by lazy { com.headswap.desk.link.WifiAwake(this) }
     private val audioDiag = AudioDiag()
     /**
      * Branch A, diagnostics: listen on RFCOMM `carlife` while waiting for the car over Wi-Fi. Callbacks from the bt
@@ -1245,6 +1246,7 @@ class BridgeService : Service() {
         } }, { reason -> main.post { onSessionClosed(sref[0]!!, reason) } })
         sref[0] = s
         session = s
+        if (CarLifeState.wirelessSession) wifiAwake.hold()
         com.headswap.desk.dex.DesktopMusicPlayback.attach(applicationContext, this, s,
             desktopOutput,
             ready = { session === s && DexState.running && s.hasFreshDesktopVideo() },
@@ -1528,6 +1530,7 @@ class BridgeService : Service() {
         com.headswap.desk.dex.DesktopMusicPlayback.linkClosed(s)
         cancelDesktopRecovery()
         session = null
+        wifiAwake.release()
         CarLifeState.running = false
         DriveReserve.tripEnded(this)
         com.headswap.desk.diag.ConnectionLog(this).end((s as? CarLifeSession)?.record?.let { if (stopRequested) it.copy(lost = false) else it })
@@ -1656,6 +1659,7 @@ class BridgeService : Service() {
         main.removeCallbacks(wakeRenew)
         scheduler.shutdown()
         releaseWakeLock()
+        wifiAwake.release()
         super.onDestroy()
     }
 

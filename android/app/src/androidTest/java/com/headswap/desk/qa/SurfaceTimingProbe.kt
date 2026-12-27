@@ -56,8 +56,8 @@ internal object SurfaceTimingProbe {
                 override fun onNeedAaKeyFrame() = Unit
             }
             // A one-second input gate makes the pending-fresh-frame case observable even on
-            // a slow emulator. Automatic codec repeats are postponed; GL idle redraws stay active.
-            val codec = AaTranscoder(640, 480, 1, 500_000, target, tuning = "repeat=10000000",
+            // a slow emulator. GL idle redraws stay active.
+            val codec = AaTranscoder(640, 480, 1, 500_000, target,
                 srcWidth = 640, srcHeight = 480, directSurface = true)
             encoder = codec
             codec.start()

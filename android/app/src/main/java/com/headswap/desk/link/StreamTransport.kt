@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.headswap.desk.AppLog
 import com.headswap.desk.Ch
+import com.headswap.desk.rankLikeTheScreen
 import carlife.phone.protocol.FrameParser
 import carlife.phone.protocol.InnerAssembler
 import carlife.phone.protocol.Wire
@@ -85,6 +86,7 @@ class StreamTransport(
     override val queuedVideoBytes: Long get() = videoBytes.get()
     override val queuedVideoFrames: Int get() = videoFrames.get()
     override val videoWriteAgeMs: Long get() = videoWriteStartedMs.let { if (it < 0) 0L else (clock() - it).coerceAtLeast(0) }
+    override val videoQueueAgeMs: Long get() = maxOf(videoWriteAgeMs, pictures.peek()?.let { clock() - it.queuedAtMs } ?: 0L)
     override val drainBytesPerSec: Double get() = drain.bytesPerSec
     override fun queueSize(chan: Int): Int = queue.size + pictures.size
 
@@ -105,8 +107,8 @@ class StreamTransport(
     ) {
         lastRxMs = clock()
         onClosedCb = onClosed
-        writer = Thread({ writeLoop(onWritten, onClosed) }, "cl-writer").also { it.start() }
-        reader = Thread({ readLoop(sink, onClosed) }, "cl-reader").also { it.start() }
+        writer = Thread({ rankLikeTheScreen(); writeLoop(onWritten, onClosed) }, "cl-writer").also { it.start() }
+        reader = Thread({ rankLikeTheScreen(); readLoop(sink, onClosed) }, "cl-reader").also { it.start() }
         Thread({
             try {
                 while (!closed.get()) {
@@ -149,7 +151,7 @@ class StreamTransport(
             videoBytes.addAndGet(inner.size.toLong())
             videoFrames.incrementAndGet()
         }
-        AudioQueueAdmission.offer(if (chan == Ch.VIDEO) pictures else queue, QueuedTransportPacket(chan, inner, deadlineMs, frame, last), clock(),
+        AudioQueueAdmission.offer(if (chan == Ch.VIDEO) pictures else queue, QueuedTransportPacket(chan, inner, deadlineMs, frame, last, clock()), clock(),
             { audioExpired.addAndGet(it) }, { audioOverflow.addAndGet(it) })
         ready.release()
     }

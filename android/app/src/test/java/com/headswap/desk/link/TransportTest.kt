@@ -180,6 +180,7 @@ class TransportTest {
             assertEquals(2, transport.queuedVideoFrames)
             assertEquals((first.size + second.size).toLong(), transport.queuedVideoBytes)
             assertEquals(750L, transport.videoWriteAgeMs)
+            assertEquals(750L, transport.videoQueueAgeMs)
             assertEquals(1, transport.dropQueued(Ch.MEDIA) { true })
             assertEquals((first.size + second.size).toLong(), transport.queuedVideoBytes)
             release.countDown()
@@ -187,7 +188,22 @@ class TransportTest {
             assertEquals(0, transport.queuedVideoFrames)
             assertEquals(0L, transport.queuedVideoBytes)
             assertEquals(0L, transport.videoWriteAgeMs)
+            assertEquals(0L, transport.videoQueueAgeMs)
         } finally { release.countDown(); transport.close() }
+    }
+
+    @Test
+    fun aPictureBehindManyQuickWritesShowsItsRealWait() {
+        val now = java.util.concurrent.atomic.AtomicLong(1_000L)
+        val transport = StreamTransport(BlockingIn(), java.io.ByteArrayOutputStream(), TransportCaps.USB_AOA, "waiting", clock = { now.get() })
+        try {
+            // Nothing is written before start: no write in progress and no drain measured, only a picture that waits.
+            transport.send(Ch.VIDEO, Wire.dataInner(Msg.VIDEO_DATA, 1, ByteArray(100)))
+            now.set(1_300L)
+            transport.send(Ch.VIDEO, Wire.dataInner(Msg.VIDEO_DATA, 2, ByteArray(100)))
+            assertEquals(0L, transport.videoWriteAgeMs)
+            assertEquals(300L, transport.videoQueueAgeMs)
+        } finally { transport.close() }
     }
 
     @Test

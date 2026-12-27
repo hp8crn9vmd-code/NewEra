@@ -49,7 +49,7 @@ class GlRelay(
     private var gridNs = 0L
     private val gate = FrameGate(targetFps, limitHighFps)
     private val sourceClock = if (preserveSourceTimestamps) SurfaceFrameClock() else null
-    private val thread = HandlerThread("aa-gl-relay")
+    private val thread = HandlerThread("aa-gl-relay", android.os.Process.THREAD_PRIORITY_DISPLAY)
     private lateinit var handler: Handler
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT

@@ -91,6 +91,9 @@ interface VideoTranscoder {
      */
     fun setBitrate(bps: Int) {}
 
+    /** The oldest picture that left the encoder since the last call: from its drawing to the encoded data, ms (0 = none came). */
+    fun takePictureAgeMs(): Long = 0L
+
     /** Statistics line for the window since the previous call (decoder->encoder latency, fps, repeats). */
     fun statsLine(): String
 

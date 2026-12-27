@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.view.Surface
 import carlife.phone.video.AnnexB
 import com.headswap.desk.AppLog
+import com.headswap.desk.rankLikeTheScreen
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -109,6 +110,8 @@ class AaTranscoder(
     private val winDecLatUs = AtomicLong()
     private val winEncLatUs = AtomicLong()
     private val winEncLatN = AtomicLong()
+    private val oldestPictureUs = AtomicLong()
+    override fun takePictureAgeMs(): Long = oldestPictureUs.getAndSet(0) / 1000
     private var winStartMs = SystemClock.elapsedRealtime()
     val totalIn = AtomicLong()
     val totalDecoded = AtomicLong()
@@ -134,12 +137,13 @@ class AaTranscoder(
                 if (attempt > 0) c.reset()
                 // An encoder may refuse the quantiser, so only the first attempt asks for it.
                 c.configure(format(level, keyFrameQpMin.takeIf { attempt == 0 }), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                val still = if (directSurface) "relay repeats" else "repeat100ms"
                 encoderNote = when (level) {
-                    BAIDU_WITH_LEVEL -> "baidu: baseline+level256+VBR+repeat100ms"
-                    BAIDU_NO_LEVEL -> "baidu: baseline+VBR+repeat100ms, no level"
-                    0 -> "baseline+CBR+noB+repeat100ms+realtime"
-                    1 -> "baseline+CBR+noB+repeat100ms"
-                    else -> "minimal format+repeat100ms"
+                    BAIDU_WITH_LEVEL -> "baidu: baseline+level256+VBR+$still"
+                    BAIDU_NO_LEVEL -> "baidu: baseline+VBR+$still, no level"
+                    0 -> "baseline+CBR+noB+$still+realtime"
+                    1 -> "baseline+CBR+noB+$still"
+                    else -> "minimal format+$still"
                 }
                 configured = true
                 break
@@ -201,7 +205,7 @@ class AaTranscoder(
         }
         if (relay == null && !crop.isNone) log("transcoder: !!!!!! no crop is possible without the GL relay, the whole AA frame will be squeezed")
         running = true
-        encThread = Thread({ encodeLoop(c) }, "aa-trans-enc").also { it.start() }
+        encThread = Thread({ rankLikeTheScreen(); encodeLoop(c) }, "aa-trans-enc").also { it.start() }
         if (threaded) {
             queue.clear()
             feedThread = Thread({ feedLoop() }, "aa-trans-feed").also { it.start() }
@@ -273,8 +277,9 @@ class AaTranscoder(
             f.setInteger(MediaFormat.KEY_LATENCY, 0)
         // as in Baidu (Recorder.java:1364, MediaFormatUtils.java:48): on a static screen the frame is repeated every
         // 100 ms
-        val repeat = Regex("""repeat=(\d+)""").find(tuning)?.groupValues?.get(1)?.toLong() ?: REPEAT_AFTER_US
-        f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, repeat)
+        val repeat = Regex("""repeat=(\d+)""").find(tuning)?.groupValues?.get(1)?.toLong() ?: REPEAT_AFTER_US.takeIf { !directSurface }
+        // The relay of the desktop already repeats a still picture. With both, a still picture was encoded and sent twice (HSD).
+        repeat?.let { f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, it) }
         if (level == BAIDU_WITH_LEVEL || level == BAIDU_NO_LEVEL) {
             f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
             f.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
@@ -587,6 +592,7 @@ class AaTranscoder(
                             if (lat in 0..2_000_000_000L) {
                                 winEncLatUs.addAndGet(lat / 1000)
                                 winEncLatN.incrementAndGet()
+                                oldestPictureUs.accumulateAndGet(lat / 1000, ::maxOf)
                             }
                             winOut.incrementAndGet()
                             totalOut.incrementAndGet()

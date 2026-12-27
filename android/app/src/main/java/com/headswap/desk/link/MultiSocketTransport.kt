@@ -9,6 +9,7 @@ import carlife.phone.session.OutCmd
 import android.os.SystemClock
 import com.headswap.desk.AppLog
 import com.headswap.desk.Ch
+import com.headswap.desk.rankLikeTheScreen
 import carlife.phone.protocol.InnerAssembler
 import com.headswap.desk.Msg
 import carlife.phone.protocol.Wire
@@ -377,6 +378,7 @@ class MultiSocketTransport internal constructor(
     override val queuedVideoBytes: Long get() = videoBytes.get()
     override val queuedVideoFrames: Int get() = videoFrames.get()
     override val videoWriteAgeMs: Long get() = videoWriteStartedMs.let { if (it < 0) 0L else (clock() - it).coerceAtLeast(0) }
+    override val videoQueueAgeMs: Long get() = maxOf(videoWriteAgeMs, queues[Ch.VIDEO]?.peek()?.let { clock() - it.queuedAtMs } ?: 0L)
     override val drainBytesPerSec: Double get() = drain.bytesPerSec
     override fun queueSize(chan: Int): Int = queues[chan]?.size ?: 0
 
@@ -420,7 +422,7 @@ class MultiSocketTransport internal constructor(
             videoBytes.addAndGet(inner.size.toLong())
             videoFrames.incrementAndGet()
         }
-        AudioQueueAdmission.offer(q, QueuedTransportPacket(chan, inner, deadlineMs, frame, last), clock(),
+        AudioQueueAdmission.offer(q, QueuedTransportPacket(chan, inner, deadlineMs, frame, last, clock()), clock(),
             { audioExpired.addAndGet(it) }, { audioOverflow.addAndGet(it) })
     }
 
@@ -453,6 +455,7 @@ class MultiSocketTransport internal constructor(
     }
 
     private fun readLoop(chan: Int, s: Socket, sink: (Int, ByteArray) -> Unit) {
+        if (chan == Ch.TOUCH) rankLikeTheScreen()
         try {
             val din = DataInputStream(BufferedInputStream(s.getInputStream(), READ_BUF))
             while (!closed.get()) {
@@ -494,6 +497,7 @@ class MultiSocketTransport internal constructor(
     }
 
     private fun writeLoop(chan: Int, s: Socket, onWritten: (Int, ByteArray) -> Unit) {
+        if (chan == Ch.VIDEO || chan == Ch.TOUCH) rankLikeTheScreen()
         val q = queues.getValue(chan)
         val video = chan == Ch.VIDEO
         try {

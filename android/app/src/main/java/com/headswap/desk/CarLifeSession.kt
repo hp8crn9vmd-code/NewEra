@@ -1119,16 +1119,17 @@ class CarLifeSession(
             val rate = transport.drainBytesPerSec
             val qf = transport.queuedVideoFrames
             if (qf > maxQueueFrames) maxQueueFrames = qf
-            val real = maxOf(transport.videoWriteAgeMs, VideoQueueLimit.backlogMs(transport.queuedVideoBytes, rate))
+            val real = maxOf(transport.videoQueueAgeMs, VideoQueueLimit.backlogMs(transport.queuedVideoBytes, rate))
             val sinceOverflow = lastOverflowMs.let { if (it == NEVER_MS) -1L else now - it }
             applyHuCeilings()
             val old = bitratePolicy.current
             val backlog = VideoQueueLimit.policyBacklogMs(real, sinceOverflow)
             if (cfg.desktopVideo != null && encodingSurface) {
-                desktopFrameRate.update(now, backlog, thermalThrottle.capFps(targetFps), sinceOverflow in 0..200)
+                val age = bridge.takePictureAgeMs()
+                desktopFrameRate.update(now, backlog, thermalThrottle.capFps(targetFps), sinceOverflow in 0..200, age)
                     ?.let { fps ->
                         applyEncoderFps()
-                        AppLog.i("DESKTOP VIDEO: dynamic fps=$fps max=$targetFps backlog=${backlog.toInt()}ms", false)
+                        AppLog.i("DESKTOP VIDEO: dynamic fps=$fps max=$targetFps backlog=${backlog.toInt()}ms encoder=${age}ms", false)
                     }
             }
             val bps = bitratePolicy.update(now, backlog, rate) ?: return
@@ -1761,7 +1762,7 @@ class CarLifeSession(
             CarLifeState.status = "head unit is silent, no bytes received"
         }
         if (now - lastStatsAt >= 5000 && (vFrames > 0 || vBeats > 0)) {
-            if (cfg.desktopVideo != null) AppLog.i("DESKTOP AV: videoWriteMs=${transport.videoWriteAgeMs} " +
+            if (cfg.desktopVideo != null) AppLog.i("DESKTOP AV: videoWriteMs=${transport.videoWriteAgeMs} videoWaitMs=${transport.videoQueueAgeMs} " +
                 "videoPendingBytes=${transport.queuedVideoBytes} expiredAudio=${transport.audioExpiredPackets} " +
                 "overflowAudio=${transport.audioOverflowPackets} ${desktopAv.diagnostics()}", false)
             AppLog.i("video: sent frames=$vFrames (key=$vKeys) bytes=$vBytes heartbeat=$vBeats dropped=$vDropped queue=${transport.queueSize(Ch.VIDEO)} (+${vFrames - lastStatsFrames} in ${(now - lastStatsAt) / 1000}s)")

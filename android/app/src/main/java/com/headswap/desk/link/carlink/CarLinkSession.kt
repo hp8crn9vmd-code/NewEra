@@ -113,7 +113,7 @@ internal class CarLinkSession(
     private var headroom = Float.NaN
     private var headroomAt = t0 - HEADROOM_MS
 
-    private val writer = Thread(::writeLoop, "carlink-writer").also { it.isDaemon = true }
+    private val writer = Thread({ com.headswap.desk.rankLikeTheScreen(); writeLoop() }, "carlink-writer").also { it.isDaemon = true }
 
     override val outputConnected: Boolean get() = !closed.get() && port?.active == true
     override val acceptsAudio: Boolean get() = !audioFailed && port?.audio.let { it != null && it != Audio.NONE }
@@ -409,7 +409,7 @@ internal class CarLinkSession(
             val now = SystemClock.elapsedRealtime()
             val sinceOverflow = queue.lastOverflowMs?.let { now - it } ?: -1L
             val backlog = VideoQueueLimit.policyBacklogMs(queue.backlogMs(), sinceOverflow)
-            val fps = frameRate.update(now, backlog, throttle.capFps(target.fps), sinceOverflow in 0..200)
+            val fps = frameRate.update(now, backlog, throttle.capFps(target.fps), sinceOverflow in 0..200, bridge.takePictureAgeMs())
             val bitrate = bitratePolicy.update(now, backlog, queue.drainBytesPerSec)
             if (fps == null && bitrate == null) return
             applyVideo()
