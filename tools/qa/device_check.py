@@ -486,13 +486,26 @@ def activation(args, out):
         return None
 
     def allow_what_android_asks():
-        for _ in range(3):
+        gone = 0
+        for _ in range(8):
             if not re.search("permission", front(), re.I):
-                return
+                # Android may take its question back and bring it again. A person would answer the second one.
+                gone += 1
+                if gone == 3:
+                    return
+                time.sleep(1)
+                continue
+            gone = 0
             if not screen.tap(r"^(Allow|ALLOW)$", wait=15):
                 print(f"    nothing to allow: {front()}, {[node[0] for node in screen.nodes()]}")
-                return
+                continue
             time.sleep(1.5)
+
+    def what_android_did():
+        """Who closed a question or a page: only Android's own log knows."""
+        text = shell("logcat -d -v time NewEra:I ActivityTaskManager:I GrantPermissionsActivity:V PermissionController:V ActivityManager:I Activity:W *:S", check=False)
+        lines = [line for line in text.splitlines() if re.search(r"ermission|com\.newera|NewEra|died|Killing", line)]
+        print("what Android did:\n" + "\n".join("    " + line[:240] for line in lines[-60:]))
 
     print("the system:", *(f"{name}={shell('getprop ' + name)}" for name in ("ro.build.type", "ro.adb.secure", "service.adb.tcp.port", "persist.adb.tcp.port")))
     shell("settings put global verifier_verify_adb_installs 0", check=False)
@@ -510,14 +523,17 @@ def activation(args, out):
     time.sleep(2)
     screen.show("activation")
     screen.tap(r"^(Activate|Turn on Developer options)$")
-    time.sleep(2)
-    step("NewEra asks for its notifications first", re.search("permission", front(), re.I))
+    asked = until(lambda: re.search("permission", front(), re.I), 10)
+    step("NewEra asks for its notifications first", asked is not None, f"after {asked} s")
     allow_what_android_asks()
     if any(node[0] == "Automatic restoration" for node in screen.nodes()):
         screen.show("before-android-pages")  # Android 17
         screen.tap(r"^Allow and continue$")
         time.sleep(1)
     screen.show("developer-options-are-off")
+    granted = "android.permission.POST_NOTIFICATIONS: granted=true" in shell(f"dumpsys package {PACKAGE}", check=False)
+    if not step("The answer about notifications counts", granted):
+        what_android_did()
     screen.tap(r"^Open About phone$")
     time.sleep(3)
     (out / "about-phone.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
@@ -528,6 +544,7 @@ def activation(args, out):
     screen.show("after-seven-taps")
     shell("input text 1234; input keyevent KEYCODE_ENTER")
     if not step("About phone opened at the build number", until(lambda: shell("settings get global development_settings_enabled") == "1", 10)):
+        what_android_did()
         return 1
     # From here on nobody touches the phone until the page with the switch is open.
     took = until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()) and "ettings" in front(), 30)
