@@ -83,6 +83,7 @@ open class DexSetupActivity : Activity() {
     private val settingsTrip by lazy { SettingsTrip(this, ::activationFacts) { renderAccessControls(); beginPhoneActivation() } }
     /** Asked once per visit; after a refusal the code can be typed in the app. */
     private var notificationsAsked = false
+    private var notificationsAskedAgain = false
     private val grantSheet by lazy { GrantSheet(this, ui) { refreshGrants(); renderAccessControls() } }
     private lateinit var voiceRow: DesktopSetupViews.Row
     /** Read when the page is entered and after a change: Android has to be asked for each of them. */
@@ -287,6 +288,7 @@ open class DexSetupActivity : Activity() {
         const val EXTRA_RETURN_TO_SETUP = "com.headswap.desk.RETURN_TO_SETUP"
         private const val REQUEST_NETWORK = 2
         private const val REQUEST_PAIRING_NOTIFICATIONS = 21
+        private const val ASK_AGAIN_MS = 700L
         private const val REQUEST_PHONE_CALLS = 22
         private const val REQUEST_MICROPHONE = 23
         private const val REQUEST_SHIZUKU = 1005
@@ -2764,6 +2766,13 @@ open class DexSetupActivity : Activity() {
         if (requestCode == REQUEST_PAIRING_NOTIFICATIONS) {
             val action = pairingPermissionAction
             pairingPermissionAction = null
+            if (PermissionAnswer.interrupted(grantResults) && action != null && !notificationsAskedAgain) {
+                AppLog.i("NOTIFICATIONS: Android did not ask, asking again", false)
+                notificationsAskedAgain = true
+                notificationsAsked = false
+                main.postDelayed({ if (visible && pairingPermissionAction == null) askForNotifications(action) }, ASK_AGAIN_MS)
+                return
+            }
             action?.invoke()
             return
         }
