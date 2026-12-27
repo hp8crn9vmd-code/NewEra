@@ -113,14 +113,6 @@ public final class Prefs {
     public int splitRatio() {
         return Math.max(250, Math.min(750, prefs.getInt("split_ratio", 500)));
     }
-    /** The hint for closing an app appears with the first two apps ever opened. */
-    public boolean closeHint() {
-        int shown = prefs.getInt("close_hint", 0);
-        if (shown >= 2) return false;
-        prefs.edit().putInt("close_hint", shown + 1).apply();
-        return true;
-    }
-
     public void setSplitRatio(int ratio) { prefs.edit().putInt("split_ratio", Math.max(250, Math.min(750, ratio))).apply(); }
 
     public com.newera.launcher.core.SavedPairs savedPairs() {

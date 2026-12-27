@@ -80,7 +80,7 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 | Which cards appear, their order, their width, four layouts and Android widgets had to be arranged | Holding an app in the list puts it on Home. Nothing else to arrange |
 | The dock was a second place for favorite apps | The bar shows the apps that are open. One tap goes from one to another |
 | Two buttons, Home and Apps, one of them always without use | One button that changes: the apps on Home, Home everywhere else |
-| An app could be left, but not closed | Holding Back closes it. A small cross at the arrow tells so |
+| An app could be left, but not closed | A red cross at the other end of the bar, only while an app is open |
 | A page of settings and a music column on the car screen | Removed. The settings are on the phone |
 | Apps in the dock were missing from the Apps page | The page shows every app |
 | A tap on the page with all apps did nothing, and on its first opening icons could stand in the wrong place | The list receives the tap, and counts its columns before it draws. Tests touch every place through the window |
@@ -100,7 +100,7 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 | Weakness | Change |
 |---|---|
 | Suggested apps in the dock repeated apps of the page beside it | They appear only while an app is open, where they save a step |
-| An app could be left, but not closed | Holding Back closes it, as in the launcher |
+| An app could be left, but not closed | A red cross above the other buttons, only while an app is open, as in the launcher |
 | Gradients and blue tones of its own | The flat surfaces, colors, font and symbols of the launcher. The menu of the dock is a sheet that the knob can operate |
 
 ## Where a rule was not followed to the letter

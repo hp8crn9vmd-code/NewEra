@@ -8,11 +8,12 @@ The catalog shares NewEra Launcher’s black backdrop, smoked-glass tiles and cy
 
 ## Order of the dock
 
-Three groups from below, where the hand rests, with a fine line between them:
+Groups from below, where the hand rests, with a fine line between them:
 
-1. **Where to go: Home and Back.** Back goes one step back in the open app, and from the app page to the app that was left open. **Held down in an app, it closes the app**, which a small red cross at the arrow tells.
+1. **Where to go: Home and Back.** Back goes one step back in the open app, and from the app page to the app that was left open.
 2. **What to say: the microphone.** See [Voice search](NEWERA_LAUNCHER.md#voice-search).
-3. **Apps: the phone,** then the music and the dock. The phone is there only while no phone app stands in the dock or in the grid.
+3. **The phone,** and the music while something plays. The phone is there only while no phone app stands in the dock or in the grid.
+4. **Close,** in red, only while an app is open: the farthest from Home and Back, with more room before it. Above it are the apps of the dock.
 
 No button moves: without Back, Home takes both places.
 
@@ -21,8 +22,8 @@ Considered and rejected:
 | Order | Why not |
 |---|---|
 | Home, microphone, close, Back | The one button that ends something stands between two that are used all the time |
-| Home, microphone, phone, Back, close | Home and Back belong together, but three places lie between them; five buttons leave less room for apps |
-| A close button at the far end | One more place in the bar for something rare. A single tap on a bad road could end the navigation |
+| Home, microphone, phone, Back, close | Home and Back belong together, but two places lie between them, and Close is right beside Back |
+| Back that closes the app when held | Back is pressed all the time. Two meanings on one button confuse, and a finger that rests too long would end the navigation |
 
 ## Findings and decisions
 
@@ -52,7 +53,7 @@ What the review was measured against:
 | Free places in the dock were empty | While an app is open, up to three suggested apps below a thin line: the last one used, then those usually opened at this time of day. An app that stays keeps its place |
 | Pausing music meant leaving the map | A music button in the dock with the album cover: one tap pauses or plays. It appears only while a player is active and there is room |
 | Nothing showed which app is open, or whether a tap was received | A bar marks the open app, or Home on the app page. The tapped app stays lit while it opens |
-| An app could be left, but not closed (changed after 0.0.44) | Holding Back, or **Close app** in the menu of its dock icon, closes the app in front, like swiping it away from the recent apps of the phone, and shows the app page. The other open apps stay open. If Android does not close it, a line says so |
+| An app could be left, but not closed (changed after 0.0.44) | A red cross in the dock closes the app in front, like swiping it away from the recent apps of the phone, and shows the app page. The other open apps stay open. If Android does not close it, a line says so |
 | An app that did not come left a black window without a word (changed after 0.0.45) | The app page stays with “Opening …” until the app is there. If the first way of starting it fails, NewEra tries a second one, and only then says so. The rules are the same as in NewEra Launcher, see [Opening apps](NEWERA_LAUNCHER.md#opening-apps) |
 | Back stood dimmed on the app page, where it has nothing to do | Back is there only while it has something to do: in an app, and on the app page while an app was left open |
 | Errors and "Opening" moved the page or covered the map's instructions at the top | One message at the bottom, over the page |

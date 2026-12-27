@@ -66,7 +66,6 @@ import com.newera.launcher.apps.EnglishLabels
 import com.newera.launcher.core.AppSearch
 import com.newera.launcher.core.Palette
 import com.newera.launcher.ui.CatalogBar
-import com.newera.launcher.ui.DockBar
 import com.newera.launcher.ui.IconLight
 import com.newera.launcher.ui.ProjectionGlass
 import com.newera.launcher.ui.Sheet
@@ -151,7 +150,10 @@ class AndroidDesktopActivity : Activity() {
     private lateinit var voiceButton: DesktopDockIcon
     private lateinit var voiceLine: View
     private lateinit var phoneLine: View
+    private lateinit var closeLine: View
+    private lateinit var dockLine: View
     private lateinit var backButton: DesktopDockIcon
+    private lateinit var closeButton: DesktopDockIcon
     private lateinit var homeButton: DesktopDockIcon
     private val knobFocus = DesktopKnobFocus()
     private data class KnobTarget(val item: DesktopKnobFocus.Item, val select: () -> Unit, val click: () -> Unit)
@@ -437,9 +439,9 @@ class AndroidDesktopActivity : Activity() {
     private fun railGeometry(): InterfaceDesign.Rail {
         val w = if (::layout.isInitialized && layout.width > 0) layout.width - layout.paddingLeft - layout.paddingRight
             else resources.displayMetrics.widthPixels
-        // An app needs Home, Back, the microphone and Phone, and one place for another app.
+        // An app needs Home, Back, the microphone, Phone and Close, and one place for another app.
         return InterfaceDesign.carRail(w.coerceAtLeast(1), railAvailableHeight().coerceAtLeast(1),
-            dp(InterfaceDesign.CAR_TARGET_DP).coerceAtLeast(1), slots = 5, clock = dp(RAIL_CLOCK_DP))
+            dp(InterfaceDesign.CAR_TARGET_DP).coerceAtLeast(1), slots = 6, clock = dp(RAIL_CLOCK_DP))
     }
 
     private fun railAvailableHeight(): Int {
@@ -454,13 +456,13 @@ class AndroidDesktopActivity : Activity() {
         if (!::homeButton.isInitialized || !::rail.isInitialized) return
         val geometry = railGeometry()
         val railHeight = railAvailableHeight()
-        railClock.visibility = if (DesktopLayoutPolicy.railClock(railHeight - geometry.itemHeight, geometry.itemHeight, dp(RAIL_CLOCK_DP)))
+        railClock.visibility = if (DesktopLayoutPolicy.railClock(railHeight - 2 * geometry.itemHeight, geometry.itemHeight, dp(RAIL_CLOCK_DP)))
             View.VISIBLE else View.GONE
         updateMusic()
         if (appliedRail == geometry) return
         appliedRail = geometry
         sidebar.layoutParams = LinearLayout.LayoutParams(geometry.width, -1)
-        for (button in listOf(musicButton, phoneButton, voiceButton, backButton, homeButton)) {
+        for (button in listOf(closeButton, musicButton, phoneButton, voiceButton, backButton, homeButton)) {
             button.layoutParams = LinearLayout.LayoutParams(-1, geometry.itemHeight)
             val inset = if (button === voiceButton) voiceInset(geometry) else dockInset(geometry, app = button === musicButton)
             button.setPadding(inset, inset, inset, inset)
@@ -574,10 +576,11 @@ class AndroidDesktopActivity : Activity() {
     }
 
     /**
-     * Three groups from below, with a fine line between them: where to go (Home and Back), what to say (the microphone),
-     * and the apps, of which the phone is the first. Back goes one step back in the open app, and on the app page to the
-     * app that was left open; held down in an app, it closes it. Without Back, Home takes both places, so that no other
-     * button ever moves. The phone has a button only while nothing else on the screen leads to it.
+     * Groups from below, with a fine line between them: where to go (Home and Back), what to say (the microphone), the
+     * phone and the music, and as the last, away from Home and Back, the cross that closes the open app. It is there only
+     * with one. Back goes one step back in the open app, and on the app page to the app that was left open. Without Back,
+     * Home takes both places, so that no other button ever moves. The phone has a button only while nothing else on the
+     * screen leads to it.
      */
     private fun placeControls() {
         val appPage = !::menu.isInitialized || menu.visibility == View.VISIBLE
@@ -587,10 +590,9 @@ class AndroidDesktopActivity : Activity() {
         show(catalogVoice, dashboard && !catalogHeader.isSearching)
         show(voiceLine, voiceButton.visibility == View.VISIBLE)
         show(backButton, !appPage || leftApp() != null)
-        val closes = !appPage && pane.showsApp
-        backButton.contentDescription = if (closes) "Back; hold to close the app" else "Back"
-        if (closes != (backButton.foreground != null))
-            backButton.foreground = if (closes) DockBar.CloseMark(this, 30f) else null
+        show(closeButton, !appPage && pane.showsApp)
+        show(closeLine, closeButton.visibility == View.VISIBLE)
+        show(dockLine, closeButton.visibility == View.VISIBLE)
         val home = railGeometry().itemHeight * if (backButton.visibility == View.VISIBLE) 1 else 2
         if (homeButton.layoutParams.height != home) homeButton.layoutParams = LinearLayout.LayoutParams(-1, home)
         phoneButton.visibility = if ((if (appPage) entries else pinnedEntries).any { roles[it.packageName] == DesktopAppCatalog.Role.PHONE })
@@ -693,15 +695,22 @@ class AndroidDesktopActivity : Activity() {
         }
         sidebar.addView(railClock, LinearLayout.LayoutParams(-1, dp(RAIL_CLOCK_DP)))
         sidebar.addView(rail, LinearLayout.LayoutParams(-1, 0, 1f))
+        fun line(room: Int = 0) = Ui.separator(this, projectionColors, false).also {
+            sidebar.addView(it, LinearLayout.LayoutParams(dp(40), dp(1).coerceAtLeast(1) + 2 * room).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            if (room > 0) it.background = android.graphics.drawable.InsetDrawable(it.background, 0, room, 0, room)
+        }
+        dockLine = line()
+        // The only button that ends something: in a color of its own, with room to its neighbor.
+        closeButton = navButton("Close app", com.newera.launcher.R.drawable.nl_close) { if (ownsDisplay()) closeOpenApp() }
+        closeButton.imageTintList = android.content.res.ColorStateList.valueOf(InterfaceDesign.DANGER)
+        sidebar.addView(closeButton, LinearLayout.LayoutParams(-1, buttonHeight))
+        closeLine = line(dp(4))
         musicButton = navButton("Play music", com.newera.launcher.R.drawable.nl_play) { toggleMusic() }.apply {
             imageTintList = null
             dockInset(geometry, app = true).let { setPadding(it, it, it, it) }
             visibility = View.GONE
         }
         sidebar.addView(musicButton, LinearLayout.LayoutParams(-1, buttonHeight))
-        fun line() = Ui.separator(this, projectionColors, false).also {
-            sidebar.addView(it, LinearLayout.LayoutParams(dp(40), dp(1).coerceAtLeast(1)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        }
         phoneButton = navButton("Phone calls", com.newera.launcher.R.drawable.nl_phone) { carPhone.open() }
         sidebar.addView(phoneButton, LinearLayout.LayoutParams(-1, buttonHeight))
         phoneLine = line()
@@ -709,13 +718,8 @@ class AndroidDesktopActivity : Activity() {
         sidebar.addView(voiceButton, LinearLayout.LayoutParams(-1, buttonHeight))
         voiceLine = line()
         backButton = navButton("Back", com.newera.launcher.R.drawable.nl_back) { goBack() }
-        backButton.setOnLongClickListener {
-            val closes = ownsDisplay() && menu.visibility != View.VISIBLE && pane.showsApp
-            if (closes) closeOpenApp()
-            closes
-        }
         sidebar.addView(backButton, LinearLayout.LayoutParams(-1, buttonHeight))
-        for (view in listOf(phoneLine, voiceButton, voiceLine, backButton)) view.visibility = View.GONE
+        for (view in listOf(phoneLine, voiceButton, voiceLine, backButton, dockLine, closeButton, closeLine)) view.visibility = View.GONE
         homeButton = navButton("Home", com.newera.launcher.R.drawable.nl_home) {
             if (ownsDisplay()) {
                 // A second Home tap on the catalog scrolls to its beginning.
@@ -778,8 +782,6 @@ class AndroidDesktopActivity : Activity() {
             openingBehind = false
             refreshDock()
             if (dashboard) layoutDashboard() else targetGuidance.show(true)
-            if (!dashboard && pane.showsApp && com.headswap.desk.dex.DexPrefs(this).closeHint())
-                showFeedback("Hold Back to close the app", projectionColors.text(), 4_000)
         }, onHome = {
             clearLaunchFeedback()
             autoOpenPanel = false
@@ -1116,7 +1118,7 @@ class AndroidDesktopActivity : Activity() {
         val track = nowPlaying
         val height = railAvailableHeight()
         val buttonHeight = railGeometry().itemHeight
-        val shown = track != null && DesktopLayoutPolicy.railMusic(height - buttonHeight, buttonHeight, dp(RAIL_CLOCK_DP))
+        val shown = track != null && DesktopLayoutPolicy.railMusic(height - 2 * buttonHeight, buttonHeight, dp(RAIL_CLOCK_DP))
         musicButton.visibility = if (shown) View.VISIBLE else View.GONE
         if (!shown) return
         if (musicButton.symbol == null || shownCover != track.artwork) {
@@ -1221,9 +1223,6 @@ class AndroidDesktopActivity : Activity() {
         pinMenu?.dismiss()
         fun position() = pinnedEntries.indexOfFirst { it.key == entry.key }
         val choices = buildList {
-            // For the knob, which cannot hold Back.
-            if (entry.key == openKey && !dashboard && menu.visibility != View.VISIBLE)
-                add(PinChoice("Close app", com.newera.launcher.R.drawable.nl_close) { closeOpenApp() })
             val index = position()
             if (index < 0) add(PinChoice("Add to dock", R.drawable.desktop_pin) {
                 usage.allow(entry.key)
@@ -1558,6 +1557,7 @@ class AndroidDesktopActivity : Activity() {
         button("reload", catalogRetry)
         rows(grid, gridEntries, "app:", grid.numColumns.coerceAtLeast(1))
         rows(rail, dockEntries, "rail:", 1)
+        button("close", closeButton)
         button("music", musicButton)
         button("phone", phoneButton)
         button("voice", voiceButton)
@@ -1584,7 +1584,7 @@ class AndroidDesktopActivity : Activity() {
         paintKnob(catalogVoice, "search"); paintKnob(catalogHeader.clearAction(), "clear")
         paintKnob(voiceButton, "voice")
         paintKnob(panelButton, "panel"); paintKnob(catalogRetry, "reload")
-        paintKnob(phoneButton, "phone")
+        paintKnob(phoneButton, "phone"); paintKnob(closeButton, "close")
         paintKnob(musicButton, "music"); paintKnob(backButton, "back"); paintKnob(homeButton, "home")
     }
 

@@ -67,7 +67,7 @@ Unlock the phone, open **Baidu CarLife** or **CarLink** on the head unit and con
 
 On **Android Desktop**, the dock is on the left. To add an app, press and hold it in the grid, drag it onto the dock and release. You can also hold it, release it in place and choose **Add to dock**. To remove it, hold it in the dock and choose **Remove from dock**. The app itself stays on the phone and returns to the grid. While an app is open, free places in the dock show up to three suggested apps. Your choices are kept when USB disconnects and when NewEra restarts.
 
-**Back** goes one step back in the open app. **Hold Back to close the app.** **Home** shows all apps and leaves the app open; Back then returns to it. [NewEra Launcher](docs/NEWERA_LAUNCHER.md) has the same buttons in a bar at the bottom, with the open apps after them. To put an app on its Home page, hold it in the app list and choose **Add to Home**.
+**Back** goes one step back in the open app. The **red cross** closes the app. **Home** shows all apps and leaves the app open; Back then returns to it. [NewEra Launcher](docs/NEWERA_LAUNCHER.md) has the same buttons in a bar at the bottom, with the open apps after them. To put an app on its Home page, hold it in the app list and choose **Add to Home**.
 
 The **microphone** writes what you say into the open app: into its search, or into the message box of a conversation, which you then send yourself. Allow it on the phone under **Settings → Sound → Voice search**. See [Voice search](docs/NEWERA_LAUNCHER.md#voice-search).
 

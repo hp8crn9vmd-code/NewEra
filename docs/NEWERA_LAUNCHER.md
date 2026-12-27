@@ -7,27 +7,28 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 ## What it shows
 
 - **Home:** up to six cards, one app on each. The map is at the top left with the phone below it, where a driver on the left reaches them first. Only cards with an app are shown, and they share the whole page: three apps get three large cards. A small dot marks an app that is open.
-- **Bar:** where to go (Home, Back), what to say (the microphone), and the apps (the phone, then the open apps that the page does not show). The clock is at the end where there is room. This is the only clock.
+- **Bar:** where to go (Home, Back), what to say (the microphone), and the apps (the phone, then the open apps that the page does not show). At the other end stand the cross that closes the open app, and the clock where there is room. This is the only clock.
 - **Apps:** every app NewEra can open, on whole rows that fill the page.
 
 Nothing opens by itself when the car connects. The driver sees Home.
 
 **The button at the start changes.** On Home it shows a grid and leads to the apps. Everywhere else it shows a house and leads to Home. Held down, it leads to the apps from anywhere, also from an open app.
 
-**Few buttons that know where they are.** Over an open app there are four: Home, Back, the microphone and the phone.
+**Few buttons that know where they are.**
 
 | Button | On Home | On the page with the apps | In an app |
 |---|---|---|---|
 | First button | Opens the apps | Goes Home | Goes Home, the app stays open |
-| Back | Returns to the app that was left open | The same; ends a search first | One step back in the app. **Held down, it closes the app** |
+| Back | Returns to the app that was left open | The same; ends a search first | One step back in the app |
 | Microphone | Opens an app by its name | The same; held down, the keyboard for the search | Writes into the app's search or conversation. “Open …” changes to another app |
 | Phone | Only without a phone card | Calls | Calls |
+| Red cross | Not there | Not there | Closes the app |
 
-A fine line stands between the three groups. No button moves: where there is nothing to go back to, the first button takes the place of Back too.
+A fine line stands between the groups. No button moves: where there is nothing to go back to, the first button takes the place of Back too.
 
-**Closing an app.** A small red cross at Back tells that holding it closes the app; a line says so for the first two apps. A bump in the road cannot close the map by mistake, as it could with a button of its own. Closing is what happens when you swipe an app away from the recent apps of the phone: its page ends and it leaves the bar, but its messages and calls still arrive. The other open apps stay open.
+**Closing an app** has a button of its own, only while an app is open. It is red and stands at the other end of the bar, so that a finger that looks for Back or Home cannot end the map. It closes the app and goes Home. Closing is what happens when you swipe an app away from the recent apps of the phone: its page ends and it leaves the bar, but its messages and calls still arrive. The other open apps stay open.
 
-![An open app: Home, Back, microphone, phone and the open apps](ui/launcher-app.png)
+![An open app: Home, Back, microphone, phone, the open apps, and the cross at the other end](ui/launcher-app.png)
 
 **The open apps stay in the bar** in the order in which they were opened, and the one in front is marked. Open the phone, then another app, then all apps: a tap on the phone in the bar goes back to it, normally at the page where it was left. The bar holds eight apps; the one not used for the longest time makes room. Hold an icon to take it off the bar without closing the app. A new connection to the car starts with an empty bar.
 
@@ -91,7 +92,7 @@ A tap opens the app on the car screen, without a question. An app that is open o
 
 When the open app ends by itself, for example with Back on its first page, the launcher is in front again and the app leaves the bar (`CAP_APP_STATUS` of the desktop panel SDK). The host tells only that the app area is empty, not which app is in it. So if Back on the first page of one app uncovers another, the mark stays with the app opened last until the next tap.
 
-Holding Back uses `CAP_CLOSE_APP`. NewEra ends the task in front on the launcher's own display, together with other tasks of the same app there, with Android's `removeTask`. It never touches the screen of the phone, another display or another user, and it closes nothing if it cannot read every open task (`AppClosePolicy`). The launcher hears the name of the app only if it opened that app itself. If Android refuses, the app stays in the bar and a line says that it could not be closed.
+The cross uses `CAP_CLOSE_APP`. NewEra ends the task in front on the launcher's own display, together with other tasks of the same app there, with Android's `removeTask`. It never touches the screen of the phone, another display or another user, and it closes nothing if it cannot read every open task (`AppClosePolicy`). The launcher hears the name of the app only if it opened that app itself. If Android refuses, the app stays in the bar and a line says that it could not be closed.
 
 ## Size on the car screen
 

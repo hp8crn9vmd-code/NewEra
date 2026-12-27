@@ -6,7 +6,7 @@ import java.util.EnumSet;
 public final class DockPresentation {
     private DockPresentation() {}
 
-    /** CLOSE is what Back does when it is held. SEARCH types the name of an app. The bar shows it only without a microphone. */
+    /** SEARCH types the name of an app. The bar shows it only without a microphone. */
     public enum Control { CLOSE, SEARCH, BACK, SPLIT, MORE }
 
     /**

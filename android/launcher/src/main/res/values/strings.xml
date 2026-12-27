@@ -21,8 +21,7 @@
     <string name="nl_dock_placement_confirmed">Dock placement confirmed</string>
     <string name="nl_dock_placement_fallback">Dock placement not confirmed. Returning to the classic bottom layout.</string>
     <string name="nl_dock_back">Back</string>
-    <string name="nl_dock_back_close">Back; hold to close the app</string>
-    <string name="nl_dock_close_hint">Hold Back to close the app</string>
+    <string name="nl_dock_close">Close app</string>
     <string name="nl_dock_this_app">The app</string>
     <string name="nl_dock_not_closed">%1$s could not be closed</string>
     <string name="nl_dock_apps">Apps</string>

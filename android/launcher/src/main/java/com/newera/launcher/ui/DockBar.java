@@ -28,16 +28,17 @@ import java.util.EnumSet;
 import java.util.List;
 
 /**
- * The bar that never leaves the screen, in three groups with a fine line between them.
+ * The bar that never leaves the screen, in groups with a fine line between them.
  * <ol>
  * <li>Where to go. The first button leads from Home to all apps, and from everywhere else to Home; its picture is the
  * place it leads to. Back beside it goes one step back in the open app, and from a page of the launcher to the app that
- * the driver has left open. Held down, it closes the open app, which the small cross on it tells. Where nothing is to go
- * back to, the first button takes both places, so that no other button ever moves.
+ * the driver has left open. Where nothing is to go back to, the first button takes both places, so that no other
+ * button ever moves.
  * <li>What to say: the microphone.
  * <li>Apps: the phone, then the open apps that the page itself does not show.
+ * <li>At the other end, away from all that is used often: the cross that closes the open app. It is there only with one.
  * </ol>
- * The only clock of the launcher is at the end.
+ * The only clock of the launcher is the last.
  */
 public final class DockBar extends LinearLayout {
     public interface Actions {
@@ -66,9 +67,9 @@ public final class DockBar extends LinearLayout {
     private static final int CELL_DP = 72, GLYPH_DP = 28, APP_DP = 46, VOICE_DP = 48,
             LINE_DP = 13, LINE_LENGTH_DP = 34;
 
-    public final ImageButton start, back, voice;
+    public final ImageButton start, back, voice, close;
     private final ImageButton search, split, more, phone;
-    /** Before the microphone and before the apps. */
+    /** Before the microphone, before the apps, and on both sides of the cross. */
     private View[] lines = {};
     private final LinearLayout openApps, clock;
     private final HorizontalScrollView horizontalScroll;
@@ -81,7 +82,7 @@ public final class DockBar extends LinearLayout {
     private int notificationCount;
     private List<AppEntry> shown = List.of();
     private ComponentName frontApp;
-    private boolean onHome = true, closes;
+    private boolean onHome = true;
     private long changed = -CHANGE_MS;
 
     public DockBar(Context context, IconCache icons, Actions actions) {
@@ -107,7 +108,9 @@ public final class DockBar extends LinearLayout {
         phone = control(R.drawable.nl_phone, R.string.nl_phone, v -> actions.phone());
         search = control(R.drawable.nl_search, R.string.nl_apps_search, v -> actions.searchApps());
         back = control(R.drawable.nl_back, R.string.nl_dock_back, v -> actions.back());
-        back.setOnLongClickListener(v -> { if (closes) actions.closeApp(); return closes; });
+        close = control(R.drawable.nl_close, R.string.nl_dock_close, v -> actions.closeApp());
+        // The only button that ends something has a color of its own.
+        close.setImageTintList(android.content.res.ColorStateList.valueOf(com.newera.launcher.core.Palette.DANGER));
         split = control(R.drawable.nl_split, R.string.nl_dock_split, v -> actions.toggleSplit());
         split.setOnLongClickListener(v -> { actions.configureSplit(); return true; });
         more = control(R.drawable.nl_more, R.string.nl_dock_more, this::openMenu);
@@ -140,7 +143,7 @@ public final class DockBar extends LinearLayout {
         setPadding(vertical ? 0 : pad, vertical ? pad : 0, vertical ? 0 : pad, vertical ? pad : 0);
         openApps.setOrientation(vertical ? VERTICAL : HORIZONTAL);
         for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).setLayoutParams(cell());
-        lines = new View[]{line(), line()};
+        lines = new View[]{line(), line(), line(), line()};
         addView(start, cell());
         addView(back, cell());
         addView(lines[0]);
@@ -157,6 +160,9 @@ public final class DockBar extends LinearLayout {
             addView(horizontalScroll, new LayoutParams(0, -1, 1));
         }
         for (View view : new View[]{split, more}) addView(view, cell());
+        addView(lines[2]);
+        addView(close, cell());
+        addView(lines[3]);
         // A column at the side is too narrow for the time beside its icons.
         if (!vertical) addView(clock, new LayoutParams(-2, -1));
     }
@@ -176,6 +182,8 @@ public final class DockBar extends LinearLayout {
         if (lines.length == 0) return;
         Ui.visible(lines[0], voice.getVisibility() == VISIBLE || search.getVisibility() == VISIBLE);
         Ui.visible(lines[1], phone.getVisibility() == VISIBLE || !shown.isEmpty());
+        Ui.visible(lines[2], close.getVisibility() == VISIBLE);
+        Ui.visible(lines[3], close.getVisibility() == VISIBLE && !vertical);
         if (vertical) start.getLayoutParams().height = Ui.dp(getContext(), CELL_DP) * (back.getVisibility() == VISIBLE ? 1 : 2);
     }
 
@@ -189,7 +197,7 @@ public final class DockBar extends LinearLayout {
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         if (!vertical) {
-            View[] fixedControls = {start, back, voice, search, phone, split, more};
+            View[] fixedControls = {start, back, voice, search, phone, split, more, close};
             int visible = 0;
             for (View control : fixedControls) if (control.getVisibility() != GONE || control == back) visible++;
             int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
@@ -291,11 +299,7 @@ public final class DockBar extends LinearLayout {
     }
 
     public void show(EnumSet<Control> controls) {
-        closes = controls.contains(Control.CLOSE);
-        String label = getContext().getString(closes ? R.string.nl_dock_back_close : R.string.nl_dock_back);
-        back.setContentDescription(label);
-        back.setTooltipText(closes ? null : label); // A tooltip would take the long press.
-        back.setForeground(closes ? new CloseMark(getContext(), GLYPH_DP) : null);
+        Ui.visible(close, controls.contains(Control.CLOSE));
         Ui.visible(search, controls.contains(Control.SEARCH) && voice.getVisibility() != VISIBLE);
         Ui.visible(back, controls.contains(Control.BACK));
         Ui.visible(split, controls.contains(Control.SPLIT));
@@ -378,30 +382,6 @@ public final class DockBar extends LinearLayout {
         more.setContentDescription(getContext().getString(R.string.nl_dock_more)
                 + (normalized > 0 ? ", " + normalized + " " + getContext().getString(R.string.nl_dock_notifications) : ""));
         return true;
-    }
-
-    /** A small cross at the arrow of Back: held down, it closes the app. */
-    public static final class CloseMark extends Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float reach, arm;
-        /** @param glyphDp the size of the arrow in the middle of the button */
-        public CloseMark(Context context, float glyphDp) {
-            float density = context.getResources().getDisplayMetrics().density;
-            paint.setColor(com.newera.launcher.core.Palette.DANGER);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(Math.max(1.5f, 1.8f * density));
-            reach = glyphDp * .56f * density;
-            arm = 3.6f * density;
-        }
-        @Override public void draw(Canvas canvas) {
-            float x = getBounds().exactCenterX() + reach, y = getBounds().exactCenterY() - reach;
-            canvas.drawLine(x - arm, y - arm, x + arm, y + arm, paint);
-            canvas.drawLine(x + arm, y - arm, x - arm, y + arm, paint);
-        }
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
-        @Override @SuppressWarnings("deprecation") public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /** A short line on the glass, below the icon of the app in front. */

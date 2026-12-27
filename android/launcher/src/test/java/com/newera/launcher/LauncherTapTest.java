@@ -406,16 +406,20 @@ public class LauncherTapTest {
         assertStart("Home");
     }
 
-    /** One button for two steps: a tap goes back in the app, holding ends the app. */
-    @Test public void holdingBackClosesTheAppOnTheScreen() {
+    /** Back only goes back, however long it is held. The app ends with its own button, away from the others. */
+    @Test public void theCrossClosesTheAppAndBackDoesNot() {
         assertFalse("Nothing to go back to yet", back().isShown());
+        assertFalse("Nothing to close on Home", cross().isShown());
         assertOpens("Phone", tile("Phone"));
         assertOpens("Chrome", tile("Chrome"));
         touch(back(), 80, 0);
-        assertEquals("A tap closes nothing", 0, host.closings);
         touch(back(), 900, 0);
+        assertEquals(0, host.closings);
+        assertTrue("Every other button lies on one side of the cross", cross().getLeft() - back().getRight() > 2 * back().getWidth());
+        touch(cross(), 80, 0);
         assertEquals(1, host.closings);
         assertFalse("Home again", cards().isEmpty());
+        assertFalse(cross().isShown());
         assertEquals("Only the closed app is gone", List.of("Phone"), bar());
         assertStart("Apps");
     }
@@ -442,8 +446,6 @@ public class LauncherTapTest {
         touch(start(), 80, 0);
         assertOpens("Chrome", back());
         touch(start(), 80, 0);
-        touch(back(), 900, 0);
-        assertEquals("From Home nothing is closed that the driver does not see", 0, host.closings);
         launcher.onBackPressed();
         settle();
         assertStart("Apps");
@@ -456,8 +458,7 @@ public class LauncherTapTest {
         assertEquals(List.of("Phone"), bar());
         launcher.apps();
         settle();
-        touch(back(), 900, 0);
-        assertEquals("The list covers nothing that could be closed", 0, host.closings);
+        assertFalse("The list covers nothing that could be closed", cross().isShown());
     }
 
     /** Back on the first page of an app can uncover the one opened before it. */
@@ -465,26 +466,25 @@ public class LauncherTapTest {
         assertOpens("Phone", tile("Phone"));
         assertOpens("Chrome", tile("Chrome"));
         host.inFront = component("Phone").getPackageName();
-        touch(back(), 900, 0);
+        touch(cross(), 80, 0);
         assertEquals(List.of("Chrome"), bar());
     }
 
     @Test public void anAppThatCouldNotBeClosedStaysInTheBar() {
         assertOpens("Phone", tile("Phone"));
         host.inFront = null;
-        touch(back(), 900, 0);
+        touch(cross(), 80, 0);
         assertEquals(List.of("Phone"), bar());
         assertTrue(find(launcher.getWindow().getDecorView(), android.widget.TextView.class).stream()
                 .anyMatch(view -> view.isShown() && "Phone could not be closed".contentEquals(view.getText())));
     }
 
-    @Test public void aHostThatCannotCloseAppsIsNotAsked() {
+    @Test public void aHostThatCannotCloseAppsGetsNoCross() {
         host.more = 0;
         controller.newIntent(intent());
         settle();
         assertOpens("Phone", tile("Phone"));
-        touch(back(), 900, 0);
-        assertEquals(0, host.closings);
+        assertFalse(cross().isShown());
     }
 
     @Test public void theBarHasNoOtherButtonOnHome() {
@@ -494,6 +494,7 @@ public class LauncherTapTest {
 
     private void assertStart(String description) { assertEquals(description, String.valueOf(start().getContentDescription())); }
     private View start() { return shown(DockBar.class).get(0).start; }
+    private View cross() { return shown(DockBar.class).get(0).close; }
     private View back() { return shown(DockBar.class).get(0).back; }
 
     private List<String> bar() { return openApps().stream().map(view -> String.valueOf(view.getContentDescription())).toList(); }

@@ -1464,7 +1464,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             hideStatus();
             showPage(page);
             layoutChanged();
-            if (host.canCloseApp() && prefs.closeHint()) toast(getString(R.string.nl_dock_close_hint));
         });
     }
 
