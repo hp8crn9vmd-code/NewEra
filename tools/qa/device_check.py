@@ -362,8 +362,12 @@ def pairing(screen):
         shell("input swipe 500 1700 500 700 400")
         time.sleep(1)
     screen.show("developer-options")
-    screen.tap(r"^Wireless debugging$", wait=5)
-    time.sleep(2)
+    for _ in range(3):
+        # A list that is still moving takes a tap as "stop", and the page stays closed.
+        screen.tap(r"^Wireless debugging$", wait=5)
+        time.sleep(2)
+        if not any(node[0] == "USB debugging" for node in screen.nodes()):
+            break
     address = re.compile(r"[\d.]+:(\d+)")
     connect = next((match.group(1) for match in (address.fullmatch(node[0]) for node in screen.nodes()) if match), None)
     if not screen.tap(r"^Pair device with pairing code$", wait=15):

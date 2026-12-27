@@ -141,6 +141,44 @@ object CarNetPolicy {
         CarNetEvent.AUTO_OFF, CarNetEvent.STOP, CarNetEvent.USB_WINS, CarNetEvent.DESTROY -> true
         CarNetEvent.SESSION_START, CarNetEvent.SESSION_END -> false
     }
+
+    /**
+     * The pause before asking again after "no such network": 5, 10, then 20 s; null = do not ask again. Android refuses
+     * within milliseconds, without searching, while the head unit has not started its access point yet (HeadSwap ADR
+     * 0079). Only for a network that has already worked ([carNetProven]): for a new one the refusal can be the user's
+     * own "no" in the system dialog, and asking again would show that dialog every 20 s.
+     */
+    fun retryMs(reason: String, carNetProven: Boolean, fails: Int): Long? =
+        if (reason != NO_NETWORK || !carNetProven) null else RETRY_MS[fails.coerceIn(0, RETRY_MS.lastIndex)]
+
+    /** An IPv4 address `a.b.c.d` as a number; null = not an address. */
+    fun ipv4(text: String?): Int? {
+        val parts = text.orEmpty().split('.')
+        if (parts.size != 4) return null
+        var value = 0
+        for (part in parts) {
+            val n = part.toIntOrNull() ?: return null
+            if (n !in 0..255) return null
+            value = (value shl 8) or n
+        }
+        return value
+    }
+
+    /**
+     * Whether the address [local] is in the network where the head unit was the last time. A prefix shorter than /16 says
+     * nothing: the whole of 10.0.0.0/8 would pass for the car.
+     */
+    fun sameCarLan(local: Int, localPrefix: Int, remembered: Int, rememberedPrefix: Int): Boolean {
+        val prefix = minOf(localPrefix, rememberedPrefix)
+        if (prefix !in 16..32) return false
+        val shift = 32 - prefix
+        return (local ushr shift) == (remembered ushr shift)
+    }
+
+    /** The reason [CarNetwork] gives when Android does not find the network. */
+    const val NO_NETWORK = "no-network"
+    val LAN_PREFIXES = 16..30
+    private val RETRY_MS = longArrayOf(5_000L, 10_000L, 20_000L)
 }
 
 /** Pure logic of the "reconnect Bluetooth" hint: without android.*, checked by JVM tests. */

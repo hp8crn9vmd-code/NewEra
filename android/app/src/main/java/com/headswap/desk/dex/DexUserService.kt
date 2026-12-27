@@ -56,6 +56,9 @@ class DexUserService private constructor(private val context: Context, private v
     }
     private val observations = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue(2),
         java.util.concurrent.ThreadFactory { r -> Thread(r, "headswap-task-placement").apply { isDaemon = true } })
+    private val inputTurn = DesktopInputTurn(START_TIMEOUT_MS)
+    /** Keys whose press was lost: their release must not arrive alone. Binder threads. */
+    private val lostKeys = java.util.Collections.synchronizedSet(HashSet<Int>())
     private val generation = AtomicLong()
     private val currentCommand = AtomicReference<java.lang.Process?>()
     // Never return the service Binder to a companion; this token has no callable operations.
@@ -214,7 +217,12 @@ class DexUserService private constructor(private val context: Context, private v
         // CarLife NAVI is a vendor code, not an Android key event.
         if (keycode > 1000) return
         require(keycode > 0) { "Invalid key" }
-        serialized(if (keycode == KeyEvent.KEYCODE_HOME || keycode == KeyEvent.KEYCODE_APP_SWITCH) START_TIMEOUT_MS else INPUT_TIMEOUT_MS) {
+        val home = keycode == KeyEvent.KEYCODE_HOME || keycode == KeyEvent.KEYCODE_APP_SWITCH
+        val press = action == KeyEvent.ACTION_DOWN
+        if (lostKeys.remove(keycode) && !press) return
+        // A press may be lost. The release of a press that arrived may not: the app would see the key held down.
+        serialized(if (home || !press) START_TIMEOUT_MS else INPUT_TIMEOUT_MS,
+            late = if (home || !press) null else ({ lostKeys.add(keycode); Unit })) {
             val active = requireSession()
             if (DesktopModePolicy.consumesNavigationKey(active.desktopMode, keycode)) {
                 active.hardwareBack.reset()
@@ -232,7 +240,7 @@ class DexUserService private constructor(private val context: Context, private v
         xs: FloatArray, ys: FloatArray) {
         enforceClient()
         DesktopTouchState.validate(action, actionIndex, pointerIds, xs, ys)
-        serialized(INPUT_TIMEOUT_MS) {
+        serialized(INPUT_TIMEOUT_MS, late = ::releaseTouches) {
             val active = requireSession()
             if (action == MotionEvent.ACTION_DOWN) {
                 active.hardwareBack.reset()
@@ -251,7 +259,7 @@ class DexUserService private constructor(private val context: Context, private v
         pointerIds: IntArray, xs: FloatArray, ys: FloatArray) {
         enforceClient()
         DesktopTouchState.validate(action, actionIndex, pointerIds, xs, ys)
-        serialized(INPUT_TIMEOUT_MS) {
+        serialized(INPUT_TIMEOUT_MS, late = ::releaseTouches) {
             val (parent, child) = requireChild(childToken)
             if (action == MotionEvent.ACTION_DOWN) parent.hardwareBack.reset()
             child.touch.cancel()?.let { injectChildTouchEvent(child, it) }
@@ -261,6 +269,24 @@ class DexUserService private constructor(private val context: Context, private v
                 injectContacts(checkNotNull(child.display).display.displayId, child.downTime, event)
                 if (event.action == MotionEvent.ACTION_DOWN) parent.hardwareTarget = child.token
             }
+        }
+    }
+
+    /**
+     * A touch was lost while an app was opening. Its gesture is incomplete now: end what the windows have seen of it, as
+     * soon as the queue moves. A later MOVE or UP without its DOWN is ignored by [DesktopTouchState].
+     */
+    private fun releaseTouches() {
+        handler.post {
+            val active = session ?: return@post
+            runCatching {
+                active.contacts.cancel()?.let { injectContacts(checkNotNull(active.display).display.displayId, active.touchDownTime, it) }
+                for (child in active.children.values) {
+                    val id = child.display?.display?.takeIf { it.isValid }?.displayId ?: continue
+                    child.contacts.cancel()?.let { injectContacts(id, child.downTime, it) }
+                    child.touch.cancel()?.let { injectChildTouchEvent(child, it) }
+                }
+            }.onFailure { Log.w(TAG, "A lost touch could not be released", it) }
         }
     }
 
@@ -289,7 +315,7 @@ class DexUserService private constructor(private val context: Context, private v
 
     override fun resetHardwareInput() {
         enforceClient()
-        serialized(INPUT_TIMEOUT_MS) { requireSession().hardwareBack.reset() }
+        serialized(INPUT_TIMEOUT_MS, late = {}) { requireSession().hardwareBack.reset() }
     }
 
     override fun routeHostBack(parentDisplayId: Int, modal: Boolean): Boolean {
@@ -498,7 +524,7 @@ class DexUserService private constructor(private val context: Context, private v
 
     override fun injectChildTouch(childToken: IBinder, action: Int, x: Float, y: Float) {
         enforceClient()
-        serialized(INPUT_TIMEOUT_MS) {
+        serialized(INPUT_TIMEOUT_MS, late = ::releaseTouches) {
             val (parent, child) = requireChild(childToken)
             if (action == MotionEvent.ACTION_DOWN) parent.hardwareBack.reset()
             child.contacts.cancel()?.let { injectContacts(checkNotNull(child.display).display.displayId, child.downTime, it) }
@@ -512,7 +538,7 @@ class DexUserService private constructor(private val context: Context, private v
 
     override fun injectChildBack(childToken: IBinder) {
         enforceClient()
-        serialized(INPUT_TIMEOUT_MS) {
+        serialized(INPUT_TIMEOUT_MS, late = {}) {
             val (parent, child) = requireChild(childToken)
             sendChildBack(parent, child)
         }
@@ -521,7 +547,7 @@ class DexUserService private constructor(private val context: Context, private v
     override fun injectChildEdit(childToken: IBinder, key: Int) {
         enforceClient()
         val presses = ChildEditKeys.presses(key)
-        serialized(INPUT_TIMEOUT_MS) {
+        serialized(INPUT_TIMEOUT_MS, late = {}) {
             val (parent, child) = requireChild(childToken)
             val id = checkNotNull(child.display).display.displayId
             var down = 0L
@@ -879,8 +905,14 @@ class DexUserService private constructor(private val context: Context, private v
         serialized(STOP_TIMEOUT_MS, front = true, cancelOnTimeout = false) { releaseCurrent() }
     }
 
-    private fun <T> serialized(timeout: Long, front: Boolean = false, cancelOnTimeout: Boolean = true, block: () -> T): T {
-        val task = FutureTask(block)
+    /** [late] makes the call an input: one whose turn did not come in time is lost, and the desktop goes on. */
+    private fun <T> serialized(timeout: Long, front: Boolean = false, cancelOnTimeout: Boolean = true,
+        late: (() -> T)? = null, block: () -> T): T {
+        val ticket = inputTurn.Ticket()
+        val task = FutureTask {
+            check(ticket.begin()) { "Its time was over" }
+            block()
+        }
         check(if (front) handler.postAtFrontOfQueue(task) else handler.post(task)) { "UserService already ended" }
         try {
             return task.get(timeout, TimeUnit.MILLISECONDS)
@@ -893,6 +925,11 @@ class DexUserService private constructor(private val context: Context, private v
             throw IllegalStateException(cause.message ?: "DeX system display error", cause)
         } catch (e: Exception) {
             if (e !is TimeoutException && e !is InterruptedException) throw e
+            if (late != null && e is TimeoutException && ticket.giveUp(SystemClock.uptimeMillis())) {
+                task.cancel(false)
+                Log.w(TAG, "An input waited too long behind other work and was dropped")
+                return late()
+            }
             task.cancel(false)
             generation.incrementAndGet()
             currentCommand.get()?.destroyForcibly()

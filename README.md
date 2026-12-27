@@ -108,13 +108,13 @@ To sign a release locally, put `storeFile`, `storePassword`, `keyAlias` and `key
 
 Independent launchers appear in the list under **Settings → Car screen**. They run on the Android Desktop engine, while the parent display, system navigation, input and CarLife stay with NewEra. Authors build and sign their own APKs.
 
-[Developer guide](sdk/desktop-panel-v1/DEVELOPER-GUIDE.md) · [SDK reference](sdk/desktop-panel-v1/README.md) · [API boundaries](docs/DESKTOP-COMPONENT-API.md)
+[How NewEra works](docs/ARCHITECTURE.md) · [Developer guide](sdk/desktop-panel-v1/DEVELOPER-GUIDE.md) · [SDK reference](sdk/desktop-panel-v1/README.md) · [API boundaries](docs/DESKTOP-COMPONENT-API.md)
 
 ## Credits
 
 NewEra stands on the work of these projects and authors:
 
-- **[HeadSwap](https://github.com/YegorkaPomidorka/headswap)** by [YegorkaPomidorka](https://github.com/YegorkaPomidorka): the original USB transport and Baidu CarLife support.
+- **[HeadSwap](https://github.com/YegorkaPomidorka/headswap)** by [YegorkaPomidorka](https://github.com/YegorkaPomidorka): the original USB transport and Baidu CarLife support, and the rules for certain cars that its drivers' logs made possible ([Head units](docs/HEAD-UNITS.md)).
 - **[HeadSwap Desktop](https://github.com/SadykovIV/headswap_desk)** by [SadykovIV](https://github.com/SadykovIV): the Android desktop, the DriveDeck profile and CarLife output without Android Auto. NewEra is based on its 0.6.13 release.
 - **[DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates)** by [RotkivKiv](https://github.com/RotkivKiv): the car launcher, patched to run on a separate display.
 - **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)**: the CarLife protocol engine.

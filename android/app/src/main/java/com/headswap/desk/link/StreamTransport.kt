@@ -48,6 +48,9 @@ class StreamTransport(
     override val audioOverflowPackets: Long get() = audioOverflow.get()
     override val audioExpiredPackets: Long get() = audioExpired.get()
     @Volatile private var videoWriteStartedMs = -1L
+    /** When the write in progress began, on any channel; -1 = the writer is not inside a write. */
+    @Volatile private var writeStartedMs = -1L
+    private var onClosedCb: ((String) -> Unit)? = null
     private val drain = DrainMeter()
     private val assembler = InnerAssembler()
     /** The parser finds the next frame by itself; a message begun before the gap must not be completed with bytes after it. */
@@ -96,8 +99,35 @@ class StreamTransport(
         onClosed: (reason: String) -> Unit,
     ) {
         lastRxMs = clock()
+        onClosedCb = onClosed
         writer = Thread({ writeLoop(onWritten, onClosed) }, "cl-writer").also { it.start() }
         reader = Thread({ readLoop(sink, onClosed) }, "cl-reader").also { it.start() }
+        Thread({
+            try {
+                while (!closed.get()) {
+                    Thread.sleep(WRITE_WATCH_MS)
+                    checkWriteStall()
+                }
+            } catch (_: InterruptedException) {
+            }
+        }, "cl-write-watch").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * A head unit can stop reading without closing the cable: the write then hangs for minutes over a frozen picture that
+     * still says connected (HeadSwap ADR 0085, VW CNS3). A write older than [WRITE_STALL_MS] ends the session, so
+     * that it can start again. true = the session was ended.
+     */
+    internal fun checkWriteStall(): Boolean {
+        val since = writeStartedMs
+        val age = clock() - since
+        if (since < 0 || closed.get() || age < WRITE_STALL_MS) return false
+        AppLog.e("the write to the HU has been hanging for ${age / 1000} s: the HU does not read, closing the session")
+        // The sound goes back to the phone with the session: the same as a cable that was pulled out.
+        usbEndpointLost = caps.nativeDetach
+        onClosedCb?.invoke("$STALL_REASON: a write has been hanging for over ${WRITE_STALL_MS / 1000} s")
+        close()
+        return true
     }
 
     override fun send(chan: Int, inner: ByteArray) = enqueue(chan, inner, Long.MAX_VALUE)
@@ -180,9 +210,11 @@ class StreamTransport(
                 // the header in a separate write, the body after it in chunks <= 16384 (spec §1.4); Mobis CCNC - the
                 // body in one write, as Baidu
                 val t0 = System.nanoTime()
+                writeStartedMs = clock()
                 try {
                     endpointIo { writeMessage(o.chan, o.inner) }
                 } finally {
+                    writeStartedMs = -1L
                     if (video) {
                         videoWriteStartedMs = -1L
                         videoBytes.addAndGet(-o.inner.size.toLong())
@@ -226,6 +258,13 @@ class StreamTransport(
 
     companion object {
         private const val READS_LOGGED = 20
+        private const val WRITE_WATCH_MS = 1_000L
+
+        /** A healthy USB write takes milliseconds. The limit is HeadSwap's: a wide margin, not a measured value. */
+        const val WRITE_STALL_MS = 15_000L
+
+        /** The start of the close reason, by which the service knows that the cable is still there. */
+        const val STALL_REASON = "the head unit stopped reading"
 
         /** A USB accessory (AOA) or debug TCP opened as a ParcelFileDescriptor. */
         fun fromPfd(pfd: ParcelFileDescriptor, caps: TransportCaps, label: String) = StreamTransport(

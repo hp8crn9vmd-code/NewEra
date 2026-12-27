@@ -54,6 +54,13 @@ class AaTranscoder(
     private val directSurface: Boolean = false,
     /** Validate the requested ceiling even when thermal protection starts the encoder at a lower rate. */
     private val capabilityFps: Int = fps,
+    /** The finest quantiser of key frames, for a head unit with a limit on their size; null = the encoder decides. */
+    private val keyFrameQpMin: Int? = null,
+    /**
+     * Ask for the limited colour range. Only the range: with a forced BT.709 matrix too, strong colours flickered on the
+     * head unit that needs this (HeadSwap, h264-color-range-headunit.md).
+     */
+    private val limitedRange: Boolean = false,
 ) : VideoTranscoder {
     private var encoder: MediaCodec? = null
     private var surface: Surface? = null
@@ -118,11 +125,13 @@ class AaTranscoder(
         var configured = false
         var lastErr: Exception? = null
         // Baidu format: first with level 256, on refusal without it (with a log entry), then the usual ladder
-        val levels = if (baidu) listOf(BAIDU_WITH_LEVEL, BAIDU_NO_LEVEL, 0, 1, 2) else listOf(0, 1, 2)
+        val ladder = if (baidu) listOf(BAIDU_WITH_LEVEL, BAIDU_NO_LEVEL, 0, 1, 2) else listOf(0, 1, 2)
+        val levels = if (keyFrameQpMin == null) ladder else listOf(ladder.first()) + ladder
         for ((attempt, level) in levels.withIndex()) {
             try {
                 if (attempt > 0) c.reset()
-                c.configure(format(level), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                // An encoder may refuse the quantiser, so only the first attempt asks for it.
+                c.configure(format(level, keyFrameQpMin.takeIf { attempt == 0 }), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 encoderNote = when (level) {
                     BAIDU_WITH_LEVEL -> "baidu: baseline+level256+VBR+repeat100ms"
                     BAIDU_NO_LEVEL -> "baidu: baseline+VBR+repeat100ms, no level"
@@ -239,12 +248,14 @@ class AaTranscoder(
         }
     }
 
-    private fun format(level: Int): MediaFormat {
+    private fun format(level: Int, qpMin: Int? = null): MediaFormat {
         val f = MediaFormat.createVideoFormat(MIME, width, height)
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
         f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
         f.setInteger(MediaFormat.KEY_FRAME_RATE, fps)
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        if (limitedRange) f.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+        qpMin?.let { f.setInteger(MediaFormat.KEY_VIDEO_QP_I_MIN, it) }
         // Encoder lookahead is expressed in frames. Keep the existing capability fallback
         // (levels 1 and 2) for encoders that reject the optional zero-latency request.
         if (directSurface && (level == 0 || level == BAIDU_WITH_LEVEL || level == BAIDU_NO_LEVEL))

@@ -412,8 +412,20 @@ class AaBridgeCore(
         private set
     @Volatile var huHonda20772121 = false      // Honda Civic 11 (channel 20772121, h295): after the camera/menu the HU silently resets its decoder, passthrough waits for an IDR
         private set
-    @Volatile var huMazda20622111 = false      // Mazda Connect 2 from China (channel 20622111, h238/h359): VIDEO_DATA > ~16 KiB hangs the USB reads
+    /** Limits of this head unit's video (frame and message sizes, bitrate); null = none are known. */
+    @Volatile internal var huVideoLimits: HeadUnitVideoLimits? = null
         private set
+    @Volatile var huToyotaDesay = false        // Toyota Desay G6SA (RAV4, bZ4X, Venza): after a call it sends MUSIC=1 and expects play
+        private set
+    @Volatile var huHondaVezel = false         // Honda Vezel (channel 20832125): the same after its radio
+        private set
+    @Volatile var huSemidriveX9 = false        // Honda CR-V 6, SEMIDRIVE X9 (channel 21580005): the cluster takes a new cover only from a repeated MEDIA_INFO, and a full-range picture pulses
+        private set
+    /** Hyundai CN7: its own sign of a call over Bluetooth, and when that call ended. */
+    private var cn7Call = false
+    private var cn7CallEndedAt = NEVER
+    private val cn7CallTimer = AudioTimer()
+    private val cn7HeadersTimer = AudioTimer()
     @Volatile var huMobisNx4c = false          // Hyundai Tucson NX4 (Mobis CCNC, channel 20022188, h242): everything as in Baidu (AOA writes, keepalive, MIC, 20 fps encoder)
         private set
     @Volatile var musicRateProvider: () -> MusicRate = { MusicRate.DEFAULT }
@@ -647,7 +659,14 @@ class AaBridgeCore(
         huHyundaiCn7 = false                   // HU_INFO will arrive again in this session
         huPioneerRm56 = false                  // HU_INFO will arrive again in this session
         huHonda20772121 = false                // HU_INFO / STATISTIC_INFO will arrive again in this session
-        huMazda20622111 = false                // STATISTIC_INFO will arrive again in this session
+        huVideoLimits = null                   // STATISTIC_INFO will arrive again in this session
+        huToyotaDesay = false
+        huHondaVezel = false
+        huSemidriveX9 = false
+        cn7Call = false
+        cn7CallEndedAt = NEVER
+        cn7CallTimer.cancel()
+        cn7HeadersTimer.cancel()
         huMobisNx4c = false                    // HU_INFO / STATISTIC_INFO will arrive again in this session
         huVwCns3Calls = false
         huVwCns2Delphi = false                 // STATISTIC_INFO will arrive again in this session
@@ -762,7 +781,8 @@ class AaBridgeCore(
             requestMediaPause("HU MODULE_CONTROL MUSIC=0")
             return false
         }
-        if (HU_MUSIC_RESUME_ENABLED && status == 1 && huDesayG6S) {
+        if (status == 1 && huHyundaiCn7) endCn7Call("the HU returned to CarLife music")
+        if (HU_MUSIC_RESUME_ENABLED && status == 1 && (huDesayG6S || huToyotaDesay || huHondaVezel)) {
             val now = clockMs()
             val p = peer
             if (huPausedAa && resumeOnHuMusic && p != null) {
@@ -777,7 +797,49 @@ class AaBridgeCore(
             }
             if (now - lastHuResumeMs < HU_RESUME_ANSWER_MS) return true   // a burst of MUSIC=1 while AA spins up
         }
+        if (status == 1 && desktopInputEnabled && huPausedAa) {
+            // The driver chose CarLife music again. Without music metadata nothing else would ever tell that, and the
+            // sound of the desktop would stay away until the next connection.
+            huPausedAa = false
+            callPausedAa = false
+            resumeOnHuMusic = false
+            log("BRIDGE the HU returned to CarLife music (MUSIC=1): forwarding MEDIA again", true)
+        }
         return isMediaInited
+    }
+
+    /**
+     * BT_HFP_INDICATION, read on Hyundai CN7: 1 incoming, 2 outgoing, 3 talking, 4 ended. After a call this head unit
+     * goes back to CarLife music by itself. A MEDIA INIT before that leaves it on Bluetooth audio for good, without sound
+     * (HeadSwap ADR 0044), so music that plays again waits for the head unit's MUSIC=1, at most [CN7_CALL_HOLD_MS].
+     */
+    @Synchronized
+    fun onHuBtHfpIndication(state: Int?) {
+        if (!huHyundaiCn7) return
+        when {
+            state in 1..3 -> {
+                if (!cn7Call) log("BRIDGE CN7: a call (state $state), after it MEDIA waits for the HU", true)
+                cn7Call = true
+                cn7CallTimer.cancel()
+            }
+            state == 4 && cn7Call -> {
+                cn7Call = false
+                cn7CallEndedAt = clockMs()
+                log("BRIDGE CN7: the call ended, waiting for MUSIC=1", true)
+                cn7CallTimer.start(CN7_CALL_HOLD_MS) { endCn7Call("the HU did not answer") }
+            }
+        }
+    }
+
+    private val cn7CallHold: Boolean get() = cn7Call || cn7CallEndedAt != NEVER
+
+    private fun endCn7Call(why: String) {
+        if (!cn7CallHold) return
+        cn7Call = false
+        cn7CallEndedAt = NEVER
+        cn7CallTimer.cancel()
+        log("BRIDGE CN7: the call is over, $why", true)
+        if (meta.playing) releaseHuPause("music plays again after the call")
     }
 
     private fun sendPauseKey(p: AaPeer) {
@@ -801,7 +863,7 @@ class AaBridgeCore(
      * this is autoplay - keep the pause.
      */
     private fun releaseHuPause(why: String) {
-        if (!huPausedAa) return
+        if (!huPausedAa || cn7CallHold) return
         val now = clockMs()
         val p = peer
         if (BT_AUTOPLAY_GUARD_ENABLED && p != null && now - lastHfpConnectMs < BT_AUTOPLAY_WINDOW_MS &&
@@ -985,11 +1047,14 @@ class AaBridgeCore(
         if (channel == MOBIS_NX4C_CHANNEL) enableMobisNx4c()
         if (channel == DESAY_G6S_CHANNEL) huDesayG6S = true
         if (channel == HONDA_20772121_CHANNEL || channel == HONDA_20832125_CHANNEL) huHonda20772121 = true
-        if (channel == MAZDA_20622111_CHANNEL && !huMazda20622111) {
-            huMazda20622111 = true
-            log("BRIDGE Mazda 20622111 HU: cutting VIDEO_DATA into chunks ≤ $MAZDA_20622111_MAX_VIDEO_PACKET B, ceiling ${MAZDA_20622111_CEILING_BPS / 1000} kbit/s", true)
+        if (channel == HONDA_20832125_CHANNEL) huHondaVezel = true
+        if (channel in TOYOTA_DESAY_CHANNELS) huToyotaDesay = true
+        if (channel == SEMIDRIVE_X9_CHANNEL) huSemidriveX9 = true
+        if (huVideoLimits == null) huVideoLimits = HeadUnitVideoLimits.of(channel)?.also {
+            log("BRIDGE ${it.name} HU: video ceiling ${it.ceilingBps / 1000} kbit/s" +
+                (it.messageBytes?.let { max -> ", messages ≤ $max B" } ?: ""), true)
         }
-        if (channel == VW_20082120_CHANNEL || channel == VW_CNS3_20082122_CHANNEL || channel == VW_CNS3_20082134_CHANNEL ||
+        if (channel == VW_20082120_CHANNEL || channel == VW_CNS3_20082141_CHANNEL || channel == VW_CNS3_20082122_CHANNEL || channel == VW_CNS3_20082134_CHANNEL ||
             channel == VW_CNS2_20082114_CHANNEL || channel == SKODA_CNS3_21290002_CHANNEL) huVw20082120 = true
         if (channel == VW_CNS2_20082114_CHANNEL || channel == SKODA_CNS3_21290002_CHANNEL) huIdleVideoHeartbeat = true
         if (channel == VW_CNS2_20082114_CHANNEL && !huVwCns2Delphi) {
@@ -2963,7 +3028,8 @@ class AaBridgeCore(
             aaFrames++
         }
         val idr = AnnexB.isKeyFrame(data)
-        val repeatHeaders = link.repeatAvcParameterSets
+        // Hyundai CN7 stays black when headers keep coming: it gets them only when it asks (onCarlifeFrameRateChange).
+        val repeatHeaders = link.repeatAvcParameterSets && !huHyundaiCn7
         val includeHeaders = idr && (!outGotIdr || (repeatHeaders && headersOnNextIdr))
         val payload = if (!includeHeaders || (AnnexB.startsWithSps(data) && AnnexB.NAL_PPS in AnnexB.nalTypes(data))) data else {
             val cfg = encCsd
@@ -3008,7 +3074,7 @@ class AaBridgeCore(
                     if (valid) listener?.onFirstFrame(generation)
                 }
             }
-            if (huVw20082138 || huMobisNx4c) link.onEncodedKeyFrame(payload.size)
+            if (watchKeyFrameSize) link.onEncodedKeyFrame(payload.size)
             return
         }
         if (!link.sendVideoAt(payload, presentationUs)) {
@@ -3026,7 +3092,29 @@ class AaBridgeCore(
             // HUs resume only on a bare IDR.
             if (repeatHeaders) headersOnNextIdr = !includeHeaders
         }
-        if (idr && (huVw20082138 || huMobisNx4c)) link.onEncodedKeyFrame(payload.size)
+        if (idr && watchKeyFrameSize) link.onEncodedKeyFrame(payload.size)
+    }
+
+    private val watchKeyFrameSize: Boolean get() = huVw20082138 || huMobisNx4c || huVideoLimits?.largeKeyFrameBytes != null
+
+    /**
+     * FRAME_RATE_CHANGE from Hyundai CN7. After the reversing camera it resets its decoder and says so only with this
+     * message, never with START; a key frame without SPS/PPS leaves the screen green for up to 22 s (HeadSwap ADR 0059).
+     * The next key frame carries them, and once more in case the first one was lost in the queue.
+     */
+    @Synchronized
+    fun onCarlifeFrameRateChange() {
+        if (!huHyundaiCn7) return
+        resendCn7Headers()
+        cn7HeadersTimer.start(CN7_HEADERS_REPEAT_MS) { resendCn7Headers() }
+    }
+
+    private fun resendCn7Headers() {
+        val t = transcoder ?: return
+        if (!carlifeStarted || carlifePaused) return
+        outGotIdr = false
+        t.requestSyncFrame()
+        log("BRIDGE CN7: the next key frame carries SPS/PPS", true)
     }
 
     /**
@@ -3319,12 +3407,19 @@ class AaBridgeCore(
          * 16518 and 19104 B the HU stopped reading USB.
          */
         const val MAZDA_20622111_CHANNEL = "20622111"
-        const val MAZDA_20622111_MAX_VIDEO_PACKET = 15_000
-        const val MAZDA_20622111_ART_BYTES = 12_000          // cover in MEDIA_INFO: the whole packet must stay < 15000 B
+        const val SMALL_MESSAGE_ART_BYTES = 12_000        // cover in MEDIA_INFO: the whole message must stay < 15000 B
         const val MAZDA_20622111_CEILING_BPS = 1_500_000  // smaller IDR in case the HU does not glue chunks
         const val VW_20082120_CHANNEL = "20082120"        // VW, protocol 1.0, versionName="RADIO" (h93)
         const val VW_CNS3_20082122_CHANNEL = "20082122"   // VW CNS3 (Tharu and others): drops USB after ~5.6 s of PAUSE without heartbeat (h222)
         const val VW_CNS3_20082134_CHANNEL = "20082134"   // VW CNS3 Tiguan L Pro: drops CarLife over Wi-Fi after ~5.1-5.7 s of PAUSE (h224)
+        const val VW_CNS3_20082141_CHANNEL = "20082141"   // VW CNS3 Teramont Pro: USB ends 5-9 s after leaving the CarLife screen (HeadSwap ADR 0085)
+        /** Toyota with Desay G6SA: RAV4, bZ4X, Venza. Confirmed on the bZ4X (HeadSwap ADR 0057). */
+        val TOYOTA_DESAY_CHANNELS = setOf("21050015", "21050016", "21050023")
+        const val SEMIDRIVE_X9_CHANNEL = "21580005"       // Honda CR-V 6 (HeadSwap ADR 0067)
+        const val SEMIDRIVE_X9_ART_BYTES = 16_000         // a cover of 25.8 KB was not shown, 13-16 KB were
+        /** Hyundai CN7: how long after a call the head unit is waited for (it answered after 0.8 s). */
+        const val CN7_CALL_HOLD_MS = 5_000L
+        const val CN7_HEADERS_REPEAT_MS = 2_000L
         const val VW_CNS2_20082114_CHANNEL = "20082114"   // VW CNS2 Delphi (Tharu 2020): drops USB after 6-8 s of PAUSE (h425)
         const val SKODA_CNS3_21290002_CHANNEL = "21290002" // Skoda Octavia Pro CNS3: drops USB after 5-6 s of PAUSE and static AA (h625)
         const val VW_20082138_CHANNEL = "20082138"        // VW ID: HU_INFO manufacturer=model="VW BT 1538" (h196), "VW BT 4370" (ID. UNYX)

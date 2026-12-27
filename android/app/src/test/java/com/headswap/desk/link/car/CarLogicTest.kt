@@ -2,6 +2,7 @@ package com.headswap.desk.link.car
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -173,6 +174,25 @@ class CarLogicTest {
     }
 
     /** All conditions are met; tests break them one at a time. */
+    @Test
+    fun carNetAsksAgainOnlyForAProvenNetworkThatIsNotThereYet() {
+        val no = CarNetPolicy.NO_NETWORK
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 20_000L), (0..3).map { CarNetPolicy.retryMs(no, true, it) })
+        assertNull("the system dialog would come back", CarNetPolicy.retryMs(no, false, 0))
+        assertNull(CarNetPolicy.retryMs("timeout", true, 0))
+    }
+
+    @Test
+    fun carNetKnowsTheLanOfTheCar() {
+        fun ip(text: String) = checkNotNull(CarNetPolicy.ipv4(text))
+        fun same(a: String, p: Int, b: String, q: Int) = CarNetPolicy.sameCarLan(ip(a), p, ip(b), q)
+        assertTrue(same("192.168.43.20", 24, "192.168.43.77", 24))
+        assertTrue("above 127 the number is negative", same("192.168.1.2", 24, "192.168.1.250", 24))
+        assertFalse(same("192.168.44.20", 24, "192.168.43.77", 24))
+        assertFalse("a prefix that is too wide proves nothing", same("10.1.2.3", 8, "10.9.9.9", 24))
+        for (bad in listOf(null, "", "1.2.3", "1.2.3.256", "1.2.3.x", "fe80::1", "1.2.3.4.5")) assertNull(CarNetPolicy.ipv4(bad))
+    }
+
     private fun btHint(
         waiting: Boolean = true,
         session: Boolean = false,

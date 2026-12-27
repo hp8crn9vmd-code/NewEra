@@ -8,7 +8,7 @@ class DesktopRecoveryPolicyTest {
         val policy = DesktopRecoveryPolicy()
         assertFalse(policy.observeIsolation(false))
         assertTrue(policy.observeIsolation(true))
-        val first = checkNotNull(policy.begin(true))
+        val first = checkNotNull(policy.begin(true, 0))
         assertTrue(policy.consume(first))
         assertTrue("replacement has not created its display yet", policy.observeIsolation(false))
         assertTrue(DesktopRecoveryPolicy.phoneStateEligible(false, true, policy.observeIsolation(false)))
@@ -42,28 +42,28 @@ class DesktopRecoveryPolicyTest {
     @Test fun twoHelperDeathsCanRecoverButRepeatedSuccessDoesNotRenewTheBudget() {
         val policy = DesktopRecoveryPolicy()
         policy.newConnection()
-        val first = checkNotNull(policy.begin(eligible = true))
+        val first = checkNotNull(policy.begin(eligible = true, nowMs = 0))
         assertEquals(1, first.number)
         assertEquals(1_000L, first.delayMs)
-        assertNull("duplicate failure while cleanup is pending", policy.begin(eligible = true))
+        assertNull("duplicate failure while cleanup is pending", policy.begin(eligible = true, nowMs = 0))
         assertTrue(policy.consume(first))
         // First replacement starts and renders frames; the same USB connection has only one retry left.
-        val second = checkNotNull(policy.begin(eligible = true))
+        val second = checkNotNull(policy.begin(eligible = true, nowMs = 0))
         assertEquals(2, second.number)
         assertEquals(3_000L, second.delayMs)
         assertTrue(second.token > first.token)
         assertTrue(policy.consume(second))
-        repeat(10) { assertNull(policy.begin(eligible = true)) }
+        repeat(10) { assertNull(policy.begin(eligible = true, nowMs = 0)) }
     }
 
     @Test fun stopOrDetachInvalidatesDelayedCallbackWithoutResettingItsBudget() {
         val policy = DesktopRecoveryPolicy()
-        val old = checkNotNull(policy.begin(eligible = true))
+        val old = checkNotNull(policy.begin(eligible = true, nowMs = 0))
         policy.cancel()
         assertFalse(policy.isCurrent(old))
         assertFalse(policy.consume(old))
-        assertNull(policy.begin(eligible = false)) // User Stop / locked / missing authorization.
-        val remaining = checkNotNull(policy.begin(eligible = true))
+        assertNull(policy.begin(eligible = false, nowMs = 0)) // User Stop / locked / missing authorization.
+        val remaining = checkNotNull(policy.begin(eligible = true, nowMs = 0))
         assertEquals(2, remaining.number)
         assertFalse("old callback cannot consume its successor", policy.consume(old))
         assertTrue(policy.isCurrent(remaining))
@@ -71,18 +71,31 @@ class DesktopRecoveryPolicyTest {
 
     @Test fun onlyANewConnectionRearmsRetryAndOldCallbackCannotStealItsTicket() {
         val policy = DesktopRecoveryPolicy()
-        val old = checkNotNull(policy.begin(eligible = true))
+        val old = checkNotNull(policy.begin(eligible = true, nowMs = 0))
         policy.newConnection()
-        val current = checkNotNull(policy.begin(eligible = true))
+        val current = checkNotNull(policy.begin(eligible = true, nowMs = 0))
         assertEquals(1, current.number)
         assertFalse(policy.consume(old))
         assertTrue(policy.consume(current))
         assertFalse("same scheduled callback may run at most once", policy.consume(current))
     }
 
+    @Test fun aHelperThatWorkedForAMinuteGetsBothAttemptsAgain() {
+        val policy = DesktopRecoveryPolicy()
+        var now = 1_000L
+        repeat(2) { assertTrue(policy.consume(checkNotNull(policy.begin(true, now, renew = true)))) }
+        assertNull(policy.begin(true, now + DesktopRecoveryPolicy.LIVED_MS - 1, renew = true))
+        assertNull("no frame was ever drawn", policy.begin(true, now + DesktopRecoveryPolicy.LIVED_MS, renew = false))
+        now += DesktopRecoveryPolicy.LIVED_MS
+        val again = checkNotNull(policy.begin(true, now, renew = true))
+        assertEquals(1, again.number)
+        assertTrue(policy.consume(again))
+        assertEquals(2, checkNotNull(policy.begin(true, now, renew = true)).number)
+    }
+
     @Test fun UnavailableServerOrNonRecoverableErrorNeverSchedulesOrSpendsRetry() {
         val policy = DesktopRecoveryPolicy()
-        repeat(20) { assertNull(policy.begin(eligible = false)) }
-        assertEquals(1, checkNotNull(policy.begin(eligible = true)).number)
+        repeat(20) { assertNull(policy.begin(eligible = false, nowMs = 0)) }
+        assertEquals(1, checkNotNull(policy.begin(eligible = true, nowMs = 0)).number)
     }
 }

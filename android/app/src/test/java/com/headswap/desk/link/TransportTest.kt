@@ -123,6 +123,38 @@ class TransportTest {
         assertTrue(log.any { "stream in sync again" in it })
     }
 
+    /** The head unit is on the cable but does not read. The session must end by itself, and say why. */
+    @Test
+    fun aWriteThatHangsForTooLongEndsTheSession() {
+        for (caps in listOf(TransportCaps.USB_AOA, TransportCaps.TCP_DEBUG)) {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val clockMs = java.util.concurrent.atomic.AtomicLong(1_000L)
+            val output = object : OutputStream() {
+                override fun write(value: Int) { entered.countDown(); release.await() }
+                override fun write(data: ByteArray, offset: Int, length: Int) { entered.countDown(); release.await() }
+                override fun close() = release.countDown()
+            }
+            val reasons = Collections.synchronizedList(ArrayList<String>())
+            val transport = StreamTransport(BlockingIn(), output, caps, "stalled", clock = { clockMs.get() })
+            transport.start({ _, _ -> }, { _, _ -> }, { reasons += it })
+            clockMs.addAndGet(StreamTransport.WRITE_STALL_MS * 10)
+            assertFalse("nothing is being written", transport.checkWriteStall())
+            transport.send(Ch.CMD, Wire.cmdInner(Msg.MD_INFO, ByteArray(10)))
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            clockMs.addAndGet(StreamTransport.WRITE_STALL_MS - 1)
+            assertFalse(transport.checkWriteStall())
+            clockMs.addAndGet(1)
+            transport.checkWriteStall() // The watch thread may have been faster.
+            assertFalse("only once", transport.checkWriteStall())
+            val deadline = System.nanoTime() + 3_000_000_000L
+            while (reasons.isEmpty() && System.nanoTime() < deadline) Thread.sleep(5)
+            Thread.sleep(50)
+            assertEquals(reasons.toString(), 1, reasons.size)
+            assertTrue(reasons[0].startsWith(StreamTransport.STALL_REASON))
+        }
+    }
+
     @Test
     fun blockedVideoWriteRemainsVisibleToBackpressureUntilFlush() {
         val entered = CountDownLatch(1)

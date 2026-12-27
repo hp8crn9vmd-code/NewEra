@@ -37,7 +37,7 @@ import java.io.IOException
 class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
     private val onFailed: (Failure) -> Unit = {}) :
     AaLifecycle, AaPeer, DesktopSurfaceListener, DesktopPowerControl, DesktopNavigation, TerminalSource, com.headswap.desk.aa.DesktopLockIsolation {
-    enum class Failure { HELPER_UNAVAILABLE, OTHER }
+    enum class Failure { HELPER_UNAVAILABLE, NO_FIRST_FRAME, OTHER }
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val started = AtomicBoolean()
@@ -136,7 +136,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
                 core.tick()
                 core.desktopVideoError?.let { fail(it) }
                 if (!firstFrame && core.desktopFirstFrameOverdue()) {
-                    fail("The desktop didn't send the first frame within 30 seconds")
+                    fail("The desktop didn't send the first frame within 30 seconds", Failure.NO_FIRST_FRAME)
                 }
             } catch (e: Exception) { fail(e.message ?: "Desktop error") }
         }, 500, 500, TimeUnit.MILLISECONDS) } catch (_: java.util.concurrent.RejectedExecutionException) {
