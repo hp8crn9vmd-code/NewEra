@@ -45,6 +45,10 @@ public abstract class VoiceFixture extends Activity {
 
     abstract void build();
 
+    private boolean resumed;
+    @Override public void onResume() { super.onResume(); resumed = true; }
+    @Override public void onPause() { resumed = false; super.onPause(); }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -76,9 +80,10 @@ public abstract class VoiceFixture extends Activity {
     private int id(String name) { return getResources().getIdentifier(name, "id", getPackageName()); }
 
     private void record() {
-        if (getDisplay() == null) return;
+        // The page behind keeps quiet: both write into one file.
+        if (getDisplay() == null || !resumed) return;
         String value = getClass().getSimpleName() + " box=[" + (box == null ? "" : box.getText()) + "] done=[" + done + "] password=[" +
-            (password == null ? "" : password.getText()) + "]";
+            (password == null ? "" : password.getText()) + "] focus=" + hasWindowFocus();
         File next = new File(getFilesDir(), "voice.next");
         try (FileOutputStream out = new FileOutputStream(next)) { out.write(value.getBytes(StandardCharsets.UTF_8)); }
         catch (Exception e) { throw new RuntimeException(e); }

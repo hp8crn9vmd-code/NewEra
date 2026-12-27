@@ -315,6 +315,9 @@ def instrument(name, seconds=100, **options):
     told = [line for line in text.splitlines() if "NOT_RUN" in line or re.search(r"RESULT: (video|banner)=", line)]
     if told:
         print("    " + " ".join(told)[:300])
+    # What the apps of this system show to the voice search, and each step after a failure.
+    if name == "voice":
+        print("\n".join("    " + line[:1600] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)

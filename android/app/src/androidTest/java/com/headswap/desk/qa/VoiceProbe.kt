@@ -46,26 +46,33 @@ internal object VoiceProbe {
                 ownDesktop = true, fullscreen = true)
             val clipboard = active.context.createDisplayContext(checkNotNull(active.displays.getDisplay(active.parent)))
                 .getSystemService(ClipboardManager::class.java)
+            val steps = StringBuilder()
+            val begin = SystemClock.elapsedRealtime()
+            fun step(what: String) { steps.append(SystemClock.elapsedRealtime() - begin).append(' ').append(what).append("; ") }
             val screen = object : VoiceScreen {
-                override fun fields() = EmbeddedSessionRegistry.fields(handle)
+                override fun fields() = EmbeddedSessionRegistry.fields(handle).also { all ->
+                    step("sees " + all?.map { "${it.kind}${if (it.focused) "*" else ""}@${it.centerX},${it.centerY}" })
+                }
                 override fun tap(field: ScreenField) {
+                    step("taps ${field.kind}")
                     val x = field.centerX.toFloat(); val y = field.centerY.toFloat()
                     EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_DOWN, x, y)
                     Thread.sleep(45)
                     EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, x, y)
                 }
-                override fun press(key: VoiceScreen.Key) = EmbeddedSessionRegistry.edit(handle, when (key) {
+                override fun press(key: VoiceScreen.Key) = step("presses $key").also { EmbeddedSessionRegistry.edit(handle, when (key) {
                     VoiceScreen.Key.SELECT_ALL -> ChildEditKeys.SELECT_ALL
                     VoiceScreen.Key.END -> ChildEditKeys.END
                     VoiceScreen.Key.PASTE -> ChildEditKeys.PASTE
                     VoiceScreen.Key.ENTER -> ChildEditKeys.ENTER
-                })
+                }) }
                 override fun open(door: VoiceScreen.Door, words: String) = false
                 override fun clipboard(words: String?) =
                     if (words == null) clipboard.clearPrimaryClip() else clipboard.setPrimaryClip(ClipData.newPlainText("NewEra", words))
                 override fun pause(millis: Long) = Thread.sleep(millis)
             }
             fun page() = shell(automation, "run-as ${active.fixturePackage} cat files/voice.txt").trim()
+            fun shows(what: String) = page().startsWith("$what focus=")
             fun open(name: String) {
                 shell(automation, "run-as ${active.fixturePackage} rm -f files/voice.txt")
                 EmbeddedSessionRegistry.launch(uid, handle, active.fixturePackage, VoiceFixture::class.java.name + "$" + name)
@@ -79,18 +86,18 @@ internal object VoiceProbe {
                 result.putString("searchPage", kinds() + " in ${SystemClock.elapsedRealtime() - started} ms")
                 check(active.context.checkSelfPermission(borrowed) != PackageManager.PERMISSION_GRANTED) { "$borrowed was not given back" }
                 var said = VoiceDelivery(screen).deliver(WORDS)
-                await("search", ::page) { page() == "Search box=[$WORDS] done=[$WORDS] password=[]" }
+                await("search", ::page) { shows("Search box=[$WORDS] done=[$WORDS] password=[]") }
                 check(said == VoiceDelivery.Result.SEARCHED) { "search: $said" }
 
                 open("Chat")
                 result.putString("chatPage", kinds())
                 said = VoiceDelivery(screen).deliver(WORDS)
-                await("message", ::page) { page() == "Chat box=[$WORDS] done=[] password=[]" }
+                await("message", ::page) { shows("Chat box=[$WORDS] done=[] password=[]") }
                 check(said == VoiceDelivery.Result.MESSAGE) { "message: $said" }
                 SystemClock.sleep(600)
-                check(page() == "Chat box=[$WORDS] done=[] password=[]") { "It was sent without the driver: ${page()}" }
+                check(shows("Chat box=[$WORDS] done=[] password=[]")) { "It was sent without the driver: ${page()}" }
                 check(VoiceDelivery(screen).send()) { "No send button" }
-                await("send", ::page) { page() == "Chat box=[] done=[$WORDS] password=[]" }
+                await("send", ::page) { shows("Chat box=[] done=[$WORDS] password=[]") }
                 result.putString("words", "searched, written, sent only on demand; password untouched")
 
                 // What the usual apps of this system show. For the record: they differ between systems.
@@ -104,6 +111,12 @@ internal object VoiceProbe {
                         kinds() + " in ${SystemClock.elapsedRealtime() - from} ms"
                     }.getOrElse { it.toString() })
                 }
+            } catch (failed: IllegalStateException) {
+                result.putString("steps", steps.toString())
+                result.putString("windows", shell(automation, "dumpsys window displays").lines()
+                    .filter { "mCurrentFocus" in it || "mFocusedApp" in it || "mDisplayId" in it || "mTopFocused" in it }.joinToString(" | ") { it.trim() })
+                result.putString("clipboard", shell(automation, "logcat -d -s ClipboardService:* InputDispatcher:W").lines().takeLast(12).joinToString(" | "))
+                throw failed
             } finally { EmbeddedSessionRegistry.release(uid, handle) }
         } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
         finally {
