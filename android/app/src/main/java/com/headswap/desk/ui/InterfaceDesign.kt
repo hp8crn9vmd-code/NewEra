@@ -44,10 +44,10 @@ internal object InterfaceDesign {
     /** Keep room for the workspace and other controls even on exceptionally small receivers. */
     data class Rail(val width: Int, val itemHeight: Int)
     /** On a very low screen the buttons shrink, so that Back, Close and Home still leave one place for an app. */
-    fun carRail(width: Int, height: Int, target: Int): Rail {
-        require(width > 0 && height > 0 && target > 0)
+    fun carRail(width: Int, height: Int, target: Int, slots: Int = 4): Rail {
+        require(width > 0 && height > 0 && target > 0 && slots > 0)
         return Rail(minOf(target, (width / 3).coerceAtLeast(1)),
-            minOf(target, (height / 4).coerceAtLeast(1)))
+            minOf(target, (height / slots).coerceAtLeast(1)))
     }
 
     fun carOverlayDiameter(width: Int, height: Int, target: Int, edge: Int, gap: Int): Int {

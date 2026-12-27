@@ -67,6 +67,22 @@ internal class CarLinkSendQueue(private val clockMs: () -> Long = { System.nanoT
         true
     }
 
+    /** Discard pending PCM at a call boundary. An in-flight write still belongs to the writer. */
+    fun dropQueuedAudio(): Int = lock.withLock {
+        val packets = waiting.iterator()
+        var dropped = 0
+        while (packets.hasNext()) {
+            val packet = packets.next()
+            if (!packet.video) {
+                packets.remove()
+                audioBytes -= packet.bytes.size
+                dropped++
+            }
+        }
+        audioDropped += dropped
+        dropped
+    }
+
     private fun put(packet: CarLinkPacket) {
         waiting.addLast(packet)
         ready.signal()

@@ -7,8 +7,8 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 ## What it shows
 
 - **Home:** six cards of exactly the same size, one app on each. The map is at the top left with the phone below it, where a driver on the left reaches them first. The other four are for the apps of your choice. A wide screen has three columns, a high one has two.
-- **Bar:** one button at the start, then the apps that are open in the car, and the time with the date. This is the only clock.
-- **All apps:** every app NewEra can open. The page has no title and no search field, so all of it is for the apps. The search is in the bar.
+- **Bar:** a navigation button, the apps open in the car, a Phone shortcut outside Home, and the clock where there is room. This is the only clock.
+- **All apps:** every app NewEra can open. The magnifier in the bar replaces the catalog title with a search field.
 
 **The button at the start changes.** On Home it shows a grid and leads to all apps. Everywhere else it shows a house and leads to Home. Held down, it leads to all apps from anywhere, also from an open app.
 
@@ -20,19 +20,21 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 
 **To fill or change a card,** tap an empty one, or hold any of them. **Leave empty** is a choice too and is kept. Holding an app on the page with all apps puts it on the first empty card; if there is none, the launcher asks which app it should replace. An app never has two cards.
 
-The map and phone apps that Android already uses are taken over the first time. The apps that stood in the dock up to 0.0.42 move to Home.
+The map starts with Android's default. The Phone card opens NewEra's projected call controls by default. A different phone app can still be assigned by holding the card. The apps that stood in the dock up to 0.0.42 move to Home.
+
+NewEra's Phone panel dials, answers, and ends Android cellular calls. Enable **Settings → Sound → Phone call permissions** on the phone and pair the car with **Phone calls** enabled in Android Bluetooth settings. This Bluetooth hands-free profile carries the call in both directions. See the [review and hardware checks](PROJECTED_PHONE_UI_REVIEW.md).
 
 The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the six cards, whether the map opens after connecting, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
 
 ## How it looks
 
-- **Six rounded cards on a nearly black ground.** Each takes the color of the icon on it, so an app is found by color before its name is read. All cards are equally dark whatever the color, so none stands out (`IconTint`). An icon without a color gets a plain card, and an empty card stays behind the others.
-- **Every icon has the same outline and size.** An app that only has a bare symbol gets a plate behind it (`UniformIcon`).
-- **Platinum marks what is active:** the app in front, and what the knob of the car has chosen. Nothing else on the page has this color.
-- **The bar has no box around it.** It stands on the ground of the page, and its first button and the time end where the cards end.
-- **Two themes:** Dark, and Night, which is dimmer. The font is Golos Text.
+- **Six smoked-glass cards on pure black.** A soft reflection and a fine bevel give each card depth. Map and Phone receive a brighter highlight. The large cards align their icon and title to the leading edge. Short cards put the title beside the icon when there is room.
+- **Consistent app icons.** An app that only supplies a bare symbol gets a plate behind it (`UniformIcon`).
+- **Cyan identifies selection and focus.** The app in front is marked in the dock, and the keyboard or rotary knob draws a clear outline around its target.
+- **A separate glass dock.** The layout reserves space for navigation on narrow displays and includes the clock when it fits.
+- **Two themes:** Dark and a dimmer Night setting. Both use Golos Text.
 
-The phone app and Android Desktop use the same colors, the same font and the same outline for icons (`Palette`, `InterfaceDesign`).
+Android Desktop shares the black backdrop, glass panels, typography and search controls. The glass uses static gradients and a translucent tint. Its shaders are rebuilt only when the panel changes size.
 
 The gray design of 0.0.44 and 0.0.45, with lines instead of cards and a light theme, is gone. Who had chosen the light theme gets Dark.
 
@@ -65,7 +67,7 @@ The interface is in English. Names of apps are shown in English whatever the lan
 ## How it is built
 
 - The module `android/launcher`, package `com.newera.launcher`. Names of its resources start with `nl_`.
-- It talks to NewEra only through the [desktop panel SDK](../sdk/desktop-panel-v1/README.md), like an independent profile. `DesktopComponents` names the Activity by its class. It is not exported, so no other app can open it or take its place, and it needs no certificate confirmation.
+- It uses the [desktop panel SDK](../sdk/desktop-panel-v1/README.md), like an independent profile. The built-in phone shortcut also sends a private, package-scoped request to the host's Android Desktop activity. `DesktopComponents` names the Activity by its class. It is not exported, so no other app can open it or take its place, and it needs no certificate confirmation.
 - Its Activity runs in the process `:launcher`. A fault there does not end the connection to the car. Its settings on the phone (`dex/LauncherSettingsActivity` in the app module) run in that process too, because both write one settings file.
 - It has a task of its own, so opening NewEra on the phone does not move the car screen.
 

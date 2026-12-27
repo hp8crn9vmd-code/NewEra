@@ -47,6 +47,7 @@ public final class DockBar extends LinearLayout {
         void chooseWorkspace();
         void notifications();
         void searchApps();
+        void phone();
         void open(AppEntry app);
         void holdOpenApp(AppEntry app);
     }
@@ -56,11 +57,11 @@ public final class DockBar extends LinearLayout {
     private static final int CELL_DP = 72, GLYPH_DP = 28, APP_DP = 44, MAIN_MARGIN_DP = 9;
 
     public final ImageButton start, close;
-    private final ImageButton search, back, split, more;
+    private final ImageButton search, back, split, more, phone;
     private final LinearLayout openApps, clock;
     private final HorizontalScrollView horizontalScroll;
     private final ScrollView verticalScroll;
-    private final TextView time, date, hint;
+    private final TextView time, date;
     private final IconCache icons;
     private final Actions actions;
     private boolean vertical, edgeAvailable, edgeMode, catalogAvailable, catalogActive, workspacesAvailable;
@@ -84,8 +85,6 @@ public final class DockBar extends LinearLayout {
         }
         openApps = new LinearLayout(context);
         openApps.setGravity(Gravity.CENTER_VERTICAL);
-        hint = Ui.text(context, context.getString(R.string.nl_dock_empty), 16, false, R.color.nl_text_muted);
-        hint.setMaxLines(2);
         horizontalScroll = new HorizontalScrollView(context);
         horizontalScroll.setHorizontalScrollBarEnabled(false);
         horizontalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -93,6 +92,7 @@ public final class DockBar extends LinearLayout {
         verticalScroll.setVerticalScrollBarEnabled(false);
         verticalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
+        phone = control(R.drawable.nl_phone, R.string.nl_phone, v -> actions.phone());
         search = control(R.drawable.nl_search, R.string.nl_apps_search, v -> actions.searchApps());
         back = control(R.drawable.nl_back, R.string.nl_dock_back, v -> actions.back());
         split = control(R.drawable.nl_split, R.string.nl_dock_split, v -> actions.toggleSplit());
@@ -123,7 +123,7 @@ public final class DockBar extends LinearLayout {
         setOrientation(vertical ? VERTICAL : HORIZONTAL);
         setGravity(vertical ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
         // The main button and the time end where the cards of Home end.
-        int pad = Ui.dp(getContext(), HomePage.MARGIN_DP - MAIN_MARGIN_DP);
+        int pad = Ui.dp(getContext(), HomePage.MARGIN_DP + 4);
         setPadding(vertical ? 0 : pad, vertical ? pad : 0, vertical ? 0 : pad, vertical ? pad : 0);
         openApps.setOrientation(vertical ? VERTICAL : HORIZONTAL);
         for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).setLayoutParams(cell());
@@ -141,15 +141,36 @@ public final class DockBar extends LinearLayout {
             horizontalScroll.addView(openApps, new FrameLayout.LayoutParams(-2, -1));
             addView(horizontalScroll, new LayoutParams(0, -1, 1));
         }
-        for (View view : new View[]{search, back, split, more}) addView(view, cell());
+        for (View view : new View[]{phone, search, back, split, more}) addView(view, cell());
         // A column at the side is too narrow for the time beside its icons.
         if (!vertical) addView(clock, new LayoutParams(-2, -1));
-        refreshHint();
     }
 
-    /** Below the page the bar has its ground. At another edge it stands beside an app and has a surface. */
     private void paintGround() {
-        if (edgeMode) setBackground(Ui.bar(getContext())); else setBackgroundColor(Ui.palette().bg());
+        Context context = getContext();
+        int side = vertical || edgeMode ? 0 : Ui.dp(context, HomePage.MARGIN_DP);
+        int bottom = vertical || edgeMode ? 0 : Ui.dp(context, 4);
+        setBackground(new android.graphics.drawable.InsetDrawable(
+                Ui.projectionPanel(context, Ui.palette(), 18), side, 0, side, bottom));
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (!vertical) {
+            View[] fixedControls = {start, close, phone, search, back, split, more};
+            int visible = 0;
+            for (View control : fixedControls) if (control.getVisibility() != GONE) visible++;
+            int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            int openAppRoom = shown.isEmpty() ? 0 : Ui.dp(getContext(), Ui.MIN_TOUCH_DP);
+            clock.measure(MeasureSpec.makeMeasureSpec(Math.max(0, room), MeasureSpec.AT_MOST), heightSpec);
+            int clockRoom = clock.getMeasuredWidth();
+            boolean showClock = room >= visible * Ui.dp(getContext(), 56) + clockRoom + openAppRoom;
+            Ui.visible(clock, showClock);
+            if (showClock) room -= clockRoom;
+            int size = Math.max(Ui.dp(getContext(), Ui.MIN_TOUCH_DP),
+                    Math.min(Ui.dp(getContext(), CELL_DP), (room - openAppRoom) / Math.max(1, visible)));
+            for (View control : fixedControls) control.getLayoutParams().width = size;
+        }
+        super.onMeasure(widthSpec, heightSpec);
     }
 
     private void start() {
@@ -259,7 +280,6 @@ public final class DockBar extends LinearLayout {
             icons.into(button, entry.component);
             openApps.addView(button, cell());
         }
-        refreshHint();
         markFrontApp();
     }
 
@@ -271,13 +291,7 @@ public final class DockBar extends LinearLayout {
         return true;
     }
 
-    private void refreshHint() {
-        boolean wanted = shown.isEmpty() && !vertical;
-        if (wanted && hint.getParent() == null) openApps.addView(hint, new LayoutParams(-2, -2));
-        if (!wanted && hint.getParent() instanceof ViewGroup parent) parent.removeView(hint);
-        int side = Ui.dp(getContext(), 10);
-        hint.setPadding(side, 0, side, 0);
-    }
+    public void showPhone(boolean show) { Ui.visible(phone, show); }
 
     /** Marks the app that covers the launcher; null while the launcher itself is in front. */
     public void setFrontApp(ComponentName component) {

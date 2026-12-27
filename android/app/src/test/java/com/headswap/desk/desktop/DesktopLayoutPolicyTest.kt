@@ -1,7 +1,9 @@
 package com.headswap.desk.desktop
 
 import com.headswap.desk.ui.InterfaceDesign
+import com.newera.launcher.core.AppSearch
 import com.newera.launcher.core.Contrast
+import com.newera.launcher.core.Palette
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -113,6 +115,28 @@ class DesktopLayoutPolicyTest {
         assertEquals(catalog, DesktopLayoutPolicy.visibleApps(catalog, emptyList(), true))
         assertEquals(emptyList<DesktopAppCatalog.Entry>(), DesktopLayoutPolicy.visibleApps(catalog, catalog, true))
         assertEquals(catalog, DesktopLayoutPolicy.visibleApps(catalog + b, emptyList(), true))
+    }
+
+    @Test fun searchFindsPinnedAppsByLabelOrPackageInCatalogOrder() {
+        val music = DesktopAppCatalog.Entry("com.example.audio", "Main", "Música")
+        val maps = DesktopAppCatalog.Entry("com.example.maps", "Main", "Maps")
+        val apps = listOf(music, maps)
+        assertEquals(listOf(maps), DesktopLayoutPolicy.visibleApps(apps, listOf(music), true))
+        val search = DesktopAppCatalog.Search(apps)
+        assertEquals(listOf(music), search.results(AppSearch.compile("audio musica")))
+        assertEquals(apps, search.results(AppSearch.compile("example")))
+        assertTrue(search.results(AppSearch.compile("camera")).isEmpty())
+    }
+
+    @Test fun projectedThemesKeepLabelsAndFocusReadable() {
+        for (theme in Palette.ALL) {
+            val colors = theme.forProjection()
+            for (surface in colors.textSurfaces()) {
+                assertTrue(Contrast.ratio(colors.text(), surface) >= Contrast.AA_TEXT)
+                assertTrue(Contrast.ratio(colors.textMuted(), surface) >= Contrast.AA_TEXT)
+                assertTrue(Contrast.ratio(colors.accent(), surface) >= 3.0)
+            }
+        }
     }
 
     @Test fun textAndFocusContrastOnDesktopSurfaces() {

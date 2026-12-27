@@ -2,6 +2,7 @@ package com.newera.launcher.ui;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -13,6 +14,7 @@ import android.widget.ImageButton;
 import android.widget.TextView;
 
 import com.newera.launcher.R;
+import com.newera.launcher.core.Palette;
 
 /** Small view helpers. The UI is built in code so it can follow the head unit's live size. */
 public final class Ui {
@@ -71,6 +73,25 @@ public final class Ui {
         shape.setColor(color);
         shape.setCornerRadius(radiusPx);
         return shape;
+    }
+
+    public static Drawable projectionPanel(Context context, Palette colors, float radiusDp) {
+        return projectionPanel(context, colors, radiusDp, 0, false);
+    }
+
+    public static Drawable projectionPanel(Context context, Palette colors, float radiusDp, int tint, boolean raised) {
+        return new ProjectionGlass(colors, dp(context, radiusDp), Math.max(1, dp(context, 1)), tint, raised);
+    }
+
+    public static Drawable projectionButton(Context context, Palette colors, float radiusDp) {
+        return new RippleDrawable(ColorStateList.valueOf(colors.accentDim()),
+                projectionPanel(context, colors, radiusDp), rounded(-1, dp(context, radiusDp)));
+    }
+
+    public static int mix(int from, int to, float fraction) {
+        return Color.rgb(Math.round(Color.red(from) + (Color.red(to) - Color.red(from)) * fraction),
+                Math.round(Color.green(from) + (Color.green(to) - Color.green(from)) * fraction),
+                Math.round(Color.blue(from) + (Color.blue(to) - Color.blue(from)) * fraction));
     }
 
     private static boolean motionReduced = com.newera.launcher.core.MotionPolicy.DEFAULT_REDUCED;
@@ -133,19 +154,13 @@ public final class Ui {
         });
     }
 
-    /** A bar that stands beside an app, at another edge of the screen. */
-    public static Drawable bar(Context context) {
-        GradientDrawable bar = rounded(palette.surface(), dp(context, RADIUS_DP));
-        bar.setStroke(Math.max(1, dp(context, 1)), palette.outline());
-        return bar;
-    }
-
     /** A main button of the bar has a surface of its own, a little larger than the icons of the apps beside it. */
     public static Drawable dockMain(Context context, int marginDp) {
         int margin = dp(context, marginDp);
         float radius = dp(context, RADIUS_DP);
         return new RippleDrawable(ColorStateList.valueOf(palette.accentDim()),
-                new Square(rounded(palette.surfaceHigh(), radius), margin), new Square(rounded(0xffffffff, radius), margin));
+                new Square(projectionPanel(context, palette, RADIUS_DP, palette.accent(), true), margin),
+                new Square(rounded(0xffffffff, radius), margin));
     }
 
     /** Shows what the knob or a keyboard chose, around such a button. */
@@ -154,11 +169,17 @@ public final class Ui {
     }
 
     /** Shows what the knob or a keyboard chose: a ring inside the edge. */
-    public static Drawable focusRing(Context context, float radiusDp) { return focused(ring(context, radiusDp)); }
+    public static Drawable focusRing(Context context, float radiusDp) { return focusRing(context, radiusDp, palette); }
 
-    private static GradientDrawable ring(Context context, float radiusDp) {
+    public static Drawable focusRing(Context context, float radiusDp, Palette colors) {
+        return focused(ring(context, radiusDp, colors));
+    }
+
+    private static GradientDrawable ring(Context context, float radiusDp) { return ring(context, radiusDp, palette); }
+
+    private static GradientDrawable ring(Context context, float radiusDp, Palette colors) {
         GradientDrawable ring = rounded(0, dp(context, radiusDp));
-        ring.setStroke(dp(context, 3), palette.accent());
+        ring.setStroke(dp(context, 3), colors.accent());
         return ring;
     }
 
@@ -185,7 +206,7 @@ public final class Ui {
         float radius = dp(context, RADIUS_DP);
         android.graphics.drawable.StateListDrawable fill = new android.graphics.drawable.StateListDrawable();
         fill.addState(new int[]{android.R.attr.state_focused}, ring(context, RADIUS_DP));
-        fill.addState(new int[]{android.R.attr.state_selected}, rounded(palette.surfaceHigh(), radius));
+        fill.addState(new int[]{android.R.attr.state_selected}, projectionPanel(context, palette, RADIUS_DP));
         fill.addState(new int[]{}, rounded(0, radius));
         // The surface keeps clear of the edges of the bar. The target is the whole cell.
         int margin = dp(context, 6);

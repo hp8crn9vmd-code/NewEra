@@ -23,7 +23,6 @@ import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.BridgeHost
 import com.headswap.desk.aa.CarPreset
-import com.headswap.desk.aa.CallStateSource
 import com.headswap.desk.aa.MetaRelay
 import com.headswap.desk.aa.MicMode
 import com.headswap.desk.aa.RefDecoder
@@ -1108,7 +1107,7 @@ class BridgeService : Service() {
     private fun startSession(transport: CarTransport) =
         startSession(transport.caps.kind, transport.label, abort = { transport.close() }) { core, cfg, lost, closed ->
             var created: HeadUnitSession? = null
-            CarLifeSession(transport, cfg, core, PhoneThermal(this), CallStateSource.NONE,
+            CarLifeSession(transport, cfg, core, PhoneThermal(this), PhoneCalls(this),
                 brandArtwork = BrandArtwork.bitmap(resources),
                 onNavigationInterestChanged = { main.post {
                     if (!stopRequested && session === created) clusterNavigation?.subscriptionChanged()
@@ -1218,8 +1217,8 @@ class BridgeService : Service() {
         com.headswap.desk.dex.DesktopMusicPlayback.attach(applicationContext, this, s,
             desktopOutput,
             ready = { session === s && DexState.running && s.hasFreshDesktopVideo() },
-            audioReady = { !DexPrefs(this).usbPlaybackAudio || !h.core.audioViaUsb || !s.acceptsAudio ||
-                com.headswap.desk.dex.DesktopAudioState.running })
+            audioReady = { !desktopAudio.mediaInterrupted && (!DexPrefs(this).usbPlaybackAudio ||
+                !h.core.audioViaUsb || !s.acceptsAudio || com.headswap.desk.dex.DesktopAudioState.running) })
         desktopAudio.attach(h.core, desktopOutput) {
             session === s && s.canCaptureDesktopAudio()
         }

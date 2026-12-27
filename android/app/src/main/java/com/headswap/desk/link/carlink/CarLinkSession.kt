@@ -311,6 +311,8 @@ internal class CarLinkSession(
             writable() && acceptsAudio && queue.offerAudio(payload, capturedAtUs)
         else sendAudio(channel, type, payload)
 
+    override fun dropQueuedMedia(): Int = queue.dropQueuedAudio()
+
     override fun sendModuleStatus(module: Int, status: Int): Boolean = false
 
     override fun createSurfaceEncoder(out: TranscodeOutput): VideoTranscoder? {

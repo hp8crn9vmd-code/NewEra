@@ -31,6 +31,7 @@
     <string name="nl_apps_search">Search apps</string>
     <string name="nl_apps_search_hint">Search apps</string>
     <string name="nl_apps_search_clear">Clear search</string>
+    <string name="nl_apps_search_close">Close search</string>
     <string name="nl_action_dismiss">Dismiss</string>
     <string name="nl_apps_empty">No apps match.</string>
 
@@ -78,6 +79,8 @@
     <string name="nl_off">Off</string>
 
     <!-- Home: six cards -->
+    <string name="nl_phone">Phone</string>
+    <string name="nl_phone_not_ready">Phone controls are available when the car screen is ready</string>
     <string name="nl_card_add">Add an app</string>
     <string name="nl_card_choose">App for this card</string>
     <string name="nl_card_choose_map">Choose a map</string>

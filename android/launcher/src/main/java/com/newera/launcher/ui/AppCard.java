@@ -10,8 +10,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.newera.launcher.R;
@@ -22,29 +22,30 @@ import com.newera.launcher.core.IconTint;
 import com.newera.launcher.core.Palette;
 
 /**
- * One app on Home: a large icon, its name, and a surface in the color of the icon, so that the card is
- * found by color before it is read. All surfaces are equally dark, whatever the color. An empty card shows
- * a sign in the place of the icon. A tap opens the app, holding the card changes it.
+ * One destination on Home. Wide cards anchor their content to the leading edge, with a compact
+ * horizontal arrangement for short displays. The entire card remains one touch target.
  */
-public final class AppCard extends LinearLayout {
+public final class AppCard extends ViewGroup {
     private static final int TINT_PX = 24;
-    /** Lower cards put the name beside the icon. */
-    private static final int FLAT_DP = 132;
 
     private final IconCache icons;
     private final int invitation, glyph;
+    private final boolean primary;
+    private boolean phone;
     private final ImageView icon;
     private final TextView name;
     private AppEntry app;
     private boolean bound;
+    private boolean horizontal, anchored;
+    private int inset, gap;
 
     /** @param invitation what an empty card offers, with its {@code glyph} */
-    AppCard(Context context, IconCache icons, int invitation, int glyph, Runnable tap, Runnable hold) {
+    AppCard(Context context, IconCache icons, int invitation, int glyph, boolean primary, Runnable tap, Runnable hold) {
         super(context);
         this.icons = icons;
         this.invitation = invitation;
         this.glyph = glyph;
-        setGravity(Gravity.CENTER);
+        this.primary = primary;
         setFocusable(true);
         setForeground(Ui.focusRing(context, Ui.CARD_RADIUS_DP));
         setOnClickListener(v -> tap.run());
@@ -69,21 +70,25 @@ public final class AppCard extends LinearLayout {
         Ui.iconFeedback(icon);
         name = Ui.text(context, "", 22, true, R.color.nl_text);
         name.setMaxLines(2);
+        name.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(name, new LayoutParams(-2, -2));
         paint(0);
     }
 
-    void bind(AppEntry next) {
-        if (bound && (next == null ? app == null : app != null && next.key.equals(app.key) && next.label.equals(app.label))) return;
+    void bind(AppEntry next, boolean projectedPhone) {
+        if (bound && phone == projectedPhone && (next == null ? app == null : app != null && next.key.equals(app.key) && next.label.equals(app.label))) return;
         bound = true;
+        phone = projectedPhone;
         app = next;
         paint(0);
         if (next == null) {
             icon.setTag(null); // Invalidate any pending icon load.
             icon.setImageResource(glyph);
-            icon.setBackground(Ui.rounded(Ui.palette().surfaceHigh(), 0));
-            icon.setImageTintList(ColorStateList.valueOf(Ui.color(getContext(), R.color.nl_text_muted)));
-            name.setText(invitation);
+            Palette colors = Ui.palette();
+            int plate = phone ? Ui.mix(colors.surfaceHigh(), colors.accent(), .17f) : colors.surfaceHigh();
+            icon.setBackground(Ui.rounded(plate, 0));
+            icon.setImageTintList(ColorStateList.valueOf(phone ? colors.accent() : colors.textMuted()));
+            name.setText(phone ? R.string.nl_phone : invitation);
         } else {
             icon.setImageTintList(null);
             icon.setBackground(null);
@@ -91,44 +96,59 @@ public final class AppCard extends LinearLayout {
             icons.into(icon, next.component);
             name.setText(next.label);
         }
-        name.setTextColor(Ui.color(getContext(), next == null ? R.color.nl_text_muted : R.color.nl_text));
+        setContentDescription(name.getText());
+        name.setTextColor(Ui.color(getContext(), next == null && !phone ? R.color.nl_text_muted : R.color.nl_text));
     }
 
     public AppEntry app() { return app; }
 
-    /** Icon and name follow the size of the card, on every screen in the same proportion. */
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
-        boolean flat = height < Ui.dp(getContext(), FLAT_DP);
-        int side = Ui.dp(getContext(), 16), gap = Ui.dp(getContext(), flat ? 14 : Math.min(18, Math.max(8, px(height) / 16)));
-        int size = Math.min(Ui.dp(getContext(), 120), Math.round(flat ? height * .5f : Math.min(height * .42f, width * .4f)));
-        setOrientation(flat ? HORIZONTAL : VERTICAL);
-        setPadding(side, 0, side, 0);
-        icon.getLayoutParams().width = icon.getLayoutParams().height = size;
-        LayoutParams text = (LayoutParams) name.getLayoutParams();
-        text.leftMargin = flat ? gap : 0;
-        text.topMargin = flat ? 0 : gap;
-        name.setGravity(flat ? Gravity.START : Gravity.CENTER_HORIZONTAL);
-        name.setTextSize(app == null ? 17 : flat || height < Ui.dp(getContext(), 200) ? 19 : 23);
+        Context context = getContext();
+        horizontal = height < Ui.dp(context, 168) && width >= Ui.dp(context, 148);
+        anchored = !horizontal && width >= Ui.dp(context, 176) && height >= Ui.dp(context, 168);
+        inset = Math.min(Ui.dp(context, anchored ? 26 : horizontal ? 16 : 9), Math.min(width, height) / 6);
+        gap = Ui.dp(context, anchored ? 14 : 10);
+        int contentWidth = Math.max(0, width - inset * 2);
+        int contentHeight = Math.max(0, height - inset * 2);
+        int size = Math.min(Ui.dp(context, anchored ? 88 : horizontal ? 66 : 80),
+                horizontal ? Math.min(contentHeight, contentWidth / 3) : Math.min(2 * contentWidth / 3, contentHeight / 2));
+
+        name.setTextSize(app == null && !phone ? (anchored ? 23 : 18) : anchored ? 29 : 21);
+        name.setGravity(horizontal || anchored ? Gravity.START : Gravity.CENTER_HORIZONTAL);
+        float lineHeight = name.getPaint().getFontMetricsInt(null);
+        name.setMaxLines(contentHeight >= lineHeight * (horizontal ? 2 : 3) ? 2 : 1);
+        int labelWidth = horizontal ? Math.max(0, contentWidth - size - gap) : contentWidth;
+        name.measure(MeasureSpec.makeMeasureSpec(labelWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(contentHeight, MeasureSpec.AT_MOST));
+        if (!horizontal) size = Math.min(size, Math.max(0, contentHeight - name.getMeasuredHeight() - gap));
+        icon.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY));
         if (app == null) {
-            int inside = Math.round(size * .3f);
+            int inside = Math.round(size * .27f);
             icon.setPadding(inside, inside, inside, inside);
             if (icon.getBackground() instanceof GradientDrawable plate) plate.setCornerRadius(size * UniformIcon.CORNER);
         }
-        super.onMeasure(widthSpec, heightSpec);
+        setMeasuredDimension(width, height);
     }
 
-    private int px(int height) { return Math.round(height / getResources().getDisplayMetrics().density); }
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        int width = right - left, height = bottom - top;
+        int size = icon.getMeasuredWidth(), titleHeight = name.getMeasuredHeight();
+        int iconX = horizontal || anchored ? inset : (width - size) / 2;
+        int iconY = horizontal ? (height - size) / 2 : anchored ? inset : Math.max(inset, (height - size - gap - titleHeight) / 2);
+        int titleX = horizontal ? iconX + size + gap : inset;
+        int titleY = horizontal ? (height - titleHeight) / 2
+                : anchored ? height - inset - titleHeight : Math.min(height - inset - titleHeight, iconY + size + gap);
+        icon.layout(iconX, iconY, iconX + size, iconY + size);
+        name.layout(titleX, titleY, titleX + name.getMeasuredWidth(), titleY + titleHeight);
+    }
 
     private void paint(int tint) {
         Palette colors = Ui.palette();
         float corner = Ui.dp(getContext(), Ui.CARD_RADIUS_DP);
-        // An empty card is a place, not an app, so it stays behind the others.
-        GradientDrawable surface = bound && app == null ? Ui.rounded(colors.surface(), corner)
-                : new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{
-                        IconTint.tone(colors.surfaceHigh(), tint, .055), IconTint.tone(colors.surface(), tint, .036)});
-        surface.setCornerRadius(corner);
-        setBackground(new RippleDrawable(ColorStateList.valueOf(colors.accentDim()), surface, Ui.rounded(0xffffffff, corner)));
+        int reflectedTint = primary ? colors.accent() : tint;
+        Drawable surface = Ui.projectionPanel(getContext(), colors, Ui.CARD_RADIUS_DP, reflectedTint, primary);
+        setBackground(new RippleDrawable(ColorStateList.valueOf(colors.accentDim()), surface, Ui.rounded(-1, corner)));
     }
 
     /** From a small copy of the icon. Its place on the card is not touched. */
@@ -137,7 +157,7 @@ public final class AppCard extends LinearLayout {
         Rect place = picture.copyBounds();
         picture.setBounds(0, 0, TINT_PX, TINT_PX);
         try { picture.draw(new Canvas(small)); }
-        catch (RuntimeException cannotBeCopied) { return 0; }
+        catch (RuntimeException cannotBeCopied) { small.recycle(); return 0; }
         finally { picture.setBounds(place); }
         int[] pixels = new int[TINT_PX * TINT_PX];
         small.getPixels(pixels, 0, TINT_PX, 0, 0, TINT_PX, TINT_PX);

@@ -52,6 +52,20 @@ class CarLinkSendQueueTest {
         assertFalse(queue.offerAudio(ByteArray(CarLinkSendQueue.MAX_AUDIO_BYTES + 4), 9))
     }
 
+    @Test fun aCallDropsOnlyWaitingAudioAndTheNextStreamKeepsIncreasingTimestamps() {
+        assertTrue(queue.offerAudio(ByteArray(4), 100))
+        val writing = checkNotNull(queue.take())
+        assertTrue(queue.offerVideo(ByteArray(10), 200, key = true))
+        assertTrue(queue.offerAudio(ByteArray(4), 300))
+        assertTrue(queue.offerAudio(ByteArray(4), 400))
+        assertEquals(2, queue.dropQueuedAudio())
+        assertEquals(2L, queue.audioDropped)
+        queue.written(writing, 1_000_000L)
+        assertTrue(queue.offerAudio(ByteArray(CarLinkSendQueue.MAX_AUDIO_BYTES), 250))
+        assertTrue(send().video)
+        assertEquals(401L, send().ptsUs)
+    }
+
     @Test fun aStuckWriteCountsAsBacklog() {
         queue.offerVideo(ByteArray(10), 0, key = true)
         val packet = checkNotNull(queue.take())

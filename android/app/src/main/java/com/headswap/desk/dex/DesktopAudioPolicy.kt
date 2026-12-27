@@ -43,6 +43,8 @@ internal class DesktopAudioRetry {
 /** Preserve incomplete PCM frames instead of truncating/offsetting stereo on a short read. */
 internal class DesktopPcmFrames {
     companion object {
+        private val EMPTY = ByteArray(0)
+
         /** Sample magnitude in signed little-endian PCM16; no sample data is retained in logs. */
         fun peak(pcm: ByteArray): Int {
             var max = 0
@@ -57,16 +59,24 @@ internal class DesktopPcmFrames {
     private val tail = ByteArray(DesktopAudioPolicy.BYTES_PER_FRAME)
     private var tailBytes = 0
 
+    fun discard() { tailBytes = 0 }
+
     fun append(input: ByteArray, length: Int): ByteArray {
         require(length in 0..input.size)
         val total = tailBytes + length
         val complete = total - total % DesktopAudioPolicy.BYTES_PER_FRAME
-        val joined = ByteArray(total)
-        tail.copyInto(joined, endIndex = tailBytes)
-        input.copyInto(joined, destinationOffset = tailBytes, endIndex = length)
-        tailBytes = total - complete
-        joined.copyInto(tail, startIndex = complete)
-        return joined.copyOf(complete)
+        if (complete == 0) {
+            input.copyInto(tail, destinationOffset = tailBytes, endIndex = length)
+            tailBytes = total
+            return EMPTY
+        }
+        val packet = ByteArray(complete)
+        tail.copyInto(packet, endIndex = tailBytes)
+        val fromRead = complete - tailBytes
+        input.copyInto(packet, destinationOffset = tailBytes, endIndex = fromRead)
+        tailBytes = length - fromRead
+        input.copyInto(tail, startIndex = fromRead, endIndex = length)
+        return packet
     }
 }
 

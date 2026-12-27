@@ -397,6 +397,8 @@ class AaBridgeCore(
     private var naviRaisedAt = NEVER          // Honda: when MODULE_STATUS NAVI=1 last went out
     private var naviShownSinceRaise = false   // Honda: a SHOW already happened after the last NAVI=1 (the 0->1 transition was "used up" by the cluster)
     @Volatile var huVwBt1420 = false           // VW BT 1420 (channel 20082138): over the air, without a heartbeat during PAUSE, it drops CarLife after ~1 min
+    @Volatile private var huVwCns3Calls = false
+    val huReportsCalls: Boolean get() = huVwCns2Delphi || huVwCns3Calls
     @Volatile var huVwCns2Delphi = false       // VW CNS2 Delphi 20082114 (h425): AA speech in a voice session is silent in TTS, so it goes to VR
     @Volatile var huIdleVideoHeartbeat = false // 20082114 (h425), Skoda CNS3 21290002 (h625): without video for 5-6 s it drops USB outside PAUSE too
     private var vrReply = false                // the assistant reply stream is open on the VR channel (VR_INIT sent)
@@ -647,6 +649,7 @@ class AaBridgeCore(
         huHonda20772121 = false                // HU_INFO / STATISTIC_INFO will arrive again in this session
         huMazda20622111 = false                // STATISTIC_INFO will arrive again in this session
         huMobisNx4c = false                    // HU_INFO / STATISTIC_INFO will arrive again in this session
+        huVwCns3Calls = false
         huVwCns2Delphi = false                 // STATISTIC_INFO will arrive again in this session
         huIdleVideoHeartbeat = false           // STATISTIC_INFO will arrive again in this session
         btAudio = false                        // FEATURE_CONFIG will arrive again in this session
@@ -978,6 +981,7 @@ class AaBridgeCore(
      * channel.
      */
     fun onHuStatistic(channel: String?) {
+        if (channel == VW_CNS3_20082122_CHANNEL) huVwCns3Calls = true
         if (channel == MOBIS_NX4C_CHANNEL) enableMobisNx4c()
         if (channel == DESAY_G6S_CHANNEL) huDesayG6S = true
         if (channel == HONDA_20772121_CHANNEL || channel == HONDA_20832125_CHANNEL) huHonda20772121 = true
@@ -1482,7 +1486,7 @@ class AaBridgeCore(
 
     @Synchronized
     override fun onAudioStart(chan: Int) {
-        if (!audioViaUsb) return
+        if (!audioViaUsb || desktopInputEnabled && telephonyCall?.let { it != PhoneCall.IDLE } == true) return
         log("BRIDGE AA audio START ch$chan (${AapMessages.channelName(chan)}) -> CarLife ${carlifeChannel(chan)?.let { chName(it) } ?: "not forwarded"}", true)
         if (carlifeChannel(chan) == CarlifeAudio.CH_MEDIA) releaseHuPause("AA MEDIA START")
         if (carlifeChannel(chan) == CarlifeAudio.CH_TTS) ttsPendingStop = false
@@ -1494,6 +1498,8 @@ class AaBridgeCore(
     @Synchronized
     override fun onAudioData(chan: Int, pcm: ByteArray, ptsUs: Long) {
         val ch = carlifeChannel(chan)
+        if (desktopInputEnabled && ch == CarlifeAudio.CH_MEDIA &&
+            telephonyCall?.let { it != PhoneCall.IDLE } == true) return
         if (ch == null || !audioViaUsb || !carlifeStarted) {
             audioDropped++
             if (audioDropped <= 2 || audioDropped % 500 == 0L) {
@@ -1618,6 +1624,13 @@ class AaBridgeCore(
             val (peak, rms) = CarlifeAudio.pcm16Stats(pcm)
             log("BRIDGE TTS packet #$ttsPackets: ${pcm.size} B, peak=$peak rms=%.1f${if (peak == 0) " (ALL ZEROS)" else ""}".format(Locale.ROOT, rms), false)
         }
+    }
+
+    @Synchronized
+    fun onCapturedAudioPause() {
+        link.dropQueuedMedia()
+        pendingMediaPause = false
+        if (audioInited[CarlifeAudio.CH_MEDIA] == true) pauseMedia("Android call owns playback output")
     }
 
     @Synchronized
@@ -1851,6 +1864,11 @@ class AaBridgeCore(
         val prev = telephonyCall
         telephonyCall = call
         if (prev == call) return
+        if (desktopInputEnabled) {
+            // Telephony can precede the audio-mode callback. Give native HFP the route before telling the HU.
+            if (call != PhoneCall.IDLE) onCapturedAudioPause()
+            return
+        }
         if (call != PhoneCall.IDLE) {
             when {
                 !huVwCns2Delphi -> log("BRIDGE call ${call.name} (telephony): not VW CNS2 Delphi, leaving MEDIA alone", true)
