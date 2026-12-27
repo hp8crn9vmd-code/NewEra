@@ -2,13 +2,9 @@ package com.headswap.desk.desktop
 
 import android.app.Activity
 import android.app.SearchManager
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
-import android.os.PersistableBundle
 import android.os.Process
 import android.provider.MediaStore
 import android.view.MotionEvent
@@ -16,6 +12,7 @@ import com.headswap.desk.dex.ChildEditKeys
 import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.voice.ScreenField
+import com.headswap.desk.voice.VoiceClipboard
 import com.headswap.desk.voice.VoiceScreen
 
 /** The app in a [DesktopAppPane], reached the way a finger and a keyboard reach it. */
@@ -60,15 +57,8 @@ internal class PaneVoiceScreen(private val activity: Activity, private val packa
         }.isSuccess
     }
 
-    // The context of the car screen: on newer versions of Android the desktop has a clipboard apart from the phone's.
-    private val clipboard get() = activity.getSystemService(ClipboardManager::class.java)
-
-    override fun clipboard(words: String?) {
-        if (words == null) { runCatching { clipboard.clearPrimaryClip() }; return }
-        clipboard.setPrimaryClip(ClipData.newPlainText("NewEra", words).apply {
-            description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-        })
-    }
+    override fun clipboard(words: String?) =
+        if (words == null) VoiceClipboard.release(activity) else VoiceClipboard.put(activity, words)
 
     override fun pause(millis: Long) = Thread.sleep(millis)
 

@@ -81,7 +81,7 @@ Navigation apps are asked through Android's own way for places first (`geo:`), a
 - **Android 16 and later** describe the screen as they do for assistants: with the hints, the labels and the kind of keyboard of each field (`ShellAssist`).
 - **Android 13 to 15** leave the views out of that description. There NewEra reads the list of views that Android writes for `dumpsys activity` (`ShellActivityDump`, `ViewDump`). It has no text, no hint and no kind of keyboard, so a field is known only by the name that the author gave to it. A field with a name that says nothing counts as another text field, and a window that lies above the page is not in the list.
 
-The words go through the clipboard, marked as sensitive, which is cleared right after; what was in it before is lost. NewEra stores neither sound nor words. The speech service may use the internet under its own terms.
+The words go through the clipboard, marked as sensitive. It is cleared ten seconds later, because a slow phone may need that long to hand them over; what was in it before is lost. NewEra stores neither sound nor words. The speech service may use the internet under its own terms.
 
 **Limits.** Apps that protect their picture say nothing about their screen. Some apps built with newer toolkits do not say where their fields are, above all up to Android 15; then only the published search works. Which apps work has to be tested on a phone.
 

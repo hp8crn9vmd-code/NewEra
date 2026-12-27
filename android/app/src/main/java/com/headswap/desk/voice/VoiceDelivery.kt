@@ -14,6 +14,7 @@ internal interface VoiceScreen {
     fun press(key: Key)
     /** False if the app has no such door. */
     fun open(door: Door, words: String): Boolean
+    /** null: they are no longer needed, once the app has handled the keys it was given. */
     fun clipboard(words: String?)
     fun pause(millis: Long)
 }
@@ -97,7 +98,7 @@ internal class VoiceDelivery(private val screen: VoiceScreen) {
             // A new search takes the place of the old one. A message goes on where it ended.
             screen.press(if (kind == Kind.SEARCH) VoiceScreen.Key.SELECT_ALL else VoiceScreen.Key.END)
             screen.press(VoiceScreen.Key.PASTE)
-            // The app reads the clipboard when it handles the key, and searches for what it has by then.
+            // Some apps take a moment to put the words into the field, and search for what it has by then.
             screen.pause(PASTED)
             if (kind == Kind.SEARCH) screen.press(VoiceScreen.Key.ENTER)
         } finally { screen.clipboard(null) }

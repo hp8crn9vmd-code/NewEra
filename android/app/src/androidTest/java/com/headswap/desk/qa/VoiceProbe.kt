@@ -3,7 +3,6 @@ package com.headswap.desk.qa
 import android.app.Activity
 import android.app.Instrumentation
 import android.app.UiAutomation
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.*
@@ -44,8 +43,7 @@ internal object VoiceProbe {
             val uid = Process.myUid()
             val handle = EmbeddedSessionRegistry.create(uid, output.reader.surface, Binder(), active.parent, WIDTH, HEIGHT, 128,
                 ownDesktop = true, fullscreen = true)
-            val clipboard = active.context.createDisplayContext(checkNotNull(active.displays.getDisplay(active.parent)))
-                .getSystemService(ClipboardManager::class.java)
+            val desktop = active.context.createDisplayContext(checkNotNull(active.displays.getDisplay(active.parent)))
             val steps = StringBuilder()
             val begin = SystemClock.elapsedRealtime()
             fun step(what: String) { steps.append(SystemClock.elapsedRealtime() - begin).append(' ').append(what).append("; ") }
@@ -68,7 +66,7 @@ internal object VoiceProbe {
                 }) }
                 override fun open(door: VoiceScreen.Door, words: String) = false
                 override fun clipboard(words: String?) =
-                    if (words == null) clipboard.clearPrimaryClip() else clipboard.setPrimaryClip(ClipData.newPlainText("NewEra", words))
+                    if (words == null) VoiceClipboard.release(desktop) else VoiceClipboard.put(desktop, words)
                 override fun pause(millis: Long) = Thread.sleep(millis)
             }
             fun page() = shell(automation, "run-as ${active.fixturePackage} cat files/voice.txt").trim()
@@ -98,6 +96,12 @@ internal object VoiceProbe {
                 check(shows("Chat box=[$WORDS] done=[] password=[]")) { "It was sent without the driver: ${page()}" }
                 check(VoiceDelivery(screen).send()) { "No send button" }
                 await("send", ::page) { shows("Chat box=[] done=[$WORDS] password=[]") }
+                result.putString("steps", steps.toString())
+                SystemClock.sleep(9_000)
+                val clip = desktop.getSystemService(ClipboardManager::class.java)
+                automation.adoptShellPermissionIdentity(*(always + "android.permission.READ_CLIPBOARD_IN_BACKGROUND").toTypedArray())
+                try { check(!clip.hasPrimaryClip()) { "The words stayed in the clipboard" } }
+                finally { automation.adoptShellPermissionIdentity(*always.toTypedArray()) }
                 result.putString("words", "searched, written, sent only on demand; password untouched")
 
                 // What the usual apps of this system show. For the record: they differ between systems.
@@ -108,7 +112,13 @@ internal object VoiceProbe {
                         EmbeddedSessionRegistry.launch(uid, handle, name, main.className)
                         SystemClock.sleep(7_000)
                         val from = SystemClock.elapsedRealtime()
-                        kinds() + " in ${SystemClock.elapsedRealtime() - from} ms"
+                        val seen = kinds() + " in ${SystemClock.elapsedRealtime() - from} ms"
+                        val front = EmbeddedSessionRegistry.front(handle)
+                        // The names of the views, to tell a page without a search from one that was not understood.
+                        val views = front?.page?.let { page -> shell(automation, "dumpsys activity $name/$page").lines() }.orEmpty()
+                            .filter { Regex("(?i)\\{[0-9a-f]+ V.*:id/\\w*(search|edit|input|url|query|omni)").containsMatchIn(it) }
+                            .take(5).joinToString(" | ") { it.trim().take(150) }
+                        "$seen front=${front?.shown}/${front?.page} $views"
                     }.getOrElse { it.toString() })
                 }
             } catch (failed: IllegalStateException) {
@@ -134,7 +144,7 @@ internal object VoiceProbe {
         ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes().toString(Charsets.UTF_8) }
 
     private fun await(what: String, state: () -> String, condition: () -> Boolean) {
-        val end = SystemClock.elapsedRealtime() + 12_000
+        val end = SystemClock.elapsedRealtime() + 20_000
         while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "$what timed out: ${state()}" }; SystemClock.sleep(100) }
     }
 }
