@@ -35,6 +35,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -82,15 +83,16 @@ class TransportTest {
     fun streamWritesExactlyWriteSequence() {
         val out = RecordingOut()
         val t = StreamTransport(BlockingIn(), out, TransportCaps.USB_AOA, "test", clock = clock)
-        val written = CountDownLatch(3)
-        t.start({ _, _ -> }, { _, _ -> written.countDown() }, { })
+        val written = Semaphore(0)
+        t.start({ _, _ -> }, { _, _ -> written.release() }, { })
         val cmd = Wire.cmdInner(Msg.MD_INFO, ByteArray(300) { it.toByte() })
         val video = Wire.dataInner(Msg.VIDEO_DATA, 7, ByteArray(40_000) { (it * 31).toByte() })
         val media = Wire.dataInner(0x00030006, 1, ByteArray(4096))
-        t.send(Ch.CMD, cmd)
-        t.send(Ch.VIDEO, video)
-        t.send(Ch.MEDIA, media)
-        assertTrue(written.await(5, TimeUnit.SECONDS))
+        // One after the other: what waits together does not leave in this order.
+        for ((channel, message) in listOf(Ch.CMD to cmd, Ch.VIDEO to video, Ch.MEDIA to media)) {
+            t.send(channel, message)
+            assertTrue(written.tryAcquire(5, TimeUnit.SECONDS))
+        }
         val expected = Wire.writeSequence(Ch.CMD, cmd) + Wire.writeSequence(Ch.VIDEO, video) + Wire.writeSequence(Ch.MEDIA, media)
         assertEquals("number of write() calls", expected.size, out.calls.size)
         for (i in expected.indices) assertArrayEquals("write #$i", expected[i], out.calls[i])
@@ -249,6 +251,33 @@ class TransportTest {
                 assertEquals(1L, transport.audioExpiredPackets)
             } finally { release.countDown(); transport.close() }
         }
+    }
+
+    /** One cable carries all: sound must not stand behind pictures that wait there already (HeadSwap ADR 0088). */
+    @Test
+    fun soundAndCommandsOverABusyCableGoBeforeWaitingPictures() {
+        val entered = CountDownLatch(1); val release = CountDownLatch(1); val done = CountDownLatch(7)
+        val sent = Collections.synchronizedList(mutableListOf<Int>())
+        val output = object : ByteArrayOutputStream() {
+            override fun flush() { entered.countDown(); release.await() }
+        }
+        val t = StreamTransport(BlockingIn(), output, TransportCaps.USB_AOA, "busy", clock = { 1_000L })
+        try {
+            t.start({ _, _ -> }, { _, packet -> sent += packet.last().toInt(); done.countDown() }, {})
+            fun video(n: Int) = t.send(Ch.VIDEO, Wire.dataInner(Msg.VIDEO_DATA, 0, byteArrayOf(n.toByte())))
+            video(1)
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            video(2); video(3)
+            t.send(Ch.MEDIA, Wire.dataInner(0x00030001, 0, byteArrayOf(11)))
+            t.sendTimed(Ch.MEDIA, Wire.dataInner(0x00030006, 0, byteArrayOf(12)), 150)
+            t.send(Ch.CMD, Wire.cmdInner(Msg.MD_INFO, byteArrayOf(13)))
+            video(4)
+            assertEquals(6, t.queueSize(Ch.VIDEO))
+            release.countDown()
+            assertTrue(done.await(3, TimeUnit.SECONDS))
+            assertEquals(listOf(1, 11, 12, 13, 2, 3, 4), sent.toList())
+            assertEquals(0L, t.queuedVideoBytes)
+        } finally { release.countDown(); t.close() }
     }
 
     @Test

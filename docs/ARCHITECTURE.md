@@ -35,7 +35,8 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 2. The display draws into the input surface of one H.264 encoder. There is no second encoding.
 3. `AaBridge` waits for a key frame, then hands frames to `CarLifeSession`, which refuses a frame that this head unit cannot take.
 4. The transport writes it. The time of each write tells `BitratePolicy` how fast the head unit reads.
-5. The sound of the apps is captured, brought to the rate of the head unit and sent with a time limit: sound that is too late is dropped, not played later.
+5. The sound of the apps is captured, brought to the rate of the head unit and sent with a time limit: sound that is too late is dropped, not played later. On the cable it goes before pictures that wait there.
+6. `DesktopAvTimeline` sends the sound as late after its capture as the pictures were in the first second. A head unit that plays sound late needs the opposite: `VideoHold` keeps the pictures back while a video plays and nobody touches the screen.
 
 ## What must stay true
 
@@ -57,6 +58,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve` |
 | Blocks or a black screen on one car only | `HeadUnitVideoLimits`, the flags `hu…` in `AaBridge` |
 | No sound after a call or the radio | `huPausedAa` and `onCarlifeMusicControl` in `AaBridge` |
+| Sound before or after the picture | `ReceiverAudioCalibration`, `VideoHold`, the lines `DESKTOP AV` and `the pictures wait` in the log |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
 | Which settings the person had | the line `SETTINGS changed` at the start of the connection |

@@ -1079,25 +1079,41 @@ open class DexSetupActivity : Activity() {
 
     private fun showReceiverAudioTiming() {
         val selected = ReceiverAudioCalibration.selected(this)
-        val dialog = Sheet.Builder(this).setTitle("Sound and picture in sync")
         if (selected == null) {
-            dialog.setMessage("This works automatically. After the first connection you can correct it here for your head unit.")
+            Sheet.Builder(this).setTitle("Sound and picture in sync")
+                .setMessage("This works automatically. After the first connection you can correct it here for your head unit.")
                 .setPositiveButton("OK", null).show()
             return
         }
+        val current = when { selected.ms == null -> 0; selected.ms > 0 -> 1; else -> 2 }
+        ui.choose("Sound and picture in sync", listOf(
+            DesktopSetupViews.Option("Automatic"),
+            DesktopSetupViews.Option("The sound comes too early", "The sound waits for the picture"),
+            DesktopSetupViews.Option("The sound comes too late", "While a video plays, the picture waits for the sound. A touch ends the wait at once."),
+        ), current, "${if (selected.route.isEmpty()) "For your last connection." else "For your last connection, over ${selected.route}."} It doesn't apply to Bluetooth.") { index ->
+            if (index == 0) {
+                ReceiverAudioCalibration.set(this, selected, null)
+                renderAccessControls()
+            } else enterReceiverAudioTiming(selected, soundLate = index == 2)
+        }
+    }
+
+    private fun enterReceiverAudioTiming(selected: ReceiverAudioCalibration.Selection, soundLate: Boolean) {
+        val before = selected.ms?.let { if (soundLate) -it else it }?.takeIf { it >= 0 }
         val input = ui.field("").apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             filters = arrayOf(InputFilter.LengthFilter(4))
-            setText(selected.ms.toString()); selectAll()
-            contentDescription = "Additional audio delay, milliseconds"
+            setText((before ?: if (soundLate) 500 else 100).toString()); selectAll()
+            contentDescription = if (soundLate) "Picture later, milliseconds" else "Sound later, milliseconds"
         }
-        val alert = dialog.setMessage("${if (selected.route.isEmpty()) "For your last connection." else "For your last connection, over ${selected.route}."}\n\nIf the sound is still ahead of the picture, enter by how much: 0 to 2000 ms. 0 means automatic. It doesn't apply to Bluetooth.")
+        val alert = Sheet.Builder(this).setTitle(if (soundLate) "The sound comes too late" else "The sound comes too early")
+            .setMessage("By how much? 0 to ${ReceiverAudioCalibration.MAX_MS} ms. Half a second is 500 ms.")
             .setView(ui.dialogColumn().apply { addView(input) }).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
         alert.setOnShowListener {
             alert.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
                 val ms = input.text.toString().toIntOrNull()
                 if (ms == null || ms !in 0..ReceiverAudioCalibration.MAX_MS) input.error = "Enter 0 to 2000 ms"
-                else { ReceiverAudioCalibration.set(this, selected, ms); alert.dismiss(); renderAccessControls() }
+                else { ReceiverAudioCalibration.set(this, selected, if (soundLate) -ms else ms); alert.dismiss(); renderAccessControls() }
             }
         }
         alert.show()
@@ -2078,7 +2094,9 @@ open class DexSetupActivity : Activity() {
         autoMusicChoice.setEnabled(prefs.useDelegated)
         equalizerRow.enabled = prefs.useDelegated && prefs.usbPlaybackAudio
         equalizerRow.summary(EqualizerActivity.title(clusterPrefs.eqPreset))
-        audioSyncRow.summary(ReceiverAudioCalibration.selected(this)?.ms?.takeIf { it > 0 }?.let { "Sound $it ms later" } ?: "Automatic")
+        audioSyncRow.summary(ReceiverAudioCalibration.selected(this)?.ms.let {
+            when { it == null -> "Automatic"; it > 0 -> "Sound $it ms later"; it < 0 -> "Picture ${-it} ms later"; else -> "Not corrected" }
+        })
         audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing in the car changes with the next activation." else "" })
 
         panelControlChoice.setEnabled(enabled && desktop)

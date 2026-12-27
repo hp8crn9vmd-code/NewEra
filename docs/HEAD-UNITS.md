@@ -19,7 +19,7 @@ Most head units take the same stream. The ones here do not. NewEra recognises a 
 |---|---|---|---|
 | Hyundai Elantra CN7 | product `wp_cn7cpe_cn` | After a call the sound waits for the head unit, 5 s at most. After the reversing camera the decoder gets its headers again, and only then | [ADR 0044], [ADR 0059] |
 | Toyota RAV4, bZ4X, Venza (Desay) | `21050015`, `21050016`, `21050023` | Music that NewEra paused for the radio plays again when the driver returns to CarLife | [ADR 0057] |
-| Honda Vezel | `20832125` | The same. The car has no volume knob: two fingers at the right edge of the screen change the volume | [ADR 0057], [ADR 0038] |
+| Honda Vezel | `20832125` | The same. The car has no volume knob: two fingers at the right edge of the screen change the volume. It plays sound about 0.5 s late, so while a video plays the picture waits 500 ms | [ADR 0057], [ADR 0038], [ADR 0088] |
 | Kia Seltos | `20032131` | The handset button on the wheel (`LAUNCH_MODE_PHONE`, sent twice) is one press of Call. After reverse the head unit gets key frames at once, 0.5 s and 1.2 s later | HeadSwap, h672 |
 | VW Teramont Pro (CNS3) | `20082141` | The heartbeat goes on while another screen is shown | [ADR 0085] |
 | Honda CR-V 6 (SEMIDRIVE X9) | `21580005` | A cover is sent twice, at most 16 KB. The picture uses the limited colour range, because the full range pulsed | [ADR 0067], [colour range] |
@@ -62,5 +62,6 @@ Not the same as in HeadSwap:
 [ADR 0067]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0067-semidrive-x9-media-info-repeat.md
 [ADR 0069]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0069-honda-20772122-idr-qp-cut.md
 [ADR 0085]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0085-pause-heartbeat-dev-setting.md
+[ADR 0088]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0088-video-hold-for-hu-audio-buffer.md
 [ADR 0092]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0092-lge-pivi-frame-limit-15k.md
 [colour range]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/h264-color-range-headunit.md

@@ -529,6 +529,13 @@ class AaBridgeCore(
     @Volatile private var touchPacerLogged = false
 
     /** MOVE decimation ([TouchDecimation]) sits before the pacer and the direct send. */
+    /** How long pictures wait for the sound of a video, and whether one plays (see [VideoHold]). */
+    @Volatile var pictureDelayMsProvider: () -> Int = { 0 }
+    @Volatile var videoPlaysProvider: () -> Boolean = { false }
+    /** The Vezel plays sound about half a second late, however fast it gets it (HeadSwap ADR 0088). */
+    val soundBehindMs: Int get() = if (huHondaVezel) 500 else 0
+    private val videoHold = VideoHold()
+    @Volatile private var lastScreenTouchMs = NEVER
     @Volatile var touchDecimationProvider: () -> TouchDecimation = { TouchDecimation.DEFAULT }
     private val touchDecimator = TouchDecimator { a, x, y, px, py -> routeTouch(a, x, y, px, py) }
     @Volatile private var touchDecimationLogged = 1
@@ -1215,6 +1222,7 @@ class AaBridgeCore(
             dispatchTouch(action, x, y, px, py)
             return
         }
+        lastScreenTouchMs = clockMs()
         // The Vezel has no volume knob, but reports two fingers.
         if (volumeByTouch &&
             volumeSwipe.onTouch(action, x, y, px, py, videoMode.outW, videoMode.outH)) return
@@ -3100,6 +3108,7 @@ class AaBridgeCore(
             }
         }
         if (!outGotIdr) {
+            videoHold.drop() // pictures before the lost one are of no use, and the key frame passes by the line
             if (!idr) {
                 encDropped++
                 requestFirstIdr()
@@ -3136,22 +3145,55 @@ class AaBridgeCore(
             if (watchKeyFrameSize) link.onEncodedKeyFrame(payload.size)
             return
         }
+        // Every second key frame carries SPS/PPS: a decoder that started over needs them in the stream, while some
+        // HUs resume only on a bare IDR.
+        if (idr && repeatHeaders) headersOnNextIdr = !includeHeaders
+        if (desktopSurfaceEnabled) {
+            if (!releaseHeldPictures(idr)) return
+            if (videoHold.hold(VideoHold.Picture(payload, idr, presentationUs, clockMs()))) return
+        }
+        sendRunningPicture(payload, idr, presentationUs)
+    }
+
+    /** false: the picture that just came cannot be used, a key frame has to come first. */
+    private fun releaseHeldPictures(keyFrameCame: Boolean): Boolean {
+        val now = clockMs()
+        val target = VideoHold.target(pictureDelayMsProvider(), videoPlaysProvider(), now - maxOf(lastScreenTouchMs, lastUserInputMs))
+        if (target == 0L && videoHold.delayMs > 0) {
+            val dropped = videoHold.drop()
+            log("BRIDGE video: the pictures wait no longer, $dropped dropped", false)
+            if (dropped > 0) {
+                encDropped += dropped
+                if (keyFrameCame) return true
+                outGotIdr = false
+                encDropped++
+                transcoder?.requestSyncFrame()
+                return false
+            }
+        } else if (target != videoHold.delayMs) {
+            log("BRIDGE video: a video plays, the pictures wait $target ms for its sound", false)
+            videoHold.start(target)
+        }
+        while (true) {
+            val held = videoHold.due(now) ?: return true
+            // For the timeline of sound and picture the wait did not happen: the sound must not follow it.
+            if (!sendRunningPicture(held.data, held.key, held.presentationUs?.plus((now - held.at) * 1000))) return false
+        }
+    }
+
+    private fun sendRunningPicture(payload: ByteArray, idr: Boolean, presentationUs: Long?): Boolean {
         if (!link.sendVideoAt(payload, presentationUs)) {
             // frame not accepted (CarLife queue full): no P frames from now on, everything is dropped above until the
             // next IDR
             outGotIdr = false
             encDropped++
             requestIdrOnOverflow()
-            return
+            return false
         }
         sent++
-        if (idr) {
-            idrSent++
-            // Every second key frame carries SPS/PPS: a decoder that started over needs them in the stream, while some
-            // HUs resume only on a bare IDR.
-            if (repeatHeaders) headersOnNextIdr = !includeHeaders
-        }
+        if (idr) idrSent++
         if (idr && watchKeyFrameSize) link.onEncodedKeyFrame(payload.size)
+        return true
     }
 
     private val watchKeyFrameSize: Boolean get() = huVw20082138 || huMobisNx4c || huVideoLimits?.largeKeyFrameBytes != null

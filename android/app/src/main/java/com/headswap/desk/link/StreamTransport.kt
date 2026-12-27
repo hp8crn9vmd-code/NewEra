@@ -21,14 +21,16 @@ import java.io.InputStream
 import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
  * One byte stream with the outer header [chan u32][len u32]: USB AOA and debug TCP. The read and write code was moved
- * from CarLifeSession without behavior changes: one FIFO queue for all channels, a single writer, the header in a
- * separate write and the body in chunks <= 16384 (Wire.writeSequence), a flush per message.
+ * from CarLifeSession without behavior changes: a single writer, the header in a separate write and the body in chunks
+ * <= 16384 (Wire.writeSequence), a flush per message. Sound, commands and touch go before waiting pictures and keep their
+ * order among each other: sound then waits for the picture being written at most (HeadSwap ADR 0088).
  */
 class StreamTransport(
     private val input: InputStream,
@@ -41,6 +43,9 @@ class StreamTransport(
 ) : CarTransport {
 
     private val queue = LinkedBlockingQueue<QueuedTransportPacket>()
+    private val pictures = LinkedBlockingQueue<QueuedTransportPacket>()
+    /** One for every message ever queued. A message that was removed again leaves its permit behind: the writer looks and waits on. */
+    private val ready = Semaphore(0)
     private val videoBytes = AtomicLong()
     private val videoFrames = AtomicInteger()
     private val audioExpired = AtomicLong()
@@ -81,7 +86,7 @@ class StreamTransport(
     override val queuedVideoFrames: Int get() = videoFrames.get()
     override val videoWriteAgeMs: Long get() = videoWriteStartedMs.let { if (it < 0) 0L else (clock() - it).coerceAtLeast(0) }
     override val drainBytesPerSec: Double get() = drain.bytesPerSec
-    override fun queueSize(chan: Int): Int = queue.size
+    override fun queueSize(chan: Int): Int = queue.size + pictures.size
 
     override fun dropQueued(chan: Int, pred: (ByteArray) -> Boolean): Int {
         var n = 0
@@ -144,8 +149,9 @@ class StreamTransport(
             videoBytes.addAndGet(inner.size.toLong())
             videoFrames.incrementAndGet()
         }
-        AudioQueueAdmission.offer(queue, QueuedTransportPacket(chan, inner, deadlineMs, frame, last), clock(),
+        AudioQueueAdmission.offer(if (chan == Ch.VIDEO) pictures else queue, QueuedTransportPacket(chan, inner, deadlineMs, frame, last), clock(),
             { audioExpired.addAndGet(it) }, { audioOverflow.addAndGet(it) })
+        ready.release()
     }
 
     override fun close() {
@@ -195,7 +201,8 @@ class StreamTransport(
     private fun writeLoop(onWritten: (Int, ByteArray) -> Unit, onClosed: (String) -> Unit) {
         try {
             while (!closed.get()) {
-                val o = queue.take()
+                ready.acquire()
+                val o = queue.poll() ?: pictures.poll() ?: continue
                 if (o.deadlineMs != Long.MAX_VALUE && clock() >= o.deadlineMs) {
                     audioExpired.incrementAndGet()
                     continue
