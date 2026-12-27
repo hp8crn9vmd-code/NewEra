@@ -3,6 +3,7 @@ package com.headswap.desk.cluster
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.assist.AssistStructure
+import android.content.ComponentName
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
@@ -28,22 +29,29 @@ internal object ShellAssist {
     private val request by lazy {
         taskManager.getMethod("requestAssistDataForTask", receiverType, intType, String::class.java, String::class.java, boolType)
     }
-    private val tasks by lazy { taskManager.getMethod("getTasks", intType, boolType, boolType, intType) }
+    /** From Android 16 on. Before, Android answers without the views. */
+    val available by lazy { runCatching { request }.isSuccess }
+    private val tasks by lazy { runCatching { taskManager.getMethod("getTasks", intType, boolType, boolType, intType) }.getOrNull() }
+    private val tasksOfAllDisplays by lazy { taskManager.getMethod("getTasks", intType, boolType, boolType) }
     private val structureTask by lazy { AssistStructure::class.java.getMethod("getTaskId") }
 
-    private data class Target(val task: Int, val pkg: String)
+    data class Target(val task: Int, val component: ComponentName) { val pkg: String get() = component.packageName }
+
+    /** The visible app in front on this display. */
+    fun front(display: Int, user: Int, requireOwnership: () -> Unit): Target? = top(display, user, { true }, requireOwnership)
 
     private fun top(display: Int, user: Int, accepts: (String) -> Boolean, requireOwnership: () -> Unit): Target? {
         requireOwnership()
-        // The service filters by display; it returns just the top task, without intent extras.
-        val info = (tasks.invoke(manager, 1, false, false, display) as List<*>).firstOrNull()
+        // The service filters by display; it returns just the top task, without intent extras. Android 13 cannot filter.
+        val all = (tasks?.invoke(manager, 1, false, false, display) ?: tasksOfAllDisplays.invoke(manager, 100, false, false)) as List<*>
+        val info = all.firstOrNull { it is ActivityManager.RunningTaskInfo && it.javaClass.getField("displayId").getInt(it) == display }
             as? ActivityManager.RunningTaskInfo ?: return null
-        val pkg = info.topActivity?.packageName ?: return null
-        if (!accepts(pkg) || info.taskId < 0 ||
+        val component = info.topActivity ?: return null
+        if (!accepts(component.packageName) || info.taskId < 0 ||
             info.javaClass.getField("displayId").getInt(info) != display ||
             info.javaClass.getField("userId").getInt(info) != user ||
             !info.javaClass.getField("isVisible").getBoolean(info)) return null
-        return Target(info.taskId, pkg)
+        return Target(info.taskId, component)
     }
 
     /**

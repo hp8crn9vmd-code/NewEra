@@ -21,7 +21,7 @@ RELEASES = "https://github.com/hp8crn9vmd-code/NewEra/releases/download"
 RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
 PROBES = ["branding", "surface-timing", "av-playout", "audio", "density", "display-isolation", "wireless-opt-out", "media-artwork",
-          "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "hardware-input", "phone-curtain", "pairing-ui",
+          "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
           "activation-flow", "settings", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.
 ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
@@ -405,7 +405,7 @@ def probes(args, out):
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
-        results[name], text = instrument(name, 260 if name in ("ads-start", "unity-ads") else 100)
+        results[name], text = instrument(name, 260 if name in ("ads-start", "unity-ads", "voice") else 100)
         log = shell("logcat -d -t 3000", check=False)
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
         if "banner=none" in text:

@@ -1,0 +1,127 @@
+package com.headswap.desk.qa
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.pm.PackageManager
+import android.os.*
+import android.view.MotionEvent
+import com.headswap.desk.dex.*
+import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.headswap.desk.voice.*
+import java.util.concurrent.Executors
+
+/** Spoken words in an app of another author: the search opens and starts, a message waits for Send, a password stays empty. */
+internal object VoiceProbe {
+    private const val WORDS = "coffee near me \u0642\u0647\u0648\u0629"
+    private const val WIDTH = 1000
+    private const val HEIGHT = 560
+
+    @JvmStatic fun run(test: Instrumentation) {
+        val result = Bundle()
+        var ui: UiAutomation? = null
+        var scene: VdmFunctionalProbe.Scene? = null
+        val owner = Any()
+        val calls = Executors.newSingleThreadExecutor()
+        try {
+            check(Build.HARDWARE in listOf("ranchu", "goldfish") && Build.VERSION.SDK_INT >= 33)
+            val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            ui = automation
+            val always = listOf(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.ADD_ALWAYS_UNLOCKED_DISPLAY,
+                DelegatedDesktopAccess.INJECT_EVENTS, DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL,
+                ShellDisplayIme.PERMISSION, "android.permission.DUMP", "android.permission.WAKE_LOCK")
+            automation.adoptShellPermissionIdentity(*always.toTypedArray())
+            // As in a running activation: what reading needs is only lent.
+            DelegatedDesktopInstrumentation.grants(DelegatedDesktopInstrumentation.Grants(automation, always))
+            val borrowed = ShellFields.permissions.last()
+            val active = VdmFunctionalProbe.Scene(test, automation).also { scene = it }
+            active.start()
+            EmbeddedSessionRegistry.activate(owner, active.remote, active.parent, calls, DesktopModePolicy.ANDROID_DESKTOP,
+                128, nativeLifetime = active.gateway.nativeProducerLifetime ?: active.remote.asBinder())
+            val output = VdmFunctionalProbe.Frames(WIDTH, HEIGHT).also(active.frames::add)
+            val uid = Process.myUid()
+            val handle = EmbeddedSessionRegistry.create(uid, output.reader.surface, Binder(), active.parent, WIDTH, HEIGHT, 128,
+                ownDesktop = true, fullscreen = true)
+            val clipboard = active.context.createDisplayContext(checkNotNull(active.displays.getDisplay(active.parent)))
+                .getSystemService(ClipboardManager::class.java)
+            val screen = object : VoiceScreen {
+                override fun fields() = EmbeddedSessionRegistry.fields(handle)
+                override fun tap(field: ScreenField) {
+                    val x = field.centerX.toFloat(); val y = field.centerY.toFloat()
+                    EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_DOWN, x, y)
+                    Thread.sleep(45)
+                    EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, x, y)
+                }
+                override fun press(key: VoiceScreen.Key) = EmbeddedSessionRegistry.edit(handle, when (key) {
+                    VoiceScreen.Key.SELECT_ALL -> ChildEditKeys.SELECT_ALL
+                    VoiceScreen.Key.END -> ChildEditKeys.END
+                    VoiceScreen.Key.PASTE -> ChildEditKeys.PASTE
+                    VoiceScreen.Key.ENTER -> ChildEditKeys.ENTER
+                })
+                override fun open(door: VoiceScreen.Door, words: String) = false
+                override fun clipboard(words: String?) =
+                    if (words == null) clipboard.clearPrimaryClip() else clipboard.setPrimaryClip(ClipData.newPlainText("NewEra", words))
+                override fun pause(millis: Long) = Thread.sleep(millis)
+            }
+            fun page() = shell(automation, "run-as ${active.fixturePackage} cat files/voice.txt").trim()
+            fun open(name: String) {
+                shell(automation, "run-as ${active.fixturePackage} rm -f files/voice.txt")
+                EmbeddedSessionRegistry.launch(uid, handle, active.fixturePackage, VoiceFixture::class.java.name + "$" + name)
+                await(name, ::page) { page().startsWith(name) }
+                SystemClock.sleep(700)
+            }
+            fun kinds() = screen.fields()?.map { it.kind.name + if (it.focused) "*" else "" }.toString()
+            try {
+                open("Search")
+                val started = SystemClock.elapsedRealtime()
+                result.putString("searchPage", kinds() + " in ${SystemClock.elapsedRealtime() - started} ms")
+                check(active.context.checkSelfPermission(borrowed) != PackageManager.PERMISSION_GRANTED) { "$borrowed was not given back" }
+                var said = VoiceDelivery(screen).deliver(WORDS)
+                await("search", ::page) { page() == "Search box=[$WORDS] done=[$WORDS] password=[]" }
+                check(said == VoiceDelivery.Result.SEARCHED) { "search: $said" }
+
+                open("Chat")
+                result.putString("chatPage", kinds())
+                said = VoiceDelivery(screen).deliver(WORDS)
+                await("message", ::page) { page() == "Chat box=[$WORDS] done=[] password=[]" }
+                check(said == VoiceDelivery.Result.MESSAGE) { "message: $said" }
+                SystemClock.sleep(600)
+                check(page() == "Chat box=[$WORDS] done=[] password=[]") { "It was sent without the driver: ${page()}" }
+                check(VoiceDelivery(screen).send()) { "No send button" }
+                await("send", ::page) { page() == "Chat box=[] done=[$WORDS] password=[]" }
+                result.putString("words", "searched, written, sent only on demand; password untouched")
+
+                // What the usual apps of this system show. For the record: they differ between systems.
+                for (name in listOf("com.android.settings", "com.android.chrome", "com.google.android.apps.maps", "com.google.android.youtube",
+                    "com.google.android.apps.messaging", "com.google.android.dialer")) {
+                    val main = active.context.packageManager.getLaunchIntentForPackage(name)?.component ?: continue
+                    result.putString("app $name", runCatching {
+                        EmbeddedSessionRegistry.launch(uid, handle, name, main.className)
+                        SystemClock.sleep(7_000)
+                        val from = SystemClock.elapsedRealtime()
+                        kinds() + " in ${SystemClock.elapsedRealtime() - from} ms"
+                    }.getOrElse { it.toString() })
+                }
+            } finally { EmbeddedSessionRegistry.release(uid, handle) }
+        } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
+        finally {
+            DelegatedDesktopInstrumentation.grants(null)
+            EmbeddedSessionRegistry.deactivate(owner)
+            runCatching { scene?.close() }.onFailure { result.putString("cleanupError", it.toString()) }
+            EmbeddedSessionRegistry.producerStopped(owner)
+            calls.shutdownNow()
+            ui?.dropShellPermissionIdentity()
+        }
+        test.finish(if (result.containsKey("error") || result.containsKey("cleanupError")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun shell(ui: UiAutomation, command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes().toString(Charsets.UTF_8) }
+
+    private fun await(what: String, state: () -> String, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + 12_000
+        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "$what timed out: ${state()}" }; SystemClock.sleep(100) }
+    }
+}

@@ -44,12 +44,11 @@ internal class VoiceEar(context: Context, private val events: Events) {
     private val audio = app.getSystemService(AudioManager::class.java)
     private var recognizer: SpeechRecognizer? = null
     private var attempt = 0
+    private var quiet = false
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
     private val giveUp = Runnable { finish { events.failed(Problem.SILENCE) } }
-
-    val listening get() = recognizer != null
 
     fun listen(languages: List<String>) {
         stop()
@@ -61,6 +60,7 @@ internal class VoiceEar(context: Context, private val events: Events) {
         }
         // Music would be recognized as words.
         audio.requestAudioFocus(focus)
+        quiet = true
         start(languages, choosing = languages.size > 1)
     }
 
@@ -149,7 +149,9 @@ internal class VoiceEar(context: Context, private val events: Events) {
     }
 
     private fun finish(tell: () -> Unit) {
-        if (recognizer != null) audio.abandonAudioFocusRequest(focus)
+        // Also when no speech service has started: the music has to come back.
+        if (quiet) audio.abandonAudioFocusRequest(focus)
+        quiet = false
         attempt++
         release()
         tell()

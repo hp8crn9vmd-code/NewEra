@@ -1,9 +1,12 @@
 package com.headswap.desk.voice
 
+import android.Manifest
 import android.app.assist.AssistStructure
 import android.os.Process
 import android.view.View
 import com.headswap.desk.BuildConfig
+import com.headswap.desk.cluster.CarLifeForegroundGuidance
+import com.headswap.desk.cluster.ShellActivityDump
 import com.headswap.desk.cluster.ShellAssist
 import com.headswap.desk.dex.ShellDisplayIme
 
@@ -12,17 +15,30 @@ internal object ShellFields {
     /** Longer than for navigation prompts: a browser needs a while to describe its page. */
     private const val TIMEOUT_MS = 1_500L
 
+    /** What the activated app process borrows for it. The Shizuku service has it already. */
+    val permissions: List<String> get() = if (ShellAssist.available) listOf(CarLifeForegroundGuidance.TASK_ASSIST_PERMISSION)
+        else listOf(Manifest.permission.DUMP, Manifest.permission.PACKAGE_USAGE_STATS)
+
     /** In the Shizuku service, which created the display itself. */
-    fun read(displayId: Int, userId: Int): IntArray? = ShellAssist.read(displayId, userId, "com.android.shell", TIMEOUT_MS,
-        { true }, { ShellDisplayIme.requireOwned(displayId, Process.myUid()) }) { structure, _ -> fields(structure, displayId) }
+    fun read(displayId: Int, userId: Int): IntArray? =
+        fields(displayId, userId, "com.android.shell") { ShellDisplayIme.requireOwned(displayId, Process.myUid()) }
 
     /** In the activated app process. */
     fun readDelegated(displayId: Int, userId: Int, requireOwnership: () -> Unit): IntArray? {
         if (Process.myUid() % 100000 < 10000) return null
-        return ShellAssist.read(displayId, userId, BuildConfig.APPLICATION_ID, TIMEOUT_MS, { true }, requireOwnership) { structure, _ ->
-            fields(structure, displayId)
-        }
+        return fields(displayId, userId, BuildConfig.APPLICATION_ID, requireOwnership)
     }
+
+    private fun fields(displayId: Int, userId: Int, caller: String, requireOwnership: () -> Unit): IntArray? =
+        if (ShellAssist.available) ShellAssist.read(displayId, userId, caller, TIMEOUT_MS, { true }, requireOwnership) { structure, _ ->
+            fields(structure, displayId)
+        } else ShellActivityDump.read(displayId, userId, TIMEOUT_MS, requireOwnership) { text, task ->
+            ViewDump.root(text, task)?.let { root ->
+                val pages = (0 until root.childCount).mapNotNull(root::child)
+                FieldFinder.find(root, maxOf(root.width, pages.maxOfOrNull { it.left + it.width } ?: 0),
+                    maxOf(root.height, pages.maxOfOrNull { it.top + it.height } ?: 0))?.let(ScreenField::encode)
+            }
+        }
 
     private fun fields(structure: AssistStructure, displayId: Int): IntArray? {
         val windows = (0 until structure.windowNodeCount).map(structure::getWindowNodeAt).filter { it.displayId == displayId }

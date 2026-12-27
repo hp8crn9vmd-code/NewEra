@@ -268,7 +268,10 @@ internal class DelegatedInputGateway(context: Context,
         }
         requireActive()
         requireOwnership()
-        return com.headswap.desk.voice.ShellFields.readDelegated(displayId, context.applicationInfo.uid / 100000, requireOwnership)
+        // Asked for only while the driver speaks, and given back right after.
+        return DelegatedDesktopInstrumentation.lending(com.headswap.desk.voice.ShellFields.permissions) {
+            com.headswap.desk.voice.ShellFields.readDelegated(displayId, context.applicationInfo.uid / 100000, requireOwnership)
+        }
     }
 
     @Suppress("DEPRECATION")

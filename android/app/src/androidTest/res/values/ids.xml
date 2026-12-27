@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The names that VoiceFixture gives to its views, as an app would. -->
+<resources>
+    <item name="menu_search" type="id"/>
+    <item name="search_src_text" type="id"/>
+    <item name="login_password" type="id"/>
+    <item name="message_input" type="id"/>
+    <item name="send_button" type="id"/>
+</resources>

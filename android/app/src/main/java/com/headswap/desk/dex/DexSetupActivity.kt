@@ -84,8 +84,8 @@ open class DexSetupActivity : Activity() {
     /** Asked once per visit; after a refusal the code can be typed in the app. */
     private var notificationsAsked = false
     private val grantSheet by lazy { GrantSheet(this, ui) { refreshGrants(); renderAccessControls() } }
-    /** Read when the page is entered and after a change: Android has to be asked for each of them. */
     private lateinit var voiceRow: DesktopSetupViews.Row
+    /** Read when the page is entered and after a change: Android has to be asked for each of them. */
     private var missingGrants: List<PhoneGrantPolicy.Grant> = emptyList()
     private var grantsWerePossible = false
     private lateinit var allowEverything: DesktopSetupViews.Card
