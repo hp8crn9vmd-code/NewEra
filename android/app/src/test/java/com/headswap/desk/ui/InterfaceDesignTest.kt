@@ -47,6 +47,16 @@ class InterfaceDesignTest {
         assertEquals(InterfaceDesign.Rail(1, 1), InterfaceDesign.carRail(1, 1, 76))
     }
 
+    @Test fun aClockCostsTheButtonsAtMostATenth() {
+        // 480 pixels at 128 dpi: six buttons of 61 would leave no line for the clock.
+        val rail = InterfaceDesign.carRail(800, 480, 61, slots = 6, clock = 40)
+        assertEquals(InterfaceDesign.Rail(61, 61), rail)
+        assertEquals(73, InterfaceDesign.carRail(1280, 480, 76, slots = 6, clock = 40).itemHeight)
+        assertEquals("Too low for a clock", 60, InterfaceDesign.carRail(800, 360, 76, slots = 6, clock = 40).itemHeight)
+        for (height in 6..900) assertTrue("Six buttons at $height",
+            6 * InterfaceDesign.carRail(800, height, 76, slots = 6, clock = 40).itemHeight <= height)
+    }
+
     @Test fun twoOverlaysFitVertically() {
         assertEquals(76, InterfaceDesign.carOverlayDiameter(480, 800, 76, 12, 8))
         val small = InterfaceDesign.carOverlayDiameter(140, 140, 76, 12, 8)

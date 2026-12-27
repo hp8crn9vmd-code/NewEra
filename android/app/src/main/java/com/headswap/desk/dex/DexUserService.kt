@@ -518,6 +518,23 @@ class DexUserService private constructor(private val context: Context, private v
         }
     }
 
+    override fun injectChildEdit(childToken: IBinder, key: Int) {
+        enforceClient()
+        val presses = ChildEditKeys.presses(key)
+        serialized(INPUT_TIMEOUT_MS) {
+            val (parent, child) = requireChild(childToken)
+            val id = checkNotNull(child.display).display.displayId
+            var down = 0L
+            for (press in presses) {
+                ensureChildActive(parent, child)
+                val now = SystemClock.uptimeMillis()
+                if (press.action == KeyEvent.ACTION_DOWN) down = now
+                checkNotNull(runtime).inject(KeyEvent(down, now, press.action, press.code, 0, press.meta,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD), id)
+            }
+        }
+    }
+
     private fun sendChildBack(parent: Session, child: ChildSession) {
         val id = checkNotNull(child.display).display.displayId
         val down = SystemClock.uptimeMillis()
@@ -569,6 +586,14 @@ class DexUserService private constructor(private val context: Context, private v
             checkNotNull(runtime).childFrontQuery(checkNotNull(requireChild(childToken).second.display).display.displayId)
         } ?: return null
         return DesktopReadDeadline.call({ observations.execute(it); true }, INPUT_TIMEOUT_MS, { null }, read)
+    }
+
+    override fun childFields(childToken: IBinder): IntArray? {
+        enforceClient()
+        val read = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
+            checkNotNull(runtime).childFieldsQuery(checkNotNull(requireChild(childToken).second.display).display.displayId)
+        } ?: return null
+        return DesktopReadDeadline.call({ observations.execute(it); true }, FIELDS_TIMEOUT_MS, { null }, read)
     }
 
     override fun closeChildApp(childToken: IBinder): String? {
@@ -1079,6 +1104,8 @@ class DexUserService private constructor(private val context: Context, private v
             }
         }
 
+        override fun childFieldsQuery(id: Int): () -> IntArray? = { com.headswap.desk.voice.ShellFields.read(id, userId) }
+
         // Check both identities rather than trusting an OEM's display filter.
         // An unreadable task invalidates the entire observation.
         private fun readTasks(manager: Any, getTasks: Method, id: Int): List<DelegatedDesktopPolicy.Task>? = runCatching {
@@ -1208,6 +1235,7 @@ class DexUserService private constructor(private val context: Context, private v
         private const val STOP_TIMEOUT_MS = 5_000L
         private const val INPUT_TIMEOUT_MS = 2_000L
         private const val CLOSE_TIMEOUT_MS = 4_000L
+        private const val FIELDS_TIMEOUT_MS = 1_900L
         private const val COMMAND_TIMEOUT_MS = 4_000L
         private fun unwrap(error: Throwable): Throwable = if (error is InvocationTargetException && error.cause != null) unwrap(error.cause!!) else error
     }

@@ -43,6 +43,8 @@ public final class ProfileContract {
     public static final int CAP_APP_STATUS = 1 << 24;
     /** The host can end the app in front, like swiping it away from the recent apps of the phone. */
     public static final int CAP_CLOSE_APP = 1 << 25;
+    /** The host listens to the driver and writes into the app in front. Announced to the launcher of the host only. */
+    public static final int CAP_VOICE_SEARCH = 1 << 26;
     public static final int APP_NONE = 0, APP_OPENING = 1, APP_OPEN = 2;
     public static final String WORKSPACE_CATALOG = "workspaceCatalog";
     public static final String WORKSPACE_CATALOG_BOUNDS = "workspaceCatalogBounds";
@@ -79,4 +81,6 @@ public final class ProfileContract {
     public static final int DASH_BACK = 1;
     public static final int DASH_NAVIGATION = 2;
     public static final int DASH_PHONE_TOGGLE = 3;
+    /** With {@link #CAP_VOICE_SEARCH}: starts or ends listening. The profile never receives sound. */
+    public static final int DASH_VOICE_SEARCH = 5;
 }

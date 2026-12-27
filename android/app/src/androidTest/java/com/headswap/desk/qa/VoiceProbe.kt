@@ -1,0 +1,152 @@
+package com.headswap.desk.qa
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.content.ClipboardManager
+import android.content.pm.PackageManager
+import android.os.*
+import android.view.MotionEvent
+import com.headswap.desk.dex.*
+import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.headswap.desk.voice.*
+import java.util.concurrent.Executors
+
+/** Spoken words in an app of another author: the search opens and starts, a message waits for Send, a password stays empty. */
+internal object VoiceProbe {
+    private const val WORDS = "coffee near me \u0642\u0647\u0648\u0629"
+    private const val WIDTH = 1000
+    private const val HEIGHT = 560
+
+    @JvmStatic fun run(test: Instrumentation) {
+        val result = Bundle()
+        var ui: UiAutomation? = null
+        var scene: VdmFunctionalProbe.Scene? = null
+        val owner = Any()
+        val calls = Executors.newSingleThreadExecutor()
+        try {
+            check(Build.HARDWARE in listOf("ranchu", "goldfish") && Build.VERSION.SDK_INT >= 33)
+            val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            ui = automation
+            val always = listOf(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.ADD_ALWAYS_UNLOCKED_DISPLAY,
+                DelegatedDesktopAccess.INJECT_EVENTS, DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL,
+                ShellDisplayIme.PERMISSION, "android.permission.DUMP", "android.permission.WAKE_LOCK")
+            automation.adoptShellPermissionIdentity(*always.toTypedArray())
+            // As in a running activation: what reading needs is only lent.
+            DelegatedDesktopInstrumentation.grants(DelegatedDesktopInstrumentation.Grants(automation, always))
+            val borrowed = ShellFields.permissions.last()
+            val active = VdmFunctionalProbe.Scene(test, automation).also { scene = it }
+            active.start()
+            EmbeddedSessionRegistry.activate(owner, active.remote, active.parent, calls, DesktopModePolicy.ANDROID_DESKTOP,
+                128, nativeLifetime = active.gateway.nativeProducerLifetime ?: active.remote.asBinder())
+            val output = VdmFunctionalProbe.Frames(WIDTH, HEIGHT).also(active.frames::add)
+            val uid = Process.myUid()
+            val handle = EmbeddedSessionRegistry.create(uid, output.reader.surface, Binder(), active.parent, WIDTH, HEIGHT, 128,
+                ownDesktop = true, fullscreen = true)
+            val desktop = active.context.createDisplayContext(checkNotNull(active.displays.getDisplay(active.parent)))
+            val steps = StringBuilder()
+            val begin = SystemClock.elapsedRealtime()
+            fun step(what: String) { steps.append(SystemClock.elapsedRealtime() - begin).append(' ').append(what).append("; ") }
+            val screen = object : VoiceScreen {
+                override fun fields() = EmbeddedSessionRegistry.fields(handle).also { all ->
+                    step("sees " + all?.map { "${it.kind}${if (it.focused) "*" else ""}@${it.centerX},${it.centerY}" })
+                }
+                override fun tap(field: ScreenField) {
+                    step("taps ${field.kind}")
+                    val x = field.centerX.toFloat(); val y = field.centerY.toFloat()
+                    EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_DOWN, x, y)
+                    Thread.sleep(45)
+                    EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, x, y)
+                }
+                override fun press(key: VoiceScreen.Key) = step("presses $key").also { EmbeddedSessionRegistry.edit(handle, when (key) {
+                    VoiceScreen.Key.SELECT_ALL -> ChildEditKeys.SELECT_ALL
+                    VoiceScreen.Key.END -> ChildEditKeys.END
+                    VoiceScreen.Key.PASTE -> ChildEditKeys.PASTE
+                    VoiceScreen.Key.ENTER -> ChildEditKeys.ENTER
+                }) }
+                override fun open(door: VoiceScreen.Door, words: String) = false
+                override fun clipboard(words: String?) =
+                    if (words == null) VoiceClipboard.release(desktop) else VoiceClipboard.put(desktop, words)
+                override fun pause(millis: Long) = Thread.sleep(millis)
+            }
+            fun page() = shell(automation, "run-as ${active.fixturePackage} cat files/voice.txt").trim()
+            fun shows(what: String) = page().startsWith("$what focus=")
+            fun open(name: String) {
+                shell(automation, "run-as ${active.fixturePackage} rm -f files/voice.txt")
+                EmbeddedSessionRegistry.launch(uid, handle, active.fixturePackage, VoiceFixture::class.java.name + "$" + name)
+                await(name, ::page) { page().startsWith(name) }
+                SystemClock.sleep(700)
+            }
+            fun kinds() = screen.fields()?.map { it.kind.name + if (it.focused) "*" else "" }.toString()
+            try {
+                open("Search")
+                val started = SystemClock.elapsedRealtime()
+                result.putString("searchPage", kinds() + " in ${SystemClock.elapsedRealtime() - started} ms")
+                check(active.context.checkSelfPermission(borrowed) != PackageManager.PERMISSION_GRANTED) { "$borrowed was not given back" }
+                var said = VoiceDelivery(screen).deliver(WORDS)
+                await("search", ::page) { shows("Search box=[$WORDS] done=[$WORDS] password=[]") }
+                check(said == VoiceDelivery.Result.SEARCHED) { "search: $said" }
+
+                open("Chat")
+                result.putString("chatPage", kinds())
+                said = VoiceDelivery(screen).deliver(WORDS)
+                await("message", ::page) { shows("Chat box=[$WORDS] done=[] password=[]") }
+                check(said == VoiceDelivery.Result.MESSAGE) { "message: $said" }
+                SystemClock.sleep(600)
+                check(shows("Chat box=[$WORDS] done=[] password=[]")) { "It was sent without the driver: ${page()}" }
+                check(VoiceDelivery(screen).send()) { "No send button" }
+                await("send", ::page) { shows("Chat box=[] done=[$WORDS] password=[]") }
+                result.putString("steps", steps.toString())
+                val clip = desktop.getSystemService(ClipboardManager::class.java)
+                automation.adoptShellPermissionIdentity(*(always + "android.permission.READ_CLIPBOARD_IN_BACKGROUND").toTypedArray())
+                try { await("clearing the clipboard", { "the words are still there" }) { !clip.hasPrimaryClip() } }
+                finally { automation.adoptShellPermissionIdentity(*always.toTypedArray()) }
+                result.putString("words", "searched, written, sent only on demand; password untouched")
+
+                // What the usual apps of this system show. For the record: they differ between systems.
+                shell(automation, "am set-debug-app --persistent com.android.chrome")
+                shell(automation, "pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS")
+                for (name in listOf("com.android.settings", "com.android.chrome", "com.google.android.apps.maps", "com.google.android.youtube",
+                    "com.google.android.apps.messaging", "com.google.android.dialer")) {
+                    val main = active.context.packageManager.getLaunchIntentForPackage(name)?.component ?: continue
+                    result.putString("app $name", runCatching {
+                        EmbeddedSessionRegistry.launch(uid, handle, name, main.className)
+                        SystemClock.sleep(7_000)
+                        val from = SystemClock.elapsedRealtime()
+                        val seen = kinds() + " in ${SystemClock.elapsedRealtime() - from} ms"
+                        val front = EmbeddedSessionRegistry.front(handle)
+                        // Which views the page has, to tell one without a search from one that was not understood.
+                        val views = shell(automation, "dumpsys activity $name").lines()
+                            .mapNotNull { Regex("([\\w$]+)\\{[0-9a-f]+ (V\\S+) \\S+ \\S+ #\\S+ \\w+:id/(\\w+)").find(it)?.destructured?.let { (type, state, id) -> "$type:$state:$id" } }
+                            .distinct().let { all -> all.filter { Regex("(?i)search|edit|input|url|query|omni").containsMatchIn(it) }.take(8) + "of ${all.size}:" + all.take(14) }
+                            .joinToString(" ")
+                        "$seen front=${front?.shown}/${front?.page} $views"
+                    }.getOrElse { it.toString() })
+                }
+            } catch (failed: IllegalStateException) {
+                result.putString("steps", steps.toString())
+                result.putString("windows", shell(automation, "dumpsys window displays").lines()
+                    .filter { "mCurrentFocus" in it || "mFocusedApp" in it || "mDisplayId" in it || "mTopFocused" in it }.joinToString(" | ") { it.trim() })
+                result.putString("clipboard", shell(automation, "logcat -d -s ClipboardService:* InputDispatcher:W").lines().takeLast(12).joinToString(" | "))
+                throw failed
+            } finally { EmbeddedSessionRegistry.release(uid, handle) }
+        } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
+        finally {
+            DelegatedDesktopInstrumentation.grants(null)
+            EmbeddedSessionRegistry.deactivate(owner)
+            runCatching { scene?.close() }.onFailure { result.putString("cleanupError", it.toString()) }
+            EmbeddedSessionRegistry.producerStopped(owner)
+            calls.shutdownNow()
+            ui?.dropShellPermissionIdentity()
+        }
+        test.finish(if (result.containsKey("error") || result.containsKey("cleanupError")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun shell(ui: UiAutomation, command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes().toString(Charsets.UTF_8) }
+
+    private fun await(what: String, state: () -> String, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + 20_000
+        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "$what timed out: ${state()}" }; SystemClock.sleep(100) }
+    }
+}

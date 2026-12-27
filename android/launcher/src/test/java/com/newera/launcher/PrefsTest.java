@@ -47,6 +47,16 @@ public class PrefsTest {
         assertFalse(context.getSharedPreferences("launcher_usage", Context.MODE_PRIVATE).contains("recent_apps"));
     }
 
+    /** Nothing opens on its own when the car connects, so the settings for it go. */
+    @Test public void theSettingsForOpeningAnAppOnConnectionAreRemoved() {
+        prefs.setCard(3, "a/A");
+        prefs.raw().edit().putBoolean("auto_map", true).putString("resume_first", "a/A").putString("resume_second", "b/B")
+                .putInt("resume_ratio", 500).putLong("resume_observed_at", 5).commit();
+        prefs.tidy();
+        assertEquals(Set.of("home_cards"), prefs.raw().getAll().keySet());
+        assertEquals("a/A", prefs.card(3));
+    }
+
     @Test public void tidyingAgainChangesNothing() {
         prefs.tidy();
         prefs.setCard(3, "a/A");

@@ -25,10 +25,10 @@ internal class DesktopDockIcon(context: Context) : ImageView(context) {
         super.onDraw(canvas)
         symbol?.let {
             val picture = minOf(width - paddingLeft - paddingRight, height - paddingTop - paddingBottom)
-            val size = (picture * .62f).toInt()
-            paint.color = 0x660a0b0d.toInt()
-            val left = (width - picture) / 2f; val top = (height - picture) / 2f
-            canvas.drawRoundRect(left, top, left + picture, top + picture, picture * .24f, picture * .24f, paint)
+            val size = (picture * .5f).toInt()
+            // A dark glass disc keeps the symbol clear on any cover, and the cover stays in sight around it.
+            paint.color = 0xb80a0b0d.toInt()
+            canvas.drawCircle(width / 2f, height / 2f, picture * .36f, paint)
             it.setBounds((width - size) / 2, (height - size) / 2, (width + size) / 2, (height + size) / 2)
             it.draw(canvas)
         }

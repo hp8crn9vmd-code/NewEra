@@ -45,6 +45,10 @@ class DexPrefs(context: Context) {
     internal var phoneIdleTimeout: PhoneIdleTimeout
         get() = PhoneIdleTimeout.restore(prefs.getString("phone_idle_timeout", null))
         set(value) { prefs.edit().putString("phone_idle_timeout", value.name).apply() }
+    /** What the driver speaks: a language tag, or [com.headswap.desk.voice.VoiceLanguage.AUTOMATIC] for the languages of the phone. */
+    var voiceLanguage: String
+        get() = prefs.getString("voice_language", null).orEmpty()
+        set(value) { prefs.edit().putString("voice_language", value).apply() }
     /** Panel control is opt-in. An explicit choice is kept across updates. */
     var desktopPanelControl: Boolean
         get() = prefs.getBoolean("desktop_panel_control", false)

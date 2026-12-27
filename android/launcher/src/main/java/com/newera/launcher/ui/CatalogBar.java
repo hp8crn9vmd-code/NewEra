@@ -13,42 +13,27 @@ import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.newera.launcher.R;
 import com.newera.launcher.core.Palette;
 
 import java.util.function.Consumer;
 
-/** Replaces the catalog title with its inline search. The keyboard appears only on request. */
+/** The search above the apps. It takes no space until the driver asks for it, and the keyboard appears only on request. */
 public final class CatalogBar extends LinearLayout {
-    private final LinearLayout heading, search;
-    private final ImageButton start, clear;
+    private final ImageButton clear;
     private final EditText editor;
     private final Runnable restoreFocus;
     private Runnable searchChanged = () -> {};
 
-    public CatalogBar(Context context, Palette colors, boolean searchAction, Runnable restoreFocus,
+    public CatalogBar(Context context, Palette colors, Runnable restoreFocus,
                       Consumer<String> queryChanged) {
         super(context);
         this.restoreFocus = restoreFocus;
         setOrientation(VERTICAL);
         setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
-        heading = new LinearLayout(context);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setMinimumHeight(Ui.dp(context, 56));
-        TextView title = Ui.text(context, context.getString(R.string.nl_dock_apps), 25, true, R.color.nl_text);
-        title.setTextColor(colors.text());
-        title.setAccessibilityHeading(true);
-        title.setMaxLines(1);
-        heading.addView(title, new LayoutParams(0, -2, 1f));
-        start = iconButton(R.drawable.nl_search, R.string.nl_apps_search, colors);
-        start.setOnClickListener(view -> openSearch());
-        if (searchAction) heading.addView(start, new LayoutParams(Ui.dp(context, 68), Ui.dp(context, 56)));
-        addView(heading, new LayoutParams(-1, -2));
-
-        search = new LinearLayout(context);
+        LinearLayout search = new LinearLayout(context);
         search.setGravity(Gravity.CENTER_VERTICAL);
         search.setBackground(Ui.projectionPanel(context, colors, 16));
         search.setMinimumHeight(Ui.dp(context, 56));
@@ -87,7 +72,7 @@ public final class CatalogBar extends LinearLayout {
         });
         search.addView(clear, new LayoutParams(Ui.dp(context, 62), Ui.dp(context, 54)));
         addView(search, new LayoutParams(-1, -2));
-        search.setVisibility(GONE);
+        setVisibility(GONE);
         editor.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
@@ -110,27 +95,35 @@ public final class CatalogBar extends LinearLayout {
 
     public void onSearchChanged(Runnable listener) { searchChanged = listener; }
 
-    public boolean isSearching() { return search.getVisibility() == VISIBLE; }
+    public boolean isSearching() { return getVisibility() == VISIBLE; }
     public boolean isEditing() { return editor.hasFocus(); }
     public String query() { return editor.getText().toString(); }
-    public View searchAction() { return isSearching() ? clear : start; }
+    /** Empties the search, or ends it when it is empty. For the knob. */
+    public View clearAction() { return clear; }
 
     public void toggleSearch() {
         if (!closeSearch()) openSearch();
     }
 
     private void openSearch() {
-        heading.setVisibility(GONE);
-        search.setVisibility(VISIBLE);
+        setVisibility(VISIBLE);
         typeSearch();
+        searchChanged.run();
+    }
+
+    /** Shows what matches these words, without the keyboard. */
+    public void search(String words) {
+        dismissInput();
+        setVisibility(VISIBLE);
+        editor.setText(words);
+        editor.setSelection(editor.length());
         searchChanged.run();
     }
 
     public boolean closeSearch() {
         if (!isSearching()) return false;
         dismissInput();
-        search.setVisibility(GONE);
-        heading.setVisibility(VISIBLE);
+        setVisibility(GONE);
         if (editor.length() > 0) editor.getText().clear();
         searchChanged.run();
         return true;

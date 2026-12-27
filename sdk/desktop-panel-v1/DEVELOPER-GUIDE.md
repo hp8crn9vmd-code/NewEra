@@ -88,7 +88,7 @@ Use a single computed size for both your panel and `setDashboardLayout`. When op
 
 For the music card, the user separately ticks the permission when choosing the profile. The host itself must have access to the active media session. When `canUseMedia()` is true, read `getNowPlaying()` at a moderate rate, only while the panel is visible. Show the title, artist, state and an optional cover (up to 192 × 192 px); on `null`, clear the information. Send commands on user taps. Do not keep a listening history without a separate feature the user knows about.
 
-The microphone and voice channel are reserved independently: in API v1 `canUseMicrophone()` and `canUseVoiceChannel()` return `false`, and there are no methods for recording or exchanging audio. The profile does not subscribe to raw notifications through the SDK, does not replace the HUD channel and does not intercept system keys. A navigation app can be shown live in a child window. The car's instrument cluster and HUD are served by the host separately from the profile UI.
+The microphone and voice channel are reserved independently: in API v1 `canUseMicrophone()` and `canUseVoiceChannel()` return `false`, and there are no methods for recording or exchanging audio. `CAP_VOICE_SEARCH` with `DASH_VOICE_SEARCH` is announced only to the launcher that is part of NewEra: it starts or ends the voice search of the host, and the profile receives neither sound nor words. The profile does not subscribe to raw notifications through the SDK, does not replace the HUD channel and does not intercept system keys. A navigation app can be shown live in a child window. The car's instrument cluster and HUD are served by the host separately from the profile UI.
 
 ## 7. Updating, signing and removal
 

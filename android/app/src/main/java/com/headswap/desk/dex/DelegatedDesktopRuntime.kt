@@ -148,6 +148,11 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
         val token = inputLeases[id] ?: return { null }
         return { inputGateway.childFront(id, token) }
     }
+    override fun childFieldsQuery(id: Int): () -> IntArray? {
+        check(id > 0) { "Reading the main display is not allowed" }
+        val token = inputLeases[id] ?: return { null }
+        return { inputGateway.childFields(id, token) }
+    }
     override fun childTaskQuery(id: Int, packageName: String): () -> Int {
         check(id > 0) { "Checking the main display is not allowed" }
         val token = inputLeases[id] ?: return { -1 }

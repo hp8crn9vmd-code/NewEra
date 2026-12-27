@@ -75,17 +75,49 @@ public final class Ui {
         return shape;
     }
 
-    public static Drawable projectionPanel(Context context, Palette colors, float radiusDp) {
-        return projectionPanel(context, colors, radiusDp, 0, false);
+    public static ProjectionGlass projectionPanel(Context context, Palette colors, float radiusDp) {
+        return projectionPanel(context, colors, radiusDp, 0);
     }
 
-    public static Drawable projectionPanel(Context context, Palette colors, float radiusDp, int tint, boolean raised) {
-        return new ProjectionGlass(colors, dp(context, radiusDp), Math.max(1, dp(context, 1)), tint, raised);
+    /** @param tint the color of the icon on this glass, 0 for none */
+    public static ProjectionGlass projectionPanel(Context context, Palette colors, float radiusDp, int tint) {
+        return new ProjectionGlass(colors, dp(context, radiusDp), Math.max(1, dp(context, 1)), tint);
+    }
+
+    /** Glass that answers a finger. */
+    static Drawable pressableGlass(Context context, Palette colors, ProjectionGlass glass, float radiusDp) {
+        return new RippleDrawable(ColorStateList.valueOf(colors.accentDim()), glass, rounded(-1, dp(context, radiusDp)));
+    }
+
+    /** A hairline between two groups of buttons. It fades at both ends, so it never looks like a frame. */
+    public static View separator(Context context, Palette colors, boolean upright) {
+        View line = new View(context);
+        int light = colors.text() & 0xffffff;
+        line.setBackground(new android.graphics.drawable.GradientDrawable(upright
+                ? android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM
+                : android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{light, light | 0x66000000, light}));
+        line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return line;
+    }
+
+    /** A button that lies on glass: nothing until it is touched. */
+    public static Drawable pill(Context context, Palette colors) {
+        return new RippleDrawable(ColorStateList.valueOf(colors.accentDim()), null, rounded(-1, dp(context, 20)));
+    }
+
+    /** Whole rows fill the page, so only this thin bar tells that there are more. */
+    public static void thinScrollBar(View list, Palette colors) {
+        list.setVerticalScrollBarEnabled(true);
+        list.setScrollbarFadingEnabled(false);
+        list.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
+        list.setScrollBarSize(dp(list.getContext(), 4));
+        list.setVerticalScrollbarTrackDrawable(null);
+        list.setVerticalScrollbarThumbDrawable(rounded(colors.outline(), dp(list.getContext(), 2)));
     }
 
     public static Drawable projectionButton(Context context, Palette colors, float radiusDp) {
-        return new RippleDrawable(ColorStateList.valueOf(colors.accentDim()),
-                projectionPanel(context, colors, radiusDp), rounded(-1, dp(context, radiusDp)));
+        return pressableGlass(context, colors, projectionPanel(context, colors, radiusDp, 0), radiusDp);
     }
 
     public static int mix(int from, int to, float fraction) {
@@ -152,20 +184,6 @@ public final class Ui {
             button.setImageResource(icon);
             button.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(130);
         });
-    }
-
-    /** A main button of the bar has a surface of its own, a little larger than the icons of the apps beside it. */
-    public static Drawable dockMain(Context context, int marginDp) {
-        int margin = dp(context, marginDp);
-        float radius = dp(context, RADIUS_DP);
-        return new RippleDrawable(ColorStateList.valueOf(palette.accentDim()),
-                new Square(projectionPanel(context, palette, RADIUS_DP, palette.accent(), true), margin),
-                new Square(rounded(0xffffffff, radius), margin));
-    }
-
-    /** Shows what the knob or a keyboard chose, around such a button. */
-    public static Drawable dockMainFocus(Context context, int marginDp) {
-        return new Square(focused(ring(context, RADIUS_DP + 3)), dp(context, marginDp - 4));
     }
 
     /** Shows what the knob or a keyboard chose: a ring inside the edge. */

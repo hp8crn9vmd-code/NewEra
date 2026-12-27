@@ -99,6 +99,8 @@ public final class HostLink {
     }
 
     public void back(Consumer<Boolean> done) { call(s -> s.sendDashboardAction(ProfileContract.DASH_BACK), false, done); }
+    public boolean canVoiceSearch() { ProfileSession s = lifecycle.snapshot().session(); return s != null && s.canVoiceSearch(); }
+    public void voiceSearch(Consumer<Boolean> done) { call(s -> s.sendDashboardAction(ProfileContract.DASH_VOICE_SEARCH), false, done); }
     public void notificationStatus(boolean visible, Consumer<Bundle> done) {
         call(s -> s.getNotificationStatus(visible), null, done);
     }

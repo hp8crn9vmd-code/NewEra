@@ -21,7 +21,7 @@ RELEASES = "https://github.com/hp8crn9vmd-code/NewEra/releases/download"
 RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
 PROBES = ["branding", "surface-timing", "av-playout", "audio", "density", "display-isolation", "wireless-opt-out", "media-artwork",
-          "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "hardware-input", "phone-curtain", "pairing-ui",
+          "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
           "activation-flow", "settings", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.
 ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
@@ -315,6 +315,9 @@ def instrument(name, seconds=100, **options):
     told = [line for line in text.splitlines() if "NOT_RUN" in line or re.search(r"RESULT: (video|banner)=", line)]
     if told:
         print("    " + " ".join(told)[:300])
+    # What the apps of this system show to the voice search, and each step after a failure.
+    if name == "voice":
+        print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)
@@ -397,6 +400,9 @@ def probes(args, out):
     prepare()
     shell(f"appops set {PACKAGE} SYSTEM_ALERT_WINDOW allow", check=False)
     wait_for_network()
+    # The browser opens a page at once, without its welcome.
+    shell("echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line; "
+          "chmod 644 /data/local/tmp/chrome-command-line", check=False)
     # NewEra gets a shell, not root, and its helpers refuse anything else.
     adb("unroot", check=False)
     time.sleep(2)
@@ -405,7 +411,7 @@ def probes(args, out):
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
-        results[name], text = instrument(name, 260 if name in ("ads-start", "unity-ads") else 100)
+        results[name], text = instrument(name, 260 if name in ("ads-start", "unity-ads", "voice") else 100)
         log = shell("logcat -d -t 3000", check=False)
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
         if "banner=none" in text:

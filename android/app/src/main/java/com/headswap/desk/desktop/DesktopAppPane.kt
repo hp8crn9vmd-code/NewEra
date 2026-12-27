@@ -489,6 +489,14 @@ internal class DesktopAppPane(
             delay, TimeUnit.MILLISECONDS)
     }
 
+    /** The app in this window for the voice input, as long as nothing else has taken its place. */
+    fun voiceScreen(): com.headswap.desk.voice.VoiceScreen? {
+        val entry = wanted ?: return null
+        val output = current ?: return null
+        if (component != null || output.handle <= 0) return null
+        return PaneVoiceScreen(activity, entry.packageName, output.handle) { !output.retired && current === output && wanted === entry }
+    }
+
     /** Snapshot only our output/request identity; never query another application's UI. */
     fun captureBackOwner(): () -> Boolean {
         val serial = request

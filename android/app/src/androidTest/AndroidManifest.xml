@@ -20,6 +20,16 @@
             android:documentLaunchMode="always" android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name="com.headswap.desk.qa.VoiceFixture$Search" android:exported="true"
+            android:permission="android.permission.DUMP" android:resizeableActivity="true"
+            android:documentLaunchMode="always" android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <activity android:name="com.headswap.desk.qa.VoiceFixture$Chat" android:exported="true"
+            android:permission="android.permission.DUMP" android:resizeableActivity="true"
+            android:documentLaunchMode="always" android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
         <!-- This component lives in the separate test APK, with a different playback UID. -->
         <activity android:name="com.headswap.desk.qa.MixToneActivity" android:exported="true"
             android:permission="android.permission.DUMP"/>

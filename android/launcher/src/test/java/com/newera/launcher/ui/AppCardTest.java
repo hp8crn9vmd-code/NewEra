@@ -9,7 +9,6 @@ import android.text.Layout;
 import android.view.View;
 import android.widget.TextView;
 
-import com.newera.launcher.R;
 import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.apps.IconCache;
 
@@ -27,7 +26,7 @@ public class AppCardTest {
     /** A card on a very low screen, where the name stands beside the icon. */
     private static TextView name(String label, int width, int height) {
         Context context = RuntimeEnvironment.getApplication();
-        AppCard card = new AppCard(context, new IconCache(context), R.string.nl_card_add, R.drawable.nl_plus, false, () -> { }, () -> { });
+        AppCard card = new AppCard(context, new IconCache(context), () -> { }, () -> { });
         card.bind(new AppEntry(new ComponentName("example." + label.hashCode(), "Main"), label), false);
         card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         card.layout(0, 0, width, height);

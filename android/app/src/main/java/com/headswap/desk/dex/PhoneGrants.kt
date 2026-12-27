@@ -27,6 +27,7 @@ internal object PhoneGrantPolicy {
         OVERLAY("Display over other apps", "Darkens the phone over any app while the car shows NewEra"),
         BATTERY("Unrestricted battery", "Keeps the connection alive in the background"),
         NEARBY("Bluetooth and nearby devices", "Connects to a wireless head unit"),
+        MICROPHONE("Microphone", "Voice search on the car screen. NewEra listens only after you tap the microphone"),
         LOCAL_NETWORK("Local network", "Finds the phone and the head unit on the local network"),
         INSTALL("Install updates", "Installs verified updates of NewEra"),
         USB_DEBUGGING("USB debugging", "Activates from a computer and restores the car screen over the cable. Each computer still has to be allowed on the phone"),
@@ -34,6 +35,7 @@ internal object PhoneGrantPolicy {
 
     private const val PREFIX = "android.permission."
     val nearby = listOf("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "NEARBY_WIFI_DEVICES").map(PREFIX::plus)
+    const val MICROPHONE = "android.permission.RECORD_AUDIO"
     const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
     fun offered(sdk: Int): List<Grant> = Grant.entries.filter { it != Grant.LOCAL_NETWORK || sdk >= 37 }
@@ -53,6 +55,7 @@ internal object PhoneGrantPolicy {
             Grant.OVERLAY -> listOf(restricted, operation("SYSTEM_ALERT_WINDOW"))
             Grant.BATTERY -> listOf("cmd deviceidle whitelist +$app")
             Grant.NEARBY -> nearby.map(::permission)
+            Grant.MICROPHONE -> listOf(permission(MICROPHONE))
             Grant.LOCAL_NETWORK -> listOf(permission(LOCAL_NETWORK))
             Grant.INSTALL -> listOf(operation("REQUEST_INSTALL_PACKAGES"))
             Grant.USB_DEBUGGING -> listOf(DesktopUsbDebuggingPolicy.TURN_ON)
@@ -78,6 +81,7 @@ internal object PhoneGrants {
             PhoneGrantPolicy.Grant.OVERLAY -> Settings.canDrawOverlays(context)
             PhoneGrantPolicy.Grant.BATTERY -> DesktopOnboardingActivity.batteryExempt(context)
             PhoneGrantPolicy.Grant.NEARBY -> PhoneGrantPolicy.nearby.all(::has)
+            PhoneGrantPolicy.Grant.MICROPHONE -> has(PhoneGrantPolicy.MICROPHONE)
             PhoneGrantPolicy.Grant.LOCAL_NETWORK -> has(Manifest.permission.ACCESS_LOCAL_NETWORK)
             PhoneGrantPolicy.Grant.INSTALL -> context.packageManager.canRequestPackageInstalls()
             // The switch sets up the USB port anew, so it is left alone during a connection, and where the phone does not say.

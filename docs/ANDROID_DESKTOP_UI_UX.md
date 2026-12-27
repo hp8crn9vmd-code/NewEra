@@ -4,7 +4,26 @@
 
 ## Catalog and search
 
-The catalog shares NewEra Launcher’s black backdrop, smoked-glass tiles and cyan focus color. The side dock, search field and projected dialogs use the same glass finish. The search button is next to **All apps**. It opens an inline field with the keyboard. Results include pinned apps and appear in the same order as the full catalog. Closing the search returns to the previous part of the app grid. Launching a result keeps the query available when returning Home.
+The catalog shares NewEra Launcher’s black backdrop, smoked-glass tiles and cyan focus color. Each tile reflects a very light tint of its icon. The side dock, search field and projected dialogs use the same glass finish. The search field takes no space until it is used: the driver says the name of an app, or holds the microphone on the app page to type. Results include pinned apps and appear in the same order as the full catalog. Closing the search returns to the previous part of the app grid.
+
+## Order of the dock
+
+Groups from below, where the hand rests, with a fine line between them:
+
+1. **Where to go: Home and Back.** Back goes one step back in the open app, and from the app page to the app that was left open.
+2. **What to say: the microphone.** See [Voice search](NEWERA_LAUNCHER.md#voice-search).
+3. **The phone,** and the music while something plays. The phone is there only while no phone app stands in the dock or in the grid.
+4. **Close,** in red, only while an app is open: the farthest from Home and Back, with more room before it. Above it are the apps of the dock.
+
+No button moves: without Back, Home takes both places.
+
+Considered and rejected:
+
+| Order | Why not |
+|---|---|
+| Home, microphone, close, Back | The one button that ends something stands between two that are used all the time |
+| Home, microphone, phone, Back, close | Home and Back belong together, but two places lie between them, and Close is right beside Back |
+| Back that closes the app when held | Back is pressed all the time. Two meanings on one button confuse, and a finger that rests too long would end the navigation |
 
 ## Findings and decisions
 
@@ -12,7 +31,7 @@ The catalog shares NewEra Launcher’s black backdrop, smoked-glass tiles and cy
 |---|---|
 | Fixed 156 dp columns, 144 dp tile height and fixed margins | Calculate from the actual available launcher viewport, font scale and minimum touch target; cap column count and preserve scroll on compact screens |
 | Pinned apps repeated in the visible grid | Partition by launcher component key while dock is visible; all admitted apps return in dashboard mode |
-| Reordering after pinning depended on a duplicate grid item | Dock long-press exposes unpin and move up/down; grid drag still supported |
+| Reordering after pinning depended on a duplicate grid item | Dock long-press exposes **Remove from dock** and move up/down; grid drag still supported |
 | High-contrast but inconsistent green full-row selection and fixed surfaces | Restrained night-friendly gradient, native icons, matching press/hardware-focus states; no wallpaper or animated distractions on the car UI |
 | Catalog reset to top on Home | Retain scroll position; provide opening feedback for dock app switches |
 | The "Apps" title, clock and pinning hint took the top of the page (changed after 0.0.40) | The app grid starts at the top. The clock sits above the dock when there is room, always with English digits. The status line appears only for loading, errors and an empty list |
@@ -34,9 +53,9 @@ What the review was measured against:
 | Free places in the dock were empty | While an app is open, up to three suggested apps below a thin line: the last one used, then those usually opened at this time of day. An app that stays keeps its place |
 | Pausing music meant leaving the map | A music button in the dock with the album cover: one tap pauses or plays. It appears only while a player is active and there is room |
 | Nothing showed which app is open, or whether a tap was received | A bar marks the open app, or Home on the app page. The tapped app stays lit while it opens |
-| An app could be left, but not closed (changed after 0.0.44) | A cross directly above Home closes the app in front, like swiping it away from the recent apps of the phone, and shows the app page. The other open apps stay open. If Android does not close it, a line says so |
+| An app could be left, but not closed (changed after 0.0.44) | A red cross in the dock closes the app in front, like swiping it away from the recent apps of the phone, and shows the app page. The other open apps stay open. If Android does not close it, a line says so |
 | An app that did not come left a black window without a word (changed after 0.0.45) | The app page stays with “Opening …” until the app is there. If the first way of starting it fails, NewEra tries a second one, and only then says so. The rules are the same as in NewEra Launcher, see [Opening apps](NEWERA_LAUNCHER.md#opening-apps) |
-| Back stood dimmed on the app page, where it has nothing to do | Back and the cross are there only while an app is open, each always in the same place |
+| Back stood dimmed on the app page, where it has nothing to do | Back is there only while it has something to do: in an app, and on the app page while an app was left open |
 | Errors and "Opening" moved the page or covered the map's instructions at the top | One message at the bottom, over the page |
 | The dock menu had small rows and could not be used with the head unit's knob | A sheet with 72 dp rows that the knob can operate |
 
@@ -46,7 +65,7 @@ Names stay below Google's 24 dp on most screens. At 24 dp, a 1280x720 screen wou
 
 **What the dock learns.** The app keeps the last 200 openings on the car screen: the app's component name and the minute. They stay in the app's private storage, are excluded from backup and device transfer, and are never sent. Hold a suggested app and choose "Don't suggest" to keep it out.
 
-Not included: reading notifications for badges, voice, and a light theme for the day.
+Not included: reading notifications for badges, and a light theme for the day.
 
 ## Boundaries
 This is NewEra's owned Android Desktop launcher, not the external panel provider's UI or the underlying Android applications. The embedded display engine, launch permission checks, Android Desktop ownership, and CarLife transport remain unchanged. No attempt is made to force Honda OEM full-screen or hide OEM safety overlays. Long press customization should only be used when parked; the app has no verified motion/park sensor.
@@ -59,5 +78,6 @@ Unit tests validate viewport geometry and icon fit over compact, portrait, lands
 - Landscape and small split window: scroll to all apps, no horizontal clipping.
 - Dock and catalog partition; pin/unpin/reorder, reopen app and Home; reload after uninstall.
 - Head-unit rotary input: select offscreen row, navigate by direction, activate, Back and Home.
+- Voice search in a map, a music app, a browser and a conversation, in the languages of the phone; no microphone permission; no internet; during a call.
 - Large font, display cutouts, system bar reveal, app launch failures and reconnection.
 - Compare launch latency, responsiveness and actual display ratios on hardware; no field measurements claimed.

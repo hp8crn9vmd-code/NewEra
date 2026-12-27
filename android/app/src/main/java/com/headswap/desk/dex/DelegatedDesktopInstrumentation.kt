@@ -30,7 +30,23 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
         /** Private process-local lease identity, never a persisted grant or a public status field. */
         @Volatile internal var activationIdentity: String? = null
             private set
+        /** Only while an activation is ready. Android keeps one set of permissions, so whoever changes it takes turns. */
+        private var grants: Grants? = null
+
+        /**
+         * Runs [work] with [more] than the activation holds, and gives it back at once. For what is needed for a moment
+         * only. Without a running activation [work] sees the permissions that the process has.
+         */
+        @Synchronized internal fun <T> lending(more: List<String>, work: () -> T): T {
+            val now = grants ?: return work()
+            now.automation.adoptShellPermissionIdentity(*(now.always + more).distinct().toTypedArray())
+            try { return work() }
+            finally { now.automation.adoptShellPermissionIdentity(*now.always.toTypedArray()) }
+        }
+        @Synchronized internal fun grants(now: Grants?) { grants = now }
     }
+    internal class Grants(val automation: UiAutomation, val always: List<String>)
+
     private var requestAudio = false
     private var requestScreen = false
     private var requestHudApi = false
@@ -177,6 +193,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
                     recovery = record
                 } catch (error: Throwable) { recoveryFile.failWrite(output); throw error }
             } catch (_: Exception) { AppLog.i("ACTIVATION: could not save the keyboard recovery data", false) }
+            grants(Grants(checkNotNull(automation), permissions.toList()))
             ready = true
             writeHeartbeat(true)
             PhoneActivationStatus.clearPriorFailure(context)
@@ -190,12 +207,8 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
                 check(DelegatedDesktopAccess.hasPermissions(context)) { "Desktop permissions were revoked" }
                 activationToken?.let(ShellPanelClient::reconnect)
                 runCatching {
-                    if (turn++ % 12 == 0 && DriveReserve.recordDue(context)) try { // Once a minute.
-                        automation.adoptShellPermissionIdentity(*(permissions + WirelessDebugging.PERMISSION).toTypedArray())
-                        DriveReserve.writeRecord(context)
-                    } finally {
-                        automation.adoptShellPermissionIdentity(*permissions.toTypedArray())
-                    }
+                    if (turn++ % 12 == 0 && DriveReserve.recordDue(context)) // Once a minute.
+                        lending(listOf(WirelessDebugging.PERMISSION)) { DriveReserve.writeRecord(context) }
                 }.onFailure { AppLog.i("drive time: the activation could not keep it, ${it.javaClass.simpleName}", false) }
                 DelegatedInputGateway.refreshImeRoutes()
                 writeHeartbeat(true)
@@ -208,6 +221,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             AppLog.i("ACTIVATION failed: ${PhoneActivationPolicy.logMessage(failureReason)}", false)
             Log.e(DelegatedDesktopAccess.LOG_TAG, "FAILED protocol=1 ${error.javaClass.simpleName}", error)
         } finally {
+            grants(null) // Nothing may take the permissions again after they are dropped below.
             VdmHostLink.endActivation()
             lease?.let(DelegatedDesktopAccess::end) // reject new panel leases before cleanup snapshot
             activationIdentity = null

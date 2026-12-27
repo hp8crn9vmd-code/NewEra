@@ -23,7 +23,8 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 ## Highlights
 
-- **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, six large cards for your apps and a bar with the open apps at the bottom.
+- **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, large cards for your apps and a bar with the open apps at the bottom.
+- **Voice search in the open app.** Tap the microphone and speak: NewEra finds the search or the message box of the app and writes there. Messages are sent only when you tap Send.
 - **One way to connect.** Plug in the cable and tap **Connect**: NewEra recognises CarLife and CarLink by itself. CarLink asks once for the PIN on the car screen. CarLink has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless head unit.
 - **Sound in the car.** Music, navigation prompts, videos and games play through the car's speakers, with an equalizer, automatic audio/video sync and an optional manual offset.
@@ -47,8 +48,8 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 | Car screen | What appears on the head unit | What to install on the phone |
 | --- | --- | --- |
-| **Android Desktop** | All apps in a grid, and a dock with your apps, music, Back and Home on the left | NewEra |
-| **NewEra Launcher** | Six equal cards: the map, the phone and four apps of your choice. A bar at the bottom shows the open apps and the clock and stays below the open app | NewEra |
+| **Android Desktop** | All apps in a grid, and a dock with your apps, music, Back, voice search and Home on the left | NewEra |
+| **NewEra Launcher** | Up to six cards that fill the page: the map, the phone and apps of your choice. A bar at the bottom shows the open apps and the clock and stays below the open app | NewEra |
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 

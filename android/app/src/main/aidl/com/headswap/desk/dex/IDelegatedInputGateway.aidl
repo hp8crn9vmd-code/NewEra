@@ -21,4 +21,6 @@ interface IDelegatedInputGateway {
     @nullable String closeChildApp(int displayId, IBinder token);
     /** Protocol 21: the task in front on a registered child, see FrontTask. Empty if there is none, null if unknown. */
     @nullable String[] childFront(int displayId, IBinder token);
+    /** Protocol 22: kinds and places of the text fields on a registered child, see ScreenField. null if unknown. */
+    @nullable int[] childFields(int displayId, IBinder token);
 }
