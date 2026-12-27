@@ -11,8 +11,7 @@ import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.apps.IconCache;
 
 /**
- * A large icon with its name. The whole tile is the target; only a touch draws a surface around it.
- * The list around it takes the tap. It would pass over a tile that can have the focus, so a tile never can.
+ * A large icon with its name. The grid owns selection so each tile is one target for touch and keys.
  */
 public final class AppTile extends LinearLayout {
     public static final int ICON_DP = 64;
@@ -26,16 +25,17 @@ public final class AppTile extends LinearLayout {
         this.icons = icons;
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER);
-        int side = Ui.dp(context, 6), pad = Ui.dp(context, 12);
+        int side = Ui.dp(context, 8), pad = Ui.dp(context, 14);
         setPadding(side, pad, side, pad);
-        setBackground(Ui.pressable(context, 0, Ui.dp(context, 18)));
+        setBackground(Ui.projectionButton(context, Ui.palette(), 18));
         icon = new ImageView(context);
         icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(icon, new LayoutParams(Ui.dp(context, ICON_DP), Ui.dp(context, ICON_DP)));
         Ui.iconFeedback(icon);
-        label = Ui.text(context, "", 17, false, R.color.nl_text);
+        label = Ui.text(context, "", 18, true, R.color.nl_text);
         label.setGravity(Gravity.CENTER_HORIZONTAL);
         label.setMaxLines(2);
+        label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         label.setPadding(0, Ui.dp(context, 10), 0, 0);
         addView(label, new LayoutParams(-1, -2));
         bind(entry);

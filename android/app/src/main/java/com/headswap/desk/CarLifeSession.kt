@@ -93,6 +93,7 @@ class CarLifeSession(
     private val onNavigationInterestChanged: () -> Unit = {},
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
     private val brandArtwork: android.graphics.Bitmap? = null,
+    deviceInfoProvider: (() -> DeviceInfo)? = null,
     private val onClosed: (String) -> Unit,
 ) : com.headswap.desk.link.HeadUnitSession, VideoSource.Listener, CarlifeLink {
 
@@ -162,8 +163,7 @@ class CarLifeSession(
         desktopVideoDelivery.isFlowing(SystemClock.elapsedRealtime())
 
     // protocol
-    @Volatile private var matchSent = false
-    private val protocolHandshake = ProtocolHandshake({ cfg.screenOn }, ::deviceInfo)
+    private val protocolHandshake = ProtocolHandshake({ cfg.screenOn }, deviceInfoProvider ?: ::deviceInfo)
     private val moduleStatus = SessionModuleStatus(::sendCmd)
     private var pendingW = 0
     private var pendingH = 0
@@ -259,13 +259,8 @@ class CarLifeSession(
         every("bitrate", 1000, BITRATE_POLL_MS) { adaptBitrate() }
         every("Mobis keepalive", MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS) { mobisKeepalive() }
         every("navigation refresh", 1000, 1000) { if (navigationEnabled) bridge.refreshDesktopNavigation(this) }
-        val callsOn = calls.start { state ->
-            try {
-                sched.execute { onCallState(state) }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {   // the session is already closing
-            }
-        }
-        AppLog.i("calls: ${if (callsOn) "watching (VW CNS2 Delphi: the HU gets MODULE_STATUS PHONE + TELE_STATE)" else "not watching (the switch is off or READ_PHONE_STATE is missing)"}")
+        val callsOn = calls.start { state -> queueCallUpdate { onCallState(state) } }
+        AppLog.i("Phone status: " + if (callsOn) "watching" else "unavailable")
         // Last: a cable that is already gone closes the session from the reader thread at once, and close() must find
         // everything it retires (timers, call listener) already installed.
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
@@ -357,30 +352,30 @@ class CarLifeSession(
         }
     }
 
-    /** cl-sched thread. The last call state sent to the HU. */
+    // Observed state is retained while the receiver's handshake and identification are pending.
     private var callState = CallStateSource.IDLE
+    private var reportedCallState = CallStateSource.IDLE
+    private var initialModuleStatusSent = false
 
-    /**
-     * Like Baidu PhoneManager.onCallStateChanged: RINGING - MODULE_STATUS PHONE=1 + TELE_STATE_CHANGE_INCOMING,
-     * OFFHOOK - PHONE=2 + OUTGOING, IDLE - PHONE=0 + IDLE + FOREGROUND. No number in INCOMING (no READ_CALL_LOG).
-     * The first IDLE on subscription is not sent: PHONE=0 already went out in the initial module list.
-     */
+    private fun queueCallUpdate(update: () -> Unit) {
+        try {
+            sched.execute { if (!closed.get()) update() }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The session has already closed.
+        }
+    }
+
     private fun onCallState(state: Int) {
-        if (closed.get()) return
-        // h425: the bridge learns about the call first, independently of the handshake and dedup below: on VW CNS2
-        // Delphi the music tail must be silenced before the HU switches to its call window; the initial state of a new
-        // session must reach the bridge too
         bridge.onPhoneCallState(state)
-        if (state == callState) return
         callState = state
-        if (!matchSent) {
-            AppLog.i("calls: state=$state before the handshake, not telling the HU")
-            return
-        }
-        if (!bridge.huVwCns2Delphi) {       // the h428 path is verified only for the h425 task; other HUs are not told about calls
-            AppLog.i("calls: state=$state, the HU is not VW CNS2 Delphi, not telling it")
-            return
-        }
+        reportCallState()
+    }
+
+    private fun reportCallState() {
+        val state = callState
+        if (!initialModuleStatusSent || !bridge.huReportsCalls || state == reportedCallState) return
+        reportedCallState = state
+        // The receiver gets state only. The Android Telecom/HFP path owns call audio and its microphone.
         when (state) {
             CallStateSource.RINGING -> {
                 AppLog.i("-> HU: incoming call: MODULE_STATUS PHONE=1 + TELE_STATE_CHANGE_INCOMING", true)
@@ -511,12 +506,17 @@ class CarLifeSession(
                 huVersion = "${reply.major}.${reply.minor}"
                 AppLog.i("== HU PROTOCOL VERSION: major=${reply.major} minor=${reply.minor}")
                 WLog.ev(WLog.HS, "HU_PROTOCOL_VERSION", "version" to huVersion)
-                matchSent = true
                 // initial batch right away, nothing awaited from the HU: MATCH, FOREGROUND, SCREEN_ON, MD_INFO
                 mdInfoKey = reply.mdInfoKey
                 for (c in reply.commands) sendCmd(c.type, c.body)
                 try {
-                    sched.schedule({ moduleStatus.sendList(reply.major) }, Handshake.MODULE_STATUS_DELAY_MS, TimeUnit.MILLISECONDS)
+                    sched.schedule({
+                        if (!closed.get()) {
+                            moduleStatus.sendList(reply.major)
+                            initialModuleStatusSent = true
+                            reportCallState()
+                        }
+                    }, Handshake.MODULE_STATUS_DELAY_MS, TimeUnit.MILLISECONDS)
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
                     // the session is already closing
                 }
@@ -540,6 +540,7 @@ class CarLifeSession(
                 PbReader.parse(m.body)?.let {
                     WLog.ev(WLog.HS, "STATISTIC_INFO", "channel" to PbReader.str(it, 4))
                     bridge.onHuStatistic(PbReader.str(it, 4))
+                    queueCallUpdate(::reportCallState)
                 }
                 applyMobis()
                 scheduleMobisMic()

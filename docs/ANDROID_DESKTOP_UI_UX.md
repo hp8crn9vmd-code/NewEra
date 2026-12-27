@@ -1,5 +1,11 @@
 # Android Desktop UI / UX review — 0.0.23
 
+[Current review of both projected screens and call controls](PROJECTED_PHONE_UI_REVIEW.md).
+
+## Catalog and search
+
+The catalog shares NewEra Launcher’s black backdrop, smoked-glass tiles and cyan focus color. The side dock, search field and projected dialogs use the same glass finish. The search button is next to **All apps**. It opens an inline field with the keyboard. Results include pinned apps and appear in the same order as the full catalog. Closing the search returns to the previous part of the app grid. Launching a result keeps the query available when returning Home.
+
 ## Findings and decisions
 
 | Earlier behavior | Improvement |

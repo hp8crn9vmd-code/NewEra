@@ -283,6 +283,7 @@ open class DexSetupActivity : Activity() {
         const val EXTRA_RETURN_TO_SETUP = "com.headswap.desk.RETURN_TO_SETUP"
         private const val REQUEST_NETWORK = 2
         private const val REQUEST_PAIRING_NOTIFICATIONS = 21
+        private const val REQUEST_PHONE_CALLS = 22
         private const val REQUEST_SHIZUKU = 1005
         private const val DISCOVERY_TIMEOUT_MS = 12_000L
         // Survives Activity recreation: returning to the app cannot start a second ADB worker.
@@ -1016,6 +1017,8 @@ open class DexSetupActivity : Activity() {
             "Continues what was playing once the car is connected") { prefs.autoMusicPlayback = it }
         equalizerRow = ui.navigation(audioCard.rows, "Equalizer") { startActivity(Intent(this, EqualizerActivity::class.java)) }
         audioSyncRow = ui.choice(audioCard.rows, "Sound and picture in sync") { showReceiverAudioTiming() }
+        ui.navigation(audioCard.rows, "Phone call permissions") { requestCarPhonePermissions() }
+
 
         val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device)
         phoneScreenCard = ui.card(phone)
@@ -2685,8 +2688,30 @@ open class DexSetupActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 37) requestPermissions(arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK), REQUEST_NETWORK)
     }
 
+    private fun requestCarPhonePermissions() {
+        val missing = com.headswap.desk.desktop.DesktopPhone.permissions.filter {
+            checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        val sheet = Sheet.Builder(this).setTitle("Phone calls in the car")
+            .setMessage("Allow NewEra to show incoming calls, dial, answer and end calls. Pair your car in Android Bluetooth settings and turn on Phone calls to use the car's speakers and microphone.")
+            .setNegativeButton("Close", null)
+        if (missing.isNotEmpty()) {
+            sheet.setPositiveButton("Allow") { _, _ -> requestPermissions(missing.toTypedArray(), REQUEST_PHONE_CALLS) }
+                .setNeutralButton("App settings") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
+                }
+        } else {
+            sheet.setPositiveButton("Bluetooth settings") { _, _ -> startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        }
+        sheet.show()
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_PHONE_CALLS) {
+            sendBroadcast(Intent(com.headswap.desk.desktop.DesktopPhone.PERMISSIONS_CHANGED).setPackage(packageName))
+            return
+        }
         if (requestCode == REQUEST_SETTINGS_NOTIFICATIONS) {
             DesktopPermissionList.answered(this, permissions)
             refreshPermissionList()

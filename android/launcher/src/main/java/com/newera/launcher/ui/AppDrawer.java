@@ -1,18 +1,10 @@
 package com.newera.launcher.ui;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
-import android.text.Editable;
-import android.text.InputType;
-import android.text.TextWatcher;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.EditorInfo;
 import android.widget.BaseAdapter;
-import android.widget.EditText;
 import android.widget.GridView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -31,8 +23,7 @@ import java.util.function.Consumer;
  * Every app that the host can open. A tap opens an app, holding it puts it on Home.
  */
 public final class AppDrawer extends LinearLayout {
-    private final EditText search;
-    private final LinearLayout searchBar;
+    private final CatalogBar header;
     private final LinearLayout resizeControls;
     private final android.widget.SeekBar ratioSlider;
     public static final int PADDING_DP = 16;
@@ -48,7 +39,6 @@ public final class AppDrawer extends LinearLayout {
     private final Adapter adapter = new Adapter();
     private record IndexedApp(AppEntry app, String text) {}
     private List<IndexedApp> searchIndex = List.of();
-    private Runnable searchChanged = () -> {};
 
     public AppDrawer(Context context, IconCache icons, Consumer<AppEntry> open, Consumer<AppEntry> hold) {
         super(context);
@@ -61,16 +51,6 @@ public final class AppDrawer extends LinearLayout {
         int pad = Ui.dp(context, PADDING_DP);
         setPadding(pad, pad, pad, 0);
 
-        LinearLayout bar = searchBar = new LinearLayout(context);
-        Ui.visible(bar, false);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(Ui.rounded(Ui.palette().surface(), Ui.dp(context, 26)));
-        bar.setPadding(Ui.dp(context, 16), 0, Ui.dp(context, 8), 0);
-        ImageView glass = new ImageView(context);
-        glass.setImageResource(R.drawable.nl_search);
-        glass.setImageTintList(ColorStateList.valueOf(Ui.color(context, R.color.nl_text_muted)));
-        glass.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        bar.addView(glass, new LayoutParams(Ui.dp(context, 24), Ui.dp(context, 24)));
         resizeControls = new LinearLayout(context);
         resizeControls.setOrientation(VERTICAL);
         ratioLabel = Ui.text(context,"",14,false,R.color.nl_text);
@@ -107,29 +87,8 @@ public final class AppDrawer extends LinearLayout {
                 else b.setProgress(resizeGate.baseline() - 250);
             }
         });
-        search = new EditText(context);
-        search.setHint(R.string.nl_apps_search_hint);
-        search.setHintTextColor(Ui.color(context, R.color.nl_text_muted));
-        search.setTextColor(Ui.color(context, R.color.nl_text));
-        search.setTextSize(19);
-        search.setTypeface(Ui.font(context, false));
-        search.setSingleLine();
-        search.setShowSoftInputOnFocus(false);
-        search.setOnClickListener(v -> typeSearch());
-        search.setOnEditorActionListener((v, action, event) -> {
-            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
-            dismissSearchInput();
-            return true;
-        });
-        search.setBackground(null);
-        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        search.setPadding(Ui.dp(context, 12), Ui.dp(context, 12), 0, Ui.dp(context, 12));
-        bar.addView(search, new LayoutParams(0, -2, 1));
-        android.widget.ImageButton clear = Ui.iconButton(context, R.drawable.nl_close, R.string.nl_apps_search_clear);
-        clear.setOnClickListener(v -> { if (search.length() > 0) search.setText(""); else closeSearch(); });
-        bar.addView(clear, new LayoutParams(Ui.dp(context, Ui.MIN_TOUCH_DP), Ui.dp(context, Ui.MIN_TOUCH_DP)));
-        addView(bar, new LayoutParams(-1, -2));
+        header = new CatalogBar(context, Ui.palette(), false, this::requestFocus, this::queryChanged);
+        addView(header, new LayoutParams(-1, -2));
 
         empty = Ui.text(context, context.getString(R.string.nl_apps_empty), 18, false, R.color.nl_text_muted);
         empty.setPadding(Ui.dp(context, 8), Ui.dp(context, 24), 0, 0);
@@ -138,8 +97,8 @@ public final class AppDrawer extends LinearLayout {
 
         grid = new GridView(context);
         grid.setAdapter(adapter);
-        grid.setVerticalSpacing(Ui.dp(context, 4));
-        grid.setHorizontalSpacing(0);
+        grid.setVerticalSpacing(Ui.dp(context, 10));
+        grid.setHorizontalSpacing(Ui.dp(context, 10));
         grid.setVerticalScrollBarEnabled(false);
         grid.setClipToPadding(false);
         grid.setPadding(0, 0, 0, Ui.dp(context, 12));
@@ -154,14 +113,14 @@ public final class AppDrawer extends LinearLayout {
         });
         addView(grid, new LayoutParams(-1, 0, 1));
 
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
-            @Override public void afterTextChanged(Editable s) { filter(); }
-        });
     }
 
-    public void onSearchChanged(Runnable changed) { searchChanged = changed; }
+    private void queryChanged(String query) {
+        filter(query);
+        grid.setSelection(0);
+    }
+
+    public void onSearchChanged(Runnable changed) { header.onSearchChanged(changed); }
 
     public void setCatalogResize(boolean active, boolean enabled, int ratio, java.util.function.IntConsumer commit) {
         removeCallbacks(discreteCommit);
@@ -189,49 +148,26 @@ public final class AppDrawer extends LinearLayout {
         for (AppEntry app : apps)
             indexed.add(new IndexedApp(app, AppSearch.index(app.label, app.component.getPackageName())));
         searchIndex = List.copyOf(indexed);
-        filter();
+        filter(header.query());
     }
 
-    public boolean searching() { return searchBar.getVisibility() == VISIBLE; }
+    public boolean searching() { return header.isSearching(); }
 
-    /** The magnifier of the dock opens the search with its keyboard, and closes it again. */
-    public void toggleSearch() {
-        if (searching()) { closeSearch(); return; }
-        Ui.visible(searchBar, true);
-        typeSearch();
-    }
+    public void toggleSearch() { header.toggleSearch(); }
+    public boolean closeSearch() { return header.closeSearch(); }
+    public boolean editingSearch() { return header.isEditing(); }
 
-    private void closeSearch() {
-        dismissSearchInput();
-        if (search.length() > 0) search.setText("");
-        Ui.visible(searchBar, false);
-        searchChanged.run();
-    }
-
-    private void typeSearch() {
-        search.requestFocus();
-        android.view.inputmethod.InputMethodManager ime = getContext().getSystemService(android.view.inputmethod.InputMethodManager.class);
-        if (ime != null) ime.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-    }
-
-    /** Only hide the keyboard belonging to this editor, never another app's IME. */
-    public void dismissSearchInput() {
-        if (!search.hasFocus()) return;
-        android.view.inputmethod.InputMethodManager ime = getContext().getSystemService(android.view.inputmethod.InputMethodManager.class);
-        if (ime != null && search.getWindowToken() != null) ime.hideSoftInputFromWindow(search.getWindowToken(), 0);
-        requestFocus();
-        search.clearFocus();
-    }
+    public void dismissSearchInput() { header.dismissInput(); }
 
     /** Clears the query when the drawer is opened again without opening the keyboard. */
     public void reset() {
-        closeSearch();
+        header.closeSearch();
         requestFocus();
         grid.setSelection(0);
     }
 
-    private void filter() {
-        AppSearch.Query query = AppSearch.compile(search.getText().toString());
+    private void filter(String text) {
+        AppSearch.Query query = AppSearch.compile(text);
         List<AppEntry> matches = new ArrayList<>();
         for (IndexedApp entry : searchIndex)
             if (query.isEmpty() || query.matchesIndexed(entry.text())) matches.add(entry.app());

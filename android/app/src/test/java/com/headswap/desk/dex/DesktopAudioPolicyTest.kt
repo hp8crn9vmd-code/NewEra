@@ -81,6 +81,26 @@ class DesktopAudioPolicyTest {
         assertArrayEquals(byteArrayOf(1, 2, 3, 4), frames.append(byteArrayOf(4, 99, 99), 1))
     }
 
+    @Test fun callBoundaryClearsPartialStereoFrames() {
+        val frames = DesktopPcmFrames()
+        frames.append(byteArrayOf(1, 2, 3), 3)
+        frames.discard()
+        assertArrayEquals(byteArrayOf(4, 5, 6, 7), frames.append(byteArrayOf(4, 5, 6, 7), 4))
+    }
+
+    @Test fun aCallBetweenTwoReadsStillInvalidatesQueuedMedia() {
+        val interruption = DesktopAudioInterruption()
+        val before = interruption.state
+        interruption.updateMode(android.media.AudioManager.MODE_RINGTONE)
+        val ringing = interruption.state
+        assertTrue(ringing.blocked)
+        interruption.updateMode(android.media.AudioManager.MODE_IN_CALL)
+        assertEquals(ringing, interruption.state)
+        interruption.updateMode(android.media.AudioManager.MODE_NORMAL)
+        assertFalse(interruption.state.blocked)
+        assertEquals(before.generation + 2, interruption.state.generation)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun impossibleReadLengthRejected() { DesktopPcmFrames().append(ByteArray(3), 4) }
 

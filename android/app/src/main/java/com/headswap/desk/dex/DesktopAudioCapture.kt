@@ -2,6 +2,7 @@ package com.headswap.desk.dex
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.os.Handler
 import android.os.Looper
@@ -34,10 +35,15 @@ class DesktopAudioCapture(context: Context) {
     private var canCaptureOutput: (() -> Boolean)? = null
     private var closed = false
     private val retry = DesktopAudioRetry()
+    private val prefs = DexPrefs(this.context)
+    private val audioManager = this.context.getSystemService(AudioManager::class.java)
+    private var modeListener: AudioManager.OnModeChangedListener? = null
+    private var interruption: DesktopAudioInterruption? = null
+    val mediaInterrupted: Boolean get() = interruption?.state?.blocked == true
     private var worker: Capture? = null
     private val sessions = DesktopAudioSessionGate()
     private var generation = 0L
-    private class Capture(val core: AaBridgeCore, val generation: Long) {
+    private class Capture(val core: AaBridgeCore, val generation: Long, val interruption: DesktopAudioInterruption) {
         val cancelled = AtomicBoolean()
     }
 
@@ -45,7 +51,7 @@ class DesktopAudioCapture(context: Context) {
         override fun run() {
             if (closed) return
             reconcile()
-            main.postDelayed(this, 250)
+            main.postDelayed(this, if (usb && prefs.usbPlaybackAudio) 250 else 1_000)
         }
     }
 
@@ -58,6 +64,15 @@ class DesktopAudioCapture(context: Context) {
         core = value
         usb = isUsb
         canCaptureOutput = canCapture
+        if (isUsb && audioManager != null) {
+            val state = DesktopAudioInterruption()
+            interruption = state
+            val listener = AudioManager.OnModeChangedListener(state::updateMode)
+            runCatching { audioManager.addOnModeChangedListener(context.mainExecutor, listener) }
+                .onSuccess { modeListener = listener }
+                .onFailure { AppLog.i("DESKTOP AUDIO: using audio mode polling", false) }
+            runCatching { audioManager.mode }.onSuccess(state::updateMode)
+        }
         retry.reset()
         main.removeCallbacks(tick)
         tick.run()
@@ -67,24 +82,30 @@ class DesktopAudioCapture(context: Context) {
         check(Looper.myLooper() == Looper.getMainLooper())
         main.removeCallbacks(tick)
         worker?.cancelled?.set(true)
+        modeListener?.let { listener -> runCatching { audioManager?.removeOnModeChangedListener(listener) } }
+        modeListener = null
+        interruption = null
         sessions.next() // old callbacks must not PAUSE/STOP a newly attached CarLife link
         core?.usbAudioEnabled = false
         core = null
         canCaptureOutput = null
         usb = false
         DesktopAudioState.running = false
-        DesktopAudioState.status = if (DexPrefs(context).usbPlaybackAudio) "Audio: waiting for the head unit" else "Audio on phone"
+        DesktopAudioState.status = if (prefs.usbPlaybackAudio) "Audio: waiting for the head unit" else "Audio on phone"
     }
 
     fun close() { detach(); closed = true }
 
     private fun reconcile() {
         val current = core ?: return
-        val prefs = DexPrefs(context)
+        if (modeListener == null && interruption != null) {
+            val state = interruption
+            runCatching { audioManager?.mode }.getOrNull()?.let { state?.updateMode(it) }
+        }
         val enabled = prefs.usbPlaybackAudio
         val delegated = prefs.useDelegated
-        val ready = DelegatedDesktopAccess.isReady(context)
-        val permission = DesktopAudioAccess.hasPermission(context)
+        val ready = enabled && delegated && usb && DelegatedDesktopAccess.isReady(context)
+        val permission = ready && DesktopAudioAccess.hasPermission(context)
         // Enable the CarLife sink only after an explicit setting + scoped activation.
         current.usbAudioEnabled = enabled && delegated && ready && permission && usb
         val outputFresh = runCatching { canCaptureOutput?.invoke() == true }.getOrDefault(false)
@@ -99,16 +120,16 @@ class DesktopAudioCapture(context: Context) {
             DesktopAudioState.status = when {
                 !enabled -> "Audio on phone"
                 !delegated -> "Audio on phone"
+                !usb -> "Audio: waiting for the head unit"
                 !ready -> "Audio needs activation"
                 !permission -> "Audio needs reactivation"
-                !usb -> "Audio: waiting for the head unit"
                 !current.isCarlifeStarted -> "Audio: waiting for the head unit"
                 !current.audioViaUsb -> "The head unit requested audio over Bluetooth"
                 !outputFresh -> "Audio paused: the head unit isn't accepting the stream"
                 else -> "Audio: connection closed"
             }
         } else if (worker == null && retry.due(SystemClock.elapsedRealtime())) {
-            val capture = Capture(current, generation)
+            val capture = Capture(current, generation, interruption ?: DesktopAudioInterruption())
             worker = capture
             DesktopAudioState.pcmBytes = 0
             DesktopAudioState.nonSilentBuffers = 0
@@ -129,6 +150,7 @@ class DesktopAudioCapture(context: Context) {
     private fun runCapture(capture: Capture) {
         var mix: RegisteredPlaybackMix? = null
         var started = false
+        var streamStarted = false
         var startedAt = 0L
         var failure: Throwable? = null
         try {
@@ -147,9 +169,6 @@ class DesktopAudioCapture(context: Context) {
             check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android didn't start audio streaming" }
             started = true
             startedAt = SystemClock.elapsedRealtime()
-            sessions.runIfCurrent(capture.generation) {
-                if (!capture.cancelled.get()) capture.core.onAudioStart(DesktopAudioPolicy.MEDIA_CHANNEL)
-            }
             main.post { if (worker === capture && !capture.cancelled.get()) {
                 DesktopAudioState.running = true
                 DesktopAudioState.error = null
@@ -162,9 +181,22 @@ class DesktopAudioCapture(context: Context) {
             var intervalHadSignal = false
             val input = ByteArray(DesktopAudioPolicy.READ_BYTES)
             val frames = DesktopPcmFrames()
-            val clock = DesktopAudioClock(bufferCapacityFrames = audio.bufferSizeInFrames)
+            var clock = DesktopAudioClock(bufferCapacityFrames = audio.bufferSizeInFrames)
+            var boundary = capture.interruption.state
+            var recovering = boundary.blocked
             val stamp = android.media.AudioTimestamp()
             while (!capture.cancelled.get()) {
+                val mode = capture.interruption.state
+                if (mode.generation != boundary.generation) {
+                    if (streamStarted) sessions.runIfCurrent(capture.generation) {
+                        if (!capture.cancelled.get()) capture.core.onCapturedAudioPause()
+                    }
+                    streamStarted = false
+                    recovering = true
+                    if (!mode.blocked) clock = DesktopAudioClock(bufferCapacityFrames = audio.bufferSizeInFrames)
+                    frames.discard()
+                    boundary = mode
+                }
                 val count = audio.read(input, 0, input.size, AudioRecord.READ_NON_BLOCKING)
                 check(count >= 0) { "Android audio read error: $count" }
                 val now = SystemClock.elapsedRealtime()
@@ -176,11 +208,17 @@ class DesktopAudioCapture(context: Context) {
                     intervalPeak = 0
                     nextReport = now + 10_000L
                 }
-                if (count == 0) { Thread.sleep(5); continue }
+                if (count == 0) {
+                    Thread.sleep(if (mode.blocked) 20L else 5L)
+                    continue
+                }
+                DesktopAudioState.pcmBytes += count
+                // Drain the mix while Android owns the call route, without allocating PCM packets.
+                if (mode.blocked || capture.interruption.state.generation != boundary.generation) continue
                 val pcm = frames.append(input, count)
                 if (pcm.isEmpty() || capture.cancelled.get()) continue
-                DesktopAudioState.pcmBytes += pcm.size
                 val peak = DesktopPcmFrames.peak(pcm)
+                if (recovering && peak == 0) continue
                 if (peak > 0) DesktopAudioState.nonSilentBuffers++
                 if (peak > 0 && !reportedSignal) {
                     reportedSignal = true
@@ -197,8 +235,13 @@ class DesktopAudioCapture(context: Context) {
                 val capturedAtUs = clock.read(pcm.size / DesktopAudioPolicy.BYTES_PER_FRAME, System.nanoTime() / 1000,
                     stamp.framePosition.takeIf { hasTimestamp }, (stamp.nanoTime / 1000).takeIf { hasTimestamp })
                 sessions.runIfCurrent(capture.generation) {
-                    if (!capture.cancelled.get()) capture.core.onAudioData(DesktopAudioPolicy.MEDIA_CHANNEL, pcm,
-                        capturedAtUs)
+                    if (!capture.cancelled.get() && capture.interruption.state.generation == boundary.generation) {
+                        // An interruption must not release a pause requested independently by the receiver.
+                        if (!streamStarted && !recovering) capture.core.onAudioStart(DesktopAudioPolicy.MEDIA_CHANNEL)
+                        streamStarted = true
+                        recovering = false
+                        capture.core.onAudioData(DesktopAudioPolicy.MEDIA_CHANNEL, pcm, capturedAtUs)
+                    }
                 }
             }
         } catch (error: Exception) {
@@ -210,7 +253,7 @@ class DesktopAudioCapture(context: Context) {
             // Stop rerouting output before notifying CarLife; never retain capture during USB grace.
             if (started) runCatching { mix?.record?.stop() }
             runCatching { mix?.close() }.onFailure { AppLog.e("DESKTOP AUDIO: unable to release playback route", it) }
-            if (started) runCatching { sessions.runIfCurrent(capture.generation) {
+            if (streamStarted) runCatching { sessions.runIfCurrent(capture.generation) {
                 capture.core.onAudioStop(DesktopAudioPolicy.MEDIA_CHANNEL)
             } }
             val error = failure

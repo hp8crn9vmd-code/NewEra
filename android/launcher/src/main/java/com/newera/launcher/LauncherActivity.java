@@ -82,6 +82,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private final com.newera.launcher.core.AppWatch appWatch = new com.newera.launcher.core.AppWatch();
     private final Runnable appPoll = this::readAppStatus;
     private static final long APP_POLL_MS = 1000L;
+    public static final String ACTION_OPEN_PHONE = "com.newera.app.OPEN_PROJECTED_PHONE";
     private final com.newera.launcher.core.BackFallbackGate backFallback = new com.newera.launcher.core.BackFallbackGate();
     private final Runnable layoutRetry = this::publishLayout, notificationPoll = this::readNotifications;
 
@@ -89,6 +90,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private IconCache icons;
     private LinearLayout root, workspace;
     private FrameLayout mainArea;
+    private String defaultDialerPackage;
     private HomePage home;
     private AppDrawer drawer;
     private DockBar dock;
@@ -159,7 +161,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     @Override protected void onCreate(Bundle state) {
         prefs = new Prefs(this);
         prefs.tidy();
-        Ui.setPalette(prefs.palette());
+        Ui.setPalette(prefs.palette().forProjection());
         super.onCreate(state);
         getWindow().setDecorFitsSystemWindows(false);
         Ui.applyWindow(getWindow());
@@ -374,7 +376,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         status.setGravity(Gravity.CENTER_VERTICAL);
         int pad = Ui.dp(this, 14);
         status.setPadding(Ui.dp(this, 20), pad, Ui.dp(this, 20), pad);
-        status.setBackground(Ui.bar(this));
+        status.setBackground(Ui.projectionPanel(this, Ui.palette(), Ui.RADIUS_DP));
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         statusParams.setMargins(pad, pad, pad, pad);
         mainArea.addView(status, statusParams);
@@ -404,6 +406,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             });
         });
 
+        drawer.setOnApplyWindowInsetsListener((view, insets) -> {
+            int keyboard = drawer.editingSearch() ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0;
+            int drawerPadding = Ui.dp(this, AppDrawer.PADDING_DP);
+            view.setPadding(drawerPadding, drawerPadding, drawerPadding, Math.max(0, keyboard - dockPx));
+            return insets;
+        });
         setContentView(root);
         arrange();
         showPage(page);
@@ -811,6 +819,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void refreshDock() {
         if (dock == null) return;
         dock.setOnHome(page == Page.HOME && !target);
+        dock.showPhone(target || page != Page.HOME || !usesProjectedPhone(catalog.find(prefs.card(HomePage.PHONE))));
         dock.setSearching(drawer.searching());
         dock.setOpenApps(catalog.resolve(openApps.items()));
         dock.setFrontApp(target ? current : null);
@@ -831,6 +840,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void setApps(List<AppEntry> loaded) {
         catalog = CatalogIndex.of(loaded, app -> app.key);
         appsLoaded = true;
+        android.telecom.TelecomManager telecom = getSystemService(android.telecom.TelecomManager.class);
+        defaultDialerPackage = telecom == null ? null : telecom.getDefaultDialerPackage();
         com.newera.launcher.settings.FirstChoices.apply(this, prefs, loaded);
         openApps.removeIf(app -> catalog.find(app) == null);
         drawer.setApps(catalog.entries());
@@ -843,8 +854,11 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void refreshCards() {
         if (!appsLoaded) return;
         List<AppEntry> apps = new ArrayList<>();
-        for (int card = 0; card < CardGrid.CARDS; card++) apps.add(catalog.find(prefs.card(card)));
-        home.show(apps);
+        for (int card = 0; card < CardGrid.CARDS; card++) {
+            AppEntry app = catalog.find(prefs.card(card));
+            apps.add(card == HomePage.PHONE && usesProjectedPhone(app) ? null : app);
+        }
+        home.show(apps, usesProjectedPhone(catalog.find(prefs.card(HomePage.PHONE))));
     }
 
     private void updateClock() {
@@ -877,7 +891,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 boolean live = backFallback.complete(ticket,session,workspaceTicket,splitOperation);
                 if (live && !ok && started && resumed && target && !launchRequests.pending() && !splitPending) home();
             });
-        } else if (page != Page.HOME) {
+        } else if (page != Page.HOME && !drawer.closeSearch()) {
             showPage(Page.HOME);
         }
     }
@@ -921,9 +935,24 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     // ---------------------------------------------------------------- the six cards of Home
 
+    private boolean usesProjectedPhone(AppEntry app) {
+        return app == null ? !prefs.phoneChosen() : app.component.getPackageName().equals(defaultDialerPackage);
+    }
+
+    @Override public void phone() {
+        if (!started || !ready) {
+            showStatus(R.string.nl_phone_not_ready);
+            return;
+        }
+        autoLaunch.cancel();
+        cancelWorkspaceRestoreByUser();
+        sendBroadcast(new Intent(ACTION_OPEN_PHONE).setPackage(getPackageName()));
+    }
+
     @Override public void openCard(int card) {
-        if (!appsLoaded) return;
         AppEntry app = catalog.find(prefs.card(card));
+        if (card == HomePage.PHONE && usesProjectedPhone(app)) { phone(); return; }
+        if (!appsLoaded) return;
         if (app == null) changeCard(card);
         else if (splitRequested && card == HomePage.MAP) launchSplitApp(ProfileContract.PANE_FIRST, app.component);
         else open(app);
@@ -936,7 +965,9 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             case HomePage.PHONE -> R.string.nl_card_choose_phone;
             default -> R.string.nl_card_choose;
         };
-        AppChooser.show(this, icons, title, catalog.entries(), catalog.find(prefs.card(card)) != null,
+        AppEntry currentCard = catalog.find(prefs.card(card));
+        boolean canClear = currentCard != null || card == HomePage.PHONE && usesProjectedPhone(currentCard);
+        AppChooser.show(this, icons, title, catalog.entries(), canClear,
                 app -> prefs.setCard(card, app == null ? null : app.key));
     }
 
@@ -967,6 +998,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override public void open(AppEntry app) {
+        if (usesProjectedPhone(app)) { phone(); return; }
         cancelWorkspaceRestoreByUser();
         restoreEligible = false;
         autoLaunch.cancel();
@@ -1775,12 +1807,13 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 break;
             case "theme":
                 // Views take their colors when built; recreation is the same path as a rotation.
-                if (prefs.palette() != Ui.palette()) recreate();
+                if (prefs.palette().forProjection() != Ui.palette()) recreate();
                 break;
             case "home_cards":
             case "navigation_app":
             case "phone_app":
                 refreshCards();
+                refreshDock();
                 break;
             default:
                 break;

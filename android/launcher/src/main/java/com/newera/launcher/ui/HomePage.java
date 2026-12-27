@@ -20,7 +20,7 @@ public final class HomePage extends ViewGroup {
     }
 
     /** The bar below keeps the same distance from the edges. */
-    static final int MARGIN_DP = 12;
+    static final int MARGIN_DP = 16;
     private static final int GAP_DP = 12;
     private final AppCard[] cards = new AppCard[CardGrid.CARDS];
     private CardGrid grid = CardGrid.measure(0, 0, 0, 0);
@@ -33,14 +33,15 @@ public final class HomePage extends ViewGroup {
             cards[i] = new AppCard(context, icons,
                     i == MAP ? R.string.nl_card_choose_map : i == PHONE ? R.string.nl_card_choose_phone : R.string.nl_card_add,
                     i == MAP ? R.drawable.nl_map : i == PHONE ? R.drawable.nl_phone : R.drawable.nl_plus,
-                    () -> actions.openCard(card), () -> actions.changeCard(card));
+                    i < FIRST_FREE, () -> actions.openCard(card), () -> actions.changeCard(card));
+            cards[i].bind(null, i == PHONE);
             addView(cards[i]);
         }
     }
 
     /** One entry for each card, null for an empty one. */
-    public void show(List<AppEntry> apps) {
-        for (int i = 0; i < cards.length; i++) cards[i].bind(apps.get(i));
+    public void show(List<AppEntry> apps, boolean projectedPhone) {
+        for (int i = 0; i < cards.length; i++) cards[i].bind(apps.get(i), i == PHONE && projectedPhone);
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

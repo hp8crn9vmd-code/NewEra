@@ -42,7 +42,7 @@ public final class Sheet extends Dialog implements DialogInterface {
 
     private final Builder spec;
     private final Palette colors;
-    private final boolean wide;
+    private final boolean wide, projected;
     private final Button[] buttons = new Button[3];
     private final List<View> rows = new ArrayList<>();
     private LinearLayout panel;
@@ -53,8 +53,8 @@ public final class Sheet extends Dialog implements DialogInterface {
         this.spec = spec;
         Configuration screen = spec.context.getResources().getConfiguration();
         wide = screen.screenWidthDp >= WIDE_DP || screen.orientation == Configuration.ORIENTATION_LANDSCAPE;
-        // The night colors are for the screen of the car.
-        colors = onPhone(spec.context) ? Palette.DARK : Ui.palette();
+        projected = !onPhone(spec.context);
+        colors = projected ? Ui.palette().forProjection() : Palette.DARK;
         setCancelable(spec.cancelable);
         setCanceledOnTouchOutside(false); // The window is as large as the screen; the ground below answers.
         if (spec.canceled != null) setOnCancelListener(spec.canceled);
@@ -115,11 +115,15 @@ public final class Sheet extends Dialog implements DialogInterface {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true); // A tap beside a button must not close the sheet.
         panel.setFocusable(false);
-        GradientDrawable paper = new GradientDrawable();
-        paper.setColor(colors.surface());
-        float r = dp(28), low = wide ? r : 0;
-        paper.setCornerRadii(new float[]{r, r, r, r, low, low, low, low});
-        panel.setBackground(paper);
+        if (projected) {
+            panel.setBackground(Ui.projectionPanel(context, colors, 28));
+        } else {
+            GradientDrawable paper = new GradientDrawable();
+            paper.setColor(colors.surface());
+            float r = dp(28), low = wide ? r : 0;
+            paper.setCornerRadii(new float[]{r, r, r, r, low, low, low, low});
+            panel.setBackground(paper);
+        }
         panel.setClipToOutline(true);
         panel.setPadding(0, dp(wide ? 20 : 10), 0, dp(20));
         FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(-1, -2, wide ? Gravity.CENTER : Gravity.BOTTOM);
@@ -268,8 +272,14 @@ public final class Sheet extends Dialog implements DialogInterface {
     }
 
     private void paint(View row, boolean on) {
-        GradientDrawable card = Ui.rounded(colors.surfaceHigh(), dp(20));
-        if (on) card.setStroke(dp(2), colors.accent());
+        Drawable card;
+        if (projected && !on) {
+            card = Ui.projectionPanel(getContext(), colors, 20);
+        } else {
+            GradientDrawable plain = Ui.rounded(colors.surfaceHigh(), dp(20));
+            if (on) plain.setStroke(dp(2), colors.accent());
+            card = plain;
+        }
         row.setBackground(new RippleDrawable(ColorStateList.valueOf(colors.accentDim()), card, Ui.rounded(-1, dp(20))));
         row.setForeground(focus(20));
     }

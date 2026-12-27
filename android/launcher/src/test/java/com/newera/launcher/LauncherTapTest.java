@@ -17,6 +17,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.GridView;
 import android.widget.HorizontalScrollView;
 
@@ -142,8 +143,32 @@ public class LauncherTapTest {
         appsPage();
         launcher.searchApps();
         settle();
-        AppTile tile = (AppTile) grid().getChildAt(0);
-        assertOpens(tile.entry.label, tile);
+        EditText search = shown(EditText.class).get(0);
+        search.setText("none of these apps");
+        settle();
+        assertEquals(0, grid().getCount());
+        search.setText("chrom");
+        settle();
+        assertEquals(1, grid().getCount());
+        assertOpens("Chrome", grid().getChildAt(0));
+    }
+
+    @Test public void backClosesSearchBeforeLeavingTheCatalog() {
+        int allApps = appsPage().getCount();
+        launcher.searchApps();
+        settle();
+        shown(EditText.class).get(0).setText("chrom");
+        settle();
+        assertEquals(1, grid().getCount());
+
+        launcher.back();
+        settle();
+        assertTrue(shown(EditText.class).isEmpty());
+        assertEquals(allApps, grid().getCount());
+
+        launcher.back();
+        settle();
+        assertEquals(6, cards().size());
     }
 
     @Test public void holdingAnAppPutsItOnTheFirstEmptyCard() {
@@ -190,6 +215,16 @@ public class LauncherTapTest {
             settle();
             assertOpens(expected[i], cards().get(i));
         }
+    }
+
+    @Test public void defaultPhoneCardRequestsTheProjectedPhone() {
+        var application = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication());
+        touch(cards().get(HomePage.PHONE), 80, 0);
+        settle();
+        assertTrue(application.getBroadcastIntents().stream().anyMatch(intent ->
+                LauncherActivity.ACTION_OPEN_PHONE.equals(intent.getAction())
+                        && launcher.getPackageName().equals(intent.getPackage())));
+        assertTrue(host.opened.isEmpty());
     }
 
     @Test public void homeIsSixEqualCardsAndNothingElse() {

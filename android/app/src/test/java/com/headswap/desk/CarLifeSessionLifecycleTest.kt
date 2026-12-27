@@ -1,6 +1,8 @@
 package com.headswap.desk
 
+import carlife.phone.protocol.DeviceInfo
 import carlife.phone.protocol.Wire
+import com.headswap.desk.aa.CallStateSource
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.aa.DesktopVideoSelection
@@ -70,6 +72,47 @@ class CarLifeSessionLifecycleTest {
                 assertTrue(peer.closed.get())
                 assertEquals(0L, ended.count)
             } finally { reading.set(false); reader.join(3_000) }
+        }
+    }
+
+    @Test fun anIncomingCallBeforeHandshakeIsReportedOnceAfterReceiverIdentification() {
+        val ringing = CountDownLatch(1)
+        val ended = CountDownLatch(1)
+        val notifications = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val peer = object : Peer() {
+            override fun send(chan: Int, inner: ByteArray) {
+                if (chan != Ch.CMD) return
+                when (val type = java.nio.ByteBuffer.wrap(inner).getInt(4)) {
+                    Msg.TELE_STATE_CHANGE_INCOMING -> { notifications += type; ringing.countDown() }
+                    Msg.TELE_STATE_CHANGE_IDLE -> { notifications += type; ended.countDown() }
+                }
+            }
+        }
+        lateinit var stateListener: (Int) -> Unit
+        val calls = object : CallStateSource {
+            override fun start(onState: (Int) -> Unit): Boolean {
+                stateListener = onState
+                onState(CallStateSource.RINGING)
+                return true
+            }
+            override fun stop() = Unit
+        }
+        val core = AaBridgeCore(log = { _, _ -> })
+        val session = CarLifeSession(peer, SessionConfig(), core, calls = calls,
+            deviceInfoProvider = { DeviceInfo() }, onClosed = {})
+        try {
+            session.start()
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.HU_PROTOCOL_VERSION, byteArrayOf(8, 2, 16, 0)))
+            // STATISTIC_INFO channel, protobuf field 4.
+            val channel = byteArrayOf(34, 8) + "20082122".toByteArray(Charsets.US_ASCII)
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.STATISTIC_INFO, channel))
+            assertTrue(ringing.await(3, TimeUnit.SECONDS))
+            stateListener(CallStateSource.RINGING)
+            stateListener(CallStateSource.IDLE)
+            assertTrue(ended.await(3, TimeUnit.SECONDS))
+            assertEquals(listOf(Msg.TELE_STATE_CHANGE_INCOMING, Msg.TELE_STATE_CHANGE_IDLE), notifications)
+        } finally {
+            session.close("test finished")
         }
     }
 

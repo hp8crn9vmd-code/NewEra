@@ -17,7 +17,6 @@ import com.newera.launcher.settings.FirstChoices
 import com.newera.launcher.settings.Prefs
 import com.newera.launcher.ui.EnglishUi
 import com.newera.launcher.ui.HomePage
-import com.newera.launcher.ui.Ui
 import java.util.concurrent.Executors
 import com.newera.launcher.R as LauncherR
 
@@ -40,7 +39,6 @@ class LauncherSettingsActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         prefs = Prefs(this).apply { tidy() }
-        Ui.setPalette(prefs.palette())
         ui = DesktopSetupViews(this)
         val page = ui.page()
         setContentView(ui.phoneScroll(this, page))
@@ -82,7 +80,7 @@ class LauncherSettingsActivity : Activity() {
             val all = Palette.ALL
             ui.choose("Theme", all.map { DesktopSetupViews.Option(themeName(it),
                 if (it == Palette.NIGHT) "Darker, for driving at night" else "") }, all.indexOf(prefs.palette())) {
-                prefs.setPalette(all[it]); Ui.setPalette(all[it]); render()
+                prefs.setPalette(all[it]); render()
             }
         }.summary(themeName(prefs.palette()))
         ui.toggle(look.rows, "24-hour clock", prefs.clock24h()) { prefs.setClock24h(it) }

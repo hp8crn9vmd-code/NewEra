@@ -1,5 +1,6 @@
 package com.headswap.desk.desktop
 
+import com.newera.launcher.core.AppSearch
 import java.text.Collator
 import java.util.Locale
 
@@ -37,6 +38,13 @@ internal object DesktopAppCatalog {
         val covered = pinned.mapNotNull { roles[it.packageName] }.toSet()
         return entries.filter { it !in pinned && roles[it.packageName].let { role -> role != null && role !in covered } }
             .distinctBy { roles[it.packageName] }
+    }
+
+    class Search(entries: List<Entry>) {
+        private val indexed = entries.map { it to AppSearch.index(it.label, it.packageName) }
+
+        fun results(query: AppSearch.Query): List<Entry> =
+            indexed.mapNotNull { (entry, text) -> entry.takeIf { query.matchesIndexed(text) } }
     }
 
     /** Never launch onto the phone, an unrelated external display, or an already retired display. */
