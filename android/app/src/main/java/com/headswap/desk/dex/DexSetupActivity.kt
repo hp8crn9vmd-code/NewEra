@@ -58,6 +58,8 @@ import com.headswap.desk.link.carlink.HeadUnitPin
 import com.headswap.desk.link.carlink.NearbyHeadUnits
 import carlinkpro.sdk.WirelessTarget
 import com.headswap.desk.ui.LogShare
+import com.headswap.desk.voice.VoiceEar
+import com.headswap.desk.voice.VoiceLanguage
 import com.newera.launcher.ui.Sheet
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -83,6 +85,7 @@ open class DexSetupActivity : Activity() {
     private var notificationsAsked = false
     private val grantSheet by lazy { GrantSheet(this, ui) { refreshGrants(); renderAccessControls() } }
     /** Read when the page is entered and after a change: Android has to be asked for each of them. */
+    private lateinit var voiceRow: DesktopSetupViews.Row
     private var missingGrants: List<PhoneGrantPolicy.Grant> = emptyList()
     private var grantsWerePossible = false
     private lateinit var allowEverything: DesktopSetupViews.Card
@@ -284,6 +287,7 @@ open class DexSetupActivity : Activity() {
         private const val REQUEST_NETWORK = 2
         private const val REQUEST_PAIRING_NOTIFICATIONS = 21
         private const val REQUEST_PHONE_CALLS = 22
+        private const val REQUEST_MICROPHONE = 23
         private const val REQUEST_SHIZUKU = 1005
         private const val DISCOVERY_TIMEOUT_MS = 12_000L
         // Survives Activity recreation: returning to the app cannot start a second ADB worker.
@@ -1018,6 +1022,8 @@ open class DexSetupActivity : Activity() {
         equalizerRow = ui.navigation(audioCard.rows, "Equalizer") { startActivity(Intent(this, EqualizerActivity::class.java)) }
         audioSyncRow = ui.choice(audioCard.rows, "Sound and picture in sync") { showReceiverAudioTiming() }
         ui.navigation(audioCard.rows, "Phone call permissions") { requestCarPhonePermissions() }
+        voiceRow = ui.choice(audioCard.rows, "Voice search") { chooseVoiceLanguage() }
+        renderVoiceSearch()
 
 
         val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device)
@@ -1532,6 +1538,7 @@ open class DexSetupActivity : Activity() {
         DelegatedDesktopAccess.isReady(this)
 
     private fun refreshGrants() {
+        renderVoiceSearch()
         missingGrants = if (grantsPossible()) PhoneGrants.missing(this) else emptyList()
         if (::allowEverything.isInitialized) {
             allowEverything.visible(missingGrants.size > 1)
@@ -2688,6 +2695,32 @@ open class DexSetupActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 37) requestPermissions(arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK), REQUEST_NETWORK)
     }
 
+    private fun hasMicrophone() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun renderVoiceSearch() {
+        if (!::voiceRow.isInitialized) return
+        voiceRow.summary(when {
+            !hasMicrophone() -> "Allow the microphone"
+            prefs.voiceLanguage == VoiceLanguage.AUTOMATIC -> "In the languages of the phone"
+            else -> VoiceLanguage.name(prefs.voiceLanguage)
+        })
+    }
+
+    /** The microphone first. Without it no language helps. */
+    private fun chooseVoiceLanguage() {
+        if (!hasMicrophone()) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE); return }
+        val phone = VoiceEar.phoneLanguages()
+        val tags = listOf(VoiceLanguage.AUTOMATIC) + VoiceLanguage.offered(phone)
+        ui.choose("What you speak", tags.map { tag ->
+            if (tag == VoiceLanguage.AUTOMATIC) DesktopSetupViews.Option("Automatic",
+                "The languages of the phone: " + VoiceLanguage.spoken(tag, phone).joinToString(", ", transform = VoiceLanguage::name))
+            else DesktopSetupViews.Option(VoiceLanguage.name(tag))
+        }, tags.indexOf(prefs.voiceLanguage)) { index ->
+            prefs.voiceLanguage = tags[index]
+            renderVoiceSearch()
+        }
+    }
+
     private fun requestCarPhonePermissions() {
         val missing = com.headswap.desk.desktop.DesktopPhone.permissions.filter {
             checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -2708,6 +2741,12 @@ open class DexSetupActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MICROPHONE) {
+            renderVoiceSearch()
+            // Android stops asking after two refusals, and its own page is the only way left.
+            if (!hasMicrophone() && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) PermissionAnswer.openSettings(this)
+            return
+        }
         if (requestCode == REQUEST_PHONE_CALLS) {
             sendBroadcast(Intent(com.headswap.desk.desktop.DesktopPhone.PERMISSIONS_CHANGED).setPackage(packageName))
             return

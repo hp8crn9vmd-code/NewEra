@@ -23,7 +23,6 @@ import android.widget.TextView;
 import com.newera.launcher.apps.AppCatalog;
 import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.apps.IconCache;
-import com.newera.launcher.core.AutoLaunchGate;
 import com.newera.launcher.core.CardGrid;
 import com.newera.launcher.core.CatalogIndex;
 import com.newera.launcher.core.SavedPairs;
@@ -44,10 +43,8 @@ import com.newera.launcher.core.CatalogConfirmation;
 import com.newera.launcher.core.CatalogDrag;
 import android.view.MotionEvent;
 import com.newera.launcher.core.DashboardGeometry;
-import com.newera.launcher.core.SplitResumePolicy;
 import com.newera.launcher.host.HostLink;
 import com.newera.launcher.settings.Prefs;
-import com.newera.launcher.ui.AppChooser;
 import com.newera.launcher.ui.AppDrawer;
 import com.newera.launcher.ui.DockBar;
 import com.newera.launcher.ui.HomePage;
@@ -76,13 +73,14 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private final com.newera.launcher.core.LatestCatalogWork catalogWork = new com.newera.launcher.core.LatestCatalogWork();
     private final com.newera.launcher.core.CatalogLabelCache catalogLabels = new com.newera.launcher.core.CatalogLabelCache(256,120000L);
     private final HostLink host = new HostLink();
-    private final AutoLaunchGate autoLaunch = new AutoLaunchGate();
     private final LaunchRequestGate<ComponentName> launchRequests = new LaunchRequestGate<>();
     private final com.newera.launcher.core.WaitingTap<ComponentName> waitingTap = new com.newera.launcher.core.WaitingTap<>();
     private final com.newera.launcher.core.AppWatch appWatch = new com.newera.launcher.core.AppWatch();
     private final Runnable appPoll = this::readAppStatus;
     private static final long APP_POLL_MS = 1000L;
     public static final String ACTION_OPEN_PHONE = "com.newera.app.OPEN_PROJECTED_PHONE";
+    /** What the driver said while no app was open: one of the apps, or words to search for. */
+    public static final String ACTION_VOICE = "com.newera.app.LAUNCHER_VOICE", EXTRA_APP = "app", EXTRA_WORDS = "words";
     private final com.newera.launcher.core.BackFallbackGate backFallback = new com.newera.launcher.core.BackFallbackGate();
     private final Runnable layoutRetry = this::publishLayout, notificationPoll = this::readNotifications;
 
@@ -108,11 +106,10 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private ComponentName current;
     private ComponentName second;
     private boolean splitRequested, splitPending, splitConfirmed;
-    private boolean appsLoaded, restoreEligible, resetInterruptedSplit;
-    private long verificationDeadline, lastResumeWrite, lastObservation;
+    private boolean appsLoaded, resetInterruptedSplit;
+    private long verificationDeadline, lastObservation;
     private final Runnable splitPoll = this::readSplitStatus;
     private int splitOperation;
-    private boolean restoringSplit;
     /** Set by a user pair choice; cleared on reset and consumed by the first exact observation. */
     private boolean saveConfirmedPair;
     private static final String SPLIT_LOG = "NewEraLauncher";
@@ -183,10 +180,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         if (!host.canSplit()) { splitRequested = false; second = null; resetInterruptedSplit = false; }
         if (resetInterruptedSplit) { splitRequested = false; second = null; target = false; }
         arrange();
-        // A recreated Activity (rotation, density change) keeps the user's choice; only a fresh
-        // session may open the navigation app on its own.
-        restoreEligible = state == null;
-        autoLaunch.arm(connection, state == null && prefs.autoMap(), prefs.navigationApp() != null);
         prefs.raw().registerOnSharedPreferenceChangeListener(this);
         IntentFilter packages=new IntentFilter();
         packages.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -195,6 +188,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         packages.addAction(Intent.ACTION_PACKAGE_CHANGED);
         packages.addDataScheme("package");
         registerReceiver(catalogChanges,packages,Context.RECEIVER_EXPORTED);
+        registerReceiver(voiceAnswers, new IntentFilter(ACTION_VOICE), Context.RECEIVER_NOT_EXPORTED);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -231,14 +225,11 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         splitRequested = false;
         splitPending = false;
         splitConfirmed = false;
-        restoringSplit = false;
         lastObservation = 0L;
         resetInterruptedSplit = false;
-        restoreEligible = true;
         splitOperation++;
         ready = false;
         refreshSplitControl();
-        autoLaunch.arm(connection, prefs.autoMap(), prefs.navigationApp() != null);
         if (started) startSession();
     }
 
@@ -264,7 +255,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         resumed = true;
         applyMotion(true);
         readNotifications();
-        maybeAutoLaunch();
     }
 
     @Override protected void onPause() {
@@ -297,8 +287,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             splitRequested = false;
             second = null;
             target = false;
-            if (!restoringSplit) prefs.clearSplitResume();
-            restoringSplit = false;
         }
         splitPending = false;
         splitConfirmed = false;
@@ -317,6 +305,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     @Override protected void onDestroy() {
         prefs.raw().unregisterOnSharedPreferenceChangeListener(this);
         unregisterReceiver(catalogChanges);
+        unregisterReceiver(voiceAnswers);
         catalogLabels.clear();
         main.removeCallbacksAndMessages(null);
         host.close();
@@ -357,7 +346,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
         mainArea = new FrameLayout(this);
         home = new HomePage(this, icons, this);
-        drawer = new AppDrawer(this, icons, this::open, this::putOnHome);
+        drawer = new AppDrawer(this, icons, this::open, this::holdApp);
         drawer.onSearchChanged(this::refreshDock);
         mainArea.addView(home, new FrameLayout.LayoutParams(-1, -1));
         mainArea.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
@@ -409,7 +398,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         drawer.setOnApplyWindowInsetsListener((view, insets) -> {
             int keyboard = drawer.editingSearch() ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0;
             int drawerPadding = Ui.dp(this, AppDrawer.PADDING_DP);
-            view.setPadding(drawerPadding, drawerPadding, drawerPadding, Math.max(0, keyboard - dockPx));
+            view.setPadding(drawerPadding, drawerPadding, 0, Math.max(0, keyboard - dockPx));
             return insets;
         });
         setContentView(root);
@@ -544,8 +533,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         workspaceRestore = new WorkspaceRestore(w);
         restoreSession = session;
         restoreDeadline = android.os.SystemClock.elapsedRealtime() + 45000L;
-        autoLaunch.cancel();
-        restoreEligible = false;
         showStatus(R.string.nl_workspace_restoring);
         splitTrace("workspace-restore-start=" + w.mode().name());
         main.post(restoreTick);
@@ -786,8 +773,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         new Sheet.Builder(this).setTitle(R.string.nl_dock_placement)
                 .setChoices(lines(options),appliedEdge < 0 ? 4 : appliedEdge,(dialog,choice) -> {
                     if (!choiceToken.matches(workspaceChoice()) || !host.canEdgeWorkspace()) return;
-                    autoLaunch.cancel();
-                    restoreEligible = false;
                     catalogRequested=false;
                     desiredEdge = choice == 4 ? -1 : choice;
                     placementUserRequested = true;
@@ -819,14 +804,46 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void refreshDock() {
         if (dock == null) return;
         dock.setOnHome(page == Page.HOME && !target);
-        dock.showPhone(target || page != Page.HOME || !usesProjectedPhone(catalog.find(prefs.card(HomePage.PHONE))));
+        List<AppEntry> beside = openBeside();
+        dock.showPhone(appsLoaded && !phoneInSight(beside));
+        dock.showVoice(host.canVoiceSearch());
         dock.setSearching(drawer.searching());
-        dock.setOpenApps(catalog.resolve(openApps.items()));
+        dock.setOpenApps(beside);
+        markOpenCards();
         dock.setFrontApp(target ? current : null);
-        dock.show(DockPresentation.controls(target, host.canCloseApp(), page == Page.APPS, host.canSplit(), dock.hasExtras()));
+        dock.show(DockPresentation.controls(target, leftApp() != null, host.canCloseApp(), page == Page.APPS, host.canSplit(), dock.hasExtras()));
+    }
+
+    /**
+     * The open apps that the bar offers. Nothing stands on the screen twice: Home shows its own cards, and the page
+     * with all apps has every app already.
+     */
+    private List<AppEntry> openBeside() {
+        if (!target && page == Page.APPS) return List.of();
+        List<AppEntry> open = new ArrayList<>(catalog.resolve(openApps.items()));
+        if (!target) open.removeIf(app -> cardOf(app) >= 0);
+        return open;
+    }
+
+    /** The app that the driver left open with Home. null in an app, and when it was closed or taken off the bar. */
+    private AppEntry leftApp() {
+        if (target || current == null || !openApps.items().contains(current.flattenToString())) return null;
+        return catalog.find(current.flattenToString());
+    }
+
+    /** Something else on the screen leads to the calls. */
+    private boolean phoneInSight(List<AppEntry> inBar) {
+        // Over an open app the button is always there, so that Back and the cross keep their places too.
+        if (target) return false;
+        if (page == Page.HOME && projectedPhoneCard()) return true;
+        for (AppEntry app : inBar) if (isDialer(app)) return true;
+        for (AppEntry app : catalog.entries()) if (isDialer(app)) return page == Page.APPS || cardOf(app) >= 0;
+        return false;
     }
 
     private float density() { return getResources().getDisplayMetrics().density; }
+
+    @Override public void typeSearch() { if (!target && page == Page.APPS) searchApps(); }
 
     @Override public void searchApps() { drawer.toggleSearch(); refreshDock(); }
 
@@ -847,7 +864,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         drawer.setApps(catalog.entries());
         refreshCards();
         refreshDock();
-        maybeAutoLaunch();
     }
 
     /** An app that is not installed any more leaves its card empty. The choice stays: the app may only be updated now. */
@@ -858,7 +874,14 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             AppEntry app = catalog.find(prefs.card(card));
             apps.add(card == HomePage.PHONE && usesProjectedPhone(app) ? null : app);
         }
-        home.show(apps, usesProjectedPhone(catalog.find(prefs.card(HomePage.PHONE))));
+        home.show(apps, projectedPhoneCard());
+        markOpenCards();
+    }
+
+    private boolean projectedPhoneCard() { return usesProjectedPhone(catalog.find(prefs.card(HomePage.PHONE))); }
+
+    private void markOpenCards() {
+        home.showOpen(app -> openApps.items().contains(app.flattenToString()));
     }
 
     private void updateClock() {
@@ -873,16 +896,21 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         cancelWorkspaceRestoreByUser();
         invalidateSingleLaunch();
         catalogRequested=false;
-        autoLaunch.cancel();
         cancelPendingSplit();
         target = false;
         showPage(Page.HOME);
         layoutChanged();
     }
 
+    /** Back in the bar. On a page of the launcher it leads to the app that the driver came from. */
     @Override public void back() {
-        restoreEligible = false;
-        autoLaunch.cancel();
+        AppEntry left = leftApp();
+        if (left == null) stepBack();
+        else if (page != Page.APPS || !drawer.closeSearch()) open(left);
+    }
+
+    /** Back of the car or the system. */
+    private void stepBack() {
         if (target) {
             if (!started || !resumed || launchRequests.pending() || splitPending || resetInterruptedSplit) return;
             var ticket = backFallback.begin(session, workspaceTicket, splitOperation);
@@ -896,7 +924,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         }
     }
 
-    @Override @SuppressWarnings("deprecation") public void onBackPressed() { back(); }
+    @Override @SuppressWarnings("deprecation") public void onBackPressed() { stepBack(); }
 
     /** Ends the app that the driver sees. Home shows at once; the app leaves the bar when Android has ended it. */
     @Override public void closeApp() {
@@ -925,7 +953,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             return;
         }
         catalogRequested=false;
-        autoLaunch.cancel();
         cancelPendingSplit();
         target = false;
         drawer.reset();
@@ -933,18 +960,17 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         layoutChanged();
     }
 
-    // ---------------------------------------------------------------- the six cards of Home
+    // ---------------------------------------------------------------- the cards of Home
 
-    private boolean usesProjectedPhone(AppEntry app) {
-        return app == null ? !prefs.phoneChosen() : app.component.getPackageName().equals(defaultDialerPackage);
-    }
+    private boolean isDialer(AppEntry app) { return app.component.getPackageName().equals(defaultDialerPackage); }
+
+    private boolean usesProjectedPhone(AppEntry app) { return app == null ? !prefs.phoneChosen() : isDialer(app); }
 
     @Override public void phone() {
         if (!started || !ready) {
             showStatus(R.string.nl_phone_not_ready);
             return;
         }
-        autoLaunch.cancel();
         cancelWorkspaceRestoreByUser();
         sendBroadcast(new Intent(ACTION_OPEN_PHONE).setPackage(getPackageName()));
     }
@@ -953,38 +979,60 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         AppEntry app = catalog.find(prefs.card(card));
         if (card == HomePage.PHONE && usesProjectedPhone(app)) { phone(); return; }
         if (!appsLoaded) return;
-        if (app == null) changeCard(card);
-        else if (splitRequested && card == HomePage.MAP) launchSplitApp(ProfileContract.PANE_FIRST, app.component);
+        if (app == null) return;
+        if (splitRequested && card == HomePage.MAP) launchSplitApp(ProfileContract.PANE_FIRST, app.component);
         else open(app);
     }
 
-    @Override public void changeCard(int card) {
-        if (!appsLoaded || target) return;
-        int title = switch (card) {
-            case HomePage.MAP -> R.string.nl_card_choose_map;
-            case HomePage.PHONE -> R.string.nl_card_choose_phone;
-            default -> R.string.nl_card_choose;
-        };
-        AppEntry currentCard = catalog.find(prefs.card(card));
-        boolean canClear = currentCard != null || card == HomePage.PHONE && usesProjectedPhone(currentCard);
-        AppChooser.show(this, icons, title, catalog.entries(), canClear,
-                app -> prefs.setCard(card, app == null ? null : app.key));
+    /** Where an app stands on Home, or -1. */
+    private int cardOf(AppEntry app) {
+        for (int card = 0; card < CardGrid.CARDS; card++) if (app.key.equals(prefs.card(card))) return card;
+        return isDialer(app) && projectedPhoneCard() ? HomePage.PHONE : -1;
     }
 
-    /** From the page with all apps: the first empty card, or the card of an app that may go. */
+    /** What stands on a card, null for an empty one. */
+    private String cardName(int card) {
+        AppEntry app = catalog.find(prefs.card(card));
+        if (app != null) return app.label;
+        return card == HomePage.PHONE && projectedPhoneCard() ? getString(R.string.nl_phone) : null;
+    }
+
+    @Override public void holdCard(int card) {
+        String name = cardName(card);
+        if (!appsLoaded || target || name == null) return;
+        appMenu(name, R.string.nl_card_remove, R.drawable.nl_close, () -> takeFromHome(card, name));
+    }
+
+    /** From the page with all apps. */
+    private void holdApp(AppEntry app) {
+        int card = cardOf(app);
+        if (card >= 0) appMenu(app.label, R.string.nl_card_remove, R.drawable.nl_close, () -> takeFromHome(card, app.label));
+        else appMenu(app.label, R.string.nl_card_add, R.drawable.nl_home, () -> putOnHome(app));
+    }
+
+    private void appMenu(String name, int title, int icon, Runnable action) {
+        android.graphics.drawable.Drawable picture = getDrawable(icon).mutate();
+        picture.setTint(Ui.palette().text());
+        new Sheet.Builder(this).setTitle(name)
+                .setItems(List.of(new Sheet.Item(getString(title), "").picture(picture, 28, 28)), (dialog, index) -> action.run())
+                .setNegativeButton(R.string.nl_action_cancel, null).show();
+    }
+
+    private void takeFromHome(int card, String name) {
+        prefs.setCard(card, null);
+        toast(getString(R.string.nl_card_removed, name));
+    }
+
+    /** The first place that is free. The places of the map and the phone come last. */
     private void putOnHome(AppEntry app) {
-        List<Integer> cards = new ArrayList<>();
-        List<String> names = new ArrayList<>();
-        for (int card = 0; card < CardGrid.CARDS; card++) {
-            AppEntry there = catalog.find(prefs.card(card));
-            if (there != null && there.key.equals(app.key)) { toast(getString(R.string.nl_card_there, app.label)); return; }
-            if (card < HomePage.FIRST_FREE) continue;
-            if (there == null) { putOnHome(app, card); return; }
-            cards.add(card);
-            names.add(there.label);
+        for (int i = 0; i < CardGrid.CARDS; i++) {
+            int card = (i + HomePage.FIRST_FREE) % CardGrid.CARDS;
+            if (cardName(card) == null) { putOnHome(app, card); return; }
         }
+        List<String> names = new ArrayList<>();
+        for (int card = 0; card < CardGrid.CARDS; card++) names.add(cardName(card));
         new Sheet.Builder(this).setTitle(getString(R.string.nl_card_replace, app.label))
-                .setItems(names.toArray(new String[0]), (dialog, index) -> putOnHome(app, cards.get(index)))
+                .setItems(names.toArray(new String[0]), (dialog, card) -> putOnHome(app, card))
                 .setNegativeButton(R.string.nl_action_cancel, null).show();
     }
 
@@ -993,6 +1041,21 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         toast(getString(R.string.nl_card_added, app.label));
     }
 
+    /** NewEra listens and writes into the app in front. Without one it sends the words here. */
+    @Override public void voice() {
+        host.voiceSearch(ok -> { if (!ok) showStatus(R.string.nl_status_rejected); });
+    }
+
+    private final BroadcastReceiver voiceAnswers = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!started || !appsLoaded) return;
+            AppEntry app = catalog.find(intent.getStringExtra(EXTRA_APP));
+            String words = intent.getStringExtra(EXTRA_WORDS);
+            if (app != null) open(app);
+            else if (words != null && !words.isBlank()) { apps(); drawer.search(words); refreshDock(); }
+        }
+    };
+
     @Override public void notifications() {
         host.openNotifications(ok -> { if (!ok) showStatus(R.string.nl_status_rejected); });
     }
@@ -1000,8 +1063,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     @Override public void open(AppEntry app) {
         if (usesProjectedPhone(app)) { phone(); return; }
         cancelWorkspaceRestoreByUser();
-        restoreEligible = false;
-        autoLaunch.cancel();
         if (splitRequested) launchSplitApp(ProfileContract.PANE_SECOND, app.component);
         else launch(app.component);
     }
@@ -1137,7 +1198,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         final int run = session, operation = splitOperation;
         prefs.setSplitRatio(ratio);
         splitConfirmed = false;
-        lastResumeWrite = 0L;
         saveConfirmedPair = true;
         verificationDeadline = android.os.SystemClock.elapsedRealtime() + 20000L;
         main.removeCallbacks(layoutRetry);
@@ -1164,12 +1224,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         if (launchRequests.pending() || !ready || splitPending || resetInterruptedSplit || !host.canSplit() || dockPx <= 0 || first == null || next == null ||
                 first.getPackageName().equals(next.getPackageName())) return;
         catalogRequested=false;
-        autoLaunch.cancel();
-        restoreEligible = false;
         splitConfirmed = false;
-        lastResumeWrite = 0L;
         lastObservation = 0L;
-        if (!restoringSplit) prefs.clearSplitResume();
         splitPending = true;
         invalidateNotifications();
         // The split transaction owns layout until its observed stages complete.
@@ -1177,7 +1233,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         main.removeCallbacks(layoutRetry);
         layoutRevision++;
         workspaceTicket++;
-        splitTrace(restoringSplit ? "restore-request" : "split-request");
+        splitTrace("split-request");
         refreshSplitControl();
         final int run = session, operation = ++splitOperation;
         submitSplitLayout(run, operation, first, next, 0);
@@ -1247,17 +1303,15 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     private void splitFailed() {
-        splitTrace("split-failed; restore=" + restoringSplit);
+        splitTrace("split-failed");
         current = null;
         target = false;
-        resetSplit(restoringSplit);
-        restoringSplit = false;
+        resetSplit();
         showPage(Page.HOME);
         showStatus(R.string.nl_split_rejected);
     }
 
     private void cancelPendingSplit() {
-        restoreEligible = false;
         if (splitPending || (splitRequested && !splitConfirmed)) resetSplit();
     }
 
@@ -1266,12 +1320,9 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     /** Retain the first app on a deliberate exit; never assume an accepted reset is applied. */
-    private void resetSplit() { resetSplit(false); restoringSplit = false; }
-
-    private void resetSplit(boolean retainPreviouslyObserved) {
+    private void resetSplit() {
         splitOperation++;
         saveConfirmedPair = false;
-        if (!retainPreviouslyObserved) prefs.clearSplitResume();
         main.removeCallbacks(splitPoll);
         splitPending = false;
         splitRequested = false;
@@ -1304,8 +1355,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             if (accepted) {
                 if (pane == ProfileContract.PANE_FIRST) current = app; else second = app;
                 splitConfirmed = false;
-                lastResumeWrite = 0L;
-                prefs.clearSplitResume();
                 verificationDeadline = android.os.SystemClock.elapsedRealtime() + 20000L;
                 scheduleSplitPoll(600);
                 target = true;
@@ -1351,24 +1400,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                             splitTrace("saved-pair-recorded");
                         }
                     }
-                    long now = System.currentTimeMillis();
-                    if (SplitResumePolicy.shouldRefreshObservedRecord(state.getBoolean(ProfileContract.SPLIT_VISIBLE),
-                            target,lastResumeWrite,now)) {
-                        prefs.saveObservedSplit(current, second, prefs.splitRatio(), now);
-                        lastResumeWrite = now;
-                        // say what was restored. Windows only; each app restores its own content.
-                        if (restoringSplit) toast(getString(R.string.nl_split_restored));
-                        restoringSplit = false;
-                        splitTrace("observed-record-saved");
-                    }
                 } else if (splitRequested && splitConfirmed && !enabled) {
                     splitFailed();
                     return;
                 } else if (splitRequested && !observed) {
                     if (splitConfirmed) {
                         splitConfirmed = false;
-                        lastResumeWrite = 0L;
-                        prefs.clearSplitResume();
                         verificationDeadline = android.os.SystemClock.elapsedRealtime() + 20000L;
                     }
                 }
@@ -1376,8 +1413,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             } else if (splitConfirmed && android.os.SystemClock.elapsedRealtime() - lastObservation >= 10000L) {
                 // A stale observation cannot keep advertising a confirmed split.
                 splitConfirmed = false;
-                prefs.clearSplitResume();
-                lastResumeWrite = 0L;
                 verificationDeadline = android.os.SystemClock.elapsedRealtime() + 20000L;
                 refreshSplitControl();
             }
@@ -1387,25 +1422,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             }
             if (splitRequested) scheduleSplitPoll(1500);
         });
-    }
-
-    private boolean tryRestoreSplit() {
-        if (!restoreEligible || !appsLoaded || !ready || !resumed || dockPx <= 0) return false;
-        restoreEligible = false;
-        if (!host.canSplit()) { splitTrace("restore-unsupported"); return false; }
-        ComponentName a = prefs.resumeFirst(), b = prefs.resumeSecond();
-        boolean validRecord = a != null && b != null && SplitResumePolicy.eligible(prefs.resumeObservedAt(), System.currentTimeMillis(),
-                prefs.resumeRatio(), a.getPackageName(), b.getPackageName());
-        boolean firstAvailable = validRecord && catalog.find(a.flattenToString()) != null;
-        boolean secondAvailable = validRecord && catalog.find(b.flattenToString()) != null;
-        splitTrace("restore-record=" + validRecord + "; first-available=" + firstAvailable + "; second-available=" + secondAvailable);
-        if (!validRecord) { prefs.clearSplitResume(); return false; }
-        if (!firstAvailable || !secondAvailable) return false;
-        restoringSplit = true;
-        autoLaunch.cancel();
-        prefs.setSplitRatio(prefs.resumeRatio());
-        requestSplit(a, b);
-        return true;
     }
 
     private void invalidateSingleLaunch() {
@@ -1448,6 +1464,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             hideStatus();
             showPage(page);
             layoutChanged();
+            if (host.canCloseApp() && prefs.closeHint()) toast(getString(R.string.nl_dock_close_hint));
         });
     }
 
@@ -1543,7 +1560,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 watchApp();
                 ComponentName waiting = waitingTap.take(android.os.SystemClock.elapsedRealtime());
                 if (waiting != null) launch(waiting);
-                else maybeAutoLaunch();
             } else if (++attempts < LAYOUT_ATTEMPTS) {
                 main.postDelayed(layoutRetry, LAYOUT_RETRY_MS);
             } else if (catalogRequested) {
@@ -1741,14 +1757,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             splitTrace("reset-layout-unconfirmed");
             showStatus(R.string.nl_status_unavailable);
         }
-    }
-
-    private void maybeAutoLaunch() {
-        if (!appsLoaded || !ready || !resumed || splitRequested || splitPending || resetInterruptedSplit || launchRequests.pending()) return;
-        if (tryRestoreSplit()) return;
-        if (!autoLaunch.shouldFire(connection, ready, resumed)) return;
-        ComponentName nav = prefs.navigationApp();
-        if (nav != null) launch(nav);
     }
 
     // ---------------------------------------------------------------- polling

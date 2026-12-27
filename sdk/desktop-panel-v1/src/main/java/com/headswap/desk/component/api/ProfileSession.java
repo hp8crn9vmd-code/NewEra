@@ -47,7 +47,8 @@ public final class ProfileSession {
     public boolean supports(int capability) {
         boolean implemented = capability == ProfileContract.CAP_LAUNCH_APP || capability == ProfileContract.CAP_OPEN_CATALOG ||
                 capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT || capability == ProfileContract.CAP_SPLIT_STATUS || capability == ProfileContract.CAP_EDGE_WORKSPACE || capability == ProfileContract.CAP_CATALOG_WORKSPACE ||
-                capability == ProfileContract.CAP_APP_STATUS || capability == ProfileContract.CAP_CLOSE_APP;
+                capability == ProfileContract.CAP_APP_STATUS || capability == ProfileContract.CAP_CLOSE_APP ||
+                capability == ProfileContract.CAP_VOICE_SEARCH;
         return implemented && (capabilities & capability) != 0;
     }
 
@@ -149,6 +150,8 @@ public final class ProfileSession {
         }
     }
 
+    public boolean canVoiceSearch() { return canUseProfileChrome() && supports(ProfileContract.CAP_VOICE_SEARCH); }
+
     public boolean canCloseApp() { return canUseProfileChrome() && supports(ProfileContract.CAP_CLOSE_APP); }
 
     /**
@@ -167,8 +170,10 @@ public final class ProfileSession {
 
     /** Requests one host action for the active projection. Returns false for unsupported actions or an expired session. */
     public boolean sendDashboardAction(int action) {
-        if (!canUseProfileChrome() || action != ProfileContract.DASH_BACK && action != ProfileContract.DASH_NAVIGATION &&
-                action != ProfileContract.DASH_PHONE_TOGGLE) return false;
+        boolean allowed = action == ProfileContract.DASH_VOICE_SEARCH ? canVoiceSearch()
+                : canUseProfileChrome() && (action == ProfileContract.DASH_BACK ||
+                action == ProfileContract.DASH_NAVIGATION || action == ProfileContract.DASH_PHONE_TOGGLE);
+        if (!allowed) return false;
         try {
             return remote.sendDashboardAction(action);
         } catch (RemoteException | RuntimeException unavailable) {

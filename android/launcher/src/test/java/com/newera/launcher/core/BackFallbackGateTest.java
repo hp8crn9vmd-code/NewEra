@@ -27,11 +27,4 @@ public class BackFallbackGateTest {
         assertFalse(gate.complete(gate.begin(1,2,3),1,2,4));
         assertTrue(gate.complete(gate.begin(1,2,3),1,2,3));
     }
-    @Test public void hiddenSplitCannotRenewResumeRecord(){
-        assertFalse(SplitResumePolicy.shouldRefreshObservedRecord(false,true,0,20000));
-        assertFalse(SplitResumePolicy.shouldRefreshObservedRecord(true,false,0,20000));
-        assertFalse(SplitResumePolicy.shouldRefreshObservedRecord(true,true,10000,24999));
-        assertTrue(SplitResumePolicy.shouldRefreshObservedRecord(true,true,10000,25000));
-        assertTrue(SplitResumePolicy.shouldRefreshObservedRecord(true,true,0,20000));
-    }
 }

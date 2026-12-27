@@ -52,6 +52,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
                     permission == Manifest.permission.NEARBY_WIFI_DEVICES ||
                     permission == Manifest.permission.ACCESS_COARSE_LOCATION || permission == Manifest.permission.ACCESS_FINE_LOCATION ->
                     "Connects to a wireless head unit"
+                permission == Manifest.permission.RECORD_AUDIO -> "Voice search on the car screen"
                 else -> "Managed in Android"
             }, required = localNetwork) {
                 if (granted || !mine) settings(details(pkg))
@@ -133,6 +134,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             Manifest.permission.BLUETOOTH_CONNECT to "Bluetooth",
             Manifest.permission.BLUETOOTH_SCAN to "Bluetooth search",
             Manifest.permission.NEARBY_WIFI_DEVICES to "Nearby Wi-Fi devices",
+            Manifest.permission.RECORD_AUDIO to "Microphone",
             Manifest.permission.POST_NOTIFICATIONS to "Show notifications",
             "android.permission.ACCESS_LOCAL_NETWORK" to "Local network",
         )

@@ -28,6 +28,8 @@ internal class PanelLaunchSession(
     private val onDashboardLayout: (Boolean, Boolean, Boolean, Int) -> Unit = { _, _, _, _ -> },
     /** Ends the app in front on the car screen and names its package; null if nothing was closed. */
     private val onCloseApp: () -> String? = { null },
+    /** The built-in launcher has a button for the voice search. No other launcher learns of it. */
+    private val voice: Boolean = false,
     private val onCatalog: () -> Unit,
     private val onLaunch: (ComponentName) -> Unit,
 ) : IDesktopPanelSession.Stub() {
@@ -47,10 +49,11 @@ internal class PanelLaunchSession(
         val mediaCap = if (attachedMedia) ProfileContract.CAP_MEDIA else 0
         val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME or
             ProfileContract.CAP_APP_STATUS or ProfileContract.CAP_CLOSE_APP else 0
+        val voiceCap = if (voice && entry.builtIn && entry.profileChrome) ProfileContract.CAP_VOICE_SEARCH else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
             putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
-                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or ProfileContract.CAP_NOTIFICATIONS))
+                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or voiceCap or ProfileContract.CAP_NOTIFICATIONS))
             putBinder(ProfileContract.BINDER_KEY, this@PanelLaunchSession)
         })
     }
@@ -159,7 +162,8 @@ internal class PanelLaunchSession(
                 (!entry.profileChrome || chromeVisible()) }) { com.headswap.desk.notify.HuNotificationGateway.show(parentDisplayId) }
         }
         if (action != ProfileContract.DASH_BACK && action != ProfileContract.DASH_NAVIGATION &&
-            action != ProfileContract.DASH_PHONE_TOGGLE) return false
+            action != ProfileContract.DASH_PHONE_TOGGLE &&
+            !(action == ProfileContract.DASH_VOICE_SEARCH && voice && entry.builtIn)) return false
         return chromeRequest(layout = false) { onDashboardAction(action) }
     }
 

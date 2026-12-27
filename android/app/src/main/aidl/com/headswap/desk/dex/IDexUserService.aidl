@@ -50,6 +50,10 @@ interface IDexUserService {
     @nullable String closeChildApp(IBinder childToken) = 27;
     /** Protocol 21: the task in front on a live child display, see FrontTask. Empty if there is none, null if unknown. */
     @nullable String[] childFront(IBinder childToken) = 28;
+    /** Protocol 22: kinds and places of the text fields on a live child display, see ScreenField. null if unknown. No text. */
+    @nullable int[] childFields(IBinder childToken) = 29;
+    /** Protocol 22: one of a few fixed editing keys for the field that has the focus there, see ChildEditKeys. */
+    void injectChildEdit(IBinder childToken, int key) = 30;
     // Reserved destroy transaction from the official Shizuku UserService sample.
     void destroy() = 16777114;
 }

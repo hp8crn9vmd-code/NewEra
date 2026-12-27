@@ -258,6 +258,19 @@ internal class DelegatedInputGateway(context: Context,
             DelegatedDesktopAccess.hasPermissions(context), readTasks())?.encode()
     }
 
+    override fun childFields(displayId: Int, token: IBinder): IntArray? {
+        val requireOwnership = {
+            synchronized(this) {
+                check(DelegatedDesktopAccess.isReady(context)) { "Access ended" }
+                requireTrustedDisplay(displayId)
+                check(registry.requireDisplay(displayId, token).parent != null) { "A widget display was expected" }
+            }
+        }
+        requireActive()
+        requireOwnership()
+        return com.headswap.desk.voice.ShellFields.readDelegated(displayId, context.applicationInfo.uid / 100000, requireOwnership)
+    }
+
     @Suppress("DEPRECATION")
     private fun readTasks(): List<DelegatedDesktopPolicy.Task>? = runCatching {
         FrameworkTasks.identified(context.getSystemService(ActivityManager::class.java).getRunningTasks(100))

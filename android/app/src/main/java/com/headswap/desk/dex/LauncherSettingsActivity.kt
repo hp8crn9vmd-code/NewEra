@@ -31,7 +31,6 @@ class LauncherSettingsActivity : Activity() {
     private var installed: List<AppEntry>? = null
 
     private lateinit var home: DesktopSetupViews.Card
-    private lateinit var start: DesktopSetupViews.Card
     private lateinit var look: DesktopSetupViews.Card
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(EnglishUi.wrap(base))
@@ -43,8 +42,7 @@ class LauncherSettingsActivity : Activity() {
         val page = ui.page()
         setContentView(ui.phoneScroll(this, page))
         ui.pageHeader(page, "NewEra Launcher") { finish() }
-        home = ui.card(page, "Home page", "Six equal cards on the car screen: the map, the phone below it, and four apps of your choice.")
-        start = ui.card(page, "After connecting")
+        home = ui.card(page, "Home page", "Up to six cards on the car screen. They share its space. In the car, hold an app in the app list to add it.")
         look = ui.card(page, "Look")
         render()
         worker.execute {
@@ -72,9 +70,8 @@ class LauncherSettingsActivity : Activity() {
         .getOrDefault(packageManager.defaultActivityIcon), resources, ui.dp(40))
 
     private fun render() {
-        for (card in listOf(home, start, look)) card.rows.removeAllViews()
+        for (card in listOf(home, look)) card.rows.removeAllViews()
         for (card in 0 until CardGrid.CARDS) cardRow(card)
-        ui.toggle(start.rows, "Open the map", prefs.autoMap()) { prefs.setAutoMap(it) }
 
         ui.choice(look.rows, "Theme") {
             val all = Palette.ALL

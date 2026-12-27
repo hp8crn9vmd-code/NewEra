@@ -13,7 +13,7 @@ import java.util.List;
 /** All user settings. Shared by the head-unit launcher and the phone settings screen. */
 public final class Prefs {
     private static final String FILE = "launcher";
-    private static final String CLOCK_24H = "clock_24h", AUTO_MAP = "auto_map", NAVIGATION = "navigation_app",
+    private static final String CLOCK_24H = "clock_24h", NAVIGATION = "navigation_app",
             PHONE = "phone_app", CARDS = "home_cards";
     /** Up to 0.0.42: the apps of the dock, which are the cards of Home now. */
     private static final String FAVORITES = "favorites";
@@ -46,9 +46,6 @@ public final class Prefs {
 
     public boolean clock24h() { return prefs.getBoolean(CLOCK_24H, false); }
     public void setClock24h(boolean value) { prefs.edit().putBoolean(CLOCK_24H, value).apply(); }
-
-    public boolean autoMap() { return prefs.getBoolean(AUTO_MAP, true); }
-    public void setAutoMap(boolean value) { prefs.edit().putBoolean(AUTO_MAP, value).apply(); }
 
     // ---------------------------------------------------------------- the six cards of Home
 
@@ -98,6 +95,9 @@ public final class Prefs {
 
     /** Removes what earlier versions stored for parts that are gone: music, weather, widgets, the list of opened apps. */
     public void tidy() {
+        // Up to 0.0.54: connecting opened the map, or the last pair of apps.
+        if (prefs.contains("auto_map") || prefs.contains("resume_first")) prefs.edit().remove("auto_map").remove("resume_first")
+                .remove("resume_second").remove("resume_ratio").remove("resume_observed_at").apply();
         if (prefs.contains(CARDS)) return;
         SharedPreferences.Editor edit = prefs.edit().putString(CARDS, cards().encode());
         for (String old : new String[]{FAVORITES, "music_visible", "music_right", "voice_app", "weather", "weather_place",
@@ -113,25 +113,15 @@ public final class Prefs {
     public int splitRatio() {
         return Math.max(250, Math.min(750, prefs.getInt("split_ratio", 500)));
     }
-    public void setSplitRatio(int ratio) { prefs.edit().putInt("split_ratio", Math.max(250, Math.min(750, ratio))).apply(); }
+    /** The hint for closing an app appears with the first two apps ever opened. */
+    public boolean closeHint() {
+        int shown = prefs.getInt("close_hint", 0);
+        if (shown >= 2) return false;
+        prefs.edit().putInt("close_hint", shown + 1).apply();
+        return true;
+    }
 
-    public void saveObservedSplit(ComponentName first, ComponentName second, int ratio, long observedAt) {
-        if (first == null || second == null || !com.newera.launcher.core.SplitResumePolicy.eligible(
-                observedAt,observedAt,ratio,first.getPackageName(),second.getPackageName())) return;
-        prefs.edit().putString("resume_first", first.flattenToString()).putString("resume_second", second.flattenToString())
-                .putInt("resume_ratio", ratio).putLong("resume_observed_at", observedAt).apply();
-    }
-    public ComponentName resumeFirst() { return resumeComponent("resume_first"); }
-    public ComponentName resumeSecond() { return resumeComponent("resume_second"); }
-    private ComponentName resumeComponent(String key) {
-        String value = prefs.getString(key, null);
-        return value == null ? null : ComponentName.unflattenFromString(value);
-    }
-    public int resumeRatio() { return prefs.getInt("resume_ratio", 500); }
-    public long resumeObservedAt() { return prefs.getLong("resume_observed_at", 0L); }
-    public void clearSplitResume() {
-        prefs.edit().remove("resume_first").remove("resume_second").remove("resume_ratio").remove("resume_observed_at").apply();
-    }
+    public void setSplitRatio(int ratio) { prefs.edit().putInt("split_ratio", Math.max(250, Math.min(750, ratio))).apply(); }
 
     public com.newera.launcher.core.SavedPairs savedPairs() {
         return com.newera.launcher.core.SavedPairs.decode(prefs.getString("saved_split_pairs", null));

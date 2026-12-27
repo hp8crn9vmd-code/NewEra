@@ -352,7 +352,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
                 }
                 com.headswap.desk.desktop.DesktopHardwareUi.key(requestedDisplay, keycode) ->
                     enqueue { it.resetHardwareInput() }
-                // No voice assistant is offered on the car screen: its button must not reach an app as a search key.
+                // The desktop takes these for its own voice search. When it cannot, they must not reach an app as a search key.
                 keycode == android.view.KeyEvent.KEYCODE_SEARCH || keycode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST ->
                     enqueue { it.resetHardwareInput() }
                 // NAVI/MUSIC are launcher commands, not injectable Android keys. A foreign

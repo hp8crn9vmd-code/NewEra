@@ -6,7 +6,8 @@ import java.io.File
 
 /**
  * The repository is in English only. Text in another script is allowed only where it is data the app has to recognise:
- * directions and street names as Russian navigators write them, and labels inside the DriveDeck APK.
+ * directions and street names as Russian navigators write them, labels inside the DriveDeck APK, and for the voice
+ * search the names of search bars and message boxes and what a driver says to open an app.
  */
 class EnglishOnlyTest {
     private val root: File = generateSequence(File(System.getProperty("user.dir")!!).absoluteFile) { it.parentFile }
@@ -15,6 +16,8 @@ class EnglishOnlyTest {
     private val allowed = setOf(
         "android/app/src/main/java/com/headswap/desk/NavigationStreetNames.kt",
         "android/app/src/main/java/com/headswap/desk/cluster/NavigationHint.kt",
+        "android/app/src/main/java/com/headswap/desk/voice/FieldWords.kt",
+        "android/app/src/main/java/com/headswap/desk/voice/SpokenApp.kt",
         "android/app/src/test/java/com/headswap/desk/HondaClusterRoadTest.kt",
         "android/app/src/test/java/com/headswap/desk/NavigationHintsSessionTest.kt",
         "android/app/src/test/java/com/headswap/desk/NavigationStreetNamesTest.kt",
@@ -26,6 +29,9 @@ class EnglishOnlyTest {
         "android/app/src/test/java/com/headswap/desk/cluster/ShellManeuverSampleTest.kt",
         "android/app/src/test/java/com/headswap/desk/cluster/YandexNextRoadTest.kt",
         "android/app/src/test/java/com/headswap/desk/dex/ShellGuidanceWireTest.kt",
+        "android/app/src/test/java/com/headswap/desk/voice/FieldFinderTest.kt",
+        "android/app/src/test/java/com/headswap/desk/voice/SpokenAppTest.kt",
+        "android/app/src/test/java/com/headswap/desk/voice/VoiceDeliveryTest.kt",
         "tools/drivedeck-companion/patch.py",
         "tools/drivedeck-companion/patch_069.py",
     )

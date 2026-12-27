@@ -95,7 +95,7 @@ For an "Open navigation" button, the module proposes the text, action and target
 
 Declarative music cards will be able to rely on the player access already implemented for an open Activity. The new contract is versioned independently of DriveDeck's private AIDL. [Current DriveDeck interface](https://github.com/SadykovIV/headswap_desk/blob/v0.4.1/android/app/src/main/aidl/com/headswap/desk/embed/IEmbeddedDisplayGateway.aidl#L5-L27)
 
-For the microphone and voice channel, the SDK separately reserves `CAP_MICROPHONE_INPUT` and `CAP_VOICE_CHANNEL`. Both are unavailable in 0.5.0. User permission, source, stream direction, audio focus and revocation on lock or disconnect have to be agreed first. [Reserved capabilities](../sdk/desktop-panel-v1/BUILDING.md#reserved-for-microphone-and-voice-channel)
+For the microphone and voice channel, the SDK separately reserves `CAP_MICROPHONE_INPUT` and `CAP_VOICE_CHANNEL`. Both are unavailable in 0.5.0. User permission, source, stream direction, audio focus and revocation on lock or disconnect have to be agreed first. The later `CAP_VOICE_SEARCH` gives a profile neither: it lets the built-in launcher start the voice search of the host, which listens and writes by itself. [Reserved capabilities](../sdk/desktop-panel-v1/BUILDING.md#reserved-for-microphone-and-voice-channel)
 
 ## Acceptance criteria by stage
 

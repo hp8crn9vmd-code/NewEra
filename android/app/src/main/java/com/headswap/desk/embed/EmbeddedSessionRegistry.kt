@@ -352,6 +352,15 @@ internal object EmbeddedSessionRegistry {
         }
     }
 
+    /** A search that the driver spoke, through a door that the app in this window publishes for everybody. */
+    fun launchQuery(activity: Activity, handle: Int, query: Intent, stillCurrent: () -> Boolean) {
+        val target = checkNotNull(query.component)
+        launchHostChild(activity, handle, target, { _, _ -> check(stillCurrent()) { "Another app was chosen" } }) {
+            check(EmbeddedGatewayPolicy.allowsLauncherPackage(target.packageName, activity.packageName))
+            Intent(query)
+        }
+    }
+
     private fun launchHostChild(activity: Activity, handle: Int, target: ComponentName,
         decorate: (Intent, Int) -> Unit, resolve: () -> Intent) {
         val lease = active(Process.myUid(), handle)
@@ -428,6 +437,17 @@ internal object EmbeddedSessionRegistry {
         val lease = active(Process.myUid(), handle)
         if (lease.packageName == null) return FrontTask.NOTHING
         return FrontTask.decode(activeCall(lease) { it.childFront(lease.token) })
+    }
+    /** Where words can go in the app in front in this window. null if unknown. For the voice input of the host alone. */
+    internal fun fields(handle: Int): List<com.headswap.desk.voice.ScreenField>? {
+        val lease = active(Process.myUid(), handle)
+        if (lease.packageName == null) return null
+        return com.headswap.desk.voice.ScreenField.decode(activeCall(lease) { it.childFields(lease.token) })
+    }
+    /** One of the [com.headswap.desk.dex.ChildEditKeys]. */
+    internal fun edit(handle: Int, key: Int) {
+        val lease = active(Process.myUid(), handle)
+        activeCall(lease) { it.injectChildEdit(lease.token, key) }
     }
     /** Ends the app in front in this window. Its package, or null if nothing was closed. */
     fun closeApp(uid: Int, handle: Int): String? {

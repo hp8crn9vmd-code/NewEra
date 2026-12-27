@@ -140,4 +140,21 @@ public class ProfileSessionTest {
         assertEquals(1, calls[0]);
     }
 
+    @Test public void voiceSearchNeedsItsOwnCapabilityAndGivesNoMicrophone() {
+        int[] calls = {0};
+        IDesktopPanelSession remote = new IDesktopPanelSession.Default() {
+            @Override public boolean sendDashboardAction(int action) {
+                calls[0]++;
+                return action == ProfileContract.DASH_VOICE_SEARCH;
+            }
+        };
+        assertFalse(ProfileSession.fromWire(1, ProfileContract.CAP_PROFILE_CHROME, remote).sendDashboardAction(ProfileContract.DASH_VOICE_SEARCH));
+        assertFalse(ProfileSession.fromWire(1, ProfileContract.CAP_VOICE_SEARCH, remote).sendDashboardAction(ProfileContract.DASH_VOICE_SEARCH));
+        assertEquals(0, calls[0]);
+        ProfileSession voice = ProfileSession.fromWire(1, ProfileContract.CAP_PROFILE_CHROME | ProfileContract.CAP_VOICE_SEARCH, remote);
+        assertTrue(voice.canVoiceSearch());
+        assertTrue(voice.sendDashboardAction(ProfileContract.DASH_VOICE_SEARCH));
+        assertFalse(voice.canUseMicrophone());
+        assertFalse(voice.canUseVoiceChannel());
+    }
 }

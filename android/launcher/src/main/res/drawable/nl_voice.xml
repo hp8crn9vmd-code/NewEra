@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The button of the voice search: dark glass in a lit ring, with a metal microphone. It has its own colors, so it takes no tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:pathData="M24,2 A22,22 0 1 1 23.99,2 Z" android:strokeWidth="1.8">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="24" android:startY="2" android:endX="24" android:endY="46"
+                android:startColor="#FF2A313D" android:endColor="#FF0D0F13" />
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="6" android:startY="4" android:endX="42" android:endY="44"
+                android:startColor="#FFB4E6F4" android:endColor="#FF6E86FF" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M24,9.4 A5.6,5.6 0 0 1 29.6,15 V22.8 A5.6,5.6 0 0 1 18.4,22.8 V15 A5.6,5.6 0 0 1 24,9.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="24" android:startY="9.4" android:endX="24" android:endY="28.4"
+                android:startColor="#FFFFFFFF" android:endColor="#FF9CC6F2" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M13.8,22.6 V23.2 A10.2,10.2 0 0 0 34.2,23.2 V22.6 M24,33.6 V38 M19.2,38.2 H28.8"
+        android:strokeWidth="2.1" android:strokeLineCap="round" android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="24" android:startY="22" android:endX="24" android:endY="38"
+                android:startColor="#FFF2F8FF" android:endColor="#FFB9D2F5" />
+        </aapt:attr>
+    </path>
+</vector>
