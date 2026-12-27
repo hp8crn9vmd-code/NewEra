@@ -428,10 +428,10 @@ class AaBridgeCore(
     private val cn7HeadersTimer = AudioTimer()
     @Volatile var huMobisNx4c = false          // Hyundai Tucson NX4 (Mobis CCNC, channel 20022188, h242): everything as in Baidu (AOA writes, keepalive, MIC, 20 fps encoder)
         private set
-    /** What the person decided about the car; [BridgeService] sets it for every session. */
-    @Volatile var carChoice = CarChoice.AUTOMATIC
-        set(value) { field = value; car = value.inUse(null) }
-    /** The car whose settings count: chosen, or recognised by the channel of STATISTIC_INFO. */
+    /** What the person decided about their cars; [BridgeService] sets it for every session. */
+    @Volatile var carChoices = CarChoices()
+        set(value) { field = value; car = value.of(null).inUse(null) }
+    /** The car whose settings count: chosen, or the one known for the channel of STATISTIC_INFO. */
     @Volatile var car: CarPreset? = null
         private set
     @Volatile var huKia20032131 = false        // Kia Seltos (channel 20032131, h672): the wheel's handset button is LAUNCH_MODE_PHONE, and after R it waits for a key frame
@@ -685,7 +685,7 @@ class AaBridgeCore(
         huToyotaDesay = false
         huHondaVezel = false
         huSemidriveX9 = false
-        car = carChoice.inUse(null)
+        car = carChoices.of(null).inUse(null)
         huKia20032131 = false
         lastLaunchPhoneMs = NEVER
         huGear = -1
@@ -1078,9 +1078,10 @@ class AaBridgeCore(
         if (channel in TOYOTA_DESAY_CHANNELS) huToyotaDesay = true
         if (channel == SEMIDRIVE_X9_CHANNEL) huSemidriveX9 = true
         if (channel == KIA_20032131_CHANNEL) huKia20032131 = true
-        car = carChoice.inUse(channel)
-        log("CAR: " + (car?.let { "${it.name} (${if (carChoice.automatic) "recognised" else "chosen"}): ${it.settings}" }
-            ?: if (carChoice.automatic) "not recognised, channel $channel" else "chosen as one without settings"), true)
+        val choice = carChoices.of(channel)
+        car = choice.inUse(channel)
+        log("CAR: " + (car?.let { (if (choice.automatic) "not chosen, settings by the head unit from " else "chosen: ") + "${it.name} ${it.settings}" }
+            ?: if (choice.automatic) "not chosen, nothing known for channel $channel" else "chosen as one without settings"), true)
         if (huVideoLimits == null) huVideoLimits = HeadUnitVideoLimits.of(channel)?.also {
             log("BRIDGE ${it.name} HU: video ceiling ${it.ceilingBps / 1000} kbit/s" +
                 (it.messageBytes?.let { max -> ", messages ≤ $max B" } ?: ""), true)

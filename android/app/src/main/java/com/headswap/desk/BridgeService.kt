@@ -1124,7 +1124,11 @@ class BridgeService : Service() {
                     if (!stopRequested && session === created) clusterNavigation?.subscriptionChanged()
                 } },
                 onDesktopOutputLost = lost,
-                onHeadUnit = { name, channel -> AaPrefs(this).lastHeadUnit = HeadUnitId(name, channel, System.currentTimeMillis()) },
+                onHeadUnit = { channel ->
+                    val prefs = AaPrefs(this)
+                    prefs.cars = prefs.cars.connected(channel)
+                    prefs.lastHeadUnit = HeadUnitId(channel, System.currentTimeMillis())
+                },
                 onClosed = closed).also { created = it }
         }
 
@@ -1212,7 +1216,7 @@ class BridgeService : Service() {
         // Preserve CarLife pacing, repeated static frames and the established H.264 encoder.
         h.core.transcodeEnabled = true
         h.core.spliceMs = 0L
-        h.core.carChoice = aaPrefs.car
+        h.core.carChoices = aaPrefs.cars
         h.core.carVolume = CarVolume(aaPrefs.carVolume) { aaPrefs.carVolume = it }
         h.core.phoneVolume = { steps ->
             val audio = getSystemService(android.media.AudioManager::class.java)

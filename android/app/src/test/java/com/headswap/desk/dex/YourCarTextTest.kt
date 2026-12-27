@@ -1,6 +1,7 @@
 package com.headswap.desk.dex
 
 import com.headswap.desk.aa.CarChoice
+import com.headswap.desk.aa.CarChoices
 import com.headswap.desk.aa.CarPreset
 import com.headswap.desk.aa.HeadUnitId
 import java.time.LocalDate
@@ -11,39 +12,42 @@ import org.junit.Test
 
 class YourCarTextTest {
     private val today = LocalDate.of(2026, 12, 27)
-    private fun seen(channel: String?, name: String? = null, day: LocalDate = today) =
-        HeadUnitId(name, channel, LocalDateTime.of(day, java.time.LocalTime.NOON).toInstant(ZoneOffset.UTC).toEpochMilli())
-    private fun text(choice: CarChoice, last: HeadUnitId?) = YourCarText.of(choice, last, today, ZoneOffset.UTC)
+    private fun seen(channel: String?, day: LocalDate = today) =
+        HeadUnitId(channel, LocalDateTime.of(day, java.time.LocalTime.NOON).toInstant(ZoneOffset.UTC).toEpochMilli())
+    private fun text(choice: CarChoice, last: HeadUnitId?) = YourCarText.of(CarChoices().choose(last, choice), last, today, ZoneOffset.UTC)
 
-    @Test fun beforeTheFirstDriveItSaysWhatWillHappen() {
-        val view = text(CarChoice.AUTOMATIC, null)
-        assertFalse(view.known)
-        assertEquals("No car yet", view.title)
-        assertEquals("Recognised when it connects", view.summary)
+    @Test fun noCarIsNamedThatThePersonDidNotChoose() {
+        val words = CarPreset.entries.flatMap { it.title.split(' ', '/', ',') }.filter { it.length > 3 && it[0].isUpperCase() }.toSet()
+        for (channel in listOf("20832125", "20582118", "20022179", "20022161", "21050015", "21050016", "21070007", "21580005", "20082122",
+            "20082124", "20022191", "99990000", null)) {
+            val view = text(CarChoice.AUTOMATIC, seen(channel))
+            assertFalse(view.chosen)
+            for (said in listOf(view.title, view.detail, view.summary)) {
+                for (word in words) assertFalse("$channel: $said", said.contains(word))
+            }
+        }
     }
 
-    @Test fun aRecognisedCarHasItsNameAndTheDay() {
-        val view = text(CarChoice.AUTOMATIC, seen("21050015"))
-        assertTrue(view.known)
-        assertEquals("Toyota RAV4 2025", view.title)
-        assertEquals("Recognised by its head unit. Last connected today.", view.detail)
-        assertTrue(text(CarChoice.AUTOMATIC, seen("21050015", day = today.minusDays(1))).detail.endsWith("yesterday."))
-        assertTrue(text(CarChoice.AUTOMATIC, seen("21050015", day = LocalDate.of(2026, 12, 3))).detail.endsWith("on 3 December."))
-        assertTrue(text(CarChoice.AUTOMATIC, seen("21050015", day = LocalDate.of(2025, 12, 3))).detail.endsWith("on 3 December 2025."))
+    @Test fun itSaysWhatIsKnown() {
+        assertEquals("No car yet", text(CarChoice.AUTOMATIC, null).title)
+        assertEquals("Not chosen", text(CarChoice.AUTOMATIC, null).summary)
+        assertEquals("Head unit recognised", text(CarChoice.AUTOMATIC, seen("21050015")).title)
+        assertEquals("Which car is it?", text(CarChoice.AUTOMATIC, seen("20082122")).title)
+        fun day(day: LocalDate) = text(CarChoice.AUTOMATIC, seen("21050015", day = day)).detail
+        assertTrue(day(today).endsWith("Last connected today."))
+        assertTrue(day(today.minusDays(1)).endsWith("yesterday."))
+        assertTrue(day(LocalDate.of(2026, 12, 3)).endsWith("on 3 December."))
+        assertTrue(day(LocalDate.of(2025, 12, 3)).endsWith("on 3 December 2025."))
     }
 
-    @Test fun aSharedHeadUnitAsksForTheModel() {
-        val view = text(CarChoice.AUTOMATIC, seen("20082122", "VW BT 1420"))
-        assertFalse(view.known)
-        assertEquals("Volkswagen", view.title)
-        assertEquals("Volkswagen, model not chosen", view.summary)
-        assertEquals("Example HU", text(CarChoice.AUTOMATIC, seen("99990000", "Example HU")).title)
-        assertEquals("Your car", text(CarChoice.AUTOMATIC, seen("99990000")).title)
-    }
-
-    @Test fun theChoiceOfThePersonIsShownWhateverWasConnected() {
-        assertEquals("Mazda CX-50", text(CarChoice(false, CarPreset.MAZDA_CX50), seen("21050015")).title)
+    @Test fun theChosenCarIsShownOnlyWithItsHeadUnit() {
+        val cx50 = CarChoice(false, CarPreset.MAZDA_CX50)
+        assertEquals("Mazda CX-50", text(cx50, null).title)
+        assertEquals("Your choice. Last connected today.", text(cx50, seen("21520001")).detail)
         assertEquals("Another car", text(CarChoice.OTHER_CAR, seen("21050015")).title)
+        val choices = CarChoices(cx50).connected("21520001")
+        assertEquals("Mazda CX-50", YourCarText.of(choices, seen("21520001"), today, ZoneOffset.UTC).title)
+        assertEquals("Which car is it?", YourCarText.of(choices, seen("20082122"), today, ZoneOffset.UTC).title)
     }
 
     @Test fun theListStartsWithTheCarsOfThisHeadUnit() {
@@ -53,7 +57,7 @@ class YourCarTextTest {
         assertEquals(CarChoice.AUTOMATIC, cars.first())
         assertEquals(CarChoice.OTHER_CAR, cars.last())
         assertEquals(CarPreset.VW_THARU_XR, cars[1].car)
-        assertTrue(cars.subList(1, 12).all { it.car!!.make == "Volkswagen" })
+        assertTrue(YourCarText.option(CarPreset.VW_THARU_XR, seen("20082122")).startsWith("Seen with this head unit."))
         val plain = YourCarText.offered(null).mapNotNull { it.car?.title }
         assertEquals(plain.sorted(), plain)
     }

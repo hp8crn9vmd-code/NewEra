@@ -30,17 +30,19 @@ For all head units: each track has its own number, because some keep the first c
 
 The list of cars and their settings is HeadSwap's: the size of the picture, the rate of the music (32 kHz for Hyundai and Kia) and the values of the Honda CR-V 2026 (30 frames on an even grid, limited colours, at most 6 Mbit/s over Wi-Fi).
 
-**Which car it is**, in this order:
+**NewEra never names a car that the person did not choose.** The channel and the name in `HU_INFO` tell the head unit, not the car: a Hyundai Elantra has a board that calls itself IX35, and `2008…` is in Volkswagen and in Jetta. The page says "Head unit recognised" or "Which car is it?" instead. A choice belongs to the head unit it was made for (`CarChoices`), so in a rented car the own one is neither shown nor used.
 
-1. The person's choice under **Settings → Your car**. "Another car" is a choice too: no settings of a car, whatever the head unit says.
-2. A channel that was only ever seen in one model: `20832125` Honda Vezel, `20582118` Citroen C5 X, `20022179` Hyundai Elantra 7, `20022161` and `20022162` Hyundai Tucson NX4c, `21050015` Toyota RAV4 2025, `21050016` Toyota bZ4X, `21070007` Toyota Corolla Cross.
-3. Otherwise none. A channel that several models share only names the make and puts the likely cars first in the list. NewEra does not guess: a wrong size can end the connection.
+**Whose settings count**, in this order:
+
+1. The person's choice for this head unit under **Settings → Your car**. "Another car" is a choice too: no settings of a car, whatever the head unit says.
+2. Those known for a channel that was only ever seen in one model: `20832125` Honda Vezel, `20582118` Citroen C5 X, `20022179` Hyundai Elantra 7, `20022161` and `20022162` Hyundai Tucson NX4c, `21050015` Toyota RAV4 2025, `21050016` Toyota bZ4X, `21070007` Toyota Corolla Cross.
+3. Otherwise none. NewEra does not guess: a wrong size can end the connection. The list of cars begins with those seen with this head unit.
 
 **Which size counts**: the one chosen under Picture, then the one of the car, then the one the head unit asks for. A size this phone does not encode is passed over. A head unit that asks for more than 1920 × 1080 gets the same shape within that limit.
 
 Not the same as in HeadSwap:
 
-- HeadSwap only shows a recognised car, the person applies its settings. NewEra uses them at once, and only for the channels under 2.
+- HeadSwap shows the name of the car it takes the head unit for, and the person applies its settings. NewEra uses the settings of the channels under 2 at once and shows no name.
 - A size that HeadSwap merely has by default (1280 × 720) is not in the list. There the head unit decides.
 - The upright Hyundai Tucson NX4c has 960 × 1152 in HeadSwap. NewEra's car screens are landscape, so only its sound is set.
 - The Tiguan L Pro has a window of 2240 × 976. NewEra sends the same shape as 1920 × 836, which that head unit stretches (h529).

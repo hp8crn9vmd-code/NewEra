@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import com.headswap.desk.R
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.CarChoice
+import com.headswap.desk.aa.CarChoices
 import com.headswap.desk.aa.CarPicture
 import com.headswap.desk.aa.CarPreset
 import com.headswap.desk.aa.DesktopResolution
@@ -18,25 +19,26 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** What the page says, apart from the views. */
+/**
+ * What the page says, apart from the views. It names a car only when the person chose it for this head unit: the channel and
+ * the name that a head unit sends tell the head unit, and the same one can be in another model or make.
+ */
 internal object YourCarText {
-    data class View(val title: String, val detail: String, val summary: String, val known: Boolean)
+    data class View(val title: String, val detail: String, val summary: String, val chosen: Boolean)
 
-    fun of(choice: CarChoice, last: HeadUnitId?, today: LocalDate, zone: ZoneId): View {
-        val seen = last?.let { "Last connected ${day(it.atMs, today, zone)}." }.orEmpty()
-        fun said(vararg parts: String) = parts.filter { it.isNotEmpty() }.joinToString(" ")
-        val chosen = choice.car
-        if (chosen != null) return View(chosen.title, said("Your choice.", seen), chosen.title, true)
-        if (!choice.automatic) return View("Another car", said("NewEra uses its general settings.", seen), "Another car", true)
-        CarPreset.byChannel(last?.channel)?.let {
-            return View(it.title, said("Recognised by its head unit.", seen), it.title, true)
-        }
-        val make = CarPreset.makeByChannel(last?.channel)
+    fun of(choices: CarChoices, last: HeadUnitId?, today: LocalDate, zone: ZoneId): View {
+        val choice = choices.of(last?.channel)
+        val seen = last?.let { "Last connected ${day(it.atMs, today, zone)}." }
+        fun view(title: String, detail: String, summary: String = title, chosen: Boolean = false) =
+            View(title, listOfNotNull(detail, seen).joinToString(" "), summary, chosen)
+        val yours = if (last == null) "Your choice, for the next car you connect." else "Your choice."
         return when {
-            last == null -> View("No car yet", "NewEra looks for your car when it connects. You can also choose it now.", "Recognised when it connects", false)
-            make != null -> View(make, said("Several models have this head unit. Choose yours to use its settings.", seen), "$make, model not chosen", false)
-            else -> View(last.name ?: "Your car", said("NewEra has no settings for this head unit. If your car is on the list, choose it.", seen),
-                last.name ?: "Not on the list", false)
+            choice.car != null -> view(choice.car.title, yours, chosen = true)
+            !choice.automatic -> view("Another car", "$yours NewEra uses its general settings.", chosen = true)
+            last == null -> view("No car yet", "Connect it, or choose it now.", "Not chosen")
+            choice.inUse(last.channel) != null -> view("Head unit recognised",
+                "NewEra has settings for it. Which car you have, only you can say.", "Head unit recognised")
+            else -> view("Which car is it?", "NewEra does not guess. If yours is on the list, choose it to use its settings.", "Not chosen")
         }
     }
 
@@ -55,13 +57,15 @@ internal object YourCarText {
 
     fun size(value: CarPicture) = "${value.width} × ${value.height}"
 
-    /** Automatic first, then the cars that this head unit is known from, its make, all others, and a car without settings. */
+    /** Automatic first, then the cars seen with this head unit, all others, and a car without settings. */
     fun offered(last: HeadUnitId?): List<CarChoice> {
-        val likely = CarPreset.likely(last?.channel)
-        val make = CarPreset.makeByChannel(last?.channel)
-        val cars = CarPreset.entries.sortedWith(compareBy({ it !in likely }, { it.make != make }, { it.title }))
+        val seen = CarPreset.seenWith(last?.channel)
+        val cars = CarPreset.entries.sortedWith(compareBy({ it !in seen }, { it.title }))
         return listOf(CarChoice.AUTOMATIC) + cars.map { CarChoice(false, it) } + CarChoice.OTHER_CAR
     }
+
+    fun option(car: CarPreset, last: HeadUnitId?) =
+        if (car in CarPreset.seenWith(last?.channel)) "Seen with this head unit. ${settings(car)}" else settings(car)
 }
 
 /** Which car it is, and what NewEra does differently in it. */
@@ -79,7 +83,7 @@ internal class YourCarPage(private val activity: Activity, private val ui: Deskt
         val live = ui.section(page)
         status = ui.status(live)
         button = with(ui) { button(live, "Choose your car") { choose() }.underStatus() }
-        card = ui.card(page, "In this car")
+        card = ui.card(page, "What NewEra does in it")
         picture = ui.info(card.rows, "Picture")
         music = ui.info(card.rows, "Music")
         colors = ui.info(card.rows, "Colors")
@@ -92,25 +96,25 @@ internal class YourCarPage(private val activity: Activity, private val ui: Deskt
         ui.choose("Your car", options.map {
             val car = it.car
             when {
-                it.automatic -> DesktopSetupViews.Option("Automatic", CarPreset.byChannel(last?.channel)?.title ?: "NewEra recognises it by its head unit")
+                it.automatic -> DesktopSetupViews.Option("Automatic", "What is known for the head unit, without a model")
                 car == null -> DesktopSetupViews.Option("Another car", "NewEra's general settings")
-                else -> DesktopSetupViews.Option(car.title, YourCarText.settings(car))
+                else -> DesktopSetupViews.Option(car.title, YourCarText.option(car, last))
             }
-        }, options.indexOf(prefs.car), "The settings come from drivers of these cars. They apply from the next connection.") { index ->
-            prefs.car = options[index]
+        }, options.indexOf(prefs.cars.of(last?.channel)), "The settings come from drivers of these cars. They apply from the next connection.") { index ->
+            prefs.cars = prefs.cars.choose(last, options[index])
             changed()
         }
     }
 
     /** Returns the short form for the list of settings. */
     fun render(dex: DexPrefs): String {
-        val choice = prefs.car
+        val choices = prefs.cars
         val last = prefs.lastHeadUnit
-        val view = YourCarText.of(choice, last, LocalDate.now(), ZoneId.systemDefault())
-        status.show(R.drawable.ic_car, if (view.known) DesktopSetupViews.Tone.SUCCESS else DesktopSetupViews.Tone.NEUTRAL, view.title, view.detail)
-        val label = if (view.known) "Change" else "Choose your car"
+        val view = YourCarText.of(choices, last, LocalDate.now(), ZoneId.systemDefault())
+        status.show(R.drawable.ic_car, if (view.chosen) DesktopSetupViews.Tone.SUCCESS else DesktopSetupViews.Tone.NEUTRAL, view.title, view.detail)
+        val label = if (view.chosen) "Change" else "Choose your car"
         if (button.text.toString() != label) button.text = label
-        val car = choice.inUse(last?.channel)
+        val car = choices.of(last?.channel).inUse(last?.channel)
         card.visible(car != null)
         if (car != null) {
             val own = dex.desktopResolution != DesktopResolution.AUTO

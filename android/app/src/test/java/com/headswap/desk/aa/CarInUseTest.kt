@@ -11,7 +11,7 @@ class CarInUseTest {
         val peer = FakePeer()
         val core = AaBridgeCore({ _, _ -> }, clockMs = { now }).also {
             it.desktopInputEnabled = desktop
-            it.carChoice = choice
+            it.carChoices = CarChoices(choice)
             it.attach(link)
             it.peer = peer
         }
@@ -32,10 +32,20 @@ class CarInUseTest {
         r.core.onHuStatistic("21050015")
         assertEquals(CarPreset.KIA_K3_2023, r.core.car)
         assertEquals(MusicRate.HZ32, r.core.musicRateProvider())
-        r.core.carChoice = CarChoice.OTHER_CAR
+        r.core.carChoices = CarChoices(CarChoice.OTHER_CAR)
         r.core.onHuStatistic("21050015")
         assertNull(r.core.car)
         assertEquals(MusicRate.AUTO, r.core.musicRateProvider())
+    }
+
+    @Test fun theChoiceForOneHeadUnitDoesNotCountInAnotherCar() {
+        val r = Rig()
+        r.core.carChoices = CarChoices(byChannel = mapOf("21580005" to CarChoice(false, CarPreset.HONDA_CRV_2026)))
+        r.core.onHuStatistic("21580005")
+        assertEquals(CarPreset.HONDA_CRV_2026, r.core.car)
+        r.core.attach(MetaLink())
+        r.core.onHuStatistic("20082122")
+        assertNull(r.core.car)
     }
 
     @Test fun oneCallForTheHandsetButtonThatTheKiaSendsTwice() {

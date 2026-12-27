@@ -84,15 +84,14 @@ enum class CarPreset(val title: String, val settings: CarSettings = CarSettings(
     /** The window is 2240×976, wider than one desktop. The head unit stretches the same shape to it (h529). */
     VW_TIGUAN_L_PRO("Volkswagen Tiguan L Pro / Teramont Pro", CarSettings(CarPicture(1920, 836)));
 
-    val make: String get() = MAKES[name.substringBefore('_')] ?: title.substringBefore(' ')
-
     companion object {
-        private val MAKES = mapOf("VW" to "Volkswagen")
-
         /** By name from prefs; unknown/empty = no car chosen. */
         fun parse(key: String?): CarPreset? = entries.firstOrNull { it.name == key }
 
-        /** The firmware channel of the head unit, only where all logs with it come from one model. */
+        /**
+         * The firmware channel of the head unit, only where all logs with it come from one model. Enough for the settings,
+         * which belong to the head unit. Not enough to say which car it is: others may have the same head unit.
+         */
         private val CHANNELS = mapOf(
             "20832125" to HONDA_VEZEL_2022,
             "20582118" to CITROEN_C5_X,
@@ -122,24 +121,12 @@ enum class CarPreset(val title: String, val settings: CarSettings = CarSettings(
 
         fun byChannel(channel: String?): CarPreset? = CHANNELS[channel]
 
-        /** Cars seen with this head unit when it does not tell the model. */
-        fun likely(channel: String?): List<CarPreset> = SHARED_CHANNELS[channel].orEmpty()
-
-        /** The make by the first digits. 2129 is in Skoda and in Volkswagen, so it says nothing. */
-        fun makeByChannel(channel: String?): String? = when (channel?.take(4)) {
-            "2077", "2083", "2158" -> "Honda"
-            "2008" -> "Volkswagen"
-            "2002" -> "Hyundai"
-            "2003" -> "Kia"
-            "2062" -> "Mazda"
-            "2105", "2107" -> "Toyota"
-            "2036" -> "Mitsubishi"
-            else -> null
-        }
+        /** Cars seen with this head unit: a hint for the person, never a statement. */
+        fun seenWith(channel: String?): List<CarPreset> = CHANNELS[channel]?.let(::listOf) ?: SHARED_CHANNELS[channel].orEmpty()
     }
 }
 
-/** What the person decided about the car. A decision always comes before what the head unit says. */
+/** What the person decided about the car with one head unit. It always comes before what the head unit says. */
 data class CarChoice(val automatic: Boolean, val car: CarPreset? = null) {
     /** The car whose settings count, with the channel of the head unit that is connected. */
     fun inUse(channel: String?): CarPreset? = if (automatic) CarPreset.byChannel(channel) else car
@@ -159,5 +146,35 @@ data class CarChoice(val automatic: Boolean, val car: CarPreset? = null) {
     }
 }
 
-/** The head unit of the last connection. */
-data class HeadUnitId(val name: String?, val channel: String?, val atMs: Long)
+/**
+ * The choices of the person, each for the head unit it was made for: in a rented car the own one must neither be shown nor
+ * set the picture. [next] was made before any connection and goes to the first head unit that connects without a choice.
+ */
+data class CarChoices(val next: CarChoice = CarChoice.AUTOMATIC, val byChannel: Map<String, CarChoice> = emptyMap()) {
+    fun of(channel: String?): CarChoice = byChannel[key(channel)] ?: next
+
+    /** The head unit is connected: from now on [next] is its choice alone. */
+    fun connected(channel: String?): CarChoices =
+        if (next.automatic || key(channel) in byChannel) this else CarChoices(byChannel = byChannel + (key(channel) to next))
+
+    fun choose(last: HeadUnitId?, choice: CarChoice): CarChoices = when {
+        last == null -> copy(next = choice)
+        choice.automatic -> CarChoices(byChannel = byChannel - key(last.channel))
+        else -> CarChoices(byChannel = byChannel + (key(last.channel) to choice))
+    }
+
+    /** For the settings; [next] is stored apart, where earlier versions kept the only choice. */
+    val storedByChannel: String get() = byChannel.entries.joinToString(",") { "${it.key}:${it.value.stored}" }
+
+    companion object {
+        /** A few head units send no channel; they share the empty one. */
+        private fun key(channel: String?) = channel.orEmpty().filter { it.isLetterOrDigit() }
+
+        fun parse(next: String?, byChannel: String?) = CarChoices(CarChoice.parse(next), byChannel.orEmpty().split(',')
+            .filter { ':' in it }.associate { it.substringBefore(':') to CarChoice.parse(it.substringAfter(':')) }
+            .filterValues { !it.automatic })
+    }
+}
+
+/** The head unit of the last connection. Its own name is left out: it may be that of another car. */
+data class HeadUnitId(val channel: String?, val atMs: Long)

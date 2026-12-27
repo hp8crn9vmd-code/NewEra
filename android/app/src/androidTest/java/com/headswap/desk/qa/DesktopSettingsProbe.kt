@@ -176,13 +176,13 @@ internal object DesktopSettingsProbe {
         val oldScales = prefs.appScales
         val oldStep = prefs.initialSetupStep
         val oldReviewed = prefs.initialSetupReviewed
-        val oldCar = AaPrefs(context).car
+        val oldCars = AaPrefs(context).cars
         val oldHeadUnit = AaPrefs(context).lastHeadUnit
         val oldResolution = prefs.desktopResolution
         var activity: Activity? = null
         try {
-            AaPrefs(context).car = com.headswap.desk.aa.CarChoice.AUTOMATIC
-            AaPrefs(context).lastHeadUnit = com.headswap.desk.aa.HeadUnitId("Example", "21050015", System.currentTimeMillis())
+            AaPrefs(context).cars = com.headswap.desk.aa.CarChoices()
+            AaPrefs(context).lastHeadUnit = com.headswap.desk.aa.HeadUnitId("21050015", System.currentTimeMillis())
             prefs.desktopResolution = com.headswap.desk.aa.DesktopResolution.AUTO
             prefs.desktopMode = DesktopModePolicy.ANDROID_DESKTOP
             prefs.activationMethod = ActivationMethod.WIFI
@@ -204,16 +204,17 @@ internal object DesktopSettingsProbe {
 
             onUi(test) {
                 root.navigation("Your car").performClick()
-                check(root.nodes().any { it.isShown && it is TextView && it.text.toString() == "Toyota RAV4 2025" })
+                check(root.nodes().any { it.isShown && it is TextView && it.text.toString() == "Head unit recognised" })
+                check(root.nodes().none { it.isShown && it is TextView && it.text.contains("Toyota") })
                 check(root.nodes().any { it.isShown && it.contentDescription == "Picture" && it.stateDescription == "1920 × 720" })
             }
             test.waitForIdleSync()
             saveScreenshot(test, "newera-settings-car.png")
             onUi(test) {
-                root.nodes().filterIsInstance<Button>().first { it.isShown && it.text.toString() == "Change" }.performClick()
+                root.nodes().filterIsInstance<Button>().first { it.isShown && it.text.toString() == "Choose your car" }.performClick()
                 val list = android.view.inspector.WindowInspector.getGlobalWindowViews().last()
                 list.nodes().first { it.contentDescription == "Mazda CX-50. 1920 × 720" }.performClick()
-                check(AaPrefs(context).car.car == com.headswap.desk.aa.CarPreset.MAZDA_CX50)
+                check(AaPrefs(context).cars.of("21050015").car == com.headswap.desk.aa.CarPreset.MAZDA_CX50)
                 check(root.nodes().any { it.isShown && it is TextView && it.text.toString() == "Mazda CX-50" })
                 root.navigation("Back").performClick()
                 root.navigation("Picture").performClick()
@@ -296,7 +297,7 @@ internal object DesktopSettingsProbe {
             }
         } finally {
             onUi(test) { activity?.finish() }
-            AaPrefs(context).car = oldCar
+            AaPrefs(context).cars = oldCars
             AaPrefs(context).lastHeadUnit = oldHeadUnit
             prefs.desktopResolution = oldResolution
             prefs.desktopMode = oldMode

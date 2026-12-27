@@ -96,8 +96,8 @@ class CarLifeSession(
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
     private val brandArtwork: android.graphics.Bitmap? = null,
     private val encodes: (Int, Int) -> Boolean = com.headswap.desk.aa.DesktopEncoderSupport::encodes,
-    /** The name and the firmware channel of the head unit, once per session. */
-    private val onHeadUnit: (name: String?, channel: String?) -> Unit = { _, _ -> },
+    /** The firmware channel of the head unit, once per session. */
+    private val onHeadUnit: (channel: String?) -> Unit = {},
     deviceInfoProvider: (() -> DeviceInfo)? = null,
     private val onClosed: (String) -> Unit,
 ) : com.headswap.desk.link.HeadUnitSession, VideoSource.Listener, CarlifeLink {
@@ -534,7 +534,6 @@ class CarLifeSession(
                 PbReader.parse(m.body)?.let {
                     WLog.ev(WLog.HS, "HU_INFO", "manufacturer" to PbReader.str(it, 13), "model" to PbReader.str(it, 14))
                     cfg.receiverAudio?.identify(PbReader.str(it, 13), PbReader.str(it, 14))
-                    huName = listOfNotNull(PbReader.str(it, 13), PbReader.str(it, 14)).joinToString(" ").trim().ifEmpty { null }
                     bridge.onHuInfo(PbReader.str(it, 13), PbReader.str(it, 14), PbReader.str(it, 15), PbReader.str(it, 2))
                 }
                 applyMobis()
@@ -1175,14 +1174,13 @@ class CarLifeSession(
         else -> null
     }
 
-    private var huName: String? = null
     private var headUnitReported = false
 
     /** With the channel as soon as it comes; without it when the head unit asks for video, for the few that send none. */
     private fun reportHeadUnit(channel: String?) {
-        if (headUnitReported || huName == null && channel == null) return
+        if (headUnitReported) return
         headUnitReported = true
-        onHeadUnit(huName, channel)
+        onHeadUnit(channel)
     }
 
     /**
