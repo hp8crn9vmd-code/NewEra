@@ -84,6 +84,30 @@ class CarLifeSessionLifecycleTest {
         assertTrue(peer.closed.get())
     }
 
+    @Test fun aClosedSessionTellsHowItWent() {
+        val login = { ok: Boolean -> Wire.cmdInner(Msg.HU_AUTHEN_RESULT, Msgs.authenResult(ok)) }
+        for ((ok, refused) in listOf(false to true, true to false)) {
+            var lose: (String) -> Unit = {}
+            val peer = object : Peer() {
+                override val rxBytes = 12L
+                override val outputEndpointLost = true
+                override fun start(sink: (Int, ByteArray) -> Unit, onWritten: (Int, ByteArray) -> Unit, onClosed: (String) -> Unit) {
+                    super.start(sink, onWritten, onClosed); lose = onClosed
+                }
+            }
+            val session = session(peer) {}
+            session.start()
+            assertEquals(null, session.record)
+            peer.sink(Ch.CMD, login(ok))
+            lose("write EIO")
+            val record = session.record!!
+            assertEquals(listOf(true, false, true, false, refused), record.run { listOf(heard, picture, lost, paused, this.refused) })
+        }
+        val quiet = session(Peer()) {}
+        quiet.start(); quiet.close("stopped by user")
+        assertEquals(listOf(false, false), quiet.record!!.run { listOf(heard, lost) })
+    }
+
     @Test fun closingWhileMessagesArriveAlwaysReleasesTheTransport() {
         repeat(20) {
             val peer = Peer()
