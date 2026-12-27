@@ -34,7 +34,7 @@ A fine line stands between the groups. No button moves: where there is nothing t
 
 **To put an app on Home,** hold it on the page with the apps and choose **Add to Home**. If all six cards are taken, the launcher asks which app it should replace. To take it off, hold it on Home or in the list and choose **Remove from Home**. An app never has two cards.
 
-The map starts with Android's default. The Phone card opens NewEra's projected call controls by default. A different phone app can still be assigned by holding the card. The apps that stood in the dock up to 0.0.42 move to Home.
+The map starts with Android's default. The Phone card opens NewEra's projected call controls by default. To use a different app there, choose it on the phone under **Settings → Car screen → Arrange this screen**. The apps that stood in the dock up to 0.0.42 move to Home.
 
 NewEra's Phone panel dials, answers, and ends Android cellular calls. Enable **Settings → Sound → Phone call permissions** on the phone and pair the car with **Phone calls** enabled in Android Bluetooth settings. This Bluetooth hands-free profile carries the call in both directions. See the [review and hardware checks](PROJECTED_PHONE_UI_REVIEW.md).
 
@@ -66,7 +66,7 @@ The microphone in the bar writes what the driver says into the open app. Android
 | Only a search button | NewEra taps it, waits for the field and searches |
 | A conversation | They are added to the message box. Nothing is sent until the driver taps **Send** in the panel |
 | Another text field | They are written there. Of several fields, the one that the driver has tapped |
-| A password or a code | Never touched, and never reported to NewEra's window |
+| A password or a code | Never touched, and never reported to NewEra's window. Up to Android 15 it is known only by the name that the author gave to it |
 
 Navigation apps are asked through Android's own way for places first (`geo:`), and other apps through the search that their author published. If the app shows no place for words, a line says so.
 
@@ -76,9 +76,14 @@ Navigation apps are asked through Android's own way for places first (`geo:`), a
 
 **What it needs.** The microphone permission (**Settings → Sound → Voice search** on the phone, where the language can be chosen too) and a speech service on the phone, normally Speech Services by Google. Without a speech service, a search button stands in its place in the app list. The microphone is that of the phone, not of the car. Music pauses while NewEra listens, and it does not listen during a call.
 
-**What it reads.** One time per spoken request, NewEra asks Android what the app in front on its own car display shows, as Android describes it for assistants. Only the kind and place of the fields leave the activated process (`FieldFinder`, `ScreenField`), no text. The words go through the clipboard, marked as sensitive, which is cleared right after; what was in it before is lost. NewEra stores neither sound nor words. The speech service may use the internet under its own terms.
+**What it reads.** While the driver speaks and right after, NewEra asks Android what the app in front on its own car display shows, and never at another time. The permission for it is only lent for that moment (`DelegatedDesktopInstrumentation.lending`). Only the kind and place of the fields leave the activated process (`FieldFinder`, `ScreenField`), no text.
 
-**Limits.** Apps that protect their picture say nothing about their screen. Some apps built with newer toolkits do not say where their fields are; then only the published search works. Which apps work has to be tested on a phone.
+- **Android 16 and later** describe the screen as they do for assistants: with the hints, the labels and the kind of keyboard of each field (`ShellAssist`).
+- **Android 13 to 15** leave the views out of that description. There NewEra reads the list of views that Android writes for `dumpsys activity` (`ShellActivityDump`, `ViewDump`). It has no text, no hint and no kind of keyboard, so a field is known only by the name that the author gave to it. A field with a name that says nothing counts as another text field, and a window that lies above the page is not in the list.
+
+The words go through the clipboard, marked as sensitive, which is cleared right after; what was in it before is lost. NewEra stores neither sound nor words. The speech service may use the internet under its own terms.
+
+**Limits.** Apps that protect their picture say nothing about their screen. Some apps built with newer toolkits do not say where their fields are, above all up to Android 15; then only the published search works. Which apps work has to be tested on a phone.
 
 ## Opening apps
 
