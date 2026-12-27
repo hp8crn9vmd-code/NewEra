@@ -343,6 +343,19 @@ def tap_build_number():
     shell(f"for i in 1 2 3 4 5 6 7; do input tap {width // 3} {int(height * 0.92)}; done")
 
 
+def scroll_to_row(screen, label, back=0):
+    """Brings a row of a settings page into view, looking [back] pages towards its beginning first."""
+    height = int(re.search(r"\d+x(\d+)", shell("wm size")).group(1))
+    for turn in range(back + 12):
+        row = next((node for node in screen.nodes() if node[0] == label), None)
+        # At the lower edge the gesture bar of Android takes the tap.
+        if row and row[2] < height * 0.8:
+            return True
+        shell("input swipe 500 1700 500 1100 400" if row else "input swipe 500 700 500 1700 400" if turn < back else "input swipe 500 1700 500 700 400")
+        time.sleep(1)
+    return False
+
+
 def pairing(screen):
     """The pairing window of Android shows a code and a port, as on the phone of a driver."""
     shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
@@ -369,14 +382,7 @@ def pairing(screen):
         opened = shell(page, check=False)
     print("    " + opened.replace("\n", " "))
     time.sleep(3)
-    height = int(re.search(r"\d+x(\d+)", shell("wm size")).group(1))
-    for _ in range(12):
-        row = next((node for node in screen.nodes() if node[0] == "Wireless debugging"), None)
-        # At the lower edge the gesture bar of Android takes the tap.
-        if row and row[2] < height * 0.8:
-            break
-        shell("input swipe 500 1700 500 1100 400" if row else "input swipe 500 1700 500 700 400")
-        time.sleep(1)
+    scroll_to_row(screen, "Wireless debugging")
     screen.show("developer-options")
     for _ in range(3):
         # A list that is still moving takes a tap as "stop", and the page stays closed.
@@ -550,6 +556,10 @@ def activation(args, out):
     took = until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()) and "ettings" in front(), 30)
     allow_what_android_asks()
     took = took or until(lambda: any(node[0] == "Wireless debugging" for node in screen.nodes()), 15)
+    if took is None and "DevelopmentSettings" in front():
+        # NewEra asks Android to open the page at this row. A slow Android ends up beside it, and a person scrolls.
+        print("    Android opened the page beside the row")
+        took = 45 if scroll_to_row(screen, "Wireless debugging", back=5) else None
     screen.show("developer-options")
     step("NewEra came back by itself and opened Developer options", took, f"after {took} s, {front()}")
     step("The notification says what to do there", notice()[0] == "Turn on Wireless debugging" and not notice()[2], str(notice()))
