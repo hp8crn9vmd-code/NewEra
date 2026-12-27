@@ -37,6 +37,8 @@ import kotlin.math.abs
 internal object AvPlayoutProbe {
     private const val FLASHES = 6
     private const val FLASH_US = 200_000L
+    private const val STEADY_MS = 25L
+    private const val TRIES = 12
     private fun us() = System.nanoTime() / 1000
     private fun median(v: List<Long>): Long = v.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
     private fun share(v: List<Long>, percent: Int): Long = v.sorted()[(v.size - 1) * percent / 100]
@@ -44,6 +46,10 @@ internal object AvPlayoutProbe {
     /** All in ms after the capture. [videoLag]: every picture on the wire, as time of capture to delay. */
     private class Run(val videoLag: List<Pair<Long, Long>>, val encodeLag: List<Long>, val soundLag: List<Long>,
                       val wireLead: List<Long>, val decodedLead: List<Long>, val drawn: Int, val timeline: String) {
+        /** Whether this Android encoded evenly, before NewEra times anything. In the first minute after its start it does not. */
+        val steady get() = videoLag.size >= drawn * 8 / 10 && wireLead.size >= FLASHES - 1 && decodedLead.size >= FLASHES - 1 &&
+            share(encodeLag, 80) - share(encodeLag, 10) <= STEADY_MS
+
         override fun toString(): String {
             val start = videoLag.firstOrNull()?.first ?: 0
             val seconds = videoLag.groupBy { (it.first - start) / 1_000_000 }.toSortedMap().values.joinToString(" ") { part ->
@@ -58,13 +64,20 @@ internal object AvPlayoutProbe {
         val report = Bundle()
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish"))
-            val before = measure(false)
-            report.putString("unpaced", before.toString())
-            val after = measure(true)
-            report.putString("paced", after.toString())
+            // The result never decides about another try, only how evenly the encoder ran.
+            var tries = 0
+            fun steady(name: String, paced: Boolean, trim: Int = 0): Run {
+                while (true) {
+                    val run = measure(paced, trim)
+                    report.putString(name, "trim=$trim try=${++tries} $run")
+                    if (run.steady) return run
+                    check(tries < TRIES) { "This Android was too busy to measure anything" }
+                }
+            }
+            val before = steady("unpaced", false)
+            val after = steady("paced", true)
             val correction = median(after.decodedLead).toInt().coerceIn(0, 2000)
-            val calibrated = measure(true, correction)
-            report.putString("calibrated", "trim=$correction $calibrated")
+            val calibrated = steady("calibrated", true, correction)
             // Sender alignment has a one-frame resolution.
             check(median(before.wireLead) - median(after.wireLead) > 40 && abs(median(after.wireLead)) <= 45) { "No reliable sender improvement" }
             check(abs(median(calibrated.decodedLead)) <= 45) { "Independent receiver calibration run" }

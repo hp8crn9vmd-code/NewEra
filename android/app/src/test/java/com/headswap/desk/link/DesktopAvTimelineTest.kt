@@ -34,6 +34,29 @@ class DesktopAvTimelineTest {
         assertTrue(t.diagnostics(), t.diagnostics().contains("audioTargetMs=100 "))
         assertTrue("$heard", heard.size > 170 && heard.drop(5).all { it == 100_000L })
     }
+    @Test fun aBusyFirstSecondDoesNotKeepTheSoundBehindForTheWholeDrive() {
+        var now = 1_000_000L
+        val heard = mutableListOf<Pair<Long, Long>>() // when, how old
+        val t = DesktopAvTimeline({ now }) { _, bytes, _ -> heard += now to now - java.nio.ByteBuffer.wrap(bytes).long }
+        t.reset(true)
+        var age = 400_000L
+        fun run(ms: Int) = repeat(ms / 20) { tick ->
+            if (tick % 2 == 0) t.frame(now - age, true, 25)!!.apply { assertTrue(begin()); written() }
+            t.pcm(3, java.nio.ByteBuffer.allocate(8).putLong(now).array(), now)
+            now += 20_000
+        }
+        run(2_000)
+        assertTrue(t.diagnostics(), t.diagnostics().contains("audioTargetMs=400 "))
+        age = 100_000L
+        run(5_000)
+        assertTrue(t.diagnostics(), t.diagnostics().contains("audioTargetMs=100 "))
+        heard.clear(); run(2_000)
+        assertTrue("$heard", heard.size == 100 && heard.all { it.second == 100_000L })
+        assertEquals("nothing is sent in a heap", 100, heard.map { it.first }.distinct().size)
+        // A little faster or slower is no reason to cut the music.
+        for (next in listOf(70_000L, 180_000L, 70_000L)) { age = next; heard.clear(); run(8_000); assertEquals(400, heard.size) }
+        assertTrue(t.diagnostics(), t.diagnostics().contains("audioTargetMs=100 "))
+    }
     @Test fun aSinglePictureIsEnoughForTheSound() {
         var now = 1_000_000L
         val heard = mutableListOf<Int>()
