@@ -118,13 +118,30 @@ class DesktopAudioPolicyTest {
         assertEquals(listOf("old-data", "new-data", "new-stop"), received)
     }
 
-    @Test fun aSilentCarIsAskedLessOften() {
-        val pause = DesktopAudioPause()
-        assertEquals(5, pause.nothing(1_000, false))
-        assertEquals(5, pause.nothing(1_999, false))
-        assertEquals(20, pause.nothing(2_000, false))
-        pause.sound()
-        assertEquals("music between two blocks", 5, pause.nothing(9_000, false))
-        assertEquals("a call", 20, pause.nothing(9_005, true))
+    @Test fun silenceNeverOpensTheMusicChannel() {
+        val gate = DesktopSilenceGate()
+        for (t in 0L..60_000L step 20) assertEquals(DesktopSilenceGate.Step.DROP, gate.step(if (t % 40 == 0L) 16 else 0, t))
+        assertFalse(gate.open)
+    }
+
+    @Test fun theChannelStaysOpenBetweenTracksAndClosesOnceAfterwards() {
+        val gate = DesktopSilenceGate()
+        assertEquals(DesktopSilenceGate.Step.SEND, gate.step(4_000, 0))
+        for (t in 20L..4_980L step 20) assertEquals(DesktopSilenceGate.Step.SEND, gate.step(0, t))
+        assertEquals(DesktopSilenceGate.Step.SEND, gate.step(17, 5_000))
+        assertEquals(DesktopSilenceGate.Step.SEND, gate.step(0, 9_999))
+        assertEquals(DesktopSilenceGate.Step.STOP, gate.step(0, 10_000))
+        assertEquals(DesktopSilenceGate.Step.DROP, gate.step(0, 10_020))
+        assertEquals(DesktopSilenceGate.Step.SEND, gate.step(4_000, 12_000))
+        gate.reset()
+        assertEquals("after a call the channel is closed already", DesktopSilenceGate.Step.DROP, gate.step(0, 30_000))
+    }
+
+    @Test fun soundAfterASilenceHasItsOwnTime() {
+        val clock = DesktopAudioClock()
+        fun at(block: Int) = 1_000_000L + (block + 1) * 20_000L
+        repeat(10) { assertEquals(1_000_000L + it * 20_000L, clock.read(960, at(it))) }
+        repeat(500) { clock.skip(960) }
+        assertEquals(1_000_000L + 510 * 20_000L, clock.read(960, at(510)))
     }
 }

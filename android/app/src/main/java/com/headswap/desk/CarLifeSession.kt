@@ -125,6 +125,7 @@ class CarLifeSession(
     private val bitratePolicy: BitratePolicy get() = if (encodingSurface) surfaceBitratePolicy else legacyBitratePolicy
     @Volatile private var vwIdrCutMs = NEVER_MS
     private val thermalThrottle = ThermalThrottle()
+    private var mobisKeepaliveOn = false                // cl-sched thread only
     private var thermalStatus = 0                       // cl-sched thread only
     private var thermalHeadroom = Float.NaN
     private var headroomAtMs = NEVER_MS
@@ -184,6 +185,7 @@ class CarLifeSession(
     private val mediaClock = com.headswap.desk.aa.DesktopMediaClock(System.currentTimeMillis(), System.nanoTime() / 1000)
     private val desktopAv = com.headswap.desk.link.DesktopAvTimeline({ System.nanoTime() / 1000 },
         { cfg.receiverAudio?.milliseconds() ?: 0 }, transport::sendTimed)
+    private val soundPump = WhilePending(sched, SOUND_MS, { desktopAv.audioPending }, GuardedTask("session: sound") { desktopAv.drainDueAudio() })
     private var videoInited = false
     private var source: VideoSource? = null
     @Volatile private var csd: ByteArray? = null
@@ -259,12 +261,11 @@ class CarLifeSession(
                 "ceilingKbps" to bitratePolicy.ceilingBps / 1000, "mode" to mode.label, "transcode" to bridge.transcodeEnabled)
         }
         CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
-        every("statistics", 1000, 1000) { tick() }
-        if (cfg.desktopVideo != null) every("sound", 20, 20) { desktopAv.drainDueAudio() }
-        every("PAUSE heartbeat", PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS) { pauseHeartbeat() }
-        every("bitrate", 1000, BITRATE_POLL_MS) { adaptBitrate() }
-        every("Mobis keepalive", MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS) { mobisKeepalive() }
-        every("navigation refresh", 1000, 1000) { if (navigationEnabled) bridge.refreshDesktopNavigation(this) }
+        // Tasks with the same period share one wake-up of the processor.
+        every(1000, GuardedTask("session: statistics") { tick() },
+            GuardedTask("session: navigation refresh") { if (navigationEnabled) bridge.refreshDesktopNavigation(this) })
+        every(PULSE_MS, GuardedTask("session: PAUSE heartbeat") { pauseHeartbeat() }, GuardedTask("session: bitrate") { adaptBitrate() },
+            GuardedTask("session: Mobis") { startMobisKeepalive() })
         val callsOn = calls.start { state -> queueCallUpdate { onCallState(state) } }
         AppLog.i("Phone status: " + if (callsOn) "watching" else "unavailable")
         // Last: a cable that is already gone closes the session from the reader thread at once, and close() must find
@@ -272,9 +273,16 @@ class CarLifeSession(
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
     }
 
-    /** A periodic task on cl-sched. */
-    private fun every(name: String, delayMs: Long, periodMs: Long, task: () -> Unit) {
-        sched.scheduleWithFixedDelay(GuardedTask("session: $name", task = task), delayMs, periodMs, TimeUnit.MILLISECONDS)
+    /** Periodic tasks on cl-sched. */
+    private fun every(periodMs: Long, vararg tasks: GuardedTask) {
+        sched.scheduleWithFixedDelay({ for (task in tasks) task.run() }, periodMs, periodMs, TimeUnit.MILLISECONDS)
+    }
+
+    /** The other head units need none of these 20 wake-ups a second. */
+    private fun startMobisKeepalive() {
+        if (mobisKeepaliveOn || !bridge.huMobisNx4c) return
+        mobisKeepaliveOn = true
+        every(MOBIS_KEEPALIVE_POLL_MS, GuardedTask("session: Mobis keepalive") { mobisKeepalive() })
     }
 
     /** Only the active link may update the shared core (it survives a short USB reconnect). */
@@ -1265,7 +1273,9 @@ class CarLifeSession(
         if (closed.get()) return false
         val nowUs = System.nanoTime() / 1000
         val time = mediaClock.wireAudioMillis(capturedAtUs, nowUs)
-        return desktopAv.pcm(channel, Wire.dataInner(type, time, payload), capturedAtUs)
+        val taken = desktopAv.pcm(channel, Wire.dataInner(type, time, payload), capturedAtUs)
+        soundPump.wake()
+        return taken
     }
 
     /**
@@ -1854,7 +1864,8 @@ class CarLifeSession(
         private const val TOUCH_LOGGED = 20           // moves of a finger that go to the log, per session
         private const val TTS_TX_LOGGED = 8           // TTS_DATA after INIT with the transport write time (h222)
         private const val MAX_AUDIO_QUEUE = 180       // Legacy AA queue limit; desktop PCM uses capture deadlines.
-        private const val BITRATE_POLL_MS = 100L
+        private const val PULSE_MS = 100L
+        private const val SOUND_MS = 20L
         private const val MEDIA_INFO_REPEAT_MS = 700L
         private const val VW_20082138_CEILING_BPS = 2_000_000
         private const val VW_20082138_MIN_BPS = 1_500_000
@@ -1872,7 +1883,7 @@ class CarLifeSession(
         private val THERMAL_NAMES = listOf("NONE", "LIGHT", "MODERATE", "SEVERE", "CRITICAL", "EMERGENCY", "SHUTDOWN")
         private const val SILENCE_MS = 10_000L
         private const val PAUSE_KEEPALIVE_MS = 2_000L  // Desay G6S: empty VIDEO_DATA
-        private const val PAUSE_HEARTBEAT_MS = 100L    // VW 20082120: empty VIDEO_HEARTBEAT
+        private const val PAUSE_HEARTBEAT_MS = PULSE_MS    // VW 20082120: empty VIDEO_HEARTBEAT
         private const val IDLE_HEARTBEAT_MS = 1_000L   // Delphi 20082114: AA without frames for longer than a second
 
         /** On air every ~1 s: HUs on Wi-Fi drop the video socket sooner (plan 5.2 item 4). */
