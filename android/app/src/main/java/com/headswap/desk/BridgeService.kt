@@ -1235,6 +1235,7 @@ class BridgeService : Service() {
         main.postDelayed(wakeRenew, WAKE_RENEW_MS)
         CarLifeState.running = true
         DriveReserve.tripStarted(this)
+        com.headswap.desk.diag.ConnectionLog(this).begin()
         stopRequested = false
 
         val sref = arrayOfNulls<HeadUnitSession>(1)
@@ -1529,6 +1530,7 @@ class BridgeService : Service() {
         session = null
         CarLifeState.running = false
         DriveReserve.tripEnded(this)
+        com.headswap.desk.diag.ConnectionLog(this).end((s as? CarLifeSession)?.record?.let { if (stopRequested) it.copy(lost = false) else it })
         Actions.clearManualConnectionRequest()
         val end = (s as? CarLinkSession)?.end?.takeIf { !stopRequested }
         if (end?.reason?.let(CarLinkRetry::asksPin) == true) CarLinkPairing.rememberUsb(this, false)

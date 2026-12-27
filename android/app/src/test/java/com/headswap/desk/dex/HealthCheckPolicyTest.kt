@@ -16,10 +16,11 @@ class HealthCheckPolicyTest {
 
     @Test fun faultsComeBeforeSuggestions() {
         val all = HealthCheckPolicy.check(Facts(activated = false, noDriveTime = true, notifications = false, usbDebuggingMissing = true, wirelessNotSetUp = true,
-            wirelessPermissionMissing = true, soundError = "Sound stopped", mayStayActivated = true, directionsWithoutAccess = true,
+            wirelessPermissionMissing = true, soundError = "Sound stopped",
+            lastDrive = com.headswap.desk.diag.ConnectionDiagnosis.Result(com.headswap.desk.diag.ConnectionDiagnosis.Cause.UNSTABLE, "Breaks", "3 times", listOf("Cable")), mayStayActivated = true, directionsWithoutAccess = true,
             darkWithoutOverlay = true, unrestrictedBattery = false, batterySaver = true, update = "0.0.47"))
         assertEquals(all.sortedBy { !it.item.fault }, all)
-        assertEquals("7 things to fix", HealthCheckPolicy.title(all))
+        assertEquals("8 things to fix", HealthCheckPolicy.title(all))
         assertEquals("Version 0.0.47 is available", all.last().title)
         assertTrue(all.none { it.title.isBlank() || it.detail.isBlank() })
     }
