@@ -15,18 +15,18 @@ class ReceiverAudioCalibration(context: Context, private val kind: String) {
         val route = if (kind == TransportCaps.TCP6.kind) "Wi-Fi" else "USB"
         val identity = listOf(route, maker, name).joinToString("\u0000").lowercase(Locale.ROOT)
         val id = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString("") { "%02x".format(it) }
-        val title = listOf(maker, name).filter { it.isNotBlank() }.distinct().joinToString(" ").ifBlank { "Model not specified" }
         key = id
-        store.edit().putString("selected", id).putString("name", "$title · $route").apply()
+        // The name of a head unit is not shown: it may be that of another car.
+        store.edit().putString("selected", id).putString("route", route).remove("name").apply()
     }
     fun milliseconds(): Int = store.getInt("delay.$key", 0).coerceIn(0, MAX_MS)
-    data class Selection(val key: String, val name: String, val ms: Int)
+    data class Selection(val key: String, val route: String, val ms: Int)
     companion object {
         const val MAX_MS = 2000
         private fun prefs(c: Context) = c.getSharedPreferences("desktop_receiver_audio_v1", Context.MODE_PRIVATE)
         fun selected(c: Context): Selection? = prefs(c).let { p ->
             val key = p.getString("selected", null) ?: return null
-            Selection(key, p.getString("name", "").orEmpty(), p.getInt("delay.$key", 0).coerceIn(0, MAX_MS))
+            Selection(key, p.getString("route", "").orEmpty(), p.getInt("delay.$key", 0).coerceIn(0, MAX_MS))
         }
         fun set(c: Context, target: Selection, value: Int) {
             require(value in 0..MAX_MS)

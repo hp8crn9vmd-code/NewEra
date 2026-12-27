@@ -181,6 +181,7 @@ class DesktopAudioCapture(context: Context) {
             var intervalHadSignal = false
             val input = ByteArray(DesktopAudioPolicy.READ_BYTES)
             val frames = DesktopPcmFrames()
+            val pause = DesktopAudioPause()
             var clock = DesktopAudioClock(bufferCapacityFrames = audio.bufferSizeInFrames)
             var boundary = capture.interruption.state
             var recovering = boundary.blocked
@@ -209,9 +210,10 @@ class DesktopAudioCapture(context: Context) {
                     nextReport = now + 10_000L
                 }
                 if (count == 0) {
-                    Thread.sleep(if (mode.blocked) 20L else 5L)
+                    Thread.sleep(pause.nothing(now, mode.blocked))
                     continue
                 }
+                pause.sound()
                 DesktopAudioState.pcmBytes += count
                 // Drain the mix while Android owns the call route, without allocating PCM packets.
                 if (mode.blocked || capture.interruption.state.generation != boundary.generation) continue

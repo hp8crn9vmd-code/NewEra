@@ -241,6 +241,15 @@ class GlRelay(
         log("GlRelay: the placeholder -> AA transition is armed (${banner.width}x${banner.height})")
     }
 
+    /** The placeholder is as large as the picture (8 MB at 1080p) and would stay in graphics memory for the whole drive. */
+    private fun releaseIntro() {
+        introArmed = false
+        GLES20.glDeleteTextures(1, intArrayOf(bannerTex), 0)
+        GLES20.glDeleteProgram(introProgram)
+        bannerTex = 0
+        introProgram = 0
+    }
+
     /** New AA session: do not repeat the old frame until the first new one. */
     fun clear() {
         haveFrame = false
@@ -361,7 +370,7 @@ class GlRelay(
             if (introStartNs == 0L) introStartNs = now
             val t = (now - introStartNs) / (INTRO_MS * 1_000_000f)
             if (t >= 1f) {
-                introArmed = false
+                releaseIntro()
                 log("GlRelay: the placeholder -> AA transition is complete")
             } else {
                 GLES20.glUseProgram(introProgram)
@@ -420,6 +429,7 @@ class GlRelay(
         private const val NEVER = Long.MAX_VALUE
 
         private const val STEADY_PERIOD_NS = 1_000_000_000L / 30
+
         /**
          * Duration of the placeholder -> AA transition. Longer - at low CBR bitrate the dissolve breaks into blocks.
          */

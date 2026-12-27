@@ -1089,7 +1089,7 @@ open class DexSetupActivity : Activity() {
             setText(selected.ms.toString()); selectAll()
             contentDescription = "Additional audio delay, milliseconds"
         }
-        val alert = dialog.setMessage("${selected.name}\n\nIf the sound is still ahead of the picture, enter by how much: 0 to 2000 ms. 0 means automatic. It doesn't apply to Bluetooth.")
+        val alert = dialog.setMessage("${if (selected.route.isEmpty()) "For your last connection." else "For your last connection, over ${selected.route}."}\n\nIf the sound is still ahead of the picture, enter by how much: 0 to 2000 ms. 0 means automatic. It doesn't apply to Bluetooth.")
             .setView(ui.dialogColumn().apply { addView(input) }).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
         alert.setOnShowListener {
             alert.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {

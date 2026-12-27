@@ -66,6 +66,7 @@ internal object DesktopSettingsProbe {
             val selection = checkNotNull(com.headswap.desk.link.ReceiverAudioCalibration.selected(context))
             com.headswap.desk.link.ReceiverAudioCalibration.set(context, selection, 1500)
             check(first.milliseconds() == 1500)
+            check(selection.route == "USB" && store.all.values.none { it is String && it.contains("Example") }) { "The name of a head unit is kept for the page" }
             val second = com.headswap.desk.link.ReceiverAudioCalibration(context, "tcp6")
             second.identify("Example", "A"); check(second.milliseconds() == 0)
             second.identify("Example", "B"); check(second.milliseconds() == 0)

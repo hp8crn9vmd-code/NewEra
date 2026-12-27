@@ -117,4 +117,14 @@ class DesktopAudioPolicyTest {
         assertTrue(gate.runIfCurrent(current) { received.add("new-stop") })
         assertEquals(listOf("old-data", "new-data", "new-stop"), received)
     }
+
+    @Test fun aSilentCarIsAskedLessOften() {
+        val pause = DesktopAudioPause()
+        assertEquals(5, pause.nothing(1_000, false))
+        assertEquals(5, pause.nothing(1_999, false))
+        assertEquals(20, pause.nothing(2_000, false))
+        pause.sound()
+        assertEquals("music between two blocks", 5, pause.nothing(9_000, false))
+        assertEquals("a call", 20, pause.nothing(9_005, true))
+    }
 }
