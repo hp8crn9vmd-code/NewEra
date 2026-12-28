@@ -1,5 +1,7 @@
 package com.headswap.desk.link
 
+import com.headswap.desk.diag.ConnectionRecord
+
 /**
  * One connection to a head unit, whatever protocol it speaks (CarLife or CarLink). BridgeService owns exactly one at a
  * time; the desktop, its audio and the phone screen only ever look at this contract.
@@ -22,6 +24,9 @@ interface HeadUnitSession {
 
     fun healthyDesktopForIdleTimer(): Boolean
     fun hasFreshDesktopVideo(): Boolean
+
+    /** Set when the connection ends, before notifying its owner. */
+    val connectionRecord: ConnectionRecord?
 
     fun start()
     fun close(reason: String)

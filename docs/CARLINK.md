@@ -33,7 +33,7 @@ PIN for every wireless connection, so this never happens by itself.
 | How the connection ended | What NewEra does |
 |---|---|
 | The cable was unplugged | Waits for the cable, as for CarLife |
-| The connection was lost or timed out while the cable stays in | With **Connect automatically** on, tries again, up to three times. Thirty seconds with a picture start a new count |
+| The connection was lost or timed out while the cable stays in | With **Connect automatically** on, tries again, up to three times. Thirty seconds of sustained desktop video writes start a new count |
 | The PIN or the pairing was not accepted | Asks for the PIN again |
 | The head unit ended it, or anything else | Shows why, and waits for **Connect** or a new cable |
 | Over Wi-Fi | Shows why. The next connection needs a new PIN |
@@ -58,7 +58,8 @@ PIN for every wireless connection, so this never happens by itself.
 - `CarLinkSession` is a `CarlifeLink` for `AaBridgeCore`, so the desktop, its encoder, audio capture and recovery are the
   same code as for CarLife. The CarLife protocol path is not involved.
 - CarLinkPro writes block while the head unit is busy. The desktop hands frames over under its own lock, so only the writer
-  thread touches the connection. A full queue refuses video until the next key frame.
+  thread touches the connection. A full queue refuses video until the next key frame. Waiting and in-flight PCM share a
+  96,000-byte budget. Waiting audio expires after 500 ms.
 - The desktop takes the picture size the head unit agreed to. A size the desktop doesn't support ends the connection.
 - Both cables open the same screen and pass the same gate (`UsbScanGate`): one Android permission, one start at a time.
 - A CarLink cable never replaces a running wireless connection.

@@ -25,7 +25,6 @@ import com.headswap.desk.aa.DesktopFrameRatePolicy
 import com.headswap.desk.aa.DesktopGeometryPolicy
 import com.headswap.desk.aa.DesktopVideoQuality
 import com.headswap.desk.aa.IdrThrottle
-import com.headswap.desk.aa.LinkVideoStats
 import com.headswap.desk.aa.NativeDesktopGeometry
 import com.headswap.desk.aa.ThermalLevel
 import com.headswap.desk.aa.ThermalSource
@@ -37,6 +36,8 @@ import com.headswap.desk.aa.VideoTranscoder
 import com.headswap.desk.dex.DesktopAudioOutputLease
 import com.headswap.desk.dex.DesktopConnectionState
 import com.headswap.desk.dex.DesktopVideoDelivery
+import com.headswap.desk.diag.ConnectionRecord
+import com.headswap.desk.diag.ConnectionRecord.Stage
 import com.headswap.desk.link.HeadUnitSession
 import com.headswap.desk.Ch
 import com.headswap.desk.Msg
@@ -69,26 +70,31 @@ internal class CarLinkSession(
     /** Off in unit tests only: drawing the placeholder needs Android's graphics. */
     private val drawPlaceholder: Boolean = true,
     private val onDesktopOutputLost: (owner: HeadUnitSession, hadPicture: Boolean) -> Unit = { _, _ -> },
+    private val clockMs: () -> Long = SystemClock::elapsedRealtime,
     private val onClosed: (reason: String) -> Unit,
 ) : HeadUnitSession, CarlifeLink, Listener, VideoSource.Listener {
 
     private val closed = AtomicBoolean()
-    private val t0 = SystemClock.elapsedRealtime()
+    private val t0 = clockMs()
     private val sched: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "carlink-sched").also { it.isDaemon = true } }
-    private val queue = CarLinkSendQueue(SystemClock::elapsedRealtime)
+    private val queue = CarLinkSendQueue(clockMs)
     private val outputLease = DesktopAudioOutputLease(t0)
     private val delivery = DesktopVideoDelivery()
+    private val progress = CarLinkVideoProgress()
     private val touches = CarLinkTouchMapper()
 
     @Volatile private var session: ProjectionSession? = null
     @Volatile private var port: CarLinkPort? = null
     @Volatile private var geometry: NativeDesktopGeometry? = null
     @Volatile private var audioFailed = false
+    @Volatile private var heard = false
 
     private var pictureReported = false // writer thread only
 
     /** Set before [onClosed] when the connection ended by itself. */
     @Volatile var end: CarLinkEnd? = null
+        private set
+    @Volatile override var connectionRecord: ConnectionRecord? = null
         private set
 
     private val profile = if (transportKind == CarLinkKind.WIFI) BitrateProfile.WIFI else BitrateProfile.USB
@@ -117,9 +123,9 @@ internal class CarLinkSession(
 
     override val outputConnected: Boolean get() = !closed.get() && port?.active == true
     override val acceptsAudio: Boolean get() = !audioFailed && port?.audio.let { it != null && it != Audio.NONE }
-    override fun isWritingOutput(): Boolean = !closed.get() && outputLease.canCapture(SystemClock.elapsedRealtime())
+    override fun isWritingOutput(): Boolean = !closed.get() && outputLease.canCapture(clockMs())
     override fun healthyDesktopForIdleTimer(): Boolean = !closed.get() && delivery.hasPicture() && isWritingOutput()
-    override fun hasFreshDesktopVideo(): Boolean = !closed.get() && delivery.isFlowing(SystemClock.elapsedRealtime())
+    override fun hasFreshDesktopVideo(): Boolean = !closed.get() && delivery.isFlowing(clockMs())
 
     override fun start() {
         DesktopConnectionState.attach(delivery)
@@ -142,10 +148,21 @@ internal class CarLinkSession(
 
     private fun close(reason: String, cause: Reason?) {
         if (!closed.compareAndSet(false, true)) return
-        end = cause?.let { CarLinkEnd(it, reason,
-            steady = delivery.hasPicture() && SystemClock.elapsedRealtime() - t0 >= STEADY_MS) }
+        val video = progress.snapshot()
+        val elapsedMs = (clockMs() - t0).coerceAtLeast(0L)
+        val lost = cause == Reason.LOST || cause == Reason.TIMEOUT
+        val stage = when {
+            video.hasPicture -> Stage.STREAMING
+            port != null -> Stage.WAITING_FOR_DESKTOP
+            heard -> Stage.NEGOTIATING
+            else -> Stage.CONNECTING
+        }
+        connectionRecord = ConnectionRecord(System.currentTimeMillis(), (elapsedMs / 1000).toInt(),
+            heard = stage != Stage.CONNECTING, picture = video.hasPicture, lost = lost, air = isAir,
+            protocol = ConnectionRecord.Protocol.CARLINK, stage = stage, endReason = cause?.name)
+        end = cause?.let { CarLinkEnd(it, reason, steady = video.steady) }
         // As for CarLife: tell the player before the audio route falls back to the phone speaker.
-        if (cause == Reason.LOST || cause == Reason.TIMEOUT) onDesktopOutputLost(this, delivery.hasPicture())
+        if (lost) onDesktopOutputLost(this, video.hasPicture)
         outputLease.close()
         delivery.close()
         DesktopConnectionState.detach(delivery)
@@ -154,7 +171,7 @@ internal class CarLinkSession(
         bridge.onCarlifeClosed(this)
         sched.shutdownNow()
         stopPlaceholder()
-        AppLog.i("CARLINK session closed ($reason) after ${(SystemClock.elapsedRealtime() - t0) / 1000} s: frames=$framesSent " +
+        AppLog.i("CARLINK session closed ($reason) after ${elapsedMs / 1000} s: frames=$framesSent " +
             "audioPackets=$audioSent overflows=${queue.overflows} audioDropped=${queue.audioDropped}")
         report(reason)
         onClosed(reason)
@@ -177,8 +194,14 @@ internal class CarLinkSession(
     override fun onEvent(event: Event) {
         AppLog.i("CARLINK ${event.phase} ${event.reason ?: ""} +${event.elapsedMs} ms")
         when (event.phase) {
-            Phase.NEGOTIATING -> later { report("Paired. Preparing the picture…") }
-            Phase.CONNECTED -> later { report("Connected. Preparing the picture…") }
+            Phase.NEGOTIATING -> {
+                heard = true
+                later { report("Paired. Preparing the picture…") }
+            }
+            Phase.CONNECTED -> {
+                heard = true
+                later { report("Connected. Preparing the picture…") }
+            }
             Phase.CLOSED -> {
                 val reason = event.reason ?: Reason.ERROR
                 close(CarLinkText.end(reason), reason)
@@ -206,7 +229,8 @@ internal class CarLinkSession(
 
     /** Runs on [sched]; tests hand in their own port. */
     internal fun begin(next: CarLinkPort) {
-        if (port != null || !next.active) return
+        if (closed.get() || port != null || !next.active) return
+        heard = true
         AppLog.i("CARLINK stream ${next.width}x${next.height} fps=${next.fps} bitrate=${next.bitrate} audio=${next.audio}")
         if (!DesktopGeometryPolicy.accepts(next.width, next.height)) {
             close("The head unit asked for ${next.width} × ${next.height}, which the desktop doesn't support", Reason.INVALID)
@@ -221,7 +245,7 @@ internal class CarLinkSession(
         frameRate.reset(next.fps)
         geometry = mode
         port = next
-        delivery.start(SystemClock.elapsedRealtime())
+        delivery.start(clockMs())
         report("Connected. Starting the desktop…")
         bridge.onCarlifeStart()
         if (bannerText != null) startPlaceholder()
@@ -238,7 +262,7 @@ internal class CarLinkSession(
                 val packet = queue.take() ?: break
                 val started = System.nanoTime()
                 val target = port
-                var sent = false
+                var videoBytesSent = 0
                 try {
                     if (target != null && target.active) {
                         if (packet.video) {
@@ -248,8 +272,10 @@ internal class CarLinkSession(
                                 configured = false
                             }
                             if (!configured && config != null) configured = target.configure(config)
-                            sent = configured && parts.frame.isNotEmpty() && target.video(parts.frame, packet.ptsUs, packet.key)
-                            if (sent) framesSent++
+                            if (configured && parts.frame.isNotEmpty() && target.video(parts.frame, packet.ptsUs, packet.key)) {
+                                videoBytesSent = parts.frame.size
+                                framesSent++
+                            }
                         } else if (!audioFailed) {
                             if (target.audio == Audio.AAC_ADTS) {
                                 val encoder = aac ?: CarLinkAac { bytes, pts -> if (target.audio(bytes, pts)) audioSent++ }.also { aac = it }
@@ -263,11 +289,13 @@ internal class CarLinkSession(
                         // Without audio the drive goes on, and the sound returns to the phone.
                         if (packet.video) later { close("Couldn't send video to the head unit", Reason.LOST) } else audioFailed = true
                     }
-                } finally { queue.written(packet, System.nanoTime() - started) }
-                if (sent) {
-                    val now = SystemClock.elapsedRealtime()
+                } finally { queue.written(packet, System.nanoTime() - started, videoBytesSent) }
+                if (videoBytesSent > 0 && !closed.get()) {
+                    val now = clockMs()
                     outputLease.writeCompleted(now)
-                    delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, packet.bytes.size, now)
+                    progress.writeCompleted(now, packet.placeholder)
+                    if (packet.placeholder) delivery.start(now)
+                    else delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, videoBytesSent, now)
                     if (!pictureReported) {
                         pictureReported = true
                         onPicture()
@@ -327,8 +355,7 @@ internal class CarLinkSession(
         }
     }
 
-    override fun videoStats() = LinkVideoStats(queue.drainBytesPerSec,
-        VideoQueueLimit.backlogMs(queue.videoBytes, queue.drainBytesPerSec), queue.videoFrames, queue.videoBytes)
+    override fun videoStats() = queue.videoStats()
 
     // ---------------- placeholder ----------------
 
@@ -383,11 +410,11 @@ internal class CarLinkSession(
         if (!acceptPlaceholder || !writable() || (!key && placeholderNeedsKey)) return
         val csd = placeholderCsd
         val payload = if (key && csd != null && !AnnexB.startsWithSps(data)) AnnexB.glue(csd, data) else data
-        if (queue.offerVideo(payload, nowUs(), key)) {
+        if (queue.offerVideo(payload, nowUs(), key, placeholder = true)) {
             if (key) placeholderNeedsKey = false
         } else {
             placeholderNeedsKey = true
-            if (placeholderIdr.tryRequest(SystemClock.elapsedRealtime())) source?.requestKeyFrame()
+            if (placeholderIdr.tryRequest(clockMs())) source?.requestKeyFrame()
         }
     }
 
@@ -406,7 +433,7 @@ internal class CarLinkSession(
         try {
             val target = port ?: return
             if (closed.get() || !bridge.isTranscoding) return
-            val now = SystemClock.elapsedRealtime()
+            val now = clockMs()
             val sinceOverflow = queue.lastOverflowMs?.let { now - it } ?: -1L
             val backlog = VideoQueueLimit.policyBacklogMs(queue.backlogMs(), sinceOverflow)
             val fps = frameRate.update(now, backlog, throttle.capFps(target.fps), sinceOverflow in 0..200, bridge.takePictureAgeMs())
@@ -421,7 +448,7 @@ internal class CarLinkSession(
         try {
             if (closed.get()) return
             bridge.tick()
-            val now = SystemClock.elapsedRealtime()
+            val now = clockMs()
             // Android answers NaN when asked for the forecast too often.
             if (now - headroomAt >= HEADROOM_MS) { headroomAt = now; headroom = thermal.headroom() }
             val level = throttle.update(now, thermal.status(), headroom)
@@ -443,7 +470,5 @@ internal class CarLinkSession(
     private companion object {
         const val STATS_MS = 10_000L
         const val HEADROOM_MS = 10_000L
-        /** A picture for this long means the connection works, and a later loss starts a new count. */
-        const val STEADY_MS = 30_000L
     }
 }

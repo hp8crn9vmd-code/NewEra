@@ -70,6 +70,34 @@ class ConnectionDiagnosisTest {
     @Test fun aRecordSurvivesTheStorage() {
         for (record in listOf(connection(9, heard = false, picture = false), connection(70, paused = true, refused = true, air = true),
             connection(5, lost = false, died = Death.FAULT))) assertEquals(record, ConnectionRecord.read(record.write()))
+        assertEquals(ConnectionRecord(42, 12, heard = false, picture = false, air = true),
+            ConnectionRecord.read("42,12,0,0,1,0,0,1,NO"))
+        val carLink = connection(15, picture = false, air = true).copy(protocol = ConnectionRecord.Protocol.CARLINK,
+            stage = ConnectionRecord.Stage.WAITING_FOR_DESKTOP, endReason = "TIMEOUT")
+        assertEquals(carLink, ConnectionRecord.read(carLink.write()))
         for (broken in listOf("", "1,2,3", "x,1,1,1,1,1,1,1,NO", "1,1,1,1,1,1,1,1,WHAT")) assertNull(ConnectionRecord.read(broken))
+    }
+
+    @Test fun carLinkPairingAndTransportFailuresHaveDifferentAdvice() {
+        val waiting = connection(8, picture = false).copy(protocol = ConnectionRecord.Protocol.CARLINK,
+            stage = ConnectionRecord.Stage.WAITING_FOR_DESKTOP, endReason = "TIMEOUT")
+        val pin = waiting.copy(endReason = "REJECTED", lost = false)
+        assertEquals(Cause.PAIRING, cause(pin, pin))
+        assertNull(cause(pin, waiting))
+        assertEquals(Cause.NO_PICTURE, cause(waiting, waiting))
+        assertNull(cause(waiting, waiting.copy(endReason = null, lost = false)))
+        val silent = waiting.copy(heard = false, stage = ConnectionRecord.Stage.CONNECTING)
+        val result = check(drive(silent, silent))!!
+        assertEquals(Cause.SILENT, result.cause)
+        assertTrue(result.steps.first().contains("CarLink"))
+        assertTrue(result.steps.none { it.contains("CarLife") })
+    }
+
+    @Test fun attemptsAcrossProtocolsAndTransportsDoNotCombine() {
+        val carLife = connection(12, heard = false, picture = false)
+        val carLink = carLife.copy(protocol = ConnectionRecord.Protocol.CARLINK, endReason = "TIMEOUT")
+        assertNull(cause(carLife, carLink))
+        assertNull(cause(carLink, carLife))
+        assertNull(cause(carLink, carLink.copy(air = true)))
     }
 }
