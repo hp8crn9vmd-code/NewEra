@@ -3,6 +3,7 @@ package com.headswap.desk.dex;
 import android.content.AttributionSource;
 import android.content.pm.ProviderInfo;
 import android.net.Uri;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
@@ -103,8 +104,9 @@ final class ShellFiles {
         IBinder activity = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "activity");
         Object manager = Class.forName("android.app.IActivityManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, activity);
         int user = uid / 100000;
+        IBinder token = new Binder(); // Android lets NewEra go by itself if this process dies in between.
         Object holder = manager.getClass().getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class)
-            .invoke(manager, ShellBridgePolicy.AUTHORITY, user, null, TAG);
+            .invoke(manager, ShellBridgePolicy.AUTHORITY, user, token, TAG);
         if (holder == null) throw new IllegalStateException("Provider unavailable");
         try {
             ProviderInfo info = (ProviderInfo) holder.getClass().getField("info").get(holder);
@@ -113,7 +115,7 @@ final class ShellFiles {
         } finally {
             try {
                 manager.getClass().getMethod("removeContentProviderExternalAsUser", String.class, IBinder.class, int.class)
-                    .invoke(manager, ShellBridgePolicy.AUTHORITY, null, user);
+                    .invoke(manager, ShellBridgePolicy.AUTHORITY, token, user);
             } catch (ReflectiveOperationException ignored) { }
         }
     }
