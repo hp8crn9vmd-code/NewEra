@@ -12,7 +12,7 @@
   <a href="https://hp8crn9vmd-code.github.io/NewEra/en.html"><strong>Website &amp; setup</strong></a> ·
   <a href="https://hp8crn9vmd-code.github.io/NewEra/" lang="ar" dir="rtl">الموقع ودليل التفعيل</a> ·
   <a href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest">Download APK</a> ·
-  <a href="INSTALL.md">Installation guide</a> ·
+  <a href="#install-activate-and-connect">Installation guide</a> ·
   <a href="#compatibility">Compatibility</a> ·
   <a href="#build-from-source">Build from source</a>
 </p>
@@ -31,20 +31,63 @@ NewEra runs your phone’s apps on a separate display for a **Baidu CarLife** or
   <sub>Android Desktop frame captured from a CarLife stream on a software head-unit receiver. Earlier build.</sub>
 </p>
 
-## Get started
+## Install, activate, and connect
 
-1. **Download and install.** Open the [latest release](https://github.com/hp8crn9vmd-code/NewEra/releases/latest) and download the signed NewEra APK under **Assets**. The release also provides `SHA256SUMS.txt`.
-2. **Choose a car screen.** In the first-run setup, select **Android Desktop** or **NewEra Launcher**.
-3. **Activate desktop access.** Follow the setup for **Wi-Fi**, **Shizuku**, or **From computer**. Wi-Fi activation uses Android’s wireless debugging and is separate from the connection to the car. For the CarLink activation requirements, see the [CarLink guide](docs/CARLINK.md#using-it).
-4. **Connect to the car.** Open CarLife or CarLink on the head unit, plug in a USB data cable, and approve USB access on the phone when prompted. Tap **Connect**. For CarLink, enter the PIN shown on the head unit when prompted.
+Before you start, have an **Android 13 or newer** phone, a compatible head unit, and a USB **data** cable if you plan to connect by USB. Set up NewEra while parked.
 
-Use **Settings → Connection** to configure wireless projection or enable **Connect automatically**. After a phone restart or an app update, reactivate desktop access or use **Stay activated** with a saved Wi-Fi pairing. For setup and troubleshooting, see the [installation guide](INSTALL.md).
+### 1. Install and choose your car screen
 
-| Choose a car screen | Activate desktop access |
+1. Download the signed NewEra `.apk` under **Assets** on the [latest release](https://github.com/hp8crn9vmd-code/NewEra/releases/latest), then open it on your phone. If Android asks, allow the browser or file manager you used to install the APK.
+2. Open NewEra. Choose **Android Desktop** for the app grid and side dock, or **NewEra Launcher** for the large home cards and bottom bar.
+3. Tap **Continue** to open **Activation**. You can return to it later from **Settings → Activation**.
+
+| Choose your car screen | Activation checklist |
 | --- | --- |
-| <a href="docs/screenshots/newera-phone-setup.webp"><img src="docs/screenshots/newera-phone-setup.webp" width="250" alt="NewEra setup screen with Android Desktop and NewEra Launcher choices"></a> | <a href="docs/screenshots/newera-phone-activation.webp"><img src="docs/screenshots/newera-phone-activation.webp" width="250" alt="NewEra activation screen showing Wi-Fi setup progress"></a> |
+| <a href="docs/screenshots/newera-phone-setup.webp"><img src="docs/screenshots/newera-phone-setup.webp" width="240" alt="NewEra setup showing the Android Desktop and NewEra Launcher options"></a> | <a href="docs/screenshots/newera-phone-activation.webp"><img src="docs/screenshots/newera-phone-activation.webp" width="240" alt="NewEra Wi-Fi activation checklist before pairing"></a> |
 
-<sub>NewEra app captured during the Android 15 activation test. [Screenshot gallery and sources](docs/screenshots/README.md).</sub>
+<sub>NewEra 0.0.60 release candidate running on an Android 15 emulator. [Screenshot sources](docs/screenshots/README.md).</sub>
+
+### 2. Activate desktop access
+
+Choose one method under **Method**. NewEra uses activation to open and control apps on the car display. For **CarLink**, follow its [guide](docs/CARLINK.md#using-it) and use **Shizuku** or **From computer**.
+
+#### Wi-Fi activation
+
+1. Connect the phone to Wi-Fi, choose **Wi-Fi** in NewEra, and tap **Activate**. Allow notifications when prompted so NewEra can guide you through pairing.
+2. If Developer options are hidden, follow NewEra to **About phone**, tap **Build number** seven times, and confirm your screen lock. Phone manufacturers place **Build number** in different menus.
+3. In Developer options, switch on **Wireless debugging** and allow the current network if Android asks.
+4. Tap **Wireless debugging → Pair device with pairing code**. Keep the Android pairing dialog open. Enter its six digits in the NewEra notification or in NewEra using split screen.
+5. Return to NewEra when activation succeeds. Review the additional permissions and choose the ones you need.
+
+#### Shizuku or a computer
+
+| Method | Steps |
+| --- | --- |
+| **Shizuku** | Select **Shizuku** in NewEra. Open the Shizuku app and start its service. Return to NewEra, grant it access to Shizuku, and tap **Finish setup** once NewEra is active. Restart the Shizuku service after a phone reboot if needed. |
+| **From computer** | Select **From computer** in NewEra. Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools), enable **USB debugging**, connect the unlocked phone to your computer, and approve the trust prompt. Run the commands shown in NewEra on your computer. When the terminal shows `HEADSWAP_READY`, return to NewEra and tap **Finish setup**. [Windows, macOS, and Linux commands](INSTALL.md#activating-from-a-computer-over-usb) |
+
+**Verify access.** On the NewEra home screen, the main button changes from **Activate** to **Connect**. If it still shows **Activate**, open **Settings → Activation** to see what is needed. With a saved Wi-Fi pairing, **Stay activated** can restore access after an update or reboot when Wi-Fi is available. See the [Android 17 restoration details](INSTALL.md#wi-fi-no-computer-needed) and the in-app explanation before enabling network debugging for restoration.
+
+### 3. Connect the phone to the car
+
+1. Open **CarLife** or **CarLink** on the head unit. Unlock the phone, connect the USB data cable, and approve the USB accessory prompt if Android shows it.
+2. Tap **Connect** in NewEra. If CarLink shows a PIN on the head unit, enter that PIN in NewEra. It is separate from the six-digit Android pairing code used during Wi-Fi activation.
+3. When the desktop appears, open an app from the car touchscreen. For wireless projection on a compatible head unit, go to **Settings → Connection → Connect with → Wi-Fi**, then **Wireless head unit**. For automatic USB connection, use **Settings → Connection → Connect automatically**.
+
+[English setup guide](https://hp8crn9vmd-code.github.io/NewEra/en.html#guide) · [Full installation and troubleshooting reference](INSTALL.md)
+
+<details lang="ar" dir="rtl">
+<summary>طريقة التثبيت والتفعيل والاتصال بالعربية</summary>
+
+1. **التثبيت واختيار الواجهة.** نزّل ملف APK الموقّع من قسم **Assets** في [أحدث إصدار](https://github.com/hp8crn9vmd-code/NewEra/releases/latest). ثبّته على هاتف يعمل بأندرويد 13 فأحدث. افتح NewEra واختر **Android Desktop** أو **NewEra Launcher** ثم اضغط **Continue**.
+2. **التفعيل عبر Wi-Fi.** صِل الهاتف بشبكة Wi-Fi، واختر **Wi-Fi** ثم **Activate**، واسمح بالإشعارات عند الطلب. إذا كانت خيارات المطوّر مخفية، اضغط **رقم الإصدار** سبع مرات في إعدادات الهاتف. فعّل **Wireless debugging**، ثم افتح **Pair device with pairing code**. اترك نافذة الرمز مفتوحة وأدخل الأرقام الستة في إشعار NewEra أو في التطبيق باستخدام تقسيم الشاشة.
+3. **التفعيل عبر Shizuku أو الكمبيوتر.** اختر واحدة من هاتين الطريقتين عند استخدام **CarLink**. مع **Shizuku**، شغّل الخدمة وامنح NewEra الإذن. مع **From computer**، ثبّت **Android SDK Platform-Tools**، وفعّل **USB debugging** ووافق على طلب الثقة على الهاتف. شغّل الأوامر التي يعرضها NewEra حتى يظهر `HEADSWAP_READY`. اضغط **Finish setup**.
+4. **التحقق والاتصال.** ظهور زر **Connect** بدل **Activate** يعني أن الوصول جاهز. افتح **CarLife** أو **CarLink** على شاشة السيارة، وصِل كابل USB يدعم نقل البيانات، ووافق على إذن ملحق USB إن ظهر، ثم اضغط **Connect**. إذا ظهر PIN على شاشة السيارة في CarLink، أدخله في NewEra.
+5. **الاتصال اللاسلكي وإعادة التفعيل.** اضبط الشاشة اللاسلكية المتوافقة من **Settings → Connection → Wireless head unit**. إذا عاد زر **Activate** بعد تحديث التطبيق أو إعادة تشغيل الهاتف، افتح **Settings → Activation** للتحقق من الجاهزية. يعيد **Stay activated** التفعيل عند توفر Wi-Fi مع اقتران محفوظ.
+
+[دليل التفعيل المفصّل بالصور](https://hp8crn9vmd-code.github.io/NewEra/#guide)
+
+</details>
 
 ## Compatibility
 
