@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Real catalog/layout/scroll/action test; never edits or inspects a foreign application's UI. */
 internal object DesktopKnobProbe {
-    @JvmStatic @JvmOverloads fun run(test: Instrumentation, wirelessDashboard: Boolean = false, rawBack: Boolean = false) {
+    @JvmStatic @JvmOverloads fun run(test: Instrumentation, wirelessDashboard: Boolean = false, rawBack: Boolean = false, screenshot: String? = null) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var vdm: AutoCloseable? = null
@@ -52,6 +52,17 @@ internal object DesktopKnobProbe {
                 DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION, "android.permission.DUMP")
             val context = test.targetContext
             DesktopComponents.clear(context)
+            if (screenshot == "launcher") {
+                val installed = DesktopComponents.list(context).single { it.builtIn }
+                check(DesktopComponents.select(context, installed))
+                val configured = com.newera.launcher.settings.Prefs(context)
+                val favorites = listOf("com.android.chrome", "com.google.android.youtube", "com.google.android.calendar", "com.android.settings")
+                favorites.forEachIndexed { index, pkg ->
+                    context.packageManager.getLaunchIntentForPackage(pkg)?.component?.let {
+                        configured.setCard(index + 2, it.flattenToString())
+                    }
+                }
+            }
             if (wirelessDashboard) {
                 shell(automation, "run-as com.newera.app.test rm -f files/panel-ready.txt files/panel-command.txt")
                 val provider = checkNotNull(DesktopComponents.installed(context,
@@ -85,11 +96,28 @@ internal object DesktopKnobProbe {
                 bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
                 check(bound && ready.await(8, TimeUnit.SECONDS))
                 val service = checkNotNull(remote)
-                ImageReader.newInstance(640, 480, PixelFormat.RGBA_8888, 3).use { pixels ->
+                val width = if (screenshot == null) 640 else 1280
+                val height = if (screenshot == null) 480 else 720
+                ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3).use { pixels ->
                     val drain = HandlerThread("qa-knob-images").apply { start() }
+                    val imageReady = CountDownLatch(1)
+                    val capture = java.util.concurrent.atomic.AtomicBoolean()
                     val greenPixels = AtomicInteger()
                     val childPixels = AtomicInteger()
                     pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image ->
+                        if (screenshot != null && capture.compareAndSet(true, false)) {
+                            val plane = image.planes[0]
+                            val paddedWidth = plane.rowStride / plane.pixelStride
+                            val frame = android.graphics.Bitmap.createBitmap(paddedWidth, height, android.graphics.Bitmap.Config.ARGB_8888)
+                            frame.copyPixelsFromBuffer(plane.buffer)
+                            val cropped = android.graphics.Bitmap.createBitmap(frame, 0, 0, width, height)
+                            java.io.File(context.filesDir, "newera-$screenshot.png").outputStream().use { out ->
+                                check(cropped.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out))
+                            }
+                            if (cropped !== frame) cropped.recycle()
+                            frame.recycle()
+                            imageReady.countDown()
+                        }
                         if (wirelessDashboard) delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, 1, SystemClock.elapsedRealtime())
                         else {
                             val plane = image.planes[0]
@@ -108,12 +136,27 @@ internal object DesktopKnobProbe {
                         }
                     } }, Handler(drain.looper))
                     try {
-                        val parent = service.startDesktopSized(pixels.surface, token, 640, 480, 128, DesktopModePolicy.ANDROID_DESKTOP)
+                        val parent = service.startDesktopSized(pixels.surface, token, width, height, 128, DesktopModePolicy.ANDROID_DESKTOP)
                         EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, 128)
                         DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
                         CarLifeState.wirelessSession = wirelessDashboard
                         val activity = checkNotNull(monitor.waitForActivityWithTimeout(10000))
-                        if (wirelessDashboard) {
+                        if (screenshot != null) {
+                            if (screenshot == "launcher") {
+                                await { field(activity, "profileExposed") == true && field(activity, "panelPlaced") == true }
+                                await { shell(automation, "dumpsys activity activities").contains("com.newera.launcher.LauncherActivity") }
+                            } else {
+                                await {
+                                    var populated = false
+                                    onMain(test) { populated = findGrid(activity.window.decorView)?.let { it.isShown && it.childCount > 0 } == true }
+                                    populated
+                                }
+                            }
+                            SystemClock.sleep(2600)
+                            capture.set(true)
+                            check(imageReady.await(8, TimeUnit.SECONDS)) { "No rendered frame for $screenshot" }
+                            result.putString("screenshot", screenshot)
+                        } else if (wirelessDashboard) {
                             setBridgeAlive(true)
                             onMain(test) {
                                 phoneController = PhoneScreenIdleController(checkNotNull(phone), isEnabled = { false }, isConnected = { true })
