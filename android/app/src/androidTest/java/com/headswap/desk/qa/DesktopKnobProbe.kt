@@ -100,23 +100,18 @@ internal object DesktopKnobProbe {
                 val height = if (screenshot == null) 480 else 720
                 ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3).use { pixels ->
                     val drain = HandlerThread("qa-knob-images").apply { start() }
-                    val imageReady = CountDownLatch(1)
-                    val capture = java.util.concurrent.atomic.AtomicBoolean()
+                    val renderedFrame = java.util.concurrent.atomic.AtomicReference<android.graphics.Bitmap>()
+                    val frameLock = Any()
                     val greenPixels = AtomicInteger()
                     val childPixels = AtomicInteger()
                     pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image ->
-                        if (screenshot != null && capture.compareAndSet(true, false)) {
+                        if (screenshot == "desktop") {
                             val plane = image.planes[0]
-                            val paddedWidth = plane.rowStride / plane.pixelStride
-                            val frame = android.graphics.Bitmap.createBitmap(paddedWidth, height, android.graphics.Bitmap.Config.ARGB_8888)
+                            val frame = android.graphics.Bitmap.createBitmap(plane.rowStride / plane.pixelStride, height, android.graphics.Bitmap.Config.ARGB_8888)
                             frame.copyPixelsFromBuffer(plane.buffer)
                             val cropped = android.graphics.Bitmap.createBitmap(frame, 0, 0, width, height)
-                            java.io.File(context.filesDir, "newera-$screenshot.png").outputStream().use { out ->
-                                check(cropped.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out))
-                            }
-                            if (cropped !== frame) cropped.recycle()
-                            frame.recycle()
-                            imageReady.countDown()
+                            if (cropped !== frame) frame.recycle()
+                            synchronized(frameLock) { renderedFrame.getAndSet(cropped)?.recycle() }
                         }
                         if (wirelessDashboard) delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, 1, SystemClock.elapsedRealtime())
                         else {
@@ -152,9 +147,36 @@ internal object DesktopKnobProbe {
                                     populated
                                 }
                             }
-                            SystemClock.sleep(2600)
-                            capture.set(true)
-                            check(imageReady.await(8, TimeUnit.SECONDS)) { "No rendered frame for $screenshot" }
+                            SystemClock.sleep(1600)
+                            var chosen: android.graphics.Bitmap? = null
+                            val until = SystemClock.elapsedRealtime() + 18_000
+                            while (chosen == null && SystemClock.elapsedRealtime() < until) {
+                                var bitmap: android.graphics.Bitmap? = null
+                                if (screenshot == "launcher") {
+                                    onMain(test) {
+                                        val texture = (field(activity, "musicPane") as DesktopAppPane).view
+                                        if (texture.isAvailable) bitmap = texture.bitmap
+                                    }
+                                } else {
+                                    synchronized(frameLock) {
+                                        bitmap = renderedFrame.get()?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                                    }
+                                }
+                                val candidate = bitmap
+                                if (candidate != null) {
+                                    val colors = mutableSetOf<Int>()
+                                    for (y in 0 until candidate.height step 13) for (x in 0 until candidate.width step 13) {
+                                        colors.add(candidate.getPixel(x, y))
+                                    }
+                                    if (colors.size > 130) chosen = candidate else candidate.recycle()
+                                }
+                                if (chosen == null) SystemClock.sleep(300)
+                            }
+                            val snapshot = checkNotNull(chosen) { "No visible UI for $screenshot" }
+                            java.io.File(context.filesDir, "newera-$screenshot.png").outputStream().use {
+                                check(snapshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                            }
+                            snapshot.recycle()
                             result.putString("screenshot", screenshot)
                         } else if (wirelessDashboard) {
                             setBridgeAlive(true)
@@ -269,6 +291,7 @@ internal object DesktopKnobProbe {
                         service.stop(); EmbeddedSessionRegistry.producerStopped(owner)
                         pixels.setOnImageAvailableListener(null, null)
                         drain.quitSafely(); drain.join(2000)
+                        synchronized(frameLock) { renderedFrame.getAndSet(null)?.recycle() }
                         check(!drain.isAlive) { "Image reader callback did not finish before close" }
                     }
                 }
