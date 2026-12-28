@@ -1,0 +1,50 @@
+name: Verify CarLink candidate signature
+
+on:
+  push:
+    branches: [verify/carlink-0.0.58]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Identify the candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52243828932" --jq '[.head_sha,.conclusion] | @tsv')
+          expected=$(printf '%s\t%s' e288cbfa0d6f6d56c78484c3f08106d8422efae2 success)
+          test "$run" = "$expected"
+      - uses: actions/download-artifact@v4
+        with:
+          name: NewEra-release-apk
+          path: candidate
+          run-id: 52243828932
+          github-token: ${{ github.token }}
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: build-tools;36.0.0
+      - name: Compare the official signing certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v0.0.57 --repo "$GITHUB_REPOSITORY" \
+            --pattern 'NewEra-0.0.57-com.newera.app.apk' --pattern SHA256SUMS.txt --dir baseline
+          (cd baseline && sha256sum -c SHA256SUMS.txt)
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --print-certs baseline/NewEra-0.0.57-com.newera.app.apk > baseline/signature.txt
+          "$tools/apksigner" verify --print-certs candidate/app-release.apk > candidate/signature.txt
+          grep 'certificate SHA-256 digest:' baseline/signature.txt > baseline/signer.txt
+          grep 'certificate SHA-256 digest:' candidate/signature.txt > candidate/signer.txt
+          cmp baseline/signer.txt candidate/signer.txt
+          "$tools/aapt" dump badging candidate/app-release.apk > candidate/badging.txt
+          grep -F "package: name='com.newera.app' versionCode='114' versionName='0.0.58'" candidate/badging.txt
+          if grep -qx 'application-debuggable' candidate/badging.txt; then exit 1; fi
+          sha256sum candidate/app-release.apk
+          echo "The 0.0.58 candidate is signed with the certificate used for the official 0.0.57 release."
