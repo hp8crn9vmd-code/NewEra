@@ -97,15 +97,15 @@ class CarLifeSessionLifecycleTest {
             }
             val session = session(peer) {}
             session.start()
-            assertEquals(null, session.record)
+            assertEquals(null, session.connectionRecord)
             peer.sink(Ch.CMD, login(ok))
             lose("write EIO")
-            val record = session.record!!
+            val record = session.connectionRecord!!
             assertEquals(listOf(true, false, true, false, refused), record.run { listOf(heard, picture, lost, paused, this.refused) })
         }
         val quiet = session(Peer()) {}
         quiet.start(); quiet.close("stopped by user")
-        assertEquals(listOf(false, false), quiet.record!!.run { listOf(heard, lost) })
+        assertEquals(listOf(false, false), quiet.connectionRecord!!.run { listOf(heard, lost) })
     }
 
     @Test fun closingWhileMessagesArriveAlwaysReleasesTheTransport() {

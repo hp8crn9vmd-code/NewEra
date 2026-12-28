@@ -1533,7 +1533,9 @@ class BridgeService : Service() {
         wifiAwake.release()
         CarLifeState.running = false
         DriveReserve.tripEnded(this)
-        com.headswap.desk.diag.ConnectionLog(this).end((s as? CarLifeSession)?.record?.let { if (stopRequested) it.copy(lost = false) else it })
+        com.headswap.desk.diag.ConnectionLog(this).end(s.connectionRecord?.let {
+            if (stopRequested) it.copy(lost = false, endReason = null) else it
+        })
         Actions.clearManualConnectionRequest()
         val end = (s as? CarLinkSession)?.end?.takeIf { !stopRequested }
         if (end?.reason?.let(CarLinkRetry::asksPin) == true) CarLinkPairing.rememberUsb(this, false)

@@ -1,16 +1,20 @@
 package com.headswap.desk.link.carlink
 
 import carlinkpro.sdk.Audio
+import carlinkpro.sdk.Event
 import carlinkpro.sdk.Mode
+import carlinkpro.sdk.Phase
 import carlinkpro.sdk.Reason
 import carlinkpro.sdk.Routes
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.CarlifeAudio
+import com.headswap.desk.diag.ConnectionRecord
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -50,10 +54,11 @@ class CarLinkSessionTest {
     private val lost = LinkedBlockingQueue<Boolean>()
     private val picture = CountDownLatch(1)
 
-    private fun session(port: Int = silent.localPort) = CarLinkSession(CarLinkKind.USB, "test",
+    private fun session(port: Int = silent.localPort, clock: () -> Long = { System.nanoTime() / 1_000_000 }) =
+        CarLinkSession(CarLinkKind.USB, "test",
         Routes({ undecided.await(30, TimeUnit.SECONDS); null }).debug(Mode.USB_DEBUGGING, port), core, { 160 }, 8_000_000,
         onPicture = picture::countDown, drawPlaceholder = false,
-        onDesktopOutputLost = { _, hadPicture -> lost.add(hadPicture) }, onClosed = closed::add)
+        onDesktopOutputLost = { _, hadPicture -> lost.add(hadPicture) }, clockMs = clock, onClosed = closed::add)
 
     @After fun release() {
         undecided.countDown()
@@ -66,6 +71,8 @@ class CarLinkSessionTest {
         session.start()
         assertEquals(CarLinkText.end(Reason.DENIED), closed.poll(10, TimeUnit.SECONDS))
         assertEquals(CarLinkEnd(Reason.DENIED, CarLinkText.end(Reason.DENIED), steady = false), session.end)
+        assertEquals("DENIED", session.connectionRecord?.endReason)
+        assertEquals(false, session.connectionRecord?.lost)
         assertNull(lost.poll())
     }
 
@@ -114,6 +121,42 @@ class CarLinkSessionTest {
             session.onFrame(key, key = true)
             assertTrue(session.sendVideo(delta))
             assertFalse("no late placeholder frame in between", (port.next() as Sent.Video).key)
+        } finally { session.close("test finished") }
+    }
+
+    @Test fun thePlaceholderIsRecordedAsWaitingForTheDesktop() {
+        val session = session()
+        try {
+            session.start()
+            session.begin(Port())
+            session.onConfig(config)
+            session.onFrame(key, key = true)
+            assertTrue(picture.await(5, TimeUnit.SECONDS))
+            assertFalse(session.hasFreshDesktopVideo())
+            session.onEvent(Event(Phase.CLOSED, 1, 0L, Reason.LOST))
+            val record = checkNotNull(session.connectionRecord)
+            assertEquals(ConnectionRecord.Protocol.CARLINK, record.protocol)
+            assertEquals(ConnectionRecord.Stage.WAITING_FOR_DESKTOP, record.stage)
+            assertEquals("LOST", record.endReason)
+            assertFalse(record.picture)
+            assertEquals(false, session.end?.steady)
+        } finally { session.close("test finished") }
+    }
+
+    @Test fun aLateFirstDesktopFrameDoesNotRenewRetries() {
+        val now = AtomicLong(100)
+        val session = session(clock = now::get)
+        try {
+            session.start()
+            session.begin(Port())
+            now.addAndGet(31_000)
+            assertTrue(session.sendVideoTakeover(config + key))
+            assertTrue(picture.await(5, TimeUnit.SECONDS))
+            assertTrue(session.hasFreshDesktopVideo())
+            session.onEvent(Event(Phase.CLOSED, 1, 31_000L, Reason.TIMEOUT))
+            assertEquals(false, session.end?.steady)
+            assertEquals(ConnectionRecord.Stage.STREAMING, session.connectionRecord?.stage)
+            assertEquals(true, session.connectionRecord?.picture)
         } finally { session.close("test finished") }
     }
 

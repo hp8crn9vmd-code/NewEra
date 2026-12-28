@@ -48,6 +48,35 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "package_id=$package_id" >> "$GITHUB_OUTPUT"
+      - name: Build the minified projection test APKs
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease :app:assembleReleaseAndroidTest -Pprobe
+          mkdir -p "$RUNNER_TEMP/projection"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/projection/app.apk"
+          cp app/build/outputs/apk/androidTest/release/*.apk "$RUNNER_TEMP/projection/tests.apk"
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check the projection pipeline on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: python3 tools/qa/device_check.py probes --apk "$RUNNER_TEMP/projection/app.apk" --tests "$RUNNER_TEMP/projection/tests.apk" --probe surface-timing --probe av-playout --out projection-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-projection-check
+          path: projection-check/
+          if-no-files-found: ignore
       - name: Signed release APK
         env:
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
