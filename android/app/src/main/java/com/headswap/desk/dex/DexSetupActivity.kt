@@ -323,7 +323,7 @@ open class DexSetupActivity : Activity() {
                 showIdle()
             }
             if (pinFor == PinFor.WIRELESS && CarLifeState.running) closePin() // CarLife was faster
-            if (!WirelessCarLife.preferUsb(this@DexSetupActivity)) {
+            if (!usbPreferred()) {
                 continuePendingConnection()
                 // Nothing tells yet what the car speaks: wait for CarLife and look for CarLink at the same time.
                 nearby.run(BridgeService.alive && !CarLifeState.running && !stopped && !pinDeclined &&
@@ -585,6 +585,7 @@ open class DexSetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        lookAnew()
         selectedPanel = DesktopComponents.selected(this)
         RestrictedSettings.returned(this)
         refreshGrants()
@@ -1153,10 +1154,17 @@ open class DexSetupActivity : Activity() {
         }
     }
 
-    private fun hasNotificationAccess(): Boolean = runCatching {
-        getSystemService(android.app.NotificationManager::class.java).isNotificationListenerAccessGranted(
-            android.content.ComponentName(this, com.headswap.desk.cluster.ClusterNavigationListener::class.java))
-    }.getOrDefault(false)
+    private val notificationAccess = Glance(3_000) {
+        runCatching {
+            getSystemService(android.app.NotificationManager::class.java).isNotificationListenerAccessGranted(
+                android.content.ComponentName(this, com.headswap.desk.cluster.ClusterNavigationListener::class.java))
+        }.getOrDefault(false)
+    }
+    private fun hasNotificationAccess(): Boolean = notificationAccess()
+    private val onWifi = Glance(1_000) { WirelessDebugging.onWifi(this) }
+    private val usbPreferred = Glance(300) { WirelessCarLife.preferUsb(this) }
+    /** The person was elsewhere, or has just tapped: what counts now is how it is, not how it was. */
+    private fun lookAnew() { notificationAccess.forget(); onWifi.forget(); usbPreferred.forget() }
 
     private fun renderSettingsOverview() {
         if (!::settingsNavigator.isInitialized || settingsPage.visibility != View.VISIBLE) return
@@ -1506,6 +1514,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun beginPhoneActivation() {
+        lookAnew()
         if (canRetryFailedProjection()) {
             stopProjectionForActivation()
             return
@@ -1569,7 +1578,7 @@ open class DexSetupActivity : Activity() {
     private fun activationNeedsDebugSettings(): Boolean = !DesktopActivationCoordinator.isReady(this) &&
         (!prefs.hasPaired || !PhonePairingService.wirelessDebuggingOn(this) && !WirelessDebugging.mayTurnOn(this))
 
-    private fun activationFacts() = ActivationStepsPolicy.Facts(WirelessDebugging.developerOptions(this), WirelessDebugging.onWifi(this),
+    private fun activationFacts() = ActivationStepsPolicy.Facts(WirelessDebugging.developerOptions(this), onWifi(),
         WirelessDebugging.isOn(this), prefs.hasPaired, switchesItself = WirelessDebugging.mayTurnOn(this))
 
     /** What has to be done in Android before an activation can begin; null while the present one still works. */
@@ -2223,7 +2232,7 @@ open class DexSetupActivity : Activity() {
 
 
     private fun renderConnectionControl() {
-        val wireless = !WirelessCarLife.preferUsb(this)
+        val wireless = !usbPreferred()
         val state = DesktopConnectionButtonPolicy.state(
             stopped = stopped, detached = !wireless && Actions.isUsbDetachedIdle(),
             serviceAlive = BridgeService.alive, desktopRunning = DexState.running,

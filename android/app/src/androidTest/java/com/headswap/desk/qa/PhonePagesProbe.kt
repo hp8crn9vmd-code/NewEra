@@ -144,8 +144,11 @@ internal object PhonePagesProbe {
                         // The innermost lines of NewEra: what the page waits for. The probe's own beat is not work of the page.
                         val own = stack.filter { ("headswap" in it.className || "newera" in it.className) && "PhonePagesProbe" !in it.className }
                             .take(3).joinToString("<") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
-                        busy.merge(own.ifEmpty { "Android ${stack.last { !it.className.startsWith("java.lang.reflect") && !it.className.startsWith("com.android.internal.os") &&
-                            it.className != "android.app.ActivityThread" }.let { "${it.className.substringAfterLast('.')}.${it.methodName}" }}" }, 1, Int::plus)
+                        // Without a line of NewEra: what Android does there, from the message inwards.
+                        val from = stack.indexOfLast { it.methodName == "dispatchMessage" }
+                        val within = (if (from > 0) stack.take(from) else stack.toList()).filterNot { it.methodName.startsWith("access$") }
+                        busy.merge(own.ifEmpty { "Android:" + (within.takeLast(5).reversed() + within.take(1))
+                            .joinToString(">") { "${it.className.substringAfterLast('.')}.${it.methodName}" } }, 1, Int::plus)
                     }
                     Thread.sleep(4)
                 }
