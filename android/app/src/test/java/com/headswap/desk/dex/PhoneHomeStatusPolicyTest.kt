@@ -66,6 +66,14 @@ class PhoneHomeStatusPolicyTest {
         assertEquals("Activation needed", view(Action.ACTIVATE).heading)
     }
 
+    @Test fun aMissingWifiIsSaidWithItsReason() {
+        val shown = view(Action.CONNECT_WIFI)
+        assertEquals(Kind.SETUP, shown.kind)
+        assertTrue(shown.heading, "Wi-Fi" in shown.heading)
+        assertTrue(shown.detail, "without internet" in shown.detail)
+        assertEquals(Kind.WORKING, view(Action.CANCEL_ACTIVATION).kind)
+    }
+
     @Test fun onlyARecentFailureOfTheActivationIsStillNews() {
         assertTrue(PhoneHomeStatusPolicy.recent(1_000, 1_000))
         assertTrue(PhoneHomeStatusPolicy.recent(1_000, 600_999))

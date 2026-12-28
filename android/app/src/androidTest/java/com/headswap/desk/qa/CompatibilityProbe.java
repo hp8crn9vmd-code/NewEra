@@ -57,6 +57,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("drivedeck-fullscreen".equals(probe)) { DriveDeckRuntimeProbe.run(this, true); return; }
         if ("drivedeck".equals(probe)) { DriveDeckRuntimeProbe.run(this); return; }
         if ("components".equals(probe)) { ComponentProbe.run(this); return; }
+        if ("phone-pages".equals(probe)) { PhonePagesProbe.run(this); return; }
         if ("settings".equals(probe)) { DesktopSettingsProbe.run(this); return; }
         if ("first-run".equals(probe)) { FirstRunProbe.run(this); return; }
         if ("wireless-pairing".equals(probe)) { WirelessPairingProbe.run(this, probeOptions); return; }

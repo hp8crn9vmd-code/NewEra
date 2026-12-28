@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import com.headswap.desk.R
 import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.reserve.PhoneAds
+import com.headswap.desk.reserve.ReserveOfferPolicy
 import com.headswap.desk.reserve.ReservePolicy
 import com.newera.launcher.ui.Sheet
 
@@ -41,7 +42,7 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
             DriveReserve.owed(activity).let { if (it > 0) "${ReservePolicy.text(it)} in advance come off your next videos." else "Recharge it on the home page." })
         val allowed = PhoneAds.allowed(activity)
         if (shown != allowed) { shown = allowed; ads.control.isChecked = allowed }
-        card.footer(if (allowed) "Last answer of the ad service\n${PhoneAds.answers().joinToString("\n")}" else "")
+        card.footer(if (allowed) ReserveOfferPolicy.state(PhoneAds.video) else "")
         return text
     }
 }

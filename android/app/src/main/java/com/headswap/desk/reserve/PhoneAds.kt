@@ -41,13 +41,6 @@ internal object PhoneAds {
     /** The service answered: a banner may be asked for. */
     var ready = false
         private set
-    /** What the service said last, for the settings page. Null while there is nothing to report. */
-    var trouble: String? = null
-        private set
-    /** The same for the banner. A video that comes says nothing about it. */
-    var bannerTrouble: String? = null
-        private set
-    private var bannerState = "not asked yet"
     private var ad: LevelPlayRewardedAd? = null
     private var since = 0L
     private var attempt = 0
@@ -60,8 +53,6 @@ internal object PhoneAds {
         attempt++
         ad = null
         video = Video.IDLE
-        bannerTrouble = null
-        bannerState = "not asked yet"
     }
 
     /** Called again and again while the home page is in front. [wanted]: there is room for another video. */
@@ -96,7 +87,6 @@ internal object PhoneAds {
                 override fun onInitSuccess(configuration: LevelPlayConfiguration) = onMain {
                     AppLog.i("ads: started", ui = false)
                     ready = true
-                    trouble = null
                     if (mine == attempt) video = Video.IDLE
                 }
                 override fun onInitFailed(error: LevelPlayInitError) = onMain { if (mine == attempt) failed(app, "start", error.errorCode, error.errorMessage) }
@@ -112,7 +102,7 @@ internal object PhoneAds {
             item.setListener(object : LevelPlayRewardedAdListener {
                 private var paid = false
                 override fun onAdLoaded(adInfo: LevelPlayAdInfo) = onMain {
-                    if (mine == attempt && ad === item) { video = Video.READY; trouble = null; AppLog.i("ads: video ready", ui = false) }
+                    if (mine == attempt && ad === item) { video = Video.READY; AppLog.i("ads: video ready", ui = false) }
                 }
                 override fun onAdLoadFailed(error: LevelPlayAdError) = onMain { if (mine == attempt) failed(app, "video", error.getErrorCode(), error.getErrorMessage()) }
                 override fun onAdDisplayed(adInfo: LevelPlayAdInfo) = Unit
@@ -158,23 +148,16 @@ internal object PhoneAds {
         attempt++
         since = SystemClock.elapsedRealtime()
         video = ReserveOfferPolicy.missing(code, online(c))
-        trouble = answer(stage, code, message)
+        note(stage, code, message)
     }
 
-    fun bannerFailed(code: Int?, message: String) { bannerTrouble = answer("banner", code, message) }
-    fun bannerAsked() { bannerState = "asked, no answer yet" }
-    fun bannerReady() { bannerTrouble = null; bannerState = "came"; AppLog.i("ads: banner ready", ui = false) }
+    fun bannerFailed(code: Int?, message: String) = note("banner", code, message)
+    fun bannerAsked() = AppLog.i("ads: banner asked for", ui = false)
+    fun bannerReady() = AppLog.i("ads: banner ready", ui = false)
 
-    /** What is known of both now. It always says something: a missing line would leave open whether a banner was asked for. */
-    fun answers() = listOf(
-        trouble ?: when (video) { Video.IDLE -> "video · not asked yet"; Video.READY -> "video · came"; else -> "video · asked, no answer yet" },
-        bannerTrouble ?: "banner · $bannerState")
-
-    private fun answer(stage: String, code: Int?, message: String): String {
-        val text = listOfNotNull(stage, code?.toString(), ReserveOfferPolicy.clean(message).ifEmpty { null }).joinToString(" · ")
-        AppLog.i("ads: $text", ui = false)
-        return text
-    }
+    /** The codes of the ad service stand in the log. On the page they would only look like a fault of NewEra. */
+    private fun note(stage: String, code: Int?, message: String) = AppLog.i("ads: " +
+        listOfNotNull(stage, code?.toString(), ReserveOfferPolicy.clean(message).ifEmpty { null }).joinToString(" · "), ui = false)
 
     private fun online(c: Context): Boolean {
         val cm = c.getSystemService(ConnectivityManager::class.java)

@@ -29,7 +29,7 @@ internal object Reactivation {
             disarm(context)
             return
         }
-        if (!WirelessDebugging.onWifi(context)) { arm(context); return }
+        if (!WirelessDebugging.onWifi(context) && IndependentRecoveryAccess.recoveryEndpoint(context) == null) { arm(context); return }
         disarm(context)
         AppLog.i("PHONE reactivation begins (${occasion(context)})", false)
         try { PhonePairingService.startUnattended(context) }

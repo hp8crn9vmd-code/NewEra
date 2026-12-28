@@ -119,8 +119,9 @@ internal object ActivationStepsPolicy {
 
     fun done(step: Step, facts: Facts): Boolean = when (step) {
         Step.DEVELOPER_OPTIONS -> facts.developerOptions || facts.debugging
-        Step.WIFI -> facts.wifi || facts.debugging
-        Step.WIRELESS_DEBUGGING -> facts.debugging || facts.switchesItself && facts.wifi
+        // The switch may stay on after the phone has left its network, and then nothing answers behind it.
+        Step.WIFI -> facts.wifi
+        Step.WIRELESS_DEBUGGING -> facts.wifi && (facts.debugging || facts.switchesItself)
         Step.CODE -> facts.paired
     }
 
@@ -135,7 +136,7 @@ internal object ActivationStepsPolicy {
 
     fun detail(step: Step, state: State, facts: Facts): String = when (step) {
         Step.DEVELOPER_OPTIONS -> if (state == State.DONE) "On" else "Android hides them. NewEra opens the right page"
-        Step.WIFI -> if (state == State.DONE) "Connected" else "Connect the phone to a Wi-Fi network"
+        Step.WIFI -> if (state == State.DONE) "Connected" else "Any network will do, also one without internet"
         Step.WIRELESS_DEBUGGING -> when {
             facts.debugging -> "On"
             state == State.DONE -> "NewEra turns it on"
@@ -143,6 +144,9 @@ internal object ActivationStepsPolicy {
         }
         Step.CODE -> if (state == State.DONE) "Entered. It is not needed again" else "6 digits from Android, typed once"
     }
+
+    /** Mobile data is on and everything looks connected, so the reason is said and not only the step. */
+    const val WHY_WIFI = "Android activates NewEra over Wi-Fi only. Any network will do, also one without internet."
 
     /** Nothing is left to do by hand, so the button on the home page can activate without another page. */
     fun oneTap(facts: Facts): Boolean = next(facts) == null

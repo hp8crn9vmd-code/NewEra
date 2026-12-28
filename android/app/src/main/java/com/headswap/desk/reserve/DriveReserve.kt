@@ -41,10 +41,24 @@ internal object DriveReserve {
 
     /** The date of the network cannot be changed on the phone. Without it the date of the phone has to do. */
     private fun now(c: Context): Moment {
-        val network = runCatching { SystemClock.currentNetworkTimeClock().millis() }.getOrNull()
+        val elapsed = SystemClock.elapsedRealtime()
+        val network = networkAhead()
         return Moment(Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1),
-            SystemClock.elapsedRealtime(), network ?: System.currentTimeMillis(), network != null)
+            elapsed, network?.let { elapsed + it } ?: System.currentTimeMillis(), network != null)
     }
+
+    /** How far the network's date is ahead of the time since the start. Both go at the same pace, and the page asks several times a second. */
+    @Synchronized private fun networkAhead(): Long? {
+        val elapsed = SystemClock.elapsedRealtime()
+        if (askedNetworkAt < 0 || elapsed - askedNetworkAt >= NETWORK_AGAIN_MS) {
+            askedNetworkAt = elapsed
+            networkAhead = runCatching { SystemClock.currentNetworkTimeClock().millis() - SystemClock.elapsedRealtime() }.getOrNull()
+        }
+        return networkAhead
+    }
+    private const val NETWORK_AGAIN_MS = 5_000L
+    private var askedNetworkAt = -1L
+    private var networkAhead: Long? = null
 
     private fun account(c: Context, now: Moment): Account? {
         val p = prefs(c)

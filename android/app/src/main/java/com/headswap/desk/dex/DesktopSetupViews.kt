@@ -56,7 +56,12 @@ internal class NewEraButton(context: Context) : Button(context) {
  * above it and its explanation below it. A row says one thing and shows its present value. No cards inside cards,
  * and one filled button per card. The cards are panes of glass before a dark ground.
  */
-internal class DesktopSetupViews(private val context: Context) {
+internal class DesktopSetupViews(private val context: Context, private val whyDimmed: () -> String = { "" }) {
+    private fun sayWhyDimmed() {
+        val why = whyDimmed()
+        if (why.isNotEmpty()) android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun glass() = Glass(context.resources.displayMetrics.density)
     private val primary = NewEraPalette.textPrimary
     private val secondary = NewEraPalette.textSecondary
@@ -497,7 +502,16 @@ internal class DesktopSetupViews(private val context: Context) {
     }
 
     private fun rowShell(parent: LinearLayout, label: String, summary: String, leading: View?): Triple<LinearLayout, TextView, TextView> {
-        val row = LinearLayout(context).apply {
+        val row = object : LinearLayout(context) {
+            // A dimmed row takes no tap, so a tap on it says why instead of nothing.
+            override fun onInterceptTouchEvent(event: android.view.MotionEvent) = !isEnabled || super.onInterceptTouchEvent(event)
+            @android.annotation.SuppressLint("ClickableViewAccessibility") // The reason also stands below the card.
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (isEnabled) return super.onTouchEvent(event)
+                if (event.actionMasked == android.view.MotionEvent.ACTION_UP) sayWhyDimmed()
+                return true
+            }
+        }.apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(64)
             setPaddingRelative(dp(16), dp(10), dp(16), dp(10))

@@ -44,8 +44,9 @@ internal class UpdatesPage(private val activity: Activity, private val ui: Deskt
         changed()
     }
 
-    /** [locked]: the car is connected, and an installation would end NewEra. */
-    fun render(locked: Boolean) {
+    /** [lock]: an installation ends NewEra, and with it a connection or an activation. */
+    fun render(lock: AccessLockPolicy.Lock) {
+        val locked = lock != AccessLockPolicy.Lock.NONE
         val release = Updater.available(activity)
         val step = Updater.step
         val installed = "Version ${BuildConfig.VERSION_NAME}"
@@ -58,7 +59,7 @@ internal class UpdatesPage(private val activity: Activity, private val ui: Deskt
             error != null -> status.show(R.drawable.ic_alert, DesktopSetupViews.Tone.WARNING, "That didn't work", error.get(activity))
             release != null -> status.show(R.drawable.ic_download, DesktopSetupViews.Tone.PROGRESS,
                 "Version ${release.version} is " + if (Updater.ready == release.version) "downloaded" else "available",
-                if (locked) "Disconnect from the car to install it." else "You have version ${BuildConfig.VERSION_NAME}.")
+                if (locked) lock.beforeAnUpdate else "You have version ${BuildConfig.VERSION_NAME}.")
             prefs.answeredAt > 0 -> status.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "NewEra is up to date",
                 "$installed. Checked ${UpdateLogic.ago(prefs.answeredAt, System.currentTimeMillis())}.")
             else -> status.show(R.drawable.ic_refresh, DesktopSetupViews.Tone.NEUTRAL, installed, "Not checked for updates yet.")

@@ -31,11 +31,20 @@ internal object ReserveOfferPolicy {
         }
     }
 
+    /** The same for the settings, where nothing can be tapped. */
+    fun state(video: Video): String = when (video) {
+        Video.IDLE -> "The home page looks for the next video."
+        Video.LOADING -> "Looking for a video…"
+        Video.READY -> "A video is ready on the home page."
+        Video.NONE -> "The ad service has no video right now. The home page looks again by itself."
+        Video.OFFLINE -> "The phone is offline. A video needs the internet."
+    }
+
     /** Codes of the LevelPlay SDK that speak of the connection and not of the ads. */
     fun missing(code: Int?, online: Boolean) = if (!online || code == NO_INTERNET) Video.OFFLINE else Video.NONE
     private const val NO_INTERNET = 520
 
-    /** An answer of the ad service for the log and the settings page: no addresses, no identifiers. */
+    /** An answer of the ad service for the log: no addresses, no identifiers. */
     fun clean(text: String): String = text.replace(Regex("https?://\\S+"), "…").replace(Regex("[0-9A-Za-z-]*\\d[0-9A-Za-z-]{7,}"), "…")
         .replace(Regex("\\s+"), " ").trim().take(120)
 }

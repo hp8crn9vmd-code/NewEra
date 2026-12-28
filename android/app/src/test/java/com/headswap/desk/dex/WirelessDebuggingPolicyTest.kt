@@ -50,8 +50,16 @@ class WirelessDebuggingPolicyTest {
         assertEquals(listOf(State.DONE, State.NOW, State.LATER, State.DONE), Step.entries.map(states::get))
     }
 
-    @Test fun runningDebuggingProvesWhatItNeeds() {
-        assertEquals(Step.CODE, ActivationStepsPolicy.next(Facts(developerOptions = false, wifi = false, debugging = true, paired = false)))
+    @Test fun runningDebuggingProvesItsDeveloperOptions() {
+        assertEquals(Step.CODE, ActivationStepsPolicy.next(Facts(developerOptions = false, wifi = true, debugging = true, paired = false)))
+    }
+
+    /** Android 17 leaves the switch on when the phone leaves its network. Nothing answers behind it. */
+    @Test fun theSwitchDoesNotReplaceWifi() {
+        val away = Facts(developerOptions = true, wifi = false, debugging = true, paired = true, switchesItself = true)
+        assertEquals(Step.WIFI, ActivationStepsPolicy.blocker(away))
+        assertFalse(ActivationStepsPolicy.oneTap(away))
+        assertTrue("without internet" in ActivationStepsPolicy.WHY_WIFI)
     }
 
     @Test fun withThePermissionOneTapIsEnough() {

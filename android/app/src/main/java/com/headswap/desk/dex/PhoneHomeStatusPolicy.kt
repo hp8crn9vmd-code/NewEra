@@ -30,9 +30,10 @@ internal object PhoneHomeStatusPolicy {
         action == Action.ADD_TIME -> View(Kind.TIME, "The Drive Reserve is empty", "Recharge it above to connect.")
         failed && !stopped -> of(Kind.PROBLEM, message) ?: View(Kind.PROBLEM, "Couldn't connect", "Tap Connect to try again.")
         action == Action.CANCEL -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Connecting…", "")
-        action == Action.ACTIVATING -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Activating…", "")
+        action == Action.ACTIVATING || action == Action.CANCEL_ACTIVATION -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Activating…", "")
         action == Action.FINISH_SETUP -> of(Kind.SETUP, message) ?: View(Kind.SETUP,
             if (missing.size == 1) "One step left" else "Finish setting up", steps(missing))
+        action == Action.CONNECT_WIFI -> View(Kind.SETUP, "Activation needs Wi-Fi", "${ActivationStepsPolicy.WHY_WIFI} Then it lasts without Wi-Fi until the phone restarts or NewEra is updated.")
         action == Action.ACTIVATE -> of(Kind.SETUP, message) ?: View(Kind.SETUP, "Activation needed",
             "Android ends it when the phone restarts or NewEra is updated. It takes a moment.")
         else -> of(Kind.NOTE, message) ?: View(Kind.READY, "Ready to connect", howToConnect(mode, automatic))

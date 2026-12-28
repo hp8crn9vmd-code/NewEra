@@ -188,7 +188,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var wizardComputerAction: Button
     private lateinit var shizukuGrantButton: Button
     private lateinit var shizukuManagerButton: Button
-    private val ui by lazy { DesktopSetupViews(this) }
+    private val ui by lazy { DesktopSetupViews(this) { accessLock().why } }
     private lateinit var autoConnectRow: DesktopSetupViews.Toggle
     private var autoConnectReverting = false
 
@@ -323,7 +323,7 @@ open class DexSetupActivity : Activity() {
                 showIdle()
             }
             if (pinFor == PinFor.WIRELESS && CarLifeState.running) closePin() // CarLife was faster
-            if (!WirelessCarLife.preferUsb(this@DexSetupActivity)) {
+            if (!usbPreferred()) {
                 continuePendingConnection()
                 // Nothing tells yet what the car speaks: wait for CarLife and look for CarLink at the same time.
                 nearby.run(BridgeService.alive && !CarLifeState.running && !stopped && !pinDeclined &&
@@ -585,6 +585,7 @@ open class DexSetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        lookAnew()
         selectedPanel = DesktopComponents.selected(this)
         RestrictedSettings.returned(this)
         refreshGrants()
@@ -705,8 +706,7 @@ open class DexSetupActivity : Activity() {
         keepCard = ui.card(phoneActivationSection)
         keepChoice = ui.toggle(keepCard.rows, "Stay activated", WirelessDebugging.mayTurnOn(this)) { on -> if (!applyingAccessChoice) keepActivated(on) }
         cancelPhoneActivationButton = ui.button(phoneActivationSection, "Cancel activation", DesktopSetupViews.Emphasis.QUIET) {
-            PhonePairingService.snapshot.attempt?.let { PhonePairingService.cancel(this, it) }
-            renderAccessControls()
+            cancelPhoneActivation()
         }
         computerActivationSection = ui.group(activation)
         computerActivationInstructions = ui.text(ui.section(computerActivationSection, "How it works"), "", 14f).apply { setTextIsSelectable(true) }
@@ -822,6 +822,8 @@ open class DexSetupActivity : Activity() {
                 // With nothing left to do by hand, one tap is enough.
                 PhoneHomeActionPolicy.Action.ACTIVATE -> if (prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
                     ActivationStepsPolicy.oneTap(activationFacts())) beginPhoneActivation() else openActivationSetup()
+                PhoneHomeActionPolicy.Action.CONNECT_WIFI -> beginPhoneActivation()
+                PhoneHomeActionPolicy.Action.CANCEL_ACTIVATION -> cancelPhoneActivation()
                 PhoneHomeActionPolicy.Action.ACTIVATING -> Unit
             }
         }
@@ -1152,10 +1154,17 @@ open class DexSetupActivity : Activity() {
         }
     }
 
-    private fun hasNotificationAccess(): Boolean = runCatching {
-        getSystemService(android.app.NotificationManager::class.java).isNotificationListenerAccessGranted(
-            android.content.ComponentName(this, com.headswap.desk.cluster.ClusterNavigationListener::class.java))
-    }.getOrDefault(false)
+    private val notificationAccess = Glance(3_000) {
+        runCatching {
+            getSystemService(android.app.NotificationManager::class.java).isNotificationListenerAccessGranted(
+                android.content.ComponentName(this, com.headswap.desk.cluster.ClusterNavigationListener::class.java))
+        }.getOrDefault(false)
+    }
+    private fun hasNotificationAccess(): Boolean = notificationAccess()
+    private val onWifi = Glance(1_000) { WirelessDebugging.onWifi(this) }
+    private val usbPreferred = Glance(300) { WirelessCarLife.preferUsb(this) }
+    /** The person was elsewhere, or has just tapped: what counts now is how it is, not how it was. */
+    private fun lookAnew() { notificationAccess.forget(); onWifi.forget(); usbPreferred.forget() }
 
     private fun renderSettingsOverview() {
         if (!::settingsNavigator.isInitialized || settingsPage.visibility != View.VISIBLE) return
@@ -1498,7 +1507,14 @@ open class DexSetupActivity : Activity() {
         openActivationSetup()
     }
 
+    private fun cancelPhoneActivation() {
+        PhonePairingService.snapshot.attempt?.let { PhonePairingService.cancel(this, it) }
+        if (PhonePairingService.active) showState("Activation on the phone", PhonePairingService.snapshot.message, busy = true)
+        renderAccessControls()
+    }
+
     private fun beginPhoneActivation() {
+        lookAnew()
         if (canRetryFailedProjection()) {
             stopProjectionForActivation()
             return
@@ -1562,7 +1578,7 @@ open class DexSetupActivity : Activity() {
     private fun activationNeedsDebugSettings(): Boolean = !DesktopActivationCoordinator.isReady(this) &&
         (!prefs.hasPaired || !PhonePairingService.wirelessDebuggingOn(this) && !WirelessDebugging.mayTurnOn(this))
 
-    private fun activationFacts() = ActivationStepsPolicy.Facts(WirelessDebugging.developerOptions(this), WirelessDebugging.onWifi(this),
+    private fun activationFacts() = ActivationStepsPolicy.Facts(WirelessDebugging.developerOptions(this), onWifi(),
         WirelessDebugging.isOn(this), prefs.hasPaired, switchesItself = WirelessDebugging.mayTurnOn(this))
 
     /** What has to be done in Android before an activation can begin; null while the present one still works. */
@@ -1853,8 +1869,14 @@ open class DexSetupActivity : Activity() {
         catch (_: Exception) { showState("Couldn't open Shizuku", "Open the Shizuku app on the phone and start the service.") }
     }
 
-    private fun accessChoiceLocked(): Boolean = endingComputerAccess || activationStopPending || PhonePairingService.active || phoneLaunchCommitted || screenBusy || armed || monitorBridge || workerBusy.get() ||
-        BridgeService.alive || DexState.running || restartAt != 0L || permissionAction != null || shizukuPermissionToken != null
+    private fun accessChoiceLocked(): Boolean = accessLock() != AccessLockPolicy.Lock.NONE
+
+    /** Waiting for a cable ([armed] alone) holds nothing: what is chosen meanwhile counts for the connection that comes. */
+    private fun accessLock(): AccessLockPolicy.Lock = AccessLockPolicy.lock(
+        activating = activationStopPending || PhonePairingService.active || phoneLaunchCommitted || restoringDebugMode,
+        connected = BridgeService.alive || DexState.running,
+        busy = endingComputerAccess || screenBusy || monitorBridge || workerBusy.get() || restartAt != 0L,
+        asking = permissionAction != null || shizukuPermissionToken != null)
 
     private fun independentRecoveryApplicable(): Boolean = Build.VERSION.SDK_INT >= 37 && prefs.useDelegated &&
         prefs.desktopMode != DesktopModePolicy.SAMSUNG_DEX
@@ -1970,7 +1992,7 @@ open class DexSetupActivity : Activity() {
 
     /** Said once per page, where a choice waits for the connection to end. */
     private fun lockedNote(enabled: Boolean): String =
-        if (!enabled && (BridgeService.alive || DexState.running)) "Disconnect to change what is dimmed." else ""
+        if (enabled) "" else accessLock().why
 
     private fun openRequiredSetup() {
         val missing = setupMissing()
@@ -2028,7 +2050,8 @@ open class DexSetupActivity : Activity() {
         if (wizardStep || !visible) return
         val key = Reactivation.occasion(this)
         val start = AutoReactivationPolicy.shouldStart(automatic = prefs.keepActivated || prefs.autoConnectUsb,
-            reachable = WirelessDebugging.isOn(this) || WirelessDebugging.mayTurnOn(this) && WirelessDebugging.onWifi(this),
+            reachable = AutoReactivationPolicy.reachable(IndependentRecoveryAccess.recoveryEndpoint(this) != null, WirelessDebugging.onWifi(this),
+                WirelessDebugging.isOn(this), WirelessDebugging.mayTurnOn(this)),
             useWifiActivation = prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI,
             pairedBefore = prefs.hasPaired, setupCompleted = prefs.initialSetupCompleted,
             accessReady = DesktopAccess.isReady(this), activationRunning = PhonePairingService.active || phoneLaunchCommitted,
@@ -2049,7 +2072,7 @@ open class DexSetupActivity : Activity() {
         if (!settingsShown) return
         val available = com.headswap.desk.update.Updater.available(this)
         settingsNavigator.summary("updates", if (available != null) "Version ${available.version} is available" else "Version ${BuildConfig.VERSION_NAME}")
-        updatesPage.render(locked = accessChoiceLocked())
+        updatesPage.render(accessLock())
         reservePage?.let { settingsNavigator.summary("reserve", it.render()) }
         helpPage.render { HealthCheckPolicy.check(healthFacts()) }
     }
@@ -2192,7 +2215,7 @@ open class DexSetupActivity : Activity() {
         try { keepChoice.control.isChecked = WirelessDebugging.mayTurnOn(this) } finally { applyingAccessChoice = false }
         keepChoice.summary("After a restart NewEra turns on Wireless debugging and activates itself, as soon as there is Wi-Fi")
         keepChoice.setEnabled(idle && !accessChoiceLocked())
-        cancelPhoneActivationButton.visibility = if (PhonePairingService.active && attempt.phase != PhonePairingService.Phase.DISPATCHED) View.VISIBLE else View.GONE
+        cancelPhoneActivationButton.visibility = if (PhonePairingService.cancellable) View.VISIBLE else View.GONE
         phoneActivationHint.updateText(when {
             // The page heading already shows the live activation message; never repeat it here.
             PhonePairingService.active -> ""
@@ -2209,7 +2232,7 @@ open class DexSetupActivity : Activity() {
 
 
     private fun renderConnectionControl() {
-        val wireless = !WirelessCarLife.preferUsb(this)
+        val wireless = !usbPreferred()
         val state = DesktopConnectionButtonPolicy.state(
             stopped = stopped, detached = !wireless && Actions.isUsbDetachedIdle(),
             serviceAlive = BridgeService.alive, desktopRunning = DexState.running,
@@ -2222,19 +2245,22 @@ open class DexSetupActivity : Activity() {
         )
         connectionButtonState = state
         val activationBusy = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
-        homeAction = PhoneHomeActionPolicy.action(state, activationBusy,
-            DesktopAccess.activationSetupComplete(this), setupRemaining, DriveReserve.allowed(this) || reservePanel == null)
+        val activationReady = DesktopAccess.activationSetupComplete(this)
+        homeAction = PhoneHomeActionPolicy.action(state, activationBusy, activationReady, setupRemaining,
+            DriveReserve.allowed(this) || reservePanel == null, cancellable = PhonePairingService.cancellable,
+            wifiMissing = !activationReady && !activationBusy && prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
+                activationBlocker() == ActivationStepsPolicy.Step.WIFI)
         connectButton.updateText(homeAction.label)
         val buttonVisibility = if (homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) View.GONE else View.VISIBLE
         if (connectButton.visibility != buttonVisibility) connectButton.visibility = buttonVisibility
         val fill = when (homeAction) {
             PhoneHomeActionPolicy.Action.DISCONNECT -> NewEraPalette.dangerFill
-            PhoneHomeActionPolicy.Action.CANCEL -> NewEraPalette.surfaceRaised
+            PhoneHomeActionPolicy.Action.CANCEL, PhoneHomeActionPolicy.Action.CANCEL_ACTIVATION -> NewEraPalette.surfaceRaised
             else -> NewEraPalette.accent
         }
         if (connectFill != fill) {
             connectFill = fill
-            val quiet = homeAction == PhoneHomeActionPolicy.Action.CANCEL
+            val quiet = fill == NewEraPalette.surfaceRaised
             with(ui) { connectButton.setEmphasis(if (quiet) DesktopSetupViews.Emphasis.SECONDARY else DesktopSetupViews.Emphasis.PRIMARY, fill) }
         }
         val failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED
@@ -2254,12 +2280,14 @@ open class DexSetupActivity : Activity() {
             PhoneHomeStatusPolicy.Kind.SETUP -> homeStatus.leadsTo("Activation") { openPage("activation") }
             PhoneHomeStatusPolicy.Kind.PROBLEM, PhoneHomeStatusPolicy.Kind.NOTE, PhoneHomeStatusPolicy.Kind.READY ->
                 homeStatus.leadsTo("Connection") { openPage("connection") }
-            PhoneHomeStatusPolicy.Kind.TIME, PhoneHomeStatusPolicy.Kind.CONNECTED, PhoneHomeStatusPolicy.Kind.WORKING -> homeStatus.leadsTo("", null)
+            // While it waits for the person, the page with the steps and the place for the code is one tap away.
+            PhoneHomeStatusPolicy.Kind.WORKING -> if (activationBusy) homeStatus.leadsTo("Activation") { openPage("activation") } else homeStatus.leadsTo("", null)
+            PhoneHomeStatusPolicy.Kind.TIME, PhoneHomeStatusPolicy.Kind.CONNECTED -> homeStatus.leadsTo("", null)
         }
         val logVisibility = if (shown.offersLog) View.VISIBLE else View.GONE
         if (statusLogButton.visibility != logVisibility) statusLogButton.visibility = logVisibility
-        connectButton.isEnabled = homeAction.enabled && !phoneLaunchCommitted && !PhonePairingService.active &&
-            (homeAction.stopsSession || !accessChoiceLocked())
+        connectButton.isEnabled = homeAction == PhoneHomeActionPolicy.Action.CANCEL_ACTIVATION ||
+            homeAction.enabled && !phoneLaunchCommitted && !PhonePairingService.active && (homeAction.stopsSession || !accessChoiceLocked())
         connectButton.contentDescription = connectButton.text
         connectButton.tooltipText = null
     }

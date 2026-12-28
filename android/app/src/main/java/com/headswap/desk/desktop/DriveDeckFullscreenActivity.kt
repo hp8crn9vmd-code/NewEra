@@ -122,7 +122,7 @@ class DriveDeckFullscreenActivity : Activity() {
         home.visibility = if (homeEnabled) View.VISIBLE else View.GONE
         back.layoutParams = buttonPosition(aboveHome = homeEnabled)
         message.visibility = View.VISIBLE
-        val label = entry.loadLabel(packageManager).toString()
+        val label = com.newera.launcher.apps.EnglishLabels(this).of(entry)
         pane.open(DesktopAppCatalog.Entry(component.packageName, component.className, label))
     }
 

@@ -61,7 +61,7 @@ object CarPairing {
         Sheet.Builder(activity)
             .setTitle(com.headswap.desk.R.string.wl_car_pick)
             .setItems(bonded.map { it.first }.toTypedArray()) { _, i -> associate(activity, bonded[i].second, bonded[i].first) }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
