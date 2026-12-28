@@ -9,7 +9,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest"><strong>Download APK</strong></a> ·
+  <a href="https://hp8crn9vmd-code.github.io/NewEra/en.html"><strong>Website &amp; setup</strong></a> ·
+  <a href="https://hp8crn9vmd-code.github.io/NewEra/" lang="ar" dir="rtl">الموقع ودليل التفعيل</a> ·
+  <a href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest">Download APK</a> ·
   <a href="INSTALL.md">Installation guide</a> ·
   <a href="#compatibility">Compatibility</a> ·
   <a href="#build-from-source">Build from source</a>
