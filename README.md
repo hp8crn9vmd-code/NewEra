@@ -23,6 +23,12 @@
 
 NewEra runs your phone’s apps on a separate display for a **Baidu CarLife** or **ICCOA CarLink** head unit. Use the car’s touchscreen to control apps while your phone keeps its own home screen.
 
+<p align="center">
+  <a href="docs/screenshots/08-hu-sidebar.png"><img src="docs/screenshots/08-hu-sidebar.png" width="960" alt="Android Desktop projecting an app grid and a pinned app dock over CarLife"></a>
+  <br>
+  <sub>Android Desktop frame captured from a CarLife stream on a software head-unit receiver. Earlier build.</sub>
+</p>
+
 ## Get started
 
 1. **Download and install.** Open the [latest release](https://github.com/hp8crn9vmd-code/NewEra/releases/latest) and download the signed NewEra APK under **Assets**. The release also provides `SHA256SUMS.txt`.
@@ -31,6 +37,12 @@ NewEra runs your phone’s apps on a separate display for a **Baidu CarLife** or
 4. **Connect to the car.** Open CarLife or CarLink on the head unit, plug in a USB data cable, and approve USB access on the phone when prompted. Tap **Connect**. For CarLink, enter the PIN shown on the head unit when prompted.
 
 Use **Settings → Connection** to configure wireless projection or enable **Connect automatically**. After a phone restart or an app update, reactivate desktop access or use **Stay activated** with a saved Wi-Fi pairing. For setup and troubleshooting, see the [installation guide](INSTALL.md).
+
+| Choose a car screen | Activate desktop access |
+| --- | --- |
+| <a href="docs/screenshots/newera-phone-setup.webp"><img src="docs/screenshots/newera-phone-setup.webp" width="250" alt="NewEra setup screen with Android Desktop and NewEra Launcher choices"></a> | <a href="docs/screenshots/newera-phone-activation.webp"><img src="docs/screenshots/newera-phone-activation.webp" width="250" alt="NewEra activation screen showing Wi-Fi setup progress"></a> |
+
+<sub>NewEra app captured during the Android 15 activation test. [Screenshot gallery and sources](docs/screenshots/README.md).</sub>
 
 ## Compatibility
 
@@ -51,12 +63,6 @@ You can try projection without a car with the [NewEra head-unit emulator](emulat
 | **NewEra Launcher** | Up to six home cards and a bottom bar for open apps and navigation. [Launcher guide](docs/NEWERA_LAUNCHER.md) |
 | **Desktop Panel v1** | A separate car interface installed as a compatible APK. [Panel SDK](sdk/desktop-panel-v1/README.md) |
 | **Samsung DeX** | The Samsung DeX desktop on the head unit. |
-
-| Android Desktop | NewEra Launcher |
-| --- | --- |
-| [![Android Desktop app grid and side dock](docs/ui/android-desktop.png)](docs/ui/android-desktop.png) | [![NewEra Launcher home screen with app cards](docs/ui/launcher-home.png)](docs/ui/launcher-home.png) |
-
-[More phone and head-unit screenshots](docs/screenshots/README.md)
 
 ## Features
 
