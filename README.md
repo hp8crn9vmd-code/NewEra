@@ -25,11 +25,11 @@
 
 NewEra runs your phone’s apps on a separate display for a **Baidu CarLife** or **ICCOA CarLink** head unit. Use the car’s touchscreen to control apps while your phone keeps its own home screen.
 
-<p align="center">
-  <a href="docs/screenshots/08-hu-sidebar.png"><img src="docs/screenshots/08-hu-sidebar.png" width="960" alt="Android Desktop projecting an app grid and a pinned app dock over CarLife"></a>
-  <br>
-  <sub>Android Desktop frame captured from a CarLife stream on a software head-unit receiver. Earlier build.</sub>
-</p>
+| Android Desktop | NewEra Launcher |
+| --- | --- |
+| [![Android Desktop app grid and side dock](docs/screenshots/newera-desktop.png)](docs/screenshots/newera-desktop.png) | [![NewEra Launcher home cards and bottom dock](docs/screenshots/newera-launcher.png)](docs/screenshots/newera-launcher.png) |
+
+<sub>Both screens were captured from the running NewEra app on an Android 15 emulator. [Screenshot sources](docs/screenshots/README.md#projected-car-screens).</sub>
 
 ## Install, activate, and connect
 
