@@ -21,8 +21,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 115
-        versionName = "0.0.59"
+        versionCode = 116
+        versionName = "0.0.60"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         // Devices with Android 13 or later: ARM, and x86_64 for tablets with it and the emulator of Android Studio.
@@ -127,6 +127,14 @@ val verifyCarLinkPro = tasks.register<VerifyDigest>("verifyCarLinkPro") {
     sha256.set("9412f7fad7b0c2835ec4abcfcc0aa3261a6e8243e81638481dcf24e61555450d")
 }
 tasks.named("preBuild") { dependsOn(verifyCarLinkPro) }
+
+// The CarLink tests drive a whole connection against the head unit of the emulator, which is plain Java.
+val headUnitForTests = tasks.register<Sync>("headUnitForTests") {
+    from("../../emulator/app/src/main/java") { include("com/newera/emulator/iccoa/**") }
+    into(layout.buildDirectory.dir("generated/headUnitForTests"))
+}
+android.sourceSets.getByName("test").java.srcDir(headUnitForTests.get().destinationDir)
+tasks.named("preBuild") { dependsOn(headUnitForTests) }
 
 dependencies {
     implementation(project(":desktop-panel-sdk"))

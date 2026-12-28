@@ -420,12 +420,12 @@ class CarLifeSession(
     override fun close(reason: String) = close(reason, transportLost = false)
 
     /** How the connection went, for the check of the help page. Set when it closes. */
-    @Volatile var record: com.headswap.desk.diag.ConnectionRecord? = null
+    @Volatile override var connectionRecord: com.headswap.desk.diag.ConnectionRecord? = null
         private set
 
     private fun close(reason: String, transportLost: Boolean) {
         if (!closed.compareAndSet(false, true)) return
-        record = com.headswap.desk.diag.ConnectionRecord(System.currentTimeMillis(), ((SystemClock.elapsedRealtime() - t0) / 1000).toInt(),
+        connectionRecord = com.headswap.desk.diag.ConnectionRecord(System.currentTimeMillis(), ((SystemClock.elapsedRealtime() - t0) / 1000).toInt(),
             heard = transport.rxBytes > 0, picture = desktopVideoDelivery.hasPicture() || vFrames >= PICTURE_FRAMES, lost = transportLost, paused = paused,
             refused = refused, air = air)
         // A USB fd or wireless channel can fail before a lifecycle event arrives. Notify before

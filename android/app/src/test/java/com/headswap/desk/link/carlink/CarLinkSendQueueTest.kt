@@ -14,7 +14,7 @@ class CarLinkSendQueueTest {
 
     private fun send(durationMs: Long = 1): CarLinkPacket = checkNotNull(queue.take()).also {
         now += durationMs
-        queue.written(it, durationMs * 1_000_000)
+        queue.written(it, durationMs * 1_000_000, if (it.video) it.bytes.size else 0)
     }
 
     @Test fun orderIsKeptAndTimestampsStrictlyIncreasePerMedium() {
@@ -60,7 +60,7 @@ class CarLinkSendQueueTest {
         assertTrue(queue.offerAudio(ByteArray(4), 400))
         assertEquals(2, queue.dropQueuedAudio())
         assertEquals(2L, queue.audioDropped)
-        queue.written(writing, 1_000_000L)
+        queue.written(writing, 1_000_000L, 0)
         assertTrue(queue.offerAudio(ByteArray(CarLinkSendQueue.MAX_AUDIO_BYTES), 250))
         assertTrue(send().video)
         assertEquals(401L, send().ptsUs)
@@ -71,12 +71,13 @@ class CarLinkSendQueueTest {
         val packet = checkNotNull(queue.take())
         now += 700
         assertEquals(700L, queue.backlogMs())
-        queue.written(packet, 700_000_000)
+        assertEquals(700L, queue.videoStats().backlogMs)
+        queue.written(packet, 700_000_000, packet.bytes.size)
         assertEquals(0L, queue.backlogMs())
     }
 
     @Test fun closeReleasesAWaitingWriterAndRefusesEverything() {
-        var result: CarLinkPacket? = CarLinkPacket(true, ByteArray(0), 0, false)
+        var result: CarLinkPacket? = CarLinkPacket(true, ByteArray(0), 0, false, now)
         val writer = thread { result = queue.take() }
         queue.close()
         writer.join(5_000)
@@ -84,5 +85,40 @@ class CarLinkSendQueueTest {
         assertNull(result)
         assertFalse(queue.offerVideo(ByteArray(1), 0, key = true))
         assertFalse(queue.offerAudio(ByteArray(4), 0))
+    }
+
+    @Test fun theAudioLimitIncludesTheBlockedWrite() {
+        val capacity = CarLinkSendQueue.MAX_AUDIO_BYTES
+        assertTrue(queue.offerAudio(ByteArray(capacity - 4), 0))
+        val writing = checkNotNull(queue.take())
+        assertTrue(queue.offerAudio(ByteArray(4), 1))
+        assertFalse(queue.offerAudio(ByteArray(8), 2))
+        assertEquals(1L, queue.audioDropped)
+        queue.written(writing, 1_000_000L, 0)
+        assertEquals(1L, send().ptsUs)
+        assertTrue(queue.offerAudio(ByteArray(capacity), 3))
+    }
+
+    @Test fun aStallExpiresOldAudioWithoutDroppingVideoOrRecentAudio() {
+        assertTrue(queue.offerVideo(ByteArray(4), 0, key = true))
+        val writing = checkNotNull(queue.take())
+        assertTrue(queue.offerAudio(ByteArray(4), 1))
+        now += CarLinkSendQueue.MAX_AUDIO_AGE_MS
+        assertTrue(queue.offerVideo(ByteArray(4), 2, key = false))
+        assertTrue(queue.offerAudio(ByteArray(4), 3))
+        queue.written(writing, 1_000_000L, writing.bytes.size)
+        assertTrue(send().video)
+        assertEquals(3L, send().ptsUs)
+        assertEquals(1L, queue.audioDropped)
+    }
+
+    @Test fun rejectedVideoDoesNotCountAsThroughput() {
+        repeat(2) {
+            assertTrue(queue.offerVideo(ByteArray(1024), it.toLong(), key = true))
+            val packet = checkNotNull(queue.take())
+            now += 1_000
+            queue.written(packet, 1_000_000_000, 0)
+        }
+        assertEquals(0.0, queue.videoStats().drainBytesPerSec, 0.0)
     }
 }
