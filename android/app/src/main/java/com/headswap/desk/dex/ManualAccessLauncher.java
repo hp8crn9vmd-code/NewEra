@@ -66,7 +66,7 @@ public final class ManualAccessLauncher {
                  FileLock lock = channel.tryLock()) {
                 check(lock != null, "Another manual activation is still in progress. Wait for it to finish.");
                 int uid = packageUid();
-                String appUid = run(8000, bridge(ShellBridgePolicy.readArguments(uid, ShellBridgePolicy.UID))).trim();
+                String appUid = read(8000, uid, ShellBridgePolicy.UID).trim();
                 check(appUid.equals(Integer.toString(uid)), "NewEra didn't confirm its identity. Update NewEra and repeat the command.");
                 boolean newActivation = activate(uid, options, phoneRequestToken);
                 if (newActivation && openApp) {
@@ -157,7 +157,7 @@ public final class ManualAccessLauncher {
                     ensureIndependentDisplay(uid, status);
                     return true;
                 }
-                Thread.sleep(500);
+                Thread.sleep(200);
             }
             throw new IOException("No recent access confirmation after the launch process ended.");
         } finally {
@@ -206,7 +206,8 @@ public final class ManualAccessLauncher {
             if (!approved) return false;
             // SharedPreferences restores the backup first if its last write was interrupted.
             // The provider applies SharedPreferences' backup rule and returns <map/> when absent.
-            byte[] prefs = readCommand(5000, HudActivationPreference.MAX_BYTES, true,
+            byte[] prefs = ShellFiles.read(uid, ShellBridgePolicy.HUD_PREFERENCES, HudActivationPreference.MAX_BYTES);
+            if (prefs == null) prefs = readCommand(5000, HudActivationPreference.MAX_BYTES, true,
                 bridge(ShellBridgePolicy.readArguments(uid, ShellBridgePolicy.HUD_PREFERENCES)));
             return HudActivationPreference.enabled(prefs);
         } catch (Exception unavailable) { return false; }
@@ -214,7 +215,7 @@ public final class ManualAccessLauncher {
 
     private static DisplayHelperRendezvous liveRecovery(int uid) {
         try {
-            String raw = run(5000, bridge(ShellBridgePolicy.readArguments(uid, DisplayHelperRendezvous.RUN_AS_PATH)));
+            String raw = read(5000, uid, DisplayHelperRendezvous.RUN_AS_PATH);
             DisplayHelperRendezvous record = DisplayHelperRendezvous.parse(raw);
             if (record == null || record.uid != uid || record.elapsed > SystemClock.elapsedRealtime()) return null;
             int boot = Integer.parseInt(run(3000, "settings", "get", "global", "boot_count").trim());
@@ -277,7 +278,7 @@ public final class ManualAccessLauncher {
 
     private static JSONObject heartbeat(int uid, Long after) {
         try {
-            String raw = run(5000, bridge(ShellBridgePolicy.readArguments(uid, STATUS)));
+            String raw = read(5000, uid, STATUS);
             if (raw.length() > 4096) return null;
             JSONObject status = new JSONObject(raw);
             if (number(status.opt("protocol")) != 1) return null;
@@ -318,6 +319,11 @@ public final class ManualAccessLauncher {
     /** The code is often typed in the open shade, and NewEra would come back unseen behind it. */
     static void closeShade() {
         try { run(5000, "cmd", "statusbar", "collapse"); } catch (Exception ignored) { }
+    }
+
+    private static String read(long timeoutMs, int uid, String path) throws Exception {
+        byte[] answer = ShellFiles.read(uid, path, COMMAND_LIMIT);
+        return answer != null ? new String(answer, StandardCharsets.UTF_8) : run(timeoutMs, bridge(ShellBridgePolicy.readArguments(uid, path)));
     }
 
     private static String run(long timeoutMs, String... command) throws Exception {

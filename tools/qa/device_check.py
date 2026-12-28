@@ -22,7 +22,7 @@ RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
 PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "display-isolation", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
-          "activation-flow", "settings", "ads-start", "unity-ads"]
+          "activation-flow", "settings", "phone-pages", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.
 ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
 PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
@@ -329,7 +329,7 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -437,7 +437,7 @@ def probes(args, out):
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice") else 100)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages") else 100)
         results[name] = passed and results.get(name, True)
         log = shell("logcat -d -t 3000", check=False)
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
@@ -609,6 +609,7 @@ def activation(args, out):
     shell("input keyevent KEYCODE_ENTER")
     # Reading the screen would take away what NewEra needs for a moment, so its own words tell when it is done.
     took = until(lambda: re.search(r"ACTIVATION (ready|failed)|phase=FAILED", shell("logcat -d -s NewEra:*", check=False)), 100)
+    print(f"    from the code to an activated NewEra: {took} s")
     if took is not None:
         time.sleep(4)
         took = until(lambda: any("Allow everything?" == node[0] for node in screen.nodes()), 20)

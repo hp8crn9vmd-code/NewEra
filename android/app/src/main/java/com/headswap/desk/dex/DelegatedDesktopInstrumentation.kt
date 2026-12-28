@@ -20,6 +20,17 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+/**
+ * How often the running activation says that it lives. The one who started it lets go and then waits for a sign that is
+ * younger: with a sign only every 5 seconds each activation would take up to 5 seconds longer for nothing.
+ */
+internal object ActivationHeartbeatPolicy {
+    const val STEADY_MS = 5_000L
+    const val TURNS_A_MINUTE = (60_000L / STEADY_MS).toInt()
+    private const val BEGINNING_MS = 15_000L
+    fun everyMs(sinceReady: Long): Long = if (sinceReady < BEGINNING_MS) 500L else STEADY_MS
+}
+
 /** PC-started, main-process lifetime for a narrowly scoped, temporary UID delegation. */
 @Keep
 class DelegatedDesktopInstrumentation : Instrumentation() {
@@ -202,12 +213,15 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             runCatching { sendStatus(0, Bundle().apply { putString("headswap_access", "ready") }) }
             var unattended = PhoneActivationStatus.quiet(context)
             var turn = 0
+            val began = SystemClock.elapsedRealtime()
             // USB detach and producer/service shutdown must never count this latch down.
-            while (!stop.await(5, TimeUnit.SECONDS)) {
+            var pause = ActivationHeartbeatPolicy.everyMs(0)
+            while (!stop.await(pause, TimeUnit.MILLISECONDS)) {
+                pause = ActivationHeartbeatPolicy.everyMs(SystemClock.elapsedRealtime() - began)
                 check(DelegatedDesktopAccess.hasPermissions(context)) { "Desktop permissions were revoked" }
                 activationToken?.let(ShellPanelClient::reconnect)
                 runCatching {
-                    if (turn++ % 12 == 0 && DriveReserve.recordDue(context)) // Once a minute.
+                    if (pause == ActivationHeartbeatPolicy.STEADY_MS && turn++ % ActivationHeartbeatPolicy.TURNS_A_MINUTE == 0 && DriveReserve.recordDue(context)) // Once a minute.
                         lending(listOf(WirelessDebugging.PERMISSION)) { DriveReserve.writeRecord(context) }
                 }.onFailure { AppLog.i("drive time: the activation could not keep it, ${it.javaClass.simpleName}", false) }
                 DelegatedInputGateway.refreshImeRoutes()

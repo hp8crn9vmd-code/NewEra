@@ -45,16 +45,8 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             val localNetwork = mine && permission == "android.permission.ACCESS_LOCAL_NETWORK"
             val parent = if (localNetwork) needed else more
             val granted = pm.checkPermission(permission, pkg) == PackageManager.PERMISSION_GRANTED
-            val label = labels[permission] ?: declared.loadLabel(pm).toString()
-            row(parent, label, granted, when {
-                localNetwork -> "Finds the phone and the head unit on the local network"
-                permission == Manifest.permission.BLUETOOTH_CONNECT || permission == Manifest.permission.BLUETOOTH_SCAN ||
-                    permission == Manifest.permission.NEARBY_WIFI_DEVICES ||
-                    permission == Manifest.permission.ACCESS_COARSE_LOCATION || permission == Manifest.permission.ACCESS_FINE_LOCATION ->
-                    "Connects to a wireless head unit"
-                permission == Manifest.permission.RECORD_AUDIO -> "Voice search on the car screen"
-                else -> "Managed in Android"
-            }, required = localNetwork) {
+            val (label, reason) = PermissionWords.of(permission)
+            row(parent, label, granted, reason, required = localNetwork) {
                 if (granted || !mine) settings(details(pkg))
                 else ask(permission)
             }
@@ -126,17 +118,24 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             try { activity.startActivity(PhonePairingService.notificationSettings(activity, PairingNotificationBlock.APP)) }
             catch (_: RuntimeException) { PermissionAnswer.openSettings(activity) }
         }
-        private val labels = mapOf(
-            Manifest.permission.ACCESS_COARSE_LOCATION to "Approximate location",
-            Manifest.permission.ACCESS_FINE_LOCATION to "Precise location",
-            Manifest.permission.READ_CONTACTS to "Contacts",
-            Manifest.permission.READ_PHONE_STATE to "Phone state",
-            Manifest.permission.BLUETOOTH_CONNECT to "Bluetooth",
-            Manifest.permission.BLUETOOTH_SCAN to "Bluetooth search",
-            Manifest.permission.NEARBY_WIFI_DEVICES to "Nearby Wi-Fi devices",
-            Manifest.permission.RECORD_AUDIO to "Microphone",
-            Manifest.permission.POST_NOTIFICATIONS to "Show notifications",
-            "android.permission.ACCESS_LOCAL_NETWORK" to "Local network",
-        )
     }
+}
+
+/** Android names its permissions in the language of the phone. NewEra is English, and it says what it needs each one for. */
+internal object PermissionWords {
+    private val words = mapOf(
+        "android.permission.ACCESS_LOCAL_NETWORK" to ("Local network" to "Finds the phone and the head unit on the local network"),
+        Manifest.permission.BLUETOOTH_CONNECT to ("Bluetooth" to "Connects to a wireless head unit"),
+        Manifest.permission.BLUETOOTH_SCAN to ("Bluetooth search" to "Finds a wireless head unit nearby"),
+        Manifest.permission.NEARBY_WIFI_DEVICES to ("Nearby Wi-Fi devices" to "Connects to a wireless head unit"),
+        Manifest.permission.RECORD_AUDIO to ("Microphone" to "Voice search on the car screen"),
+        Manifest.permission.READ_PHONE_STATE to ("Phone state" to "Shows a call on the car screen"),
+        Manifest.permission.CALL_PHONE to ("Place calls" to "Calls a number from the car screen"),
+        Manifest.permission.ANSWER_PHONE_CALLS to ("Answer calls" to "Answers and ends calls from the car screen"),
+        Manifest.permission.POST_NOTIFICATIONS to ("Notifications" to "Shows the activation and takes the code"),
+    )
+    fun known(permission: String) = permission in words
+    /** One that a library brings along gets its plain English name, never the words of the phone's language. */
+    fun of(permission: String): Pair<String, String> = words[permission] ?: (permission.substringAfterLast('.').lowercase(java.util.Locale.ROOT)
+        .replace('_', ' ').replaceFirstChar(Char::uppercaseChar) to "Managed in Android")
 }

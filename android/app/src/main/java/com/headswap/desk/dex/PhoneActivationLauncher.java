@@ -30,7 +30,7 @@ public final class PhoneActivationLauncher {
             uid = Integer.parseInt(args[0]); token = args[1];
             if (uid < 10000 || uid % 100000 < 10000 || !PhoneActivationPolicy.validToken(token))
                 throw new IllegalArgumentException();
-            if (!command(null, shell(ShellBridgePolicy.readArguments(uid, ShellBridgePolicy.UID))).trim().equals(Integer.toString(uid)))
+            if (!read(uid, ShellBridgePolicy.UID).trim().equals(Integer.toString(uid)))
                 throw new IllegalStateException("Application UID mismatch");
             JSONObject request = request(uid, token);
             long started = request.getLong("startedElapsedMs");
@@ -76,7 +76,7 @@ public final class PhoneActivationLauncher {
     }
 
     private static JSONObject request(int uid, String token) throws Exception {
-        JSONObject request = new JSONObject(command(null, shell(ShellBridgePolicy.readArguments(uid, PhoneActivationPolicy.REQUEST))));
+        JSONObject request = new JSONObject(read(uid, PhoneActivationPolicy.REQUEST));
         if (!PhoneActivationPolicy.sameBuild(request.optInt("versionCode"), com.headswap.desk.BuildConfig.VERSION_CODE)
                 || request.getInt("protocol") != PhoneActivationPolicy.PROTOCOL || request.getInt("uid") != uid
                 || !token.equals(request.getString("token"))) throw new IllegalStateException("Request changed");
@@ -90,13 +90,18 @@ public final class PhoneActivationLauncher {
             .toString().getBytes(StandardCharsets.UTF_8);
         String status = PhoneActivationPolicy.statusPath(token);
         // The app's provider writes a temporary file and renames it, readable only by the app.
-        command(data, shell(ShellBridgePolicy.writeArguments(uid, status)));
+        if (!ShellFiles.write(uid, status, data)) command(data, shell(ShellBridgePolicy.writeArguments(uid, status)));
         try { request(uid, token); }
         catch (Exception replaced) {
             // A late old result has a different path and cannot hide a successor's READY.
             // Remove only this launcher's own result if the app has already moved on.
-            command(null, shell(ShellBridgePolicy.deleteArguments(uid, status)));
+            if (!ShellFiles.delete(uid, status)) command(null, shell(ShellBridgePolicy.deleteArguments(uid, status)));
         }
+    }
+
+    private static String read(int uid, String path) throws Exception {
+        byte[] answer = ShellFiles.read(uid, path, 8192);
+        return answer != null ? new String(answer, StandardCharsets.UTF_8) : command(null, shell(ShellBridgePolicy.readArguments(uid, path)));
     }
 
     private static String[] shell(List<String> arguments) { return arguments.toArray(new String[0]); }

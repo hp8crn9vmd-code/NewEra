@@ -52,4 +52,14 @@ class InitialSetupStatusPolicyTest {
         assertTrue(after())
         repeat(6) { assertFalse("condition $it", after(it)) }
     }
+
+    @Test fun nothingStartsByItselfWithoutAWayToDebugging() {
+        fun reachable(local: Boolean = false, wifi: Boolean = false, on: Boolean = false, may: Boolean = false) =
+            AutoReactivationPolicy.reachable(local, wifi, on, may)
+        assertFalse("the switch may stay on without Wi-Fi", reachable(on = true, may = true))
+        assertFalse(reachable(wifi = true))
+        assertTrue(reachable(wifi = true, on = true))
+        assertTrue(reachable(wifi = true, may = true))
+        assertTrue("the port that NewEra keeps", reachable(local = true))
+    }
 }

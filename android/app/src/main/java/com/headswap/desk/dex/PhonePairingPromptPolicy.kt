@@ -74,6 +74,15 @@ internal object PhonePairingPromptPolicy {
     fun savedRetryGraceMs(sincePairingMs: Long): Long =
         if (sincePairingMs in 0 until FRESH_PAIRING_MS) 45_000L else 8_000L
 
+    /** A saved pairing that stays silent this long is not worth waiting for alone: the way to a new code is then said plainly. */
+    const val SAVED_SILENT_MS = 25_000L
+    /** NewEra keeps its settings closed while it waits, so waiting for nothing has an end. */
+    const val SAVED_GIVES_UP_MS = 10 * 60_000L
+    const val NO_WIFI_GIVES_UP_MS = 2 * 60_000L
+
+    /** Phones that announce no port are searched for one, and not only once: it may open later. */
+    fun scanAgainMs(scans: Int): Long = when (scans) { 0 -> 1_500L; 1 -> 5_000L; 2 -> 10_000L; else -> 30_000L }
+
     /** The code may take the driver half an hour. After the first minute the phone looks for it less often. */
     fun lookAgainMs(waitedMs: Long): Long = if (waitedMs < 60_000L) 100L else 500L
 
@@ -83,18 +92,28 @@ internal object PhonePairingPromptPolicy {
         DexAccessReason.CONNECTION_CLOSED, DexAccessReason.TLS_HANDSHAKE, DexAccessReason.TLS_PROTOCOL)
 }
 
-/** Retry a saved key only for a new endpoint or an observed radio/debugging state change. */
+/**
+ * When a saved key is tried again: at once at a new endpoint or after a change of the radio or of debugging, and after a
+ * growing pause where it did not answer. Android's daemon restarts on the port it had, so one silence proves nothing.
+ */
 internal class SavedAdbRetryGate {
     private var environment: Pair<Boolean?, Int>? = null
-    private val tried = mutableSetOf<DexEndpoint>()
-    fun markTried(endpoints: List<DexEndpoint>, state: Pair<Boolean?, Int>) {
+    private class Try(val at: Long, val times: Int)
+    private val tried = mutableMapOf<DexEndpoint, Try>()
+    @Synchronized fun markTried(endpoints: List<DexEndpoint>, state: Pair<Boolean?, Int>, now: Long) {
         observe(state)
-        tried.addAll(endpoints.filter { it.port in 1..65535 })
+        for (endpoint in endpoints) if (endpoint.port in 1..65535) tried[endpoint] = Try(now, (tried[endpoint]?.times ?: 0) + 1)
     }
-    fun fresh(endpoint: DexEndpoint?, state: Pair<Boolean?, Int>): Boolean {
+    /** Says yes once: the caller tries it now. */
+    @Synchronized fun fresh(endpoint: DexEndpoint?, state: Pair<Boolean?, Int>, now: Long): Boolean {
         observe(state)
-        return endpoint != null && endpoint.port in 1..65535 && tried.add(endpoint)
+        if (endpoint == null || endpoint.port !in 1..65535) return false
+        val before = tried[endpoint]
+        if (before != null && now - before.at < pauseMs(before.times)) return false
+        if (before == null) tried[endpoint] = Try(now, 0)
+        return true
     }
+    private fun pauseMs(times: Int): Long = (5_000L shl (times - 1).coerceIn(0, 4)).coerceAtMost(60_000L)
     private fun observe(state: Pair<Boolean?, Int>) {
         if (state != environment) { environment = state; tried.clear() }
     }

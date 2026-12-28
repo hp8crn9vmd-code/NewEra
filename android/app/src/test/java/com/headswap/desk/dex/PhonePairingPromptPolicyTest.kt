@@ -112,26 +112,46 @@ class PhonePairingPromptPolicyTest {
         assertEquals(current, second.token())
     }
 
-    @Test fun closedSavedPortDoesNotRetryUntilFreshEndpointOrWirelessStateChange() {
+    @Test fun aSilentPortIsLeftAloneForAWhileAndANewOneIsTriedAtOnce() {
         val gate = SavedAdbRetryGate()
         val closed = DexEndpoint("127.0.0.1", 30101)
         val enabled = true to 1
-        gate.markTried(listOf(closed), enabled)
-        repeat(20) { assertFalse(gate.fresh(closed, enabled)) }
-        assertTrue(gate.fresh(DexEndpoint("127.0.0.1", 30102), enabled))
-        assertFalse(gate.fresh(DexEndpoint("127.0.0.1", 30102), enabled))
-        gate.markTried(emptyList(), true to 0)
-        assertTrue(gate.fresh(closed, enabled)) // A newly enabled listener may reuse the same port.
-        assertFalse(gate.fresh(closed, enabled))
+        gate.markTried(listOf(closed), enabled, 1_000)
+        repeat(20) { assertFalse(gate.fresh(closed, enabled, 1_000L + it)) }
+        assertTrue(gate.fresh(DexEndpoint("127.0.0.1", 30102), enabled, 1_100))
+        assertFalse(gate.fresh(DexEndpoint("127.0.0.1", 30102), enabled, 1_200))
+        gate.markTried(emptyList(), true to 0, 1_300)
+        assertTrue(gate.fresh(closed, enabled, 1_400)) // A newly enabled listener may reuse the same port.
+        assertFalse(gate.fresh(closed, enabled, 1_500))
+    }
+
+    /** Android's daemon restarts on the port it had: one silence must not end every later try. */
+    @Test fun aSilentPortIsTriedAgainAfterAGrowingPause() {
+        val gate = SavedAdbRetryGate()
+        val port = DexEndpoint("127.0.0.1", 30101)
+        var now = 0L
+        val pauses = List(7) {
+            gate.markTried(listOf(port), true to 1, now)
+            val from = now
+            while (!gate.fresh(port, true to 1, now)) now += 500
+            now - from
+        }
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 60_000L, 60_000L), pauses)
+    }
+
+    @Test fun phonesThatAnnounceNothingAreSearchedAgain() {
+        assertEquals(listOf(1_500L, 5_000L, 10_000L, 30_000L, 30_000L), (0..4).map(PhonePairingPromptPolicy::scanAgainMs))
+        assertTrue("a fresh pairing is not called silent before its own time", PhonePairingPromptPolicy.SAVED_SILENT_MS < PhonePairingPromptPolicy.savedRetryGraceMs(0))
+        assertTrue(PhonePairingPromptPolicy.SAVED_SILENT_MS > PhonePairingPromptPolicy.savedRetryGraceMs(Long.MAX_VALUE))
     }
 
     @Test fun MissingDiscoveryNeverCreatesAnEndpointOrConsumesTheOptionalCode() {
         val retry = SavedAdbRetryGate()
         val gate = PhonePairingAttemptGate("fixture")
         val prompt = gate.open()
-        repeat(10) { assertFalse(retry.fresh(null, true to 1)) }
+        repeat(10) { assertFalse(retry.fresh(null, true to 1, 0)) }
         assertEquals(prompt, gate.token())
-        assertFalse(retry.fresh(DexEndpoint("127.0.0.1", 0), true to 1))
+        assertFalse(retry.fresh(DexEndpoint("127.0.0.1", 0), true to 1, 0))
     }
 
     @Test fun freshPairingWaitsLongerBeforeAskingForAnotherCode() {
