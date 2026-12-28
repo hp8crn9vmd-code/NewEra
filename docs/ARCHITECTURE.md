@@ -53,6 +53,11 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - The Wi-Fi of the phone is kept awake only while a car is connected over it (`WifiAwake`).
 - A timer runs only while it has work (`WhilePending`), and timers with the same period share one wake-up.
 - A cause is named on the help page only when several connections show it (`ConnectionDiagnosis`). A single break says nothing.
+- An activation says what it waits for, has an end for each wait, and its Cancel works until NewEra restarts for it (`PhonePairingService.cancellable`). Without Wi-Fi it says so at once: the switch of Wireless debugging may stay on without any.
+- A dimmed row says why (`AccessLockPolicy`). Waiting for a cable dims nothing.
+- The shell reads and writes the files of an activation in its own process (`ShellFiles`). Android's `content` command is only the way out where that fails: it starts a runtime for every file.
+- Android's own names of permissions and apps are in the language of the phone. The pages of NewEra are English, so they use `PermissionWords` and `EnglishLabels`.
+- Codes of the ad service belong in the log, not on a page.
 - Passwords, network names, keys and the list of apps never reach the log.
 - The name of a car is only shown after the person chose it, and only with the head unit it was chosen for.
 - The person's choice comes before the settings known for the head unit, and those before what the head unit asks for.
@@ -70,6 +75,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | Sound before or after the picture | `ReceiverAudioCalibration`, `VideoHold`, the lines `DESKTOP AV` and `the pictures wait` in the log |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
+| The activation waits, or takes long | The lines `PHONE activation` and `PHONE loopback` in the log, `PhonePairingService`, `ManualAccessLauncher` |
 | A cause on the help page | `ConnectionDiagnosis`; the records are in the preferences `connection_log` |
 | The car stays on the radio, or leaves it | `DesktopSilenceGate`, the lines `MEDIA INIT` and `MEDIA PAUSE` in the log |
 | Which settings the person had | the line `SETTINGS changed` at the start of the connection |

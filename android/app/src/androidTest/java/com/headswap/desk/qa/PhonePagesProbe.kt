@@ -47,8 +47,13 @@ internal object PhonePagesProbe {
             prefs.autoConnectUsb = false
             prefs.hasPaired = true
 
-            shell(ui, "cmd locale set-app-locales ${context.packageName} --user 0 --locales ar")
-            await("the language of the phone", 10_000) { arabic.containsMatchIn(systemName(context)) }
+            await("the language of the phone", 30_000) {
+                arabic.containsMatchIn(systemName(context)) || run {
+                    shell(ui, "cmd locale set-app-locales ${context.packageName} --user 0 --locales ar")
+                    SystemClock.sleep(1_000)
+                    false
+                }
+            }
             page = open(test)
             var root = checkNotNull(page).window.decorView
             onUi(test) { root.row("Settings").performClick() }
@@ -130,6 +135,22 @@ internal object PhonePagesProbe {
         val pid = android.os.Process.myPid()
         fun spent() = File("/proc/self/task/$pid/schedstat").readText().trim().split(' ')[0].toLong() / 1_000_000
         val waits = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        val busy = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        val stacks = Thread {
+            try {
+                while (true) {
+                    val stack = Looper.getMainLooper().thread.stackTrace
+                    if (stack.isNotEmpty() && stack.none { it.methodName == "nativePollOnce" }) {
+                        // The innermost lines of NewEra: what the page waits for. The probe's own beat is not work of the page.
+                        val own = stack.filter { ("headswap" in it.className || "newera" in it.className) && "PhonePagesProbe" !in it.className }
+                            .take(3).joinToString("<") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+                        busy.merge(own.ifEmpty { "Android ${stack.last { !it.className.startsWith("java.lang.reflect") && !it.className.startsWith("com.android.internal.os") &&
+                            it.className != "android.app.ActivityThread" }.let { "${it.className.substringAfterLast('.')}.${it.methodName}" }}" }, 1, Int::plus)
+                    }
+                    Thread.sleep(4)
+                }
+            } catch (_: InterruptedException) { }
+        }
         val probe = Thread {
             try {
                 while (true) {
@@ -141,12 +162,13 @@ internal object PhonePagesProbe {
         }
         val from = SystemClock.elapsedRealtime()
         val before = spent()
-        probe.start()
+        probe.start(); stacks.start()
         during()
-        probe.interrupt(); probe.join()
+        probe.interrupt(); stacks.interrupt(); probe.join(); stacks.join()
         val cpu = spent() - before
         val sorted = synchronized(waits) { waits.sorted() }
-        return "cpuMs=$cpu of ${SystemClock.elapsedRealtime() - from}, a tap waits p95=${sorted[sorted.size * 95 / 100]} max=${sorted.last()} ms"
+        return "cpuMs=$cpu of ${SystemClock.elapsedRealtime() - from}, a tap waits p95=${sorted[sorted.size * 95 / 100]} max=${sorted.last()} ms; samples: " +
+            busy.entries.sortedByDescending { it.value }.take(14).joinToString(" ") { "${it.value}×${it.key}" }
     }
 
     private fun open(test: Instrumentation): Activity {
