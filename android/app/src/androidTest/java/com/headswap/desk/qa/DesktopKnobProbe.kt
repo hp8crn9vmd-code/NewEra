@@ -105,7 +105,7 @@ internal object DesktopKnobProbe {
                     val greenPixels = AtomicInteger()
                     val childPixels = AtomicInteger()
                     pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image ->
-                        if (screenshot == "desktop") {
+                        if (screenshot != null) {
                             val plane = image.planes[0]
                             val frame = android.graphics.Bitmap.createBitmap(plane.rowStride / plane.pixelStride, height, android.graphics.Bitmap.Config.ARGB_8888)
                             frame.copyPixelsFromBuffer(plane.buffer)
@@ -148,29 +148,49 @@ internal object DesktopKnobProbe {
                                 }
                             }
                             SystemClock.sleep(1600)
-                            var chosen: android.graphics.Bitmap? = null
-                            val until = SystemClock.elapsedRealtime() + 18_000
-                            while (chosen == null && SystemClock.elapsedRealtime() < until) {
-                                var bitmap: android.graphics.Bitmap? = null
-                                if (screenshot == "launcher") {
-                                    onMain(test) {
-                                        val texture = (field(activity, "musicPane") as DesktopAppPane).view
-                                        if (texture.isAvailable) bitmap = texture.bitmap
+                            fun findFrame(fromTexture: Boolean, timeMs: Long): android.graphics.Bitmap? {
+                                val until = SystemClock.elapsedRealtime() + timeMs
+                                while (SystemClock.elapsedRealtime() < until) {
+                                    var bitmap: android.graphics.Bitmap? = null
+                                    if (fromTexture) {
+                                        onMain(test) {
+                                            val texture = (field(activity, "musicPane") as DesktopAppPane).view
+                                            if (texture.isAvailable) bitmap = texture.bitmap
+                                        }
+                                    } else {
+                                        synchronized(frameLock) {
+                                            bitmap = renderedFrame.get()?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                                        }
                                     }
-                                } else {
-                                    synchronized(frameLock) {
-                                        bitmap = renderedFrame.get()?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                                    val candidate = bitmap
+                                    if (candidate != null) {
+                                        val colors = mutableSetOf<Int>()
+                                        for (y in 0 until candidate.height step 13) for (x in 0 until candidate.width step 13) {
+                                            colors.add(candidate.getPixel(x, y))
+                                        }
+                                        if (colors.size > 130) return candidate
+                                        candidate.recycle()
                                     }
+                                    SystemClock.sleep(300)
                                 }
-                                val candidate = bitmap
-                                if (candidate != null) {
-                                    val colors = mutableSetOf<Int>()
-                                    for (y in 0 until candidate.height step 13) for (x in 0 until candidate.width step 13) {
-                                        colors.add(candidate.getPixel(x, y))
-                                    }
-                                    if (colors.size > 130) chosen = candidate else candidate.recycle()
-                                }
-                                if (chosen == null) SystemClock.sleep(300)
+                                return null
+                            }
+                            var chosen = findFrame(screenshot == "launcher", 8_000)
+                            if (screenshot == "launcher") {
+                                if (chosen == null) {
+                                    // The same launcher activity can render its Home page directly on this secondary display.
+                                    // This fallback captures the running app's standalone screen if the embedded texture is blank.
+                                    val options = ActivityOptions.makeBasic().setLaunchDisplayId(parent).toBundle()
+                                    val standalone = Intent(context, com.newera.launcher.LauncherActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                                    context.startActivity(standalone, options)
+                                    SystemClock.sleep(3400)
+                                    service.injectTouchPoints(0, 0, intArrayOf(0), floatArrayOf(635f), floatArrayOf(609f))
+                                    service.injectTouchPoints(1, 0, intArrayOf(0), floatArrayOf(635f), floatArrayOf(609f))
+                                    SystemClock.sleep(500)
+                                    chosen = findFrame(false, 8_000)
+                                    result.putString("launcher_capture", "standalone")
+                                } else result.putString("launcher_capture", "embedded")
                             }
                             val snapshot = checkNotNull(chosen) { "No visible UI for $screenshot" }
                             java.io.File(context.filesDir, "newera-$screenshot.png").outputStream().use {
