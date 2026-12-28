@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Download the latest NewEra APK and follow the step-by-step guide to install, activate, and connect NewEra to your car.">
+  <meta name="theme-color" content="#0b1017">
+  <title>NewEra — Android apps on your car screen</title>
+  <link rel="alternate" hreflang="ar" href="index.html">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="release.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-row">
+      <a class="brand" href="#main"><img src="icon.png" width="34" height="34" alt=""><bdi>NewEra</bdi></a>
+      <nav class="header-links" aria-label="Main navigation">
+        <a href="#about">About</a>
+        <a href="#guide">Setup guide</a>
+        <a href="#help">Help</a>
+        <a class="locale" href="index.html" lang="ar" hreflang="ar">العربية</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="headline">
+      <div class="shell hero-grid">
+        <div>
+          <h1 id="headline">Your Android apps on your car screen</h1>
+          <p class="hero-copy">NewEra projects a dedicated Android desktop onto your head unit. Open maps, music, and other apps from the car’s touchscreen while your phone keeps its own home screen.</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest" data-apk-download>Download latest release</a>
+            <a class="button secondary" href="#guide">Set up NewEra</a>
+          </div>
+          <p class="release-note"><bdi data-release-version hidden></bdi> Signed APK for Android 13 and later.</p>
+        </div>
+        <figure class="hero-shot">
+          <a href="assets/android-desktop.png"><img src="assets/android-desktop.png" width="1280" height="720" alt="Android Desktop app grid and pinned dock projected over CarLife"></a>
+          <figcaption>CarLife frame from an earlier build, captured by a software head-unit receiver.</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="section" id="about" aria-labelledby="about-heading">
+      <div class="shell">
+        <h2 id="about-heading">About NewEra</h2>
+        <p class="section-intro">Choose a desktop and connection method that suit your phone and head unit.</p>
+        <div class="feature-grid">
+          <article class="card"><h3>Two car desktops</h3><p>Android Desktop gives you an app grid and a side dock. NewEra Launcher puts up to six apps on large home cards.</p></article>
+          <article class="card"><h3>USB and wireless projection</h3><p>Baidu CarLife works over USB or Wi‑Fi on compatible head units. ICCOA CarLink is experimental and has been tested on an emulated head unit. <a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/CARLINK.md">CarLink details</a>.</p></article>
+          <article class="card"><h3>Touch and in-car audio</h3><p>Use the touchscreen and listen to media and navigation through the car’s speakers. Instrument cluster and head-up display features depend on head-unit support.</p></article>
+        </div>
+        <ul class="requirements" role="list"><li>Android 13 or later</li><li>CarLife or CarLink head unit</li><li>USB data cable for a wired connection</li></ul>
+      </div>
+    </section>
+    <section class="section" id="guide" aria-labelledby="guide-heading">
+      <div class="shell">
+        <h2 id="guide-heading">Install and activate NewEra</h2>
+        <p class="section-intro">Complete setup while parked. Activating desktop access on the phone is a separate step from connecting to the car.</p>
+        <ol class="guide" role="list">
+          <li class="card step"><div class="step-content"><h3>Download and install</h3><ol><li>Select <a href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest">Download latest release</a>. If the release page opens, expand <strong>Assets</strong> and choose the NewEra <code>.apk</code> file.</li><li>Open the APK on your phone. If Android asks for permission to install from your browser or file manager, allow it and tap <strong>Install</strong>.</li><li>Open NewEra when installation finishes. If you updated an existing installation, NewEra may ask you to reactivate desktop access.</li></ol></div></li>
+          <li class="card step"><div class="step-content"><h3>Choose your car screen</h3><div class="step-grid"><div><ol><li>On <strong>Set up NewEra</strong>, choose <strong>Android Desktop</strong> for an app grid or <strong>NewEra Launcher</strong> for large app cards.</li><li>Tap <strong>Continue</strong> to open <strong>Activation</strong>. You can change the layout later under <strong>Settings → Car screen</strong>.</li></ol></div><figure class="step-image"><a href="assets/newera-phone-setup.webp"><img src="assets/newera-phone-setup.webp" width="1080" height="2400" alt="First-run NewEra setup with Android Desktop and NewEra Launcher choices" loading="lazy"></a><figcaption>Car-screen selection in NewEra on an Android 15 emulator.</figcaption></figure></div></div></li>
+          <li class="card step"><div class="step-content"><h3>Activate desktop access</h3><div class="step-grid"><div><p>Pick one option under <strong>Method</strong>. For CarLink, use computer activation or Shizuku.</p><details open><summary>Wi‑Fi — activate from your phone</summary><ol><li>Connect your phone to Wi‑Fi. Choose <strong>Wi‑Fi</strong>, tap <strong>Activate</strong>, and allow NewEra notifications if prompted.</li><li>If Developer options are hidden, follow NewEra to <strong>About phone</strong>, tap <strong>Build number</strong> seven times, and confirm your screen lock.</li><li>In Developer options, turn on <strong>Wireless debugging</strong> and allow the current network if Android asks.</li><li>Tap the words <strong>Wireless debugging</strong>, then <strong>Pair device with pairing code</strong>. Leave the pairing dialog open and enter its six-digit code in the NewEra notification, or in NewEra using split screen.</li><li>Return to NewEra once activation succeeds. Review the optional permissions shown by the app and choose the ones you need.</li></ol></details><details><summary>Shizuku — activate with the service</summary><ol><li>Choose <strong>Shizuku</strong> in NewEra, open the Shizuku app, and start its service.</li><li>Return to NewEra and allow it to use Shizuku. Tap <strong>Finish setup</strong> once desktop access is active.</li><li>After a phone restart, start Shizuku again if its service has stopped.</li></ol></details><details><summary>From computer — activate over USB</summary><ol><li>Choose <strong>From computer</strong> in NewEra and install <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> on your computer.</li><li>Enable <strong>USB debugging</strong> in Developer options, unlock the phone, connect it to the computer, and approve the trust prompt.</li><li>Run the commands displayed by NewEra in a terminal on your computer. When it prints <code>HEADSWAP_READY</code>, return to NewEra and tap <strong>Finish setup</strong>. <a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/INSTALL.md#activating-from-a-computer-over-usb">Windows, macOS, and Linux commands</a>.</li></ol></details></div><figure class="step-image"><a href="assets/newera-phone-activation.webp"><img src="assets/newera-phone-activation.webp" width="1080" height="2400" alt="Wi-Fi activation checklist in NewEra" loading="lazy"></a><figcaption>NewEra’s activation screen on an Android 15 emulator.</figcaption></figure></div></div></li>
+          <li class="card step"><div class="step-content"><h3>Connect your car</h3><details open><summary>Connect with a USB cable</summary><ol><li>Open <strong>CarLife</strong> or <strong>CarLink</strong> on the head unit, unlock your phone, and connect it with a USB data cable.</li><li>Approve the USB accessory request on the phone if it appears. Tap <strong>Connect</strong> in NewEra.</li><li>For CarLink, enter the PIN shown on the head unit when prompted. When the desktop appears, tap an app on the car screen.</li></ol></details><details><summary>Connect over Wi‑Fi on a compatible head unit</summary><ol><li>Open <strong>Settings → Connection → Connect with</strong>, select <strong>Wi‑Fi</strong>, and open <strong>Wireless head unit</strong>.</li><li>For CarLife, select your car from the paired Bluetooth devices and grant the requested permissions. For CarLink, select the head unit under <strong>Found nearby</strong> and enter its PIN for each wireless connection. Wireless CarLink requires Wi‑Fi Direct support.</li><li>Tap <strong>Connect</strong> once the head unit is configured if the session does not start automatically.</li></ol></details><p class="note">To enable automatic connection, open <strong>Settings → Connection → Connect automatically</strong>. After an app update or phone restart, reopen <strong>Settings → Activation</strong> if desktop access needs restoring. With a saved Wi‑Fi pairing, <strong>Stay activated</strong> can restore access when Wi‑Fi is available.</p></div></li>
+        </ol>
+      </div>
+    </section>
+    <section class="section" id="help" aria-labelledby="help-heading">
+      <div class="shell">
+        <h2 id="help-heading">Help and troubleshooting</h2>
+        <details><summary>What if the desktop does not appear?</summary><p>Confirm that activation is complete and CarLife or CarLink is open on the head unit. Try a different USB data cable and port. Open <strong>Settings → Help</strong> for diagnostics, or use <strong>Send log</strong> when contacting support.</p><p><a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/INSTALL.md">Full installation guide</a> · <a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/HEAD-UNITS.md">Head-unit compatibility notes</a></p></details>
+        <details><summary>What is Drive Reserve?</summary><p>The published app starts with six hours of Drive Reserve, counted from the first trip. A rewarded video on the phone adds six hours up to a 30-hour balance. Ads require consent and appear on the phone while the car is disconnected. <a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADS.md">Drive Reserve and ad privacy</a>.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer-row">
+    <p>NewEra is open-source software under GPL‑3.0.</p>
+    <p><a href="https://github.com/hp8crn9vmd-code/NewEra">Source code</a><a href="https://github.com/hp8crn9vmd-code/NewEra/releases">Release history</a></p>
+  </footer>
+</body>
+</html>

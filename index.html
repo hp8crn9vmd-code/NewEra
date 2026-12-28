@@ -1,41 +1,82 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NewEra: your Android phone's apps on your car's CarLife screen</title>
-<meta name="description" content="NewEra projects a full Android desktop from your phone onto car head units that support Baidu CarLife, over USB or Wi-Fi.">
-<link rel="icon" href="icon.png">
-<style>
-:root{--bg:#0b0f16;--surf:#161d28;--line:#303c4e;--on:#eef3fa;--on2:#a5b3c6;--acc:#409cff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--on);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:760px;margin:0 auto;padding:48px 20px}
-header{display:flex;align-items:center;gap:16px}header img{width:64px;height:64px;border-radius:16px}
-h1{font-size:32px;margin:0}.tag{color:var(--on2);margin:4px 0 0}
-.btn{display:inline-block;margin:28px 0 8px;background:var(--acc);color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:14px}
-section{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin-top:20px}
-h2{font-size:19px;margin:0 0 8px}ul{margin:0;padding-left:20px}li{margin:4px 0}
-footer{color:var(--on2);font-size:14px;margin-top:32px}a{color:var(--acc)}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="نزّل أحدث إصدار من NewEra وتعرّف على طريقة تثبيت التطبيق وتفعيله وربطه بشاشة السيارة خطوة بخطوة.">
+  <meta name="theme-color" content="#0b1017">
+  <title>NewEra — تطبيقات أندرويد على شاشة سيارتك</title>
+  <link rel="alternate" hreflang="en" href="en.html">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="release.js" defer></script>
 </head>
-<body><main>
-<header><img src="icon.png" alt=""><div><h1>NewEra</h1><p class="tag">Your Android phone's apps on your car's Baidu CarLife head unit.</p></div></header>
-<a class="btn" href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest">Download the latest APK</a>
-<section><h2>What it does</h2><ul>
-<li>A real Android desktop on the head unit, with a pinnable app sidebar.</li>
-<li>USB or wireless CarLife on compatible head units.</li>
-<li>Music and navigation prompts through the car's speakers.</li>
-<li>Track info and the next maneuver on compatible clusters and HUDs.</li>
-<li>Per-app DPI correction so maps stay readable on the car screen.</li>
-</ul></section>
-<section><h2>Requirements</h2><ul>
-<li>An Android 13 or newer phone.</li>
-<li>A car head unit with Baidu CarLife.</li>
-</ul><p><a href="https://github.com/hp8crn9vmd-code/NewEra#getting-started">Installation guide</a> · <a href="https://github.com/hp8crn9vmd-code/NewEra">Source code (GPL-3.0)</a></p></section>
-<section><h2>Privacy</h2><p>NewEra shows no ads and contains no advertising or analytics code. It collects no personal data. Versions up to 0.0.40 showed ads on the phone; updating removes them.</p>
-<p>The app uses the internet for two things:</p><ul>
-<li><b>Updates:</b> it asks GitHub for new versions and downloads one when you choose to install it. The request names the installed NewEra version and nothing about you.</li>
-<li><b>Weather in NewEra Launcher:</b> off until you turn it on and name a town. The name and the rounded coordinates of that town go to <a href="https://open-meteo.com/">Open-Meteo</a>. NewEra never reads the location of the phone.</li>
-</ul><p>Like any website, both services see the IP address of the request.</p></section>
-<footer>NewEra is free software under the GPL-3.0 license, based on HeadSwap and HeadSwap Desktop.</footer>
-</main></body></html>
+<body>
+  <a class="skip" href="#main">انتقل إلى المحتوى</a>
+  <header class="site-header">
+    <div class="shell header-row">
+      <a class="brand" href="#main"><img src="icon.png" width="34" height="34" alt=""><bdi>NewEra</bdi></a>
+      <nav class="header-links" aria-label="التنقل الرئيسي">
+        <a href="#about">عن التطبيق</a>
+        <a href="#guide">دليل التفعيل</a>
+        <a href="#help">المساعدة</a>
+        <a class="locale" href="en.html" lang="en" hreflang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="headline">
+      <div class="shell hero-grid">
+        <div>
+          <h1 id="headline">تطبيقات هاتفك على شاشة سيارتك</h1>
+          <p class="hero-copy">يعرض NewEra سطح مكتب أندرويد مستقلًا على شاشة السيارة. افتح الخرائط والموسيقى وتطبيقاتك من شاشة اللمس، بينما يحتفظ هاتفك بشاشته الرئيسية.</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest" data-apk-download>تنزيل أحدث إصدار</a>
+            <a class="button secondary" href="#guide">خطوات التفعيل</a>
+          </div>
+          <p class="release-note"><bdi data-release-version hidden></bdi> ملف APK موقّع لهواتف أندرويد 13 فأحدث.</p>
+        </div>
+        <figure class="hero-shot">
+          <a href="assets/android-desktop.png"><img src="assets/android-desktop.png" width="1280" height="720" alt="سطح مكتب أندرويد أثناء بث CarLife، مع شبكة تطبيقات وشريط جانبي"></a>
+          <figcaption>لقطة بث CarLife من إصدار سابق، التقطها مستقبل برمجي لشاشة السيارة.</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="section" id="about" aria-labelledby="about-heading">
+      <div class="shell">
+        <h2 id="about-heading">عن NewEra</h2>
+        <p class="section-intro">اختر واجهة العرض وطريقة الاتصال بحسب هاتفك وشاشة السيارة.</p>
+        <div class="feature-grid">
+          <article class="card"><h3>واجهتان لشاشة السيارة</h3><p>يعرض <bdi>Android Desktop</bdi> تطبيقاتك في شبكة مع شريط جانبي. ويعرض <bdi>NewEra Launcher</bdi> ما يصل إلى ست بطاقات للتطبيقات المفضلة.</p></article>
+          <article class="card"><h3>اتصال سلكي أو لاسلكي</h3><p>يدعم <bdi>Baidu CarLife</bdi> عبر USB أو Wi‑Fi على الشاشات المتوافقة. دعم <bdi>ICCOA CarLink</bdi> تجريبي، وقد جُرّب على محاكي شاشة السيارة. <a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/CARLINK.md">تفاصيل CarLink</a>.</p></article>
+          <article class="card"><h3>الصوت والتحكم باللمس</h3><p>استمع إلى الموسيقى وإرشادات الملاحة عبر سماعات السيارة، وتحكّم بالتطبيقات من الشاشة. تعتمد مزايا العدادات والشاشة الأمامية على توافق السيارة.</p></article>
+        </div>
+        <ul class="requirements" role="list"><li>هاتف يعمل بأندرويد 13 فأحدث</li><li>شاشة تدعم CarLife أو CarLink</li><li>كابل USB لنقل البيانات عند الاتصال السلكي</li></ul>
+      </div>
+    </section>
+    <section class="section" id="guide" aria-labelledby="guide-heading">
+      <div class="shell">
+        <h2 id="guide-heading">التثبيت والتفعيل خطوة بخطوة</h2>
+        <p class="section-intro">أكمل الإعداد والسيارة متوقفة. تفعيل الوصول على الهاتف خطوة مستقلة عن اختيار طريقة الاتصال بالسيارة.</p>
+        <ol class="guide" role="list">
+          <li class="card step"><div class="step-content"><h3>نزّل التطبيق وثبّته</h3><ol><li>اضغط <a href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest">تنزيل أحدث إصدار</a>. إذا فُتحت صفحة الإصدار، افتح <bdi>Assets</bdi> واختر ملف <bdi>NewEra</bdi> بامتداد <bdi>.apk</bdi>.</li><li>افتح الملف على الهاتف. إذا طلب أندرويد إذن تثبيت التطبيقات من المتصفح أو مدير الملفات، اسمح له بالتثبيت ثم اضغط <strong>تثبيت</strong>.</li><li>افتح <bdi>NewEra</bdi> بعد اكتمال التثبيت. عند تحديث نسخة موجودة، قد يطلب التطبيق تفعيل الوصول مرة أخرى.</li></ol></div></li>
+          <li class="card step"><div class="step-content"><h3>اختر واجهة شاشة السيارة</h3><div class="step-grid"><div><ol><li>في شاشة <bdi>Set up NewEra</bdi>، اختر <bdi>Android Desktop</bdi> لشبكة التطبيقات أو <bdi>NewEra Launcher</bdi> للبطاقات الكبيرة.</li><li>اضغط <bdi>Continue</bdi> للانتقال إلى <bdi>Activation</bdi>. يمكنك تغيير الواجهة لاحقًا من <bdi>Settings → Car screen</bdi>.</li></ol></div><figure class="step-image"><a href="assets/newera-phone-setup.webp"><img src="assets/newera-phone-setup.webp" width="1080" height="2400" alt="شاشة الإعداد الأولى في NewEra وخيارا واجهة السيارة" loading="lazy"></a><figcaption>اختيار الواجهة في تطبيق NewEra على محاكي أندرويد 15.</figcaption></figure></div></div></li>
+          <li class="card step"><div class="step-content"><h3>فعّل الوصول إلى سطح المكتب</h3><div class="step-grid"><div><p>اختر طريقة واحدة من <bdi>Method</bdi>. عند استخدام <bdi>CarLink</bdi>، اختر التفعيل من الكمبيوتر أو عبر <bdi>Shizuku</bdi>.</p><details open><summary>Wi‑Fi — التفعيل من الهاتف</summary><ol><li>صِل الهاتف بشبكة Wi‑Fi. اختر <bdi>Wi‑Fi</bdi> ثم اضغط <bdi>Activate</bdi> واسمح بإشعارات التطبيق إذا طُلبت.</li><li>إذا كانت خيارات المطوّر مخفية، افتح <strong>حول الهاتف</strong> من المسار الذي يفتحه التطبيق، واضغط <strong>رقم الإصدار</strong> سبع مرات وأكّد قفل الشاشة.</li><li>من خيارات المطوّر، فعّل <strong>تصحيح الأخطاء اللاسلكي</strong> (<bdi>Wireless debugging</bdi>) واسمح للشبكة الحالية عند الطلب.</li><li>اضغط اسم <bdi>Wireless debugging</bdi> ثم <bdi>Pair device with pairing code</bdi>. اترك نافذة الرمز مفتوحة وأدخل الأرقام الستة في إشعار NewEra، أو في التطبيق باستخدام تقسيم الشاشة.</li><li>ارجع إلى NewEra بعد ظهور حالة التفعيل. راجع الأذونات الإضافية واختر ما تحتاجه.</li></ol></details><details><summary>Shizuku — التفعيل عبر الخدمة</summary><ol><li>اختر <bdi>Shizuku</bdi> في NewEra، ثم افتح تطبيق Shizuku وشغّل خدمته.</li><li>عُد إلى NewEra وامنحه إذن استخدام Shizuku، ثم اضغط <bdi>Finish setup</bdi> عند ظهور حالة التفعيل.</li><li>بعد إعادة تشغيل الهاتف، شغّل خدمة Shizuku مجددًا إذا توقفت.</li></ol></details><details><summary>من الكمبيوتر — التفعيل عبر USB</summary><ol><li>اختر <bdi>From computer</bdi> في NewEra، وثبّت <a href="https://developer.android.com/tools/releases/platform-tools">Android SDK Platform-Tools</a> على الكمبيوتر.</li><li>فعّل <bdi>USB debugging</bdi> من خيارات المطوّر. صِل الهاتف بالكمبيوتر وافتح قفل الهاتف ووافق على طلب الثقة.</li><li>نفّذ أوامر التفعيل التي يعرضها NewEra في نافذة الأوامر على الكمبيوتر. بعد ظهور <code>HEADSWAP_READY</code>، عُد إلى التطبيق واضغط <bdi>Finish setup</bdi>. <a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/INSTALL.md#activating-from-a-computer-over-usb">أوامر Windows وmacOS وLinux</a>.</li></ol></details></div><figure class="step-image"><a href="assets/newera-phone-activation.webp"><img src="assets/newera-phone-activation.webp" width="1080" height="2400" alt="قائمة خطوات التفعيل عبر Wi-Fi في تطبيق NewEra" loading="lazy"></a><figcaption>خطوات التفعيل داخل التطبيق على محاكي أندرويد 15.</figcaption></figure></div></div></li>
+          <li class="card step"><div class="step-content"><h3>اتصل بشاشة السيارة</h3><details open><summary>عبر كابل USB</summary><ol><li>افتح <bdi>CarLife</bdi> أو <bdi>CarLink</bdi> على شاشة السيارة، وافتح قفل الهاتف ثم صِله بكابل USB يدعم نقل البيانات.</li><li>وافق على طلب الوصول إلى ملحق USB على الهاتف إذا ظهر. اضغط <bdi>Connect</bdi> في NewEra.</li><li>مع <bdi>CarLink</bdi>، أدخل رمز PIN الظاهر على شاشة السيارة عند طلبه. عندما يظهر سطح المكتب، اختر التطبيق من شاشة السيارة.</li></ol></details><details><summary>عبر Wi‑Fi على الشاشات المتوافقة</summary><ol><li>في NewEra، افتح <bdi>Settings → Connection → Connect with</bdi> واختر <bdi>Wi‑Fi</bdi> ثم افتح <bdi>Wireless head unit</bdi>.</li><li>مع <bdi>CarLife</bdi>، اختر السيارة من أجهزة البلوتوث المقترنة وامنح الأذونات المطلوبة. مع <bdi>CarLink</bdi>، اختر الشاشة تحت <bdi>Found nearby</bdi> وأدخل PIN الشاشة عند كل اتصال لاسلكي. يتطلب <bdi>CarLink</bdi> دعم <bdi>Wi‑Fi Direct</bdi>.</li><li>اضغط <bdi>Connect</bdi> بعد إعداد الشاشة، إن لم يبدأ الاتصال تلقائيًا.</li></ol></details><p class="note">لتفعيل الاتصال التلقائي، افتح <bdi>Settings → Connection → Connect automatically</bdi>. لإعادة التفعيل بعد تحديث التطبيق أو إعادة تشغيل الهاتف، افتح <bdi>Settings → Activation</bdi>. مع اقتران Wi‑Fi محفوظ، يستطيع خيار <bdi>Stay activated</bdi> إعادة التفعيل عند توفّر Wi‑Fi.</p></div></li>
+        </ol>
+      </div>
+    </section>
+    <section class="section" id="help" aria-labelledby="help-heading">
+      <div class="shell">
+        <h2 id="help-heading">المساعدة واستكشاف الأخطاء</h2>
+        <details><summary>ماذا أفعل إذا لم تظهر واجهة NewEra على شاشة السيارة؟</summary><p>تحقق من اكتمال التفعيل ومن فتح <bdi>CarLife</bdi> أو <bdi>CarLink</bdi> على الشاشة. جرّب كابل بيانات ومنفذ USB مختلفين. راجع <bdi>Settings → Help</bdi> للتشخيص أو استخدم <bdi>Send log</bdi> لإرسال تقرير عند طلب الدعم.</p><p><a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/INSTALL.md">دليل التثبيت الكامل</a> · <a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/HEAD-UNITS.md">ملاحظات توافق شاشات السيارات</a></p></details>
+        <details><summary>ما هو رصيد القيادة (Drive Reserve)؟</summary><p>تبدأ النسخة المنشورة بست ساعات تُحسب من أول رحلة. يمكنك إضافة ست ساعات بمشاهدة فيديو على الهاتف، حتى رصيد أقصاه 30 ساعة. يتطلب عرض الإعلانات موافقتك، وتظهر على الهاتف عندما تكون السيارة غير متصلة. <a href="https://github.com/hp8crn9vmd-code/NewEra/blob/main/docs/ADS.md">قواعد الرصيد وخصوصية الإعلانات</a>.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer-row">
+    <p>NewEra مشروع مفتوح المصدر بترخيص GPL‑3.0.</p>
+    <p><a href="https://github.com/hp8crn9vmd-code/NewEra">الشيفرة المصدرية</a><a href="https://github.com/hp8crn9vmd-code/NewEra/releases">سجل الإصدارات</a></p>
+  </footer>
+</body>
+</html>
