@@ -128,6 +128,14 @@ val verifyCarLinkPro = tasks.register<VerifyDigest>("verifyCarLinkPro") {
 }
 tasks.named("preBuild") { dependsOn(verifyCarLinkPro) }
 
+// The CarLink tests drive a whole connection against the head unit of the emulator, which is plain Java.
+val headUnitForTests = tasks.register<Sync>("headUnitForTests") {
+    from("../../emulator/app/src/main/java") { include("com/newera/emulator/iccoa/**") }
+    into(layout.buildDirectory.dir("generated/headUnitForTests"))
+}
+android.sourceSets.getByName("test").java.srcDir(headUnitForTests.get().destinationDir)
+tasks.named("preBuild") { dependsOn(headUnitForTests) }
+
 dependencies {
     implementation(project(":desktop-panel-sdk"))
     // NewEra Launcher, the second built-in car screen.

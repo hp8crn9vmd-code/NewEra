@@ -3,7 +3,8 @@
 NewEra can show its desktop on head units that speak ICCOA CarLink, next to Baidu CarLife. It recognises by itself which
 of the two the car speaks. The protocol comes from [CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro) 0.1.1.
 
-**Status:** the code builds and its logic has unit tests. Nobody has connected it to a real head unit or car yet.
+**Status:** its tests run whole connections against the emulated head unit of this repository. Nobody has connected it to a
+real head unit or car yet.
 
 ## Using it
 
@@ -33,7 +34,8 @@ PIN for every wireless connection, so this never happens by itself.
 | How the connection ended | What NewEra does |
 |---|---|
 | The cable was unplugged | Waits for the cable, as for CarLife |
-| The connection was lost or timed out while the cable stays in | With **Connect automatically** on, tries again, up to three times. Thirty seconds of sustained desktop video writes start a new count |
+| The connection was lost or timed out while the cable stays in | With **Connect automatically** on, tries again, up to three times. Thirty seconds with the desktop on the car screen, without a gap of three seconds, start a new count |
+| Before it began, something of an earlier connection was still on the cable | Starts over by itself, up to three times, with the same PIN |
 | The PIN or the pairing was not accepted | Asks for the PIN again |
 | The head unit ended it, or anything else | Shows why, and waits for **Connect** or a new cable |
 | Over Wi-Fi | Shows why. The next connection needs a new PIN |
@@ -83,6 +85,10 @@ connection, or while the **Wireless head unit** page is open. Addresses found by
 
 The [emulator](../emulator/README.md) in this repository acts as an ICCOA CarLink head unit over USB on a second Android
 device. Its unit tests connect it to the same CarLinkPro file, so run them after updating the library.
+
+`CarLinkHeadUnitTest` in the app connects NewEra's own `CarLinkSession` to that head unit over an imitation cable: pairing,
+picture, sound, a wrong PIN, a lost cable, the rest of an earlier connection and a head unit that stops reading for a while.
+The AAC encoder, touch on the desktop and Android's USB driver are not part of it.
 
 ## Updating the library
 

@@ -116,11 +116,11 @@ object ConnectionDiagnosis {
         val retry = if (last.air) "connect over Wi-Fi again" else "plug the cable in again"
         if (silent >= 2 && !last.heard) return Result(Cause.SILENT, "The car doesn't answer",
             "$silent CarLink connections ended before the head unit started negotiating.",
-            listOf("Open CarLink on the car screen, then $retry.", "If this continues, send the connection log."))
+            listOf("Open CarLink on the car screen, then $retry.", "If this continues, send the log."))
         val dark = failed.count { it.heard && !it.picture && it.seconds >= 5 }
         if (dark >= 2 && last.heard && !last.picture) return Result(Cause.NO_PICTURE, "CarLink ended before the desktop appeared",
             "$dark CarLink connections ended after negotiation began but before a desktop frame was sent.",
-            listOf("Open CarLink on the car screen, then $retry.", "If this continues, send the connection log."))
+            listOf("Open CarLink on the car screen, then $retry.", "If this continues, send the log."))
         // The last attempt may have recovered or ended normally. Use it to complete the outage pattern.
         return unstable(breaks(if (recovered) failed + last else failed).size, last.air)
     }

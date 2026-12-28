@@ -14,11 +14,17 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  apk:
+  # The same code as the release, for the probes. No signing key and no right to publish in here.
+  probe-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      package_id: ${{ steps.version.outputs.package_id }}
     defaults:
       run:
         working-directory: android
@@ -48,35 +54,47 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "package_id=$package_id" >> "$GITHUB_OUTPUT"
-      - name: Build the minified projection test APKs
+      - name: Release APK for the probes
         run: |
           ./gradlew --no-daemon :app:assembleRelease :app:assembleReleaseAndroidTest -Pprobe
-          mkdir -p "$RUNNER_TEMP/projection"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/projection/app.apk"
-          cp app/build/outputs/apk/androidTest/release/*.apk "$RUNNER_TEMP/projection/tests.apk"
-      - name: Let the emulator use hardware acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Check the projection pipeline on Android 15
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
-          script: python3 tools/qa/device_check.py probes --apk "$RUNNER_TEMP/projection/app.apk" --tests "$RUNNER_TEMP/projection/tests.apk" --probe surface-timing --probe av-playout --out projection-check
+          mkdir -p ../apks
+          cp app/build/outputs/apk/release/app-release.apk ../apks/release.apk
+          cp app/build/outputs/apk/androidTest/release/*.apk ../apks/release-tests.apk
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: release-projection-check
-          path: projection-check/
-          if-no-files-found: ignore
+          name: apks-release
+          path: apks
+          if-no-files-found: error
+          retention-days: 3
+
+  # Picture and sound on their way to the car, on a real Android. Nothing is published when this fails.
+  projection:
+    needs: probe-apk
+    uses: ./.github/workflows/device-run.yml
+    with:
+      name: release-projection
+      api: '["35"]'
+      command: probes --apk apks/release.apk --tests apks/release-tests.apk --probe surface-timing av-playout
+
+  apk:
+    needs: [probe-apk, projection]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0"
       - name: Signed release APK
         env:
           CARLIFE_HU_AUTH_KEY: ${{ secrets.MY }}
@@ -98,22 +116,22 @@ jobs:
         run: |
           aapt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt"
           badging=$("$aapt" dump badging app/build/outputs/apk/release/app-release.apk)
-          grep -F "package: name='${{ steps.version.outputs.package_id }}' " <<< "$badging"
+          grep -F "package: name='${{ needs.probe-apk.outputs.package_id }}' " <<< "$badging"
           if grep -qx "application-debuggable" <<< "$badging"; then echo "::error::Release APK is debuggable"; exit 1; fi
       - name: Upload APK to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          name="NewEra-${{ steps.version.outputs.version }}-${{ steps.version.outputs.package_id }}.apk"
+          name="NewEra-${{ needs.probe-apk.outputs.version }}-${{ needs.probe-apk.outputs.package_id }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$name"
           (cd "$RUNNER_TEMP" && sha256sum "$name" > SHA256SUMS.txt)
-          tag="${{ steps.version.outputs.tag }}"
+          tag="${{ needs.probe-apk.outputs.tag }}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            notes="../docs/release-notes/${{ steps.version.outputs.version }}.md"
+            notes="../docs/release-notes/${{ needs.probe-apk.outputs.version }}.md"
             if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
             gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
               --repo "${{ github.repository }}" --target "${{ github.sha }}" \
-              --title "NewEra ${{ steps.version.outputs.version }}" "$@"
+              --title "NewEra" "$@"
           else
             gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
               --repo "${{ github.repository }}" --clobber

@@ -52,8 +52,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * the agreed stream. To [AaBridgeCore] it is the same kind of link as a CarLife session, so the desktop, its encoder,
  * audio capture, touch and recovery are shared and CarLife's own code path is not involved.
  *
- * A session carries exactly one stream and is never retried on its own: after a loss the user connects again, because
- * a Wi-Fi session needs the head unit's current PIN each time. BridgeService keeps the desktop warm meanwhile.
+ * A session carries exactly one stream and is never retried on its own after a loss: a Wi-Fi session needs the head
+ * unit's current PIN each time. BridgeService keeps the desktop warm meanwhile. Only the start over a cable is repeated,
+ * see [startsOver].
  *
  * Threads: library callbacks only hand work to [sched]; [writer] is the only thread that writes to the head unit.
  */
@@ -90,6 +91,7 @@ internal class CarLinkSession(
     @Volatile private var heard = false
 
     private var pictureReported = false // writer thread only
+    private var startsOver = 0 // library thread only
 
     /** Set before [onClosed] when the connection ended by itself. */
     @Volatile var end: CarLinkEnd? = null
@@ -136,6 +138,10 @@ internal class CarLinkSession(
         writer.start()
         sched.scheduleWithFixedDelay(::adaptVideo, 1000, 100, TimeUnit.MILLISECONDS)
         sched.scheduleWithFixedDelay(::tick, 1, 1, TimeUnit.SECONDS)
+        connect()
+    }
+
+    private fun connect() {
         // Assigned before start: the first callback may already need it to close the session.
         val created = ProjectionSession(endpoint, this, retries = 0)
         session = created
@@ -204,10 +210,24 @@ internal class CarLinkSession(
             }
             Phase.CLOSED -> {
                 val reason = event.reason ?: Reason.ERROR
-                close(CarLinkText.end(reason), reason)
+                if (!startsOver(reason)) close(CarLinkText.end(reason), reason)
             }
             else -> Unit
         }
+    }
+
+    /**
+     * The cable stays in when a connection breaks, and the head unit may still have a touch or a heartbeat for the old
+     * one on it. The library takes that for a head unit it doesn't know. Each start takes such rests off the cable.
+     */
+    private fun startsOver(reason: Reason): Boolean {
+        if (reason != Reason.INVALID || isAir || heard || closed.get() || startsOver >= MAX_STARTS_OVER) return false
+        startsOver++
+        AppLog.i("CARLINK something older was still on the cable, starting over ($startsOver/$MAX_STARTS_OVER)")
+        return try {
+            sched.schedule({ if (!closed.get()) connect() }, START_OVER_MS, TimeUnit.MILLISECONDS)
+            true
+        } catch (_: RejectedExecutionException) { false }
     }
 
     override fun onStream(output: Output) = later { begin(SdkCarLinkPort(output)) }
@@ -294,6 +314,7 @@ internal class CarLinkSession(
                     val now = clockMs()
                     outputLease.writeCompleted(now)
                     progress.writeCompleted(now, packet.placeholder)
+                    // The waiting picture is no desktop: until the next real frame there is none on the car screen.
                     if (packet.placeholder) delivery.start(now)
                     else delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, videoBytesSent, now)
                     if (!pictureReported) {
@@ -470,5 +491,7 @@ internal class CarLinkSession(
     private companion object {
         const val STATS_MS = 10_000L
         const val HEADROOM_MS = 10_000L
+        const val MAX_STARTS_OVER = 3
+        const val START_OVER_MS = 200L
     }
 }
