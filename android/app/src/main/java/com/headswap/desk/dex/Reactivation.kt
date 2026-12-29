@@ -20,7 +20,7 @@ internal object Reactivation {
     fun occasion(context: Context): String =
         "boot${runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT) }.getOrDefault(0)}-v${BuildConfig.VERSION_CODE}"
 
-    /** A screen or broadcast can start the same quiet attempt. Only a broadcast can arm the Wi-Fi callback. */
+    /** A screen or broadcast can start the same quiet attempt. Waiting in the background requires Stay activated. */
     @Synchronized fun begin(context: Context, foreground: Boolean = false) {
         val prefs = DexPrefs(context)
         val key = occasion(context)
@@ -35,13 +35,13 @@ internal object Reactivation {
         }
         if (!AutoReactivationPolicy.reachable(IndependentRecoveryAccess.recoveryEndpoint(context) != null,
                 WirelessDebugging.onWifi(context), WirelessDebugging.isOn(context), mayTurnOn)) {
-            if (!foreground) arm(context)
+            if (mayTurnOn) arm(context)
             return
         }
         disarm(context)
         try {
             if (PhonePairingService.startUnattended(context) != null) {
-                prefs.autoReactivationKey = key
+                prefs.autoReactivationKey = AutoReactivationPolicy.startedKey(prefs.autoReactivationKey, key)
                 AppLog.i("PHONE reactivation submitted ($key)", false)
             }
         } catch (error: IllegalStateException) {
@@ -53,16 +53,38 @@ internal object Reactivation {
         }
     }
 
+    /** Preserve the one retry across process death, without overriding a manual stop or another boot. */
+    @Synchronized fun deferUntilWifi(context: Context): Boolean {
+        val prefs = DexPrefs(context)
+        val retry = AutoReactivationPolicy.wifiRetryKey(prefs.autoReactivationKey, occasion(context)) ?: return false
+        prefs.autoReactivationKey = retry
+        return true
+    }
+
+    @Synchronized fun waitForWifiRetry(context: Context) {
+        if (WirelessDebugging.mayTurnOn(context) && isWaitingForWifiRetry(context)) arm(context)
+    }
+
+    fun isWaitingForWifiRetry(context: Context): Boolean {
+        val prefs = DexPrefs(context)
+        return (prefs.keepActivated || prefs.autoConnectUsb) &&
+            AutoReactivationPolicy.isWaitingForWifi(prefs.autoReactivationKey, occasion(context))
+    }
+
     private fun intent(context: Context, flags: Int): PendingIntent? = PendingIntent.getBroadcast(context, 74,
         Intent(context, ReactivationReceiver::class.java).setAction(ACTION_WIFI), flags or PendingIntent.FLAG_MUTABLE)
 
     private fun arm(context: Context) {
+        if (intent(context, PendingIntent.FLAG_NO_CREATE) != null) return
         runCatching {
             context.getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
                 NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
                 checkNotNull(intent(context, PendingIntent.FLAG_UPDATE_CURRENT)))
-        }.onFailure { AppLog.e("PHONE reactivation: waiting for Wi-Fi", it) }
+        }.onFailure {
+            disarm(context)
+            AppLog.e("PHONE reactivation: waiting for Wi-Fi", it)
+        }
     }
 
     fun disarm(context: Context) {

@@ -108,10 +108,10 @@ internal object PhoneGrants {
             PhoneAdbEndpointRequest(app) { }.use { request ->
                 val scanAfter = SystemClock.elapsedRealtime() + 2_000
                 var scanned = false
-                val connection = request.resolve(discovered = found::get, scanFallback = {
+                val connection = request.resolve(discovered = found::get, scanFallback = { remaining ->
                     if (scanned || SystemClock.elapsedRealtime() < scanAfter) null else {
                         scanned = true
-                        AdbLoopbackPortScan.find { !finished.get() && found.get() == null }
+                        AdbLoopbackPortScan.find(remaining) { !finished.get() && found.get() == null }
                     }
                 }, startDiscovery = {
                     main.post {

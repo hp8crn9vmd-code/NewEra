@@ -16,7 +16,7 @@ internal object InitialSetupStatusPolicy {
     fun complete(missing: List<Item>): Boolean = missing.isEmpty()
 }
 
-/** Activation after a reboot, an update or a loss is started once, never in a loop. A success allows the next time. */
+/** One automatic start and at most one retry after a Wi-Fi interruption. */
 internal object AutoReactivationPolicy {
     /** Whether debugging can be reached without a hand: over Wi-Fi, or at the port that NewEra keeps until the phone restarts. */
     fun reachable(localPort: Boolean, onWifi: Boolean, debuggingOn: Boolean, mayTurnOn: Boolean): Boolean =
@@ -26,5 +26,15 @@ internal object AutoReactivationPolicy {
     fun eligible(automatic: Boolean, useWifiActivation: Boolean, pairedBefore: Boolean, setupCompleted: Boolean,
         accessReady: Boolean, busy: Boolean, lastAttemptKey: String?, currentKey: String): Boolean =
         automatic && useWifiActivation && pairedBefore && setupCompleted && !accessReady && !busy &&
-            lastAttemptKey != currentKey
+            (isWaitingForWifi(lastAttemptKey, currentKey) ||
+                lastAttemptKey != currentKey && lastAttemptKey?.startsWith("$currentKey:") != true)
+
+    fun startedKey(lastAttemptKey: String?, currentKey: String): String =
+        if (isWaitingForWifi(lastAttemptKey, currentKey)) "$currentKey:retried" else "$currentKey:started"
+
+    fun wifiRetryKey(lastAttemptKey: String?, currentKey: String): String? =
+        "$currentKey:wifi".takeIf { lastAttemptKey == "$currentKey:started" }
+
+    fun isWaitingForWifi(lastAttemptKey: String?, currentKey: String): Boolean =
+        lastAttemptKey == "$currentKey:wifi"
 }

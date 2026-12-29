@@ -1485,8 +1485,9 @@ open class DexSetupActivity : Activity() {
         renderAccessControls()
     }
 
-    private fun wizardCanFinish(): Boolean = DesktopOnboardingPolicy.canComplete(prefs.initialSetupReviewed,
-        wizardProfileAvailable, if (prefs.useDelegated) DesktopAccess.activationSetupComplete(this) else DesktopAccess.isReadyForProjection(this))
+    private fun wizardCanFinish(activationReady: Boolean = DesktopAccess.activationSetupComplete(this)): Boolean =
+        DesktopOnboardingPolicy.canComplete(prefs.initialSetupReviewed, wizardProfileAvailable,
+            if (prefs.useDelegated) activationReady else DesktopAccess.isReadyForProjection(this))
 
     private fun returnToCarScreens() {
         prefs.initialSetupStep = 0
@@ -1791,6 +1792,15 @@ open class DexSetupActivity : Activity() {
             }
             return false
         }
+        if (waitingForReactivationWifi()) {
+            if (force || phoneStatusSeen != "waiting-wifi") {
+                phoneStatusSeen = "waiting-wifi"
+                phoneLaunchCommitted = false
+                cancelContinuation()
+                showState("Waiting for Wi-Fi", attempt.message)
+            }
+            return true
+        }
         val liveStatus = activationUiStatus(ready)
         if (liveStatus.state == DesktopActivationUiPolicy.State.CONNECTED ||
             liveStatus.state == DesktopActivationUiPolicy.State.ACCESS_ACTIVE) {
@@ -1891,7 +1901,12 @@ open class DexSetupActivity : Activity() {
     private fun independentRecoveryApplicable(): Boolean = Build.VERSION.SDK_INT >= 37 && prefs.useDelegated &&
         prefs.desktopMode != DesktopModePolicy.SAMSUNG_DEX
 
-    private fun activationUiStatus(setupReady: Boolean = DesktopAccess.activationSetupComplete(this)): DesktopActivationUiPolicy.Status {
+    private fun waitingForReactivationWifi(): Boolean =
+        prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
+            PhonePairingService.snapshot.phase == PhonePairingService.Phase.WAITING_WIFI &&
+            Reactivation.isWaitingForWifiRetry(this)
+
+    private fun activationUiStatus(setupReady: Boolean): DesktopActivationUiPolicy.Status {
         val facts = if (prefs.useDelegated) DesktopActivationCoordinator.facts(this) else null
         val needsNewGrants = facts != null && facts.grants &&
             (prefs.usbPlaybackAudio && !facts.audio || prefs.desktopPanelControl && !facts.panel && !facts.panelUnsupported)
@@ -1905,11 +1920,13 @@ open class DexSetupActivity : Activity() {
             recoveryRequested = IndependentRecoveryAccess.requested(this),
             recoveryNeedsApply = facts?.modePending == true,
             recoveryNeedsVerification = facts?.recoveryNeedsVerification == true,
-            usbDebuggingMissing = facts?.usbDebuggingMissing == true)
+            usbDebuggingMissing = facts?.usbDebuggingMissing == true,
+            waitingForWifi = waitingForReactivationWifi())
     }
 
     private fun activationSummary(status: DesktopActivationUiPolicy.Status): String = when (status.state) {
         DesktopActivationUiPolicy.State.ACTIVATING -> "Activating…"
+        DesktopActivationUiPolicy.State.WAITING_WIFI -> "Waiting for Wi-Fi"
         DesktopActivationUiPolicy.State.INCOMPLETE -> "Not finished"
         DesktopActivationUiPolicy.State.NEEDS_ACCESS -> "Not active"
         DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "Needs to be renewed"
@@ -1938,6 +1955,7 @@ open class DexSetupActivity : Activity() {
 
     private fun activationExplanation(status: DesktopActivationUiPolicy.Status): String = when (status.state) {
         DesktopActivationUiPolicy.State.ACTIVATING -> stateMessage?.detail.orEmpty()
+        DesktopActivationUiPolicy.State.WAITING_WIFI -> PhonePairingService.snapshot.message
         DesktopActivationUiPolicy.State.INCOMPLETE -> "Permissions are saved. Tap “Check desktop” to finish preparing the screen."
         DesktopActivationUiPolicy.State.NEEDS_ACCESS -> "NewEra needs access to draw on the car screen and to open apps there."
         DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "A new feature needs more access. End the present access below, then activate again."
@@ -1953,14 +1971,14 @@ open class DexSetupActivity : Activity() {
         if (possible != grantsWerePossible) { grantsWerePossible = possible; refreshGrants() }
         val desktop = prefs.useDesktopService
         val enabled = !accessChoiceLocked()
-        renderSetupStatus()
-        renderUpdates()
-        if (wizardStep) setupDoneButton.isEnabled = !PhonePairingService.active && !phoneLaunchCommitted && wizardCanFinish()
         val activationReady = DesktopAccess.activationSetupComplete(this)
-        val activationUi = activationUiStatus(activationReady)
+        renderSetupStatus(activationReady)
+        renderUpdates()
+        if (wizardStep) setupDoneButton.isEnabled = !PhonePairingService.active && !phoneLaunchCommitted && wizardCanFinish(activationReady)
+        val activationUi = if (settingsShown) activationUiStatus(activationReady) else null
         val activationInProgress = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
         allowEverythingRow.enabled = enabled
-        if (settingsShown) renderActivationPage(activationUi, activationInProgress)
+        activationUi?.let { renderActivationPage(it, activationInProgress) }
         val wirelessPrefs = WirelessPrefs(this)
         val wirelessSelected = wirelessPrefs.enabled
         connectionModeChoice.summary(connectionLabel(wirelessPrefs.mode))
@@ -1986,8 +2004,8 @@ open class DexSetupActivity : Activity() {
         settingsNavigator.summary("car-screen", desktopProfileName)
         if (settingsShown) renderSettingsControls(desktop, enabled, activationInProgress)
         renderAutoConnect()
-        renderConnectionControl()
-        if (settingsShown) renderPhoneActivationControls(activationReady, activationUi.recovery)
+        renderConnectionControl(activationReady)
+        activationUi?.let { renderPhoneActivationControls(activationReady, it.recovery) }
         renderPhoneScreenControl()
         renderSettingsOverview()
         if (prefs.offerGrants) offerEverythingOnce()
@@ -2011,14 +2029,14 @@ open class DexSetupActivity : Activity() {
         else openActivationSetup()
     }
 
-    private fun setupMissing(): List<InitialSetupStatusPolicy.Item> = InitialSetupStatusPolicy.missing(
+    private fun setupMissing(activationReady: Boolean = DesktopAccess.activationSetupComplete(this)): List<InitialSetupStatusPolicy.Item> = InitialSetupStatusPolicy.missing(
         desktopAvailable = DesktopOnboardingActivity.profileAvailable(this, prefs),
-        activationReady = DesktopAccess.activationSetupComplete(this))
+        activationReady = activationReady)
 
     /** Marks first-run setup done once nothing is missing; returns true if it is (now) complete. */
-    private fun completeInitialSetupIfReady(): Boolean {
+    private fun completeInitialSetupIfReady(activationReady: Boolean? = null): Boolean {
         if (prefs.initialSetupCompleted) return true
-        if (!InitialSetupStatusPolicy.complete(setupMissing())) return false
+        if (!InitialSetupStatusPolicy.complete(setupMissing(activationReady ?: DesktopAccess.activationSetupComplete(this)))) return false
         prefs.initialSetupReviewed = true
         prefs.initialSetupCompleted = true
         prefs.initialSetupAutoPending = false
@@ -2027,7 +2045,7 @@ open class DexSetupActivity : Activity() {
     }
 
     /** The setup steps that are left, and what Android still blocks. Nothing is shown when nothing is left. */
-    private fun renderSetupStatus() {
+    private fun renderSetupStatus(activationReady: Boolean = DesktopAccess.activationSetupComplete(this)) {
         val quiet = !wizardStep && !accessChoiceLocked()
         val offerAll = quiet && !prefs.grantsNoticeHidden && PhoneGrantPolicy.worthAsking(missingGrants, DesktopUsbDebugging.required(this))
         if (offerAll) {
@@ -2037,16 +2055,16 @@ open class DexSetupActivity : Activity() {
         }
         ui.attention(settingsButton, quiet && prefs.initialSetupCompleted &&
             RestrictedSettingsPolicy.notice(clusterPrefs.metaNavi, hasNotificationAccess(), RestrictedSettings.noticeHidden(this)))
-        setupRemaining = !wizardStep && !completeInitialSetupIfReady()
+        setupRemaining = !wizardStep && !completeInitialSetupIfReady(activationReady)
         // While activation is missing, the button above leads through setup and this line would repeat it.
-        val beside = setupRemaining && !accessChoiceLocked() && DesktopAccess.activationSetupComplete(this)
+        val beside = setupRemaining && !accessChoiceLocked() && activationReady
         val notice = PhoneHomeNoticePolicy.shown(beside, updateOffered() != null, offerAll)
         setupNotice.visible(notice == PhoneHomeNoticePolicy.Notice.SETUP)
         updateNotice.visible(notice == PhoneHomeNoticePolicy.Notice.UPDATE)
         grantsNotice.visible(notice == PhoneHomeNoticePolicy.Notice.GRANTS)
         notices.visible(notice != null)
         if (beside) {
-            val missing = setupMissing()
+            val missing = setupMissing(activationReady)
             setupNotice.title(missing.firstOrNull()?.label.orEmpty())
             setupNotice.summary(if (missing.size > 1) "${missing.size} setup steps left" else "The last setup step")
         }
@@ -2234,7 +2252,7 @@ open class DexSetupActivity : Activity() {
     }
 
 
-    private fun renderConnectionControl() {
+    private fun renderConnectionControl(activationReady: Boolean) {
         val wireless = !usbPreferred()
         val state = DesktopConnectionButtonPolicy.state(
             stopped = stopped, detached = !wireless && Actions.isUsbDetachedIdle(),
@@ -2248,7 +2266,6 @@ open class DexSetupActivity : Activity() {
         )
         connectionButtonState = state
         val activationBusy = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted
-        val activationReady = DesktopAccess.activationSetupComplete(this)
         homeAction = PhoneHomeActionPolicy.action(state, activationBusy, activationReady, setupRemaining,
             DriveReserve.allowed(this) || reservePanel == null, cancellable = PhonePairingService.cancellable,
             wifiMissing = !activationReady && !activationBusy && prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
@@ -2269,7 +2286,7 @@ open class DexSetupActivity : Activity() {
         val failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED
         val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage ?: activationProblem.takeIf {
                 homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP || homeAction == PhoneHomeActionPolicy.Action.ACTIVATE },
-            if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) setupMissing() else emptyList(),
+            if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) setupMissing(activationReady) else emptyList(),
             WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb)
         when (shown.kind) {
             PhoneHomeStatusPolicy.Kind.CONNECTED -> R.drawable.ic_check to DesktopSetupViews.Tone.SUCCESS

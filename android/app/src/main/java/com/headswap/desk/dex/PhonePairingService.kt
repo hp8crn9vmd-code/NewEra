@@ -54,7 +54,7 @@ internal object PairingNotificationPolicy {
 
 /** User-started foreground activation continues while Android's one-time pairing sheet stays open. */
 class PhonePairingService : Service() {
-    enum class Phase { IDLE, CHECKING, WAITING_CODE, PAIRING, PREPARING_RECOVERY, RECOVERING_DESKTOP, DISPATCHED, READY, FAILED, CANCELLED }
+    enum class Phase { IDLE, CHECKING, WAITING_WIFI, WAITING_CODE, PAIRING, PREPARING_RECOVERY, RECOVERING_DESKTOP, DISPATCHED, READY, FAILED, CANCELLED }
     data class Snapshot(val phase: Phase, val message: String, val attempt: String?, val inAppOnly: Boolean = false)
     private val main = Handler(Looper.getMainLooper())
     private val attemptLock = Any()
@@ -88,6 +88,7 @@ class PhonePairingService : Service() {
     /** After a restart: nobody reads the phone, so nothing is asked and nothing waits for long. */
     @Volatile private var unattended = false
     private var resumingCommitted = false
+    private var retryOnWifi = false
     private var completionReceiptStarted = Long.MIN_VALUE
     private var attemptStarted = 0L
     private var postedPrompt: String? = null
@@ -264,9 +265,11 @@ class PhonePairingService : Service() {
     }
 
     private class PairingInputSubmitted : Exception()
+    private class WifiUnavailable : Exception("$NO_WIFI ${ActivationStepsPolicy.WHY_WIFI}")
 
     private fun activate(forcePair: Boolean) {
         var failure: String? = null
+        var wifiInterrupted = false
         try {
             val prefs = DexPrefs(this)
             val needs = DesktopReadinessPolicy.Requirements(prefs.usbPlaybackAudio, prefs.desktopPanelControl)
@@ -359,8 +362,9 @@ class PhonePairingService : Service() {
             synchronized(attemptLock) { cancelled = true }
         } catch (error: Exception) {
             AppLog.i("PHONE notification activation failed: ${DexAccessDiagnostics.safeTrace(error)}")
+            wifiInterrupted = error is WifiUnavailable
             failure = when (error) {
-                is DexAccessException, is DesktopPreparationException -> error.message
+                is DexAccessException, is DesktopPreparationException, is WifiUnavailable -> error.message
                 else -> "Couldn't prepare NewEra. Check Wi-Fi and wireless debugging, then repeat activation."
             }
         } finally {
@@ -368,7 +372,7 @@ class PhonePairingService : Service() {
             val attempt = replyToken
             main.post {
                 if (!destroyed && replyToken == attempt) {
-                    if (!cancelled || !dispatched) finish(failure) else stopSelf()
+                    if (!cancelled || !dispatched) finish(failure, wifiInterrupted) else stopSelf()
                 }
             }
         }
@@ -424,13 +428,17 @@ class PhonePairingService : Service() {
         update("Turning on Wireless debugging…")
         if (WirelessDebugging.turnOnAndWait(this, 6_000, ::checkActive)) return
         if (!WirelessDebugging.onWifi(this)) {
-            if (unattended) throw DesktopPreparationException("The phone is not connected to Wi-Fi.")
+            if (unattended) throw WifiUnavailable()
             return
         }
         // Android asks once about each Wi-Fi network. The answer turns the switch on.
         update("Android asks about this Wi-Fi network. Tick “Always allow on this network”, then tap Allow.")
         val answerBy = SystemClock.elapsedRealtime() + if (unattended) 30_000 else 60_000
-        while (!WirelessDebugging.isOn(this) && SystemClock.elapsedRealtime() < answerBy) { checkActive(); Thread.sleep(250) }
+        while (!WirelessDebugging.isOn(this) && SystemClock.elapsedRealtime() < answerBy) {
+            checkActive()
+            if (unattended && !WirelessDebugging.onWifi(this)) throw WifiUnavailable()
+            Thread.sleep(250)
+        }
         if (unattended && !WirelessDebugging.isOn(this)) throw DesktopPreparationException("Wireless debugging stayed off.")
     }
 
@@ -447,6 +455,7 @@ class PhonePairingService : Service() {
         // Between two networks, or just after the phone woke up, a moment is enough.
         val soon = SystemClock.elapsedRealtime() + 2_000
         while (SystemClock.elapsedRealtime() < soon) { checkActive(); if (!missing()) return false; Thread.sleep(200) }
+        if (unattended && WirelessDebugging.mayTurnOn(this)) throw WifiUnavailable()
         AppLog.i("PHONE activation waits for Wi-Fi: debugging=${WirelessDebugging.state(this)}", false)
         update("$NO_WIFI ${ActivationStepsPolicy.WHY_WIFI}\nIt then goes on by itself.")
         // What to do on Android's page about debugging has to wait, and comes again after this.
@@ -457,7 +466,7 @@ class PhonePairingService : Service() {
             if (!missing()) { AppLog.i("PHONE activation: Wi-Fi is there", false); update("Connected to Wi-Fi. Going on…"); return true }
             Thread.sleep(250)
         }
-        throw DesktopPreparationException("$NO_WIFI ${ActivationStepsPolicy.WHY_WIFI}")
+        throw WifiUnavailable()
     }
 
     /** An unavailable listener is not evidence that Android revoked the saved key. */
@@ -483,10 +492,6 @@ class PhonePairingService : Service() {
         while (SystemClock.elapsedRealtime() < deadline) {
             checkActive()
             if (awaitWifi()) { savedSilentSince = -1; return }
-            if (connection == null && SystemClock.elapsedRealtime() >= scanAt && PhoneAdbEndpointRequest.discoveryAllowed(this)) {
-                scanLoopbackConnectPort(quiet = prompted)
-                scanAt = SystemClock.elapsedRealtime() + PhonePairingPromptPolicy.scanAgainMs(++scans)
-            }
             if (!newCode && SystemClock.elapsedRealtime() >= newCodeAt) {
                 newCode = true
                 prompted = true
@@ -500,14 +505,19 @@ class PhonePairingService : Service() {
             if (prompted) followStage()
             val environment = PhoneAdbEndpointRequest.environment(this)
             // While Android shows its window with a code, looking for the saved way would restart the search for that window.
-            if (pairing != null) Unit
-            else if (PhoneAdbEndpointRequest.discoveryAllowed(this)) {
+            val tls = PhoneAdbEndpointRequest.tlsEndpoint()
+            if (pairing == null && PhoneAdbEndpointRequest.discoveryAllowed(this, tls)) {
                 val at = SystemClock.elapsedRealtime()
-                if (savedRetry.fresh(connection, environment, at) || savedRetry.fresh(PhoneAdbEndpointRequest.tlsEndpoint(), environment, at)) {
+                if (savedRetry.fresh(connection, environment, at) || savedRetry.fresh(tls, environment, at)) {
                     AppLog.i("PHONE saved pairing retry: fresh debugging endpoint or changed wireless state", false)
                     return
                 }
-            } else savedRetry.markTried(emptyList(), environment, SystemClock.elapsedRealtime())
+                if (connection == null && at >= scanAt) {
+                    scanLoopbackConnectPort(deadline - at, quiet = prompted)
+                    scanAt = SystemClock.elapsedRealtime() + PhonePairingPromptPolicy.scanAgainMs(++scans)
+                    if (savedRetry.fresh(connection, environment, SystemClock.elapsedRealtime())) return
+                }
+            } else if (pairing == null) savedRetry.markTried(emptyList(), environment, SystemClock.elapsedRealtime())
             Thread.sleep(PhonePairingPromptPolicy.lookAgainMs(SystemClock.elapsedRealtime() - now))
         }
         throw DesktopPreparationException("Wireless debugging didn't appear. Turn it on and repeat activation; the saved pairing was not removed.")
@@ -565,17 +575,19 @@ class PhonePairingService : Service() {
                 return
             } catch (e: DexAccessException) {
                 if (!PhonePairingPromptPolicy.canRetryWithCode(e.reason)) throw e
-                problem = "Android did not accept the code."
+                problem = PhonePairingPromptPolicy.pairingError(e.reason)
                 stages.windowUsed()
             } finally { codeGate?.pairingFinished() }
         }
     }
 
     /** [quiet]: the page already says what the person can do, and a search in between must not replace it. */
-    private fun scanLoopbackConnectPort(quiet: Boolean = false) {
+    private fun scanLoopbackConnectPort(timeoutMs: Long, quiet: Boolean = false) {
         if (connection != null) return
         if (!quiet) update("Looking for the wireless debugging port…", Phase.CHECKING)
-        AdbLoopbackPortScan.find { !cancelled && !destroyed && !finished && connection == null }?.let { found ->
+        AdbLoopbackPortScan.find(timeoutMs) {
+            !cancelled && !destroyed && !finished && connection == null && codeGate?.hasCode() != true
+        }?.let { found ->
             scannedConnection = found
             if (connection == null) connection = found
         }
@@ -585,13 +597,13 @@ class PhonePairingService : Service() {
      * The debugging port, as Android announces it or as the phone finds it itself. After a restart it is always another
      * one, and phones that announce nothing would otherwise lose the whole time that is meant for the connection.
      */
-    private fun delayedScanFallback(): () -> DexEndpoint? {
+    private fun delayedScanFallback(): (Long) -> DexEndpoint? {
         val began = SystemClock.elapsedRealtime()
         var scans = 0
-        return {
+        return { remaining ->
             if (connection == null && scans < 3 && SystemClock.elapsedRealtime() - began >= PhonePairingPromptPolicy.scanAgainMs(scans)) {
                 scans++
-                scanLoopbackConnectPort(quiet = true)
+                scanLoopbackConnectPort(remaining, quiet = true)
             }
             connection
         }
@@ -621,6 +633,7 @@ class PhonePairingService : Service() {
         snapshot = Snapshot(value, message, replyToken, inAppOnly)
     }
     private fun update(message: String, value: Phase = Phase.CHECKING) = postAttempt {
+        if (snapshot.phase == value && snapshot.message == message && snapshot.inAppOnly == inAppOnly) return@postAttempt
         publish(value, message)
         notifications.notify(PROGRESS_ID, progress(message))
     }
@@ -734,11 +747,12 @@ class PhonePairingService : Service() {
             .putExtra(TOKEN, if (action == REPLY) promptToken else replyToken),
         PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
 
-    private fun finish(failure: String?) {
+    private fun finish(failure: String?, wifiInterrupted: Boolean = false) {
         if (destroyed || finished) return
         finished = true
         PairingContinuationStore.clear(this)
         active = false
+        retryOnWifi = unattended && wifiInterrupted && !cancelled && !dispatched && Reactivation.deferUntilWifi(this)
         val cancelledMessage = if (cancelled) when (IndependentRecoveryAccess.snapshot(this).kind) {
             IndependentRecoveryAccess.Kind.PENDING, IndependentRecoveryAccess.Kind.RESTORE_REQUIRED ->
                 "Preparation stopped. Debugging setup isn't finished; tap “Fix it” under Settings → Activation."
@@ -746,12 +760,21 @@ class PhonePairingService : Service() {
                 "Preparation stopped. Restoration without Wi-Fi is kept; you can repeat activation."
             IndependentRecoveryAccess.Kind.DISABLED -> "Preparation cancelled."
         } else null
-        publish(if (cancelled) Phase.CANCELLED else if (failure != null) Phase.FAILED else Phase.READY,
-            cancelledMessage ?: failure ?: "NewEra is ready to connect.")
+        val phase = when {
+            cancelled -> Phase.CANCELLED
+            retryOnWifi -> Phase.WAITING_WIFI
+            failure != null -> Phase.FAILED
+            else -> Phase.READY
+        }
+        val message = if (retryOnWifi) {
+            if (WirelessDebugging.mayTurnOn(this)) "NewEra will try once more when Wi-Fi returns."
+            else "Reconnect to Wi-Fi and open NewEra to continue."
+        } else cancelledMessage ?: failure ?: "NewEra is ready to connect."
+        publish(phase, message)
         codeGate?.cancel()
         waitingCode = false
         notifications.cancel(CODE_ID)
-        if (failure != null && !cancelled) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
+        if (failure != null && !cancelled) notifyResult(this, if (retryOnWifi) message else if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
             // Somebody who has just typed the code still looks at Android's page.
             alert = !unattended && !inFront())
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -774,6 +797,7 @@ class PhonePairingService : Service() {
         discovery = null
         notifications.cancel(CODE_ID)
         super.onDestroy()
+        if (retryOnWifi) Reactivation.waitForWifiRetry(applicationContext)
     }
 
     companion object {

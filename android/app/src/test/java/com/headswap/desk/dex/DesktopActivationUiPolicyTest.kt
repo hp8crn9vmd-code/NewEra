@@ -29,6 +29,12 @@ class DesktopActivationUiPolicyTest {
         assertEquals(DesktopActivationUiPolicy.State.READY, status(ready = true, failed = true).state)
     }
 
+    @Test fun wifiWaitIsActionableAndCannotOverrideLiveAccess() {
+        assertEquals(DesktopActivationUiPolicy.State.WAITING_WIFI, status(access = false, waitingWifi = true).state)
+        assertEquals(DesktopActivationUiPolicy.State.ACTIVATING, status(progress = true, access = false, waitingWifi = true).state)
+        assertEquals(DesktopActivationUiPolicy.State.READY, status(ready = true, waitingWifi = true).state)
+    }
+
     @Test fun evenFlowingFramesCannotBypassTheInitialPhoneTransaction() {
         assertEquals(DesktopActivationUiPolicy.State.INCOMPLETE, status(blocked = true, projection = true).state)
         assertEquals(DesktopActivationUiPolicy.State.FAILED, status(blocked = true, projection = true, failed = true).state)
@@ -65,6 +71,7 @@ class DesktopActivationUiPolicyTest {
     private fun status(progress: Boolean = false, blocked: Boolean = false, access: Boolean = true,
         newGrants: Boolean = false, hostMissing: Boolean = false, projection: Boolean = false,
         ready: Boolean = false, failed: Boolean = false, requested: Boolean = true,
-        needsApply: Boolean = false, verification: Boolean = false) = DesktopActivationUiPolicy.status(
-        progress, blocked, access, newGrants, hostMissing, projection, ready, failed, requested, needsApply, verification)
+        needsApply: Boolean = false, verification: Boolean = false, waitingWifi: Boolean = false) = DesktopActivationUiPolicy.status(
+        progress, blocked, access, newGrants, hostMissing, projection, ready, failed, requested, needsApply, verification,
+        waitingForWifi = waitingWifi)
 }

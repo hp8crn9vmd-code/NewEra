@@ -31,6 +31,26 @@ class InitialSetupStatusPolicyTest {
         assertTrue(auto(key = "boot7-v62"))
     }
 
+    @Test fun aWiFiInterruptionReopensExactlyOneAutomaticAttempt() {
+        val boot = "boot7-v63"
+        val initial = AutoReactivationPolicy.startedKey(null, boot)
+        assertFalse(auto(key = initial))
+        val waiting = checkNotNull(AutoReactivationPolicy.wifiRetryKey(initial, boot))
+        assertTrue(auto(key = waiting))
+        assertFalse(auto(key = waiting, running = true))
+        assertFalse(auto(key = waiting, paired = false))
+        val retried = AutoReactivationPolicy.startedKey(waiting, boot)
+        assertFalse(auto(key = retried))
+        assertEquals(null, AutoReactivationPolicy.wifiRetryKey(retried, boot))
+    }
+
+    @Test fun aStoppedOrStaleAttemptCannotArmARetry() {
+        val boot = "boot7-v63"
+        assertEquals(null, AutoReactivationPolicy.wifiRetryKey(boot, boot))
+        assertEquals(null, AutoReactivationPolicy.wifiRetryKey("boot6-v63:started", boot))
+        assertFalse(AutoReactivationPolicy.isWaitingForWifi("boot6-v63:wifi", boot))
+    }
+
     @Test fun neverStartsWhenNotNeededOrNotAllowed() {
         assertFalse(auto(ready = true))
         assertFalse(auto(running = true))

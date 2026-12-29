@@ -6,9 +6,11 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Some phones (e.g. Xiaomi HyperOS) never announce "_adb-tls-connect" over mDNS, although pairing is
@@ -22,31 +24,55 @@ internal object AdbLoopbackPortScan {
     private const val CNXN = 0x4e584e43
     private const val STLS = 0x534c5453
     private const val AUTH = 0x48545541
+    private const val MAX_SCAN_MS = 8_000L
+    private const val WORKERS = 16
+    private val hello by lazy { cnxnPacket() }
 
-    fun find(shouldContinue: () -> Boolean): DexEndpoint? {
+    fun find(timeoutMs: Long, shouldContinue: () -> Boolean): DexEndpoint? {
         val started = System.nanoTime()
-        val pool = Executors.newFixedThreadPool(32) { r -> Thread(r, "newera-adb-port-scan").apply { isDaemon = true } }
-        try {
-            val chunks = RANGE.chunked(1_100)
-            val open = pool.invokeAll(chunks.map { chunk ->
-                Callable { chunk.filter { port -> shouldContinue() && listening(port) } }
-            }).flatMap { runCatching { it.get() }.getOrDefault(emptyList()) }
-            val port = open.firstOrNull { shouldContinue() && speaksAdb(it) }
-            AppLog.i("PHONE loopback debugging port scan: open=${open.size} found=${port != null} ms=${(System.nanoTime() - started) / 1_000_000}", false)
-            return port?.let { DexEndpoint(HOST, it) }
-        } finally { pool.shutdownNow(); pool.awaitTermination(1, TimeUnit.SECONDS) }
+        val port = findPort(RANGE, minOf(timeoutMs, MAX_SCAN_MS), shouldContinue, ::speaksAdb)
+        AppLog.i("PHONE loopback debugging port scan: found=${port != null} ms=${(System.nanoTime() - started) / 1_000_000}", false)
+        return port?.let { DexEndpoint(HOST, it) }
     }
 
-    private fun listening(port: Int): Boolean = runCatching {
-        Socket().use { it.connect(InetSocketAddress(HOST, port), 120); true }
-    }.getOrDefault(false)
+    internal fun findPort(ports: IntRange, timeoutMs: Long, shouldContinue: () -> Boolean, probe: (Int) -> Boolean): Int? {
+        if (ports.isEmpty() || timeoutMs <= 0 || !shouldContinue()) return null
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        val workers = minOf(WORKERS, ports.last - ports.first + 1)
+        val next = AtomicInteger(ports.first)
+        val found = AtomicBoolean()
+        val pool = Executors.newFixedThreadPool(workers) { r -> Thread(r, "newera-adb-port-scan").apply { isDaemon = true } }
+        val completed = ExecutorCompletionService<Int?>(pool)
+        try {
+            repeat(workers) {
+                completed.submit {
+                    while (!found.get() && !Thread.currentThread().isInterrupted && System.nanoTime() < deadline && shouldContinue()) {
+                        val port = next.getAndIncrement()
+                        if (port > ports.last) break
+                        if (probe(port) && found.compareAndSet(false, true)) return@submit port
+                    }
+                    null
+                }
+            }
+            repeat(workers) {
+                val remaining = deadline - System.nanoTime()
+                if (remaining <= 0 || !shouldContinue()) return null
+                val result = completed.poll(remaining, TimeUnit.NANOSECONDS) ?: return null
+                result.get()?.let { return it.takeIf { shouldContinue() && System.nanoTime() < deadline } }
+            }
+            return null
+        } finally {
+            // The remaining sockets have short timeouts and workers check interruption before another port.
+            pool.shutdownNow()
+        }
+    }
 
     /** adbd answers a CNXN with STLS (TLS required), AUTH or CNXN. */
     internal fun speaksAdb(port: Int): Boolean = runCatching {
         Socket().use { socket ->
             socket.connect(InetSocketAddress(HOST, port), 300)
             socket.soTimeout = 800
-            socket.getOutputStream().apply { write(cnxnPacket()); flush() }
+            socket.getOutputStream().apply { write(hello); flush() }
             val header = ByteArray(24)
             DataInputStream(socket.getInputStream()).readFully(header)
             AdbLoopbackPortPolicy.isAdbReply(header)

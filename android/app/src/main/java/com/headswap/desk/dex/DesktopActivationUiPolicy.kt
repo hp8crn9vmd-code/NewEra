@@ -8,14 +8,15 @@ import carlife.phone.session.OutCmd
 
 /** Current projection and the ability to recover a future connection are separate UI facts. */
 internal object DesktopActivationUiPolicy {
-    enum class State { ACTIVATING, INCOMPLETE, NEEDS_ACCESS, NEEDS_UPDATED_ACCESS, DESKTOP_UNAVAILABLE, CONNECTED, READY, ACCESS_ACTIVE, FAILED, USB_DEBUGGING_REQUIRED }
+    enum class State { ACTIVATING, WAITING_WIFI, INCOMPLETE, NEEDS_ACCESS, NEEDS_UPDATED_ACCESS, DESKTOP_UNAVAILABLE, CONNECTED, READY, ACCESS_ACTIVE, FAILED, USB_DEBUGGING_REQUIRED }
     enum class Recovery { NOT_REQUIRED, READY, NEEDS_SETUP, UNVERIFIED }
     data class Status(val state: State, val recovery: Recovery)
 
     fun status(inProgress: Boolean, committedBlocked: Boolean, accessReady: Boolean,
         needsNewGrants: Boolean, hostMissing: Boolean, projectionReady: Boolean,
         setupReady: Boolean, attemptFailed: Boolean, recoveryRequested: Boolean,
-        recoveryNeedsApply: Boolean, recoveryNeedsVerification: Boolean, usbDebuggingMissing: Boolean = false): Status {
+        recoveryNeedsApply: Boolean, recoveryNeedsVerification: Boolean, usbDebuggingMissing: Boolean = false,
+        waitingForWifi: Boolean = false): Status {
         val recovery = when {
             !recoveryRequested -> Recovery.NOT_REQUIRED
             recoveryNeedsApply -> Recovery.NEEDS_SETUP
@@ -26,6 +27,7 @@ internal object DesktopActivationUiPolicy {
             inProgress -> State.ACTIVATING
             usbDebuggingMissing && !(accessReady && !hostMissing && projectionReady) -> State.USB_DEBUGGING_REQUIRED
             committedBlocked -> if (attemptFailed) State.FAILED else State.INCOMPLETE
+            !accessReady && waitingForWifi -> State.WAITING_WIFI
             !accessReady -> if (attemptFailed) State.FAILED else State.NEEDS_ACCESS
             needsNewGrants -> State.NEEDS_UPDATED_ACCESS
             // A stale stream flag must not stand in for its required display host.

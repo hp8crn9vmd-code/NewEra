@@ -22,7 +22,7 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
         override fun close() = release()
     }
 
-    fun resolve(discovered: () -> DexEndpoint?, scanFallback: () -> DexEndpoint?, startDiscovery: () -> Unit,
+    fun resolve(discovered: () -> DexEndpoint?, scanFallback: (Long) -> DexEndpoint?, startDiscovery: () -> Unit,
                 obsolete: () -> Boolean): Connection? {
         val deadline = SystemClock.elapsedRealtime() + 20_000
         val expired = AtomicBoolean()
@@ -38,17 +38,20 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
                 if (expired.get() || SystemClock.elapsedRealtime() >= deadline) {
                     throw failure ?: DesktopPreparationException("Debugging not found. Turn on Wi-Fi and wireless debugging.", canPair = true)
                 }
-                val allowed = discoveryAllowed(context)
-                if (allowed && !discoveryStarted) { discoveryStarted = true; startDiscovery() }
+                val tls = tlsEndpoint()
+                val allowed = discoveryAllowed(context, tls)
                 val prefs = DexPrefs(context)
                 val local = IndependentRecoveryAccess.recoveryEndpoint(context)
                 val saved = DexEndpoint(prefs.host, prefs.connectPort)
                 val endpoint = sequence {
                     local?.let { yield(it) }
-                    tlsEndpoint()?.let { yield(it) }
+                    tls?.let { yield(it) }
                     if (allowed) discovered()?.let { yield(it) }
                     yieldAll(VdmRecoveryEndpoints.candidates(saved, savedPairedPort = true, DexAccess::acceptsHost))
-                    if (allowed) scanFallback()?.let { yield(it) }
+                    if (allowed) {
+                        if (!discoveryStarted) { discoveryStarted = true; startDiscovery() }
+                        scanFallback(deadline - SystemClock.elapsedRealtime())?.let { yield(it) }
+                    }
                 }.distinct().firstOrNull { it.port in 1..65535 && DexAccess.acceptsHost(it.host) &&
                     VdmRecoveryPolicy.endpointAllowed(it, !allowed) && retry.accepts(it) }
                 if (endpoint == null) {
@@ -125,9 +128,9 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
         internal fun environment(context: Context): Pair<Boolean?, Int> = wifiEnabled(context) to runCatching {
             Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", -1)
         }.getOrDefault(-1)
-        internal fun discoveryAllowed(context: Context): Boolean {
+        internal fun discoveryAllowed(context: Context, tls: DexEndpoint? = tlsEndpoint()): Boolean {
             val (enabled, debugging) = environment(context)
-            return VdmRecoveryPolicy.discoveryAllowed(enabled, debugging, tlsEndpoint()?.port?.toString())
+            return VdmRecoveryPolicy.discoveryAllowed(enabled, debugging, tls?.port?.toString())
         }
     }
 }

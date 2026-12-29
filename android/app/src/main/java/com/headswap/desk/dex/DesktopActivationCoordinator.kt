@@ -51,7 +51,7 @@ internal object DesktopActivationCoordinator {
         }
 
         /** Endpoint discovery is supplied by the one service that owns the pairing prompt. */
-        fun ensureReady(discovered: () -> DexEndpoint?, scanFallback: () -> DexEndpoint?, startDiscovery: () -> Unit,
+        fun ensureReady(discovered: () -> DexEndpoint?, scanFallback: (Long) -> DexEndpoint?, startDiscovery: () -> Unit,
                         stage: (Stage) -> Unit, committing: () -> Unit): Result {
             check(Looper.myLooper() != Looper.getMainLooper())
             var locked = false

@@ -49,7 +49,7 @@ There is no longer a permanent button for restoring normal ADB. It appears on th
 
 If debugging is unavailable, use an authorized computer and run `adb -d usb` (PowerShell: `.\adb.exe -d usb`), or restart the phone. If restoring failed, don't assume the additional port is closed.
 
-After a phone reboot, an update or a force stop of NewEra, the app needs a new activation. **Settings → Activation → Stay activated** does it for you after a restart or an update: it turns on Wireless debugging and activates with the saved pairing, without a new code. The phone has to be on Wi-Fi for that. To add audio or panel permissions that weren't granted before, end the current access and activate again with the options you want. Simply reconnecting USB does not end the app's access.
+After a phone reboot, an update or a force stop of NewEra, the app needs a new activation. **Settings → Activation → Stay activated** turns on Wireless debugging after a restart or update and activates with the saved pairing. If Wi-Fi drops during automatic activation, NewEra tries once more when Wi-Fi returns. If Android pauses background activation, open NewEra to continue. To add audio or panel permissions that weren't granted before, end the current access and activate again with the options you want. Simply reconnecting USB does not end the app's access.
 
 ### Shizuku
 

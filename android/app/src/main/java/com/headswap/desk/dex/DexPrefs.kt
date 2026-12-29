@@ -216,7 +216,7 @@ class DexPrefs(context: Context) {
 
     companion object { const val ANDROID_DEFAULT = "default" }
 
-    /** Boot count + version code of the last automatic reactivation, so it runs at most once per boot/update. */
+    /** Boot and build of the automatic attempt, with its Wi-Fi retry state. A bare key pauses automatic activation. */
     var autoReactivationKey: String?
         get() = prefs.getString("auto_reactivation_key", null)
         set(value) { prefs.edit().putString("auto_reactivation_key", value).apply() }

@@ -90,6 +90,11 @@ internal object PhonePairingPromptPolicy {
         DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED,
         DexAccessReason.REFUSED, DexAccessReason.TIMEOUT, DexAccessReason.NETWORK_UNREACHABLE,
         DexAccessReason.CONNECTION_CLOSED, DexAccessReason.TLS_HANDSHAKE, DexAccessReason.TLS_PROTOCOL)
+
+    fun pairingError(reason: DexAccessReason): String = when (reason) {
+        DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED -> "Android did not accept the code."
+        else -> "Couldn't reach Android's pairing window. Open a new code and try again."
+    }
 }
 
 /**
