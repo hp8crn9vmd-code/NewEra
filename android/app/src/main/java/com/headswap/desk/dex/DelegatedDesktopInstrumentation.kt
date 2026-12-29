@@ -211,7 +211,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             AppLog.i("ACTIVATION ready: audio=$requestAudio panel=$panelReady", false)
             Log.i(DelegatedDesktopAccess.LOG_TAG, "READY protocol=1 uid=${Process.myUid()} pid=${Process.myPid()} permissions=${permissions.joinToString(",")} playbackAudio=$requestAudio panelControl=$panelReady")
             runCatching { sendStatus(0, Bundle().apply { putString("headswap_access", "ready") }) }
-            var unattended = PhoneActivationStatus.quiet(context)
+            var unattended = PhoneActivationStatus.quiet(context, activationToken)
             var turn = 0
             val began = SystemClock.elapsedRealtime()
             // USB detach and producer/service shutdown must never count this latch down.

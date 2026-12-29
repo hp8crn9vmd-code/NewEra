@@ -385,7 +385,7 @@ class BridgeService : Service() {
         }
         // auto start via the car's Bluetooth: handled before the session check; with a running session only the flag is
         // needed
-        if (session == null && com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(this)) {
+        if (session == null && com.headswap.desk.dex.PhonePairingService.blocksNewProjection(this)) {
             CarLifeState.status = "Finishing desktop activation check…"
             AppLog.i("DESKTOP transport start deferred until phone activation completes", false)
             failStart()

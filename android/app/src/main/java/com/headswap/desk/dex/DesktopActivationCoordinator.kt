@@ -51,7 +51,7 @@ internal object DesktopActivationCoordinator {
         }
 
         /** Endpoint discovery is supplied by the one service that owns the pairing prompt. */
-        fun ensureReady(discovered: () -> DexEndpoint?, startDiscovery: () -> Unit,
+        fun ensureReady(discovered: () -> DexEndpoint?, scanFallback: () -> DexEndpoint?, startDiscovery: () -> Unit,
                         stage: (Stage) -> Unit, committing: () -> Unit): Result {
             check(Looper.myLooper() != Looper.getMainLooper())
             var locked = false
@@ -99,13 +99,13 @@ internal object DesktopActivationCoordinator {
                             requireIdleForModePreparation()
                             if (!DexPrefs(context).hasPaired) throw PairingRequired()
                             stage(Stage.PREPARING_RECOVERY)
-                            val endpoint = endpointRequest.resolve(discovered, startDiscovery) { next() == DesktopReadinessPolicy.Step.READY }
+                            val connection = endpointRequest.resolve(discovered, scanFallback, startDiscovery) { next() == DesktopReadinessPolicy.Step.READY }
                                 ?: return@repeat
-                            checkActive()
                             // This stage is entered only from an explicit activation and the user's saved opt-in.
-                            endpointRequest.withConnection(endpoint) { adb ->
+                            connection.use {
+                                checkActive()
                                 requireIdleForModePreparation()
-                                IndependentRecoveryAccess.prepare(context, adb, endpoint, ::checkActive)
+                                IndependentRecoveryAccess.prepare(context, it.adb, it.endpoint, ::checkActive)
                             }
                             recoveryVerified = true
                         }
@@ -113,25 +113,27 @@ internal object DesktopActivationCoordinator {
                             requireGrantAuthorization()
                             if (!DexPrefs(context).hasPaired) throw PairingRequired()
                             stage(Stage.CHECKING)
-                            val endpoint = endpointRequest.resolve(discovered, startDiscovery) {
+                            val connection = endpointRequest.resolve(discovered, scanFallback, startDiscovery) {
                                 next() != DesktopReadinessPolicy.Step.ACQUIRE_GRANTS
                             } ?: return@repeat
-                            checkActive()
-                            if (next() != DesktopReadinessPolicy.Step.ACQUIRE_GRANTS) return@repeat
-                            check(DexPrefs(context).persistActivationSelection(needs.audio, needs.panel)) {
-                                "Activation settings have changed. Launch again."
-                            }
-                            requireGrantAuthorization()
-                            runBlocking {
-                                DexAccess.activatePhone(context, endpoint, needs.audio, needs.panel,
-                                    onCommitting = { checkActive(); requireGrantAuthorization(); committing(); stage(Stage.DISPATCHED) },
-                                    onConnection = { adb ->
-                                        bootstrapConnection = adb
-                                        try { checkActive() } catch (error: Exception) {
-                                            runCatching { adb?.close() }; throw error
-                                        }
-                                    },
-                                    quiet = quiet, checkRequest = ::checkActive)
+                            connection.use {
+                                checkActive()
+                                if (next() != DesktopReadinessPolicy.Step.ACQUIRE_GRANTS) return@repeat
+                                check(DexPrefs(context).persistActivationSelection(needs.audio, needs.panel)) {
+                                    "Activation settings have changed. Launch again."
+                                }
+                                requireGrantAuthorization()
+                                runBlocking {
+                                    DexAccess.activatePhone(context, it, needs.audio, needs.panel,
+                                        onCommitting = { checkActive(); requireGrantAuthorization(); committing(); stage(Stage.DISPATCHED) },
+                                        onConnection = { adb ->
+                                            bootstrapConnection = adb
+                                            try { checkActive() } catch (error: Exception) {
+                                                runCatching { adb?.close() }; throw error
+                                            }
+                                        },
+                                        quiet = quiet, checkRequest = ::checkActive)
+                                }
                             }
                             return Result.DISPATCHED
                         }

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import com.flyfishxu.kadb.Kadb
 import com.headswap.desk.AppLog
@@ -105,18 +106,21 @@ internal object PhoneGrants {
         try {
             WirelessDebugging.turnOnAndWait(app, 8_000) { }
             PhoneAdbEndpointRequest(app) { }.use { request ->
-                val endpoint = request.resolve({ found.get() }, {
-                    main.post {
-                        if (!finished.get()) discovery.set(DexDiscovery(app) { _, connect, _ -> connect?.let(found::set) }.also { it.start() })
+                val scanAfter = SystemClock.elapsedRealtime() + 2_000
+                var scanned = false
+                val connection = request.resolve(discovered = found::get, scanFallback = {
+                    if (scanned || SystemClock.elapsedRealtime() < scanAfter) null else {
+                        scanned = true
+                        AdbLoopbackPortScan.find { !finished.get() && found.get() == null }
                     }
-                    // Some phones never announce the port.
-                    Thread({
-                        Thread.sleep(2_000)
-                        AdbLoopbackPortScan.find { !finished.get() && found.get() == null }?.let { found.compareAndSet(null, it) }
-                    }, "newera-grants-scan").apply { isDaemon = true }.start()
+                }, startDiscovery = {
+                    main.post {
+                        if (!finished.get()) discovery.set(DexDiscovery(app) { _, connect, _ -> found.set(connect) }.also { it.start() })
+                    }
                 }) { false } ?: throw DesktopPreparationException("Turn on Wi-Fi and Wireless debugging.", canPair = true)
-                request.withConnection(endpoint) { adb ->
-                    IndependentRecoveryAccess.requireThisPhone(app, adb, endpoint)
+                connection.use {
+                    val adb = it.adb
+                    IndependentRecoveryAccess.requireThisPhone(app, adb, it.endpoint)
                     wanted.filter { it != PhoneGrantPolicy.Grant.USB_DEBUGGING }.forEach { apply(it, adb) }
                     // Last: some phones restart their debugging with it, and this connection ends.
                     if (PhoneGrantPolicy.Grant.USB_DEBUGGING in wanted) runCatching { apply(PhoneGrantPolicy.Grant.USB_DEBUGGING, adb) }

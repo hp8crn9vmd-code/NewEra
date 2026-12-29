@@ -123,11 +123,12 @@ object DexAccess {
     }
 
     /** Explicit phone-only bootstrap. Dispatch acceptance is never treated as a grant. */
-    internal suspend fun activatePhone(context: Context, endpoint: DexEndpoint, audio: Boolean,
+    internal suspend fun activatePhone(context: Context, connection: PhoneAdbEndpointRequest.Connection, audio: Boolean,
                                       screen: Boolean, onCommitting: () -> Unit = {},
                                       onConnection: (Kadb?) -> Unit = {},
                                       quiet: Boolean = false,
                                       checkRequest: () -> Unit = {}): PhoneActivationLaunch = withContext(Dispatchers.IO) {
+        val endpoint = connection.endpoint
         val operation = Operation("phone-activation", endpoint.host, endpoint.port)
         val request = PhoneActivationStatus.begin(context, audio, screen, quiet)
         var submitted = false
@@ -139,11 +140,9 @@ object DexAccess {
         }
         try {
             ensureActive()
-            val address = operation.validate(endpoint.host, endpoint.port)
-            configure(context)
+            operation.validate(endpoint.host, endpoint.port)
             fun verifyRequest(adb: Kadb) {
                 ensureActive()
-                verifyShell(adb, address, endpoint.port)
                 val uid = Process.myUid()
                 // The nonce exists only in this installation's private data. A service name,
                 // local-looking address or an identical package on another device is insufficient.
@@ -173,25 +172,20 @@ object DexAccess {
                     "Launch not confirmed yet"
                 }
             }
-            var localEndpoint: DexEndpoint? = null
-            Kadb.create(address, endpoint.port, connectTimeout = 3_000, socketTimeout = 15_000).use { adb ->
-                try {
-                    onConnection(adb)
-                    verifyRequest(adb)
-                    if (IndependentRecoveryAccess.requested(context)) {
-                        localEndpoint = IndependentRecoveryAccess.prepare(context, adb, endpoint, ::ensureActive)
-                    } else dispatch(adb)
-                } finally { onConnection(null) }
-            }
-            localEndpoint?.let { local ->
+            val adb = connection.adb
+            verifyRequest(adb)
+            if (IndependentRecoveryAccess.requested(context)) {
+                // Preparing restoration can restart adbd. Validate a fresh connection afterwards.
+                val local = IndependentRecoveryAccess.prepare(context, adb, endpoint, ::ensureActive)
                 connectEndpoint(context, local, 15_000).use { adb ->
                     try {
                         onConnection(adb)
+                        verifyShell(adb, local.host, local.port)
                         verifyRequest(adb)
                         dispatch(adb)
                     } finally { onConnection(null) }
                 }
-            }
+            } else dispatch(adb)
             operation.success()
             PhoneActivationLaunch.ACCEPTED
         } catch (error: Exception) {

@@ -284,7 +284,7 @@ class PhonePairingService : Service() {
                     }.use { request ->
                         coordinator = request
                         try {
-                            request.ensureReady(announcedOrFound(), ::ensureDiscovery, { stage ->
+                            request.ensureReady({ connection }, delayedScanFallback(), ::ensureDiscovery, { stage ->
                                 when (stage) {
                                     DesktopActivationCoordinator.Stage.CHECKING -> update("Checking saved access…", Phase.CHECKING)
                                     DesktopActivationCoordinator.Stage.PREPARING_RECOVERY -> update("Preparing restoration without Wi-Fi…", Phase.PREPARING_RECOVERY)
@@ -562,9 +562,6 @@ class PhonePairingService : Service() {
                 DexPrefs(this).offerGrants = true
                 postAttempt { notifications.cancel(CODE_ID) }
                 update("Paired. Connecting to wireless debugging…", Phase.PAIRING)
-                // Pairing restarts discovery; wait for the connect port before the first probe.
-                // Phones that never announce it over mDNS get it from a loopback scan.
-                if (awaitEndpoint(2_500) { connection } == null) scanLoopbackConnectPort()
                 return
             } catch (e: DexAccessException) {
                 if (!PhonePairingPromptPolicy.canRetryWithCode(e.reason)) throw e
@@ -588,7 +585,7 @@ class PhonePairingService : Service() {
      * The debugging port, as Android announces it or as the phone finds it itself. After a restart it is always another
      * one, and phones that announce nothing would otherwise lose the whole time that is meant for the connection.
      */
-    private fun announcedOrFound(): () -> DexEndpoint? {
+    private fun delayedScanFallback(): () -> DexEndpoint? {
         val began = SystemClock.elapsedRealtime()
         var scans = 0
         return {
@@ -831,8 +828,12 @@ class PhonePairingService : Service() {
         @Volatile var snapshot = Snapshot(Phase.IDLE, "", null)
             private set
         @Volatile private var resumedReceiptStarted = Long.MIN_VALUE
+        private var deferredBackgroundReceiptStarted = Long.MIN_VALUE
         @Volatile private var completedReceiptStarted = Long.MIN_VALUE
         val phase: Phase get() = snapshot.phase
+
+        internal fun blocksNewProjection(context: Context): Boolean =
+            DexPrefs(context).useDelegated && (active || blocksProjectionForCommittedActivation(context))
 
         /** A matching phone bootstrap is one transaction: grants do not yet imply projection readiness. */
         fun blocksProjectionForCommittedActivation(context: Context): Boolean {
@@ -855,8 +856,8 @@ class PhonePairingService : Service() {
             }
         }
 
-        /** Continue the exact phone activation after instrumentation replaced its old app process. */
-        @Synchronized internal fun resumeCommittedActivation(context: Context): Boolean {
+        /** Continue a committed activation, or defer it to the open app if Android denies a background start. */
+        @Synchronized internal fun resumeCommittedActivation(context: Context, foreground: Boolean = false): Boolean {
             if (!DexPrefs(context).useDelegated || !DelegatedDesktopAccess.isReady(context)) return false
             val receipt = PhoneActivationStatus.read(context)
             if (receipt.phase != PhoneActivationStatus.Phase.READY ||
@@ -864,15 +865,23 @@ class PhonePairingService : Service() {
                 completedReceiptStarted == receipt.startedElapsedMs) return false
             if (active) return true
             if (resumedReceiptStarted == receipt.startedElapsedMs) return false
-            resumedReceiptStarted = receipt.startedElapsedMs // Failure/cancel never causes an implicit retry loop.
-            return try {
+            if (!foreground && deferredBackgroundReceiptStarted == receipt.startedElapsedMs) return true
+            val accepted = runCatching {
                 context.startForegroundService(Intent(context, PhonePairingService::class.java).setAction(START)
-                    .putExtra(IN_APP_ONLY, true).putExtra(RESUME_COMMITTED, true)) != null
-            } catch (_: Exception) {
-                status = "Couldn't continue the desktop check. Tap “Activate”."
-                snapshot = Snapshot(Phase.FAILED, status, null, true)
-                false
+                    .putExtra(IN_APP_ONLY, true).putExtra(RESUME_COMMITTED, true))
+            }.getOrNull() != null
+            if (accepted || foreground) {
+                resumedReceiptStarted = receipt.startedElapsedMs
+            } else {
+                deferredBackgroundReceiptStarted = receipt.startedElapsedMs
+                notifyResult(context, "Open NewEra to finish checking the car screen.")
             }
+            if (!accepted) {
+                status = if (foreground) "Couldn't continue the desktop check. Tap “Activate”."
+                    else "Open NewEra to finish checking the car screen."
+                snapshot = Snapshot(Phase.FAILED, status, null, true)
+            }
+            return accepted || !foreground
         }
         fun start(context: Context, forcePair: Boolean = false, allowWithoutNotification: Boolean = false): android.content.ComponentName? {
             if (!allowWithoutNotification && !DesktopActivationCoordinator.isReady(context) && notificationBlock(context, forcePair || !DexPrefs(context).hasPaired) != null) {
@@ -884,9 +893,8 @@ class PhonePairingService : Service() {
                     .putExtra(IN_APP_ONLY, allowWithoutNotification))
         }
         /** After a restart or an update of NewEra. Throws where Android does not allow a start from the background. */
-        internal fun startUnattended(context: Context) {
+        internal fun startUnattended(context: Context): android.content.ComponentName? =
             context.startForegroundService(Intent(context, PhonePairingService::class.java).setAction(START).putExtra(UNATTENDED, true))
-        }
         internal fun askToOpen(context: Context) = notifyResult(context, "NewEra can activate itself again. Tap to open it.")
 
         internal fun notificationBlock(context: Context, needsCode: Boolean): PairingNotificationBlock? {

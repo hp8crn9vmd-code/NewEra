@@ -9,9 +9,7 @@ object DesktopAccess {
         if (!isReady(context)) return false
         val prefs = DexPrefs(context)
         if (!prefs.useDelegated) return true
-        return DesktopActivationSetupPolicy.isReady(prefs.activationMethod,
-            PhoneActivationStatus.read(context).activationBinding,
-            DesktopActivationCoordinator.facts(context),
+        return DesktopActivationSetupPolicy.isReady(DesktopActivationCoordinator.facts(context),
             DesktopReadinessPolicy.Requirements(prefs.usbPlaybackAudio, prefs.desktopPanelControl),
             PhonePairingService.blocksProjectionForCommittedActivation(context))
     }
@@ -19,7 +17,7 @@ object DesktopAccess {
     /** Transport preparation includes the legacy backend's separate authenticated probe. */
     fun isReadyForProjection(context: Context): Boolean =
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, DexPrefs(context).accessMode)) false
-        else if (PhonePairingService.blocksProjectionForCommittedActivation(context)) false
+        else if (PhonePairingService.blocksNewProjection(context)) false
         else if (DexPrefs(context).accessMode == DesktopAccessMode.LEGACY_ADB) DexAccess.hasVerifiedEndpoint(context)
         else isReady(context)
 

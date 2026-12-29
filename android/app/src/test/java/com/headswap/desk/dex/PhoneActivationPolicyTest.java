@@ -63,6 +63,13 @@ public final class PhoneActivationPolicyTest {
         assertTrue(PhoneActivationPolicy.sameBuild(23, 23));
     }
 
+    @Test public void onlyAReceiptFromThisBootCanBeResumed() {
+        assertTrue(PhoneActivationPolicy.sameBoot(23, 23));
+        assertFalse(PhoneActivationPolicy.sameBoot(22, 23));
+        assertFalse(PhoneActivationPolicy.sameBoot(Integer.MIN_VALUE, 23));
+        assertTrue(PhoneActivationPolicy.sameBoot(-1, -1)); // Devices that do not expose the boot count.
+    }
+
     @Test public void diagnosticRetainsFailureReasonButOmitsPairingAndActivationSecrets() {
         String output = PhoneActivationPolicy.logMessage("panel error\n" + TOKEN + " 123456");
         assertTrue(output.contains("panel error"));

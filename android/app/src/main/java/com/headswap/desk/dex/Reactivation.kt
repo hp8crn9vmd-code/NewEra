@@ -20,22 +20,36 @@ internal object Reactivation {
     fun occasion(context: Context): String =
         "boot${runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT) }.getOrDefault(0)}-v${BuildConfig.VERSION_CODE}"
 
-    /** From a broadcast, without a page. Without Wi-Fi it waits for one, but keeps nothing running for that. */
-    fun begin(context: Context) {
+    /** A screen or broadcast can start the same quiet attempt. Only a broadcast can arm the Wi-Fi callback. */
+    @Synchronized fun begin(context: Context, foreground: Boolean = false) {
         val prefs = DexPrefs(context)
-        if (!AutoReactivationPolicy.unattended(WirelessDebugging.mayTurnOn(context),
+        val key = occasion(context)
+        val mayTurnOn = WirelessDebugging.mayTurnOn(context)
+        val automatic = mayTurnOn || foreground && (prefs.keepActivated || prefs.autoConnectUsb)
+        if (!AutoReactivationPolicy.eligible(automatic,
                 prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI, prefs.hasPaired, prefs.initialSetupCompleted,
-                DelegatedDesktopAccess.isReady(context), PhonePairingService.active || BridgeService.alive || DexState.running)) {
+                DelegatedDesktopAccess.isReady(context), PhonePairingService.active || BridgeService.alive || DexState.running,
+                prefs.autoReactivationKey, key)) {
             disarm(context)
             return
         }
-        if (!WirelessDebugging.onWifi(context) && IndependentRecoveryAccess.recoveryEndpoint(context) == null) { arm(context); return }
+        if (!AutoReactivationPolicy.reachable(IndependentRecoveryAccess.recoveryEndpoint(context) != null,
+                WirelessDebugging.onWifi(context), WirelessDebugging.isOn(context), mayTurnOn)) {
+            if (!foreground) arm(context)
+            return
+        }
         disarm(context)
-        AppLog.i("PHONE reactivation begins (${occasion(context)})", false)
-        try { PhonePairingService.startUnattended(context) }
-        catch (error: Exception) { // Android does not let every app start from the background.
+        try {
+            if (PhonePairingService.startUnattended(context) != null) {
+                prefs.autoReactivationKey = key
+                AppLog.i("PHONE reactivation submitted ($key)", false)
+            }
+        } catch (error: IllegalStateException) {
             AppLog.i("PHONE reactivation refused: ${error.javaClass.simpleName}", false)
-            PhonePairingService.askToOpen(context)
+            if (!foreground) PhonePairingService.askToOpen(context)
+        } catch (error: SecurityException) {
+            AppLog.i("PHONE reactivation refused: ${error.javaClass.simpleName}", false)
+            if (!foreground) PhonePairingService.askToOpen(context)
         }
     }
 
@@ -45,7 +59,8 @@ internal object Reactivation {
     private fun arm(context: Context) {
         runCatching {
             context.getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
-                NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),
+                NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
                 checkNotNull(intent(context, PendingIntent.FLAG_UPDATE_CURRENT)))
         }.onFailure { AppLog.e("PHONE reactivation: waiting for Wi-Fi", it) }
     }
