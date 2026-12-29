@@ -12,6 +12,13 @@ on:
       version:
         description: "Version to publish (must equal versionName, e.g. 0.0.1)"
         required: true
+      previous:
+        description: "Published version for signature and upgrade checks (e.g. 0.0.60)"
+        required: false
+      publish:
+        description: "Publish from main after verification. Clear for a release candidate."
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -41,8 +48,13 @@ jobs:
           packages: "platforms;android-37.0 build-tools;36.0.0"
       - name: Check tag matches versionName
         id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || format('v{0}', inputs.version) }}
+          PREVIOUS: ${{ inputs.previous }}
         run: |
-          tag="${{ github.event.release.tag_name || format('v{0}', inputs.version) }}"
+          tag="$RELEASE_TAG"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [ -n "$PREVIOUS" ]; then [[ "$PREVIOUS" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; fi
           version="${tag#v}"
           declared=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
           if [ "$version" != "$declared" ]; then
@@ -74,10 +86,19 @@ jobs:
     with:
       name: release-projection
       api: '["35"]'
-      command: probes --apk apks/release.apk --tests apks/release-tests.apk --probe surface-timing av-playout
+      command: probes --apk apks/release.apk --tests apks/release-tests.apk --probe surface-timing av-playout activation-flow pairing-ui
+
+  activation:
+    needs: probe-apk
+    uses: ./.github/workflows/device-run.yml
+    with:
+      name: release-activation
+      api: '["33", "35", "37.0"]'
+      target: google_apis_playstore
+      command: activation --apk apks/release.apk
 
   apk:
-    needs: [probe-apk, projection]
+    needs: [probe-apk, projection, activation]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -109,8 +130,8 @@ jobs:
           fi
           export SIGNING_STORE_FILE="$RUNNER_TEMP/release.jks"
           echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE_FILE"
+          trap 'rm -f "$SIGNING_STORE_FILE"' EXIT
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
-          rm -f "$SIGNING_STORE_FILE"
       - name: Check the APK is not debuggable
         # Activation reaches its files through ShellBridgeProvider, not run-as.
         run: |
@@ -118,7 +139,38 @@ jobs:
           badging=$("$aapt" dump badging app/build/outputs/apk/release/app-release.apk)
           grep -F "package: name='${{ needs.probe-apk.outputs.package_id }}' " <<< "$badging"
           if grep -qx "application-debuggable" <<< "$badging"; then echo "::error::Release APK is debuggable"; exit 1; fi
+      - name: Verify update compatibility
+        if: ${{ inputs.previous != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.previous }}
+          PACKAGE_ID: ${{ needs.probe-apk.outputs.package_id }}
+          VERSION: ${{ needs.probe-apk.outputs.version }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          previous="$RUNNER_TEMP/previous-release"
+          apk=app/build/outputs/apk/release/app-release.apk
+          previous_apk="NewEra-$PREVIOUS-$PACKAGE_ID.apk"
+          gh release download "v$PREVIOUS" --repo "$GITHUB_REPOSITORY" --dir "$previous" \
+            --pattern "$previous_apk" --pattern SHA256SUMS.txt
+          (cd "$previous" && sha256sum --check SHA256SUMS.txt)
+          for file in "$previous/$previous_apk" "$apk"; do
+            "$tools/apksigner" verify --print-certs "$file" > "$file.certs"
+            grep 'certificate SHA-256 digest:' "$file.certs" | sed 's/.*digest: //' | sort > "$file.signers"
+            test -s "$file.signers"
+          done
+          diff -u "$previous/$previous_apk.signers" "$apk.signers"
+          old_code=$("$tools/aapt" dump badging "$previous/$previous_apk" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")
+          new_code=$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*versionName='$VERSION'.*/\1/p")
+          test "$new_code" -gt "$old_code"
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
+        with:
+          name: signed-release-candidate
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
       - name: Upload APK to the release
+        if: ${{ github.event_name == 'release' || (inputs.publish && github.ref == 'refs/heads/main') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -131,7 +183,7 @@ jobs:
             if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
             gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
               --repo "${{ github.repository }}" --target "${{ github.sha }}" \
-              --title "NewEra" "$@"
+              --title "NewEra ${{ needs.probe-apk.outputs.version }}" "$@"
           else
             gh release upload "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/SHA256SUMS.txt" \
               --repo "${{ github.repository }}" --clobber
