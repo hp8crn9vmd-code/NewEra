@@ -41,9 +41,9 @@ class PhoneHomeStatusPolicyTest {
     }
 
     @Test fun setupNamesWhatIsLeft() {
-        val both = view(Action.FINISH_SETUP, missing = listOf(Item.NOTIFICATIONS, Item.ACTIVATION))
+        val both = view(Action.FINISH_SETUP, missing = listOf(Item.DESKTOP, Item.ACTIVATION))
         assertEquals("Finish setting up", both.heading)
-        assertEquals("Allow NewEra notifications, then activate NewEra.", both.detail)
+        assertEquals("Choose a desktop, then activate NewEra.", both.detail)
         assertEquals("One step left", view(Action.FINISH_SETUP, missing = listOf(Item.ACTIVATION)).heading)
     }
 

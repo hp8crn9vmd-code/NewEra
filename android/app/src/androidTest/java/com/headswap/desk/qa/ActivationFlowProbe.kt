@@ -64,6 +64,8 @@ internal object ActivationFlowProbe {
             // Exercise the normal first activation, not a test-only forcePair path.
             val first = startWaiting(test, forcePair = false)
             result.putBoolean("firstActivationOffersCodeBeforeEndpoint", true)
+            check(PhonePairingService.blocksNewProjection(context)) { "An in-progress activation must defer a new projection" }
+            result.putBoolean("projectionWaitsForActiveActivation", true)
             val firstReply = checkNotNull(PhonePairingService.replyAttempt())
             check(!PhonePairingService.cancel(context, "unrelated-test-attempt"))
             deliverCancel(test, "unrelated-test-attempt")

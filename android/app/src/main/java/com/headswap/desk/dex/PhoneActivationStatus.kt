@@ -3,6 +3,7 @@ package com.headswap.desk.dex
 import android.content.Context
 import android.os.Process
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.AtomicFile
 import com.headswap.desk.BuildConfig
 import org.json.JSONObject
@@ -20,7 +21,7 @@ object PhoneActivationStatus {
     fun read(context: Context): Snapshot {
         val request = readJson(context, PhoneActivationPolicy.REQUEST) ?: return Snapshot(Phase.IDLE, "")
         // An update restarts instrumentation. Preserve pairing, but never show the previous APK's result.
-        if (!PhoneActivationPolicy.sameBuild(request.optInt("versionCode"), BuildConfig.VERSION_CODE)) return Snapshot(Phase.IDLE, "")
+        if (!currentEnvironment(context, request)) return Snapshot(Phase.IDLE, "")
         val token = request.optString("token")
         val started = request.optLong("startedElapsedMs", -1)
         if (!PhoneActivationPolicy.validToken(token) || request.optInt("protocol") != PhoneActivationPolicy.PROTOCOL)
@@ -68,20 +69,33 @@ object PhoneActivationStatus {
         val token = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it.toInt() and 255) }
         val started = SystemClock.elapsedRealtime()
         val request = JSONObject().put("protocol", PhoneActivationPolicy.PROTOCOL).put("versionCode", BuildConfig.VERSION_CODE).put("token", token)
-            .put("uid", Process.myUid()).put("startedElapsedMs", started).put("audio", audio).put("screen", screen).put("quiet", quiet)
+            .put("uid", Process.myUid()).put("bootCount", bootCount(context)).put("startedElapsedMs", started)
+            .put("audio", audio).put("screen", screen).put("quiet", quiet)
         deletePriorResult(context)
         write(context, PhoneActivationPolicy.REQUEST, request)
         return Request(token, started, audio, screen)
     }
 
     /** The present activation was started without a page; nobody is there to continue it. */
-    internal fun quiet(context: Context): Boolean = readJson(context, PhoneActivationPolicy.REQUEST)?.optBoolean("quiet") == true
+    internal fun quiet(context: Context, activationToken: String?): Boolean = PhoneActivationPolicy.validToken(activationToken) &&
+        readJson(context, PhoneActivationPolicy.REQUEST)
+            ?.takeIf { it.optString("token") == activationToken && currentEnvironment(context, it) }
+            ?.optBoolean("quiet") == true
 
     internal fun isCurrentPending(context: Context, request: Request): Boolean {
         val saved = readJson(context, PhoneActivationPolicy.REQUEST) ?: return false
-        return saved.optString("token") == request.token && saved.optInt("uid") == Process.myUid() &&
+        return currentEnvironment(context, saved) &&
+            saved.optString("token") == request.token && saved.optInt("uid") == Process.myUid() &&
             PhoneActivationPolicy.isPending(request.started, SystemClock.elapsedRealtime())
     }
+
+    private fun currentEnvironment(context: Context, request: JSONObject): Boolean =
+        PhoneActivationPolicy.sameBuild(request.optInt("versionCode"), BuildConfig.VERSION_CODE) &&
+            PhoneActivationPolicy.sameBoot(request.optInt("bootCount", Int.MIN_VALUE), bootCount(context))
+
+    private fun bootCount(context: Context): Int = runCatching {
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    }.getOrDefault(-1)
 
     internal fun failed(context: Context, request: Request, message: String) {
         if (readJson(context, PhoneActivationPolicy.REQUEST)?.optString("token") != request.token) return

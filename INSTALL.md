@@ -10,7 +10,7 @@ Android 13 or newer is required. **Wi-Fi** activation needs a Wi-Fi network for 
 
 1. Install the NewEra APK on your phone. If Android asks, allow installs from the browser or file manager you opened the file with.
 2. On a fresh install, NewEra opens the setup: **Car screen → Activation**. Choose **Android Desktop** or **NewEra Launcher** as the car screen. Both are part of NewEra; nothing else needs to be installed.
-3. In the second step, choose **Wi-Fi**, **Shizuku** or **From computer** and follow the instructions for that method. For Wi-Fi, tap **Activate** (or **Activate again** if access is already granted): NewEra asks for its notifications first, because they lead you through the pages of Android.
+3. In the second step, choose **Wi-Fi**, **Shizuku** or **From computer** and follow the instructions for that method. For Wi-Fi, tap **Activate**. NewEra can use notifications to guide you through Android's settings.
 4. After a first activation over Wi-Fi, NewEra lists what else it can use and why. **Allow all** grants it with one tap, including USB debugging; with **Not now** everything stays under **Settings → Permissions**. With Shizuku or a computer, tap **Finish setup** once NewEra is active.
 
 **Later** closes the setup; the home screen then offers **Continue setup**. You can run it again from **Settings → Help → Run setup again**. To activate again, use **Settings → Activation**.
@@ -27,19 +27,19 @@ On first launch, choose **Wi-Fi**, **Shizuku** or **From computer** right on the
 
 ### Wi-Fi (no computer needed)
 
-1. Connect the phone to Wi-Fi, choose **Wi-Fi** in NewEra and tap **Activate**. Allow the notifications of NewEra, and on Android 17 the local network. If access was already granted, the button is called **Activate again**.
+1. Connect the phone to Wi-Fi, choose **Wi-Fi** in NewEra and tap **Activate**. On Android 17 allow local network access. Allow notifications for guided code entry, or choose **Enter in app** to use split screen.
 2. **Developer options** (only if Android still hides them): NewEra opens **About phone**. Tap **Build number** 7 times and enter the screen lock. NewEra comes back by itself and goes on. Some phones keep the row under **Software information** (Samsung) or **Version** (Oppo, Realme, OnePlus), or call it **OS version** (Xiaomi); NewEra names the right one.
 3. **Wireless debugging:** NewEra opens the page at this switch. Turn it on and allow the network.
 4. **The code:** tap the words **Wireless debugging**, then **Pair device with pairing code**. As soon as the window with the code is open, a notification of NewEra comes up: type the 6 digits there, or in the app itself using split screen. Keep the window open until then. NewEra never reads the code by itself.
 5. NewEra activates, comes back and offers **Allow all**. With a saved pairing, a new code is usually not needed. If Android no longer accepts the key, NewEra asks for a new code within the same attempt. Until the launch is handed to Android, you can stop the attempt with **Cancel activation**, even with notifications turned off.
 
-On Android 17, the first time you enable automatic restoration, a separate explanation of network debugging appears. Tap **Allow and continue** to prepare restoration together with activation. **Cancel** neither enables this mode nor starts activation. Once you have agreed, the dialog is not shown again.
+On Android 17, you can activate and connect with standard debugging. To prepare the car screen for recovery after a USB disconnect without Wi-Fi, finish activation and open **Settings → Activation → Set up restoration without Wi-Fi**. Read the network debugging explanation, then tap **Set up restoration** to apply it.
 
 If the main debugging port doesn't respond, that doesn't mean the pairing is lost. Keep Wi-Fi and **Wireless debugging** on: NewEra keeps looking for the current address and port using the saved key. A new code is optional; enter one only if you opened a new pairing dialog in Android. Don't remove the saved pairing because of a single connection error.
 
-The app shows the state of the running desktop and the readiness of restoration for the next connection separately. When the service is restored successfully, the access confirmation is refreshed. To prepare the next connection, the app may suggest reactivating.
+The Activation page shows when desktop permissions are granted, when NewEra is ready to connect, and when the car is connected. It also shows whether the car screen can be restored for the next connection.
 
-While permissions are valid, a lost display service is restored automatically over an available debugging transport, without granting permissions again. If Android has turned that transport off, restoration needs debugging to be available and a new check. Fully ready access does not require new pairing when you tap **Activate again**.
+While permissions are valid, a lost display service is restored automatically over an available debugging transport, without granting permissions again. If Android has turned that transport off, make debugging available and use **Check desktop**. NewEra can reuse the saved pairing.
 
 On Android 17, restoration uses standard network ADB debugging. Access is limited to trusted keys, but the connection is not protected by TLS and the port may be reachable on the connected network. Once setup is confirmed, USB CarLife can restore the display without an external Wi-Fi network while app access and this debugging mode remain active. The mode stays on until normal debugging is restored or the phone reboots. It is not a permanent permission and not a fully offline activation method. The setting is chosen based on Android's capabilities, not the phone brand. It does not disable the phone lock, USB protection or battery saving.
 

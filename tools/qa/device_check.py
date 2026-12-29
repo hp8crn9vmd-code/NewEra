@@ -533,10 +533,9 @@ def activation(args, out):
     asked = until(lambda: re.search("permission", front(), re.I), 10)
     step("NewEra asks for its notifications first", asked is not None, f"after {asked} s")
     allow_what_android_asks()
-    if any(node[0] == "Automatic restoration" for node in screen.nodes()):
-        screen.show("before-android-pages")  # Android 17
-        screen.tap(r"^Allow and continue$")
-        time.sleep(1)
+    if not step("Basic activation needs no offline restoration consent",
+                not any(node[0] == "Automatic restoration" for node in screen.nodes())):
+        return 1
     screen.show("developer-options-are-off")
     granted = "android.permission.POST_NOTIFICATIONS: granted=true" in shell(f"dumpsys package {PACKAGE}", check=False)
     if not step("The answer about notifications counts", granted):

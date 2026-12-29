@@ -17,8 +17,13 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
     private val active = AtomicReference<Kadb?>()
     private val closed = AtomicBoolean()
 
-    fun resolve(discovered: () -> DexEndpoint?, startDiscovery: () -> Unit,
-                obsolete: () -> Boolean): DexEndpoint? {
+    class Connection internal constructor(val endpoint: DexEndpoint, val adb: Kadb,
+        private val release: () -> Unit) : AutoCloseable {
+        override fun close() = release()
+    }
+
+    fun resolve(discovered: () -> DexEndpoint?, scanFallback: () -> DexEndpoint?, startDiscovery: () -> Unit,
+                obsolete: () -> Boolean): Connection? {
         val deadline = SystemClock.elapsedRealtime() + 20_000
         val expired = AtomicBoolean()
         val owned = AtomicReference<Kadb?>()
@@ -38,14 +43,14 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
                 val prefs = DexPrefs(context)
                 val local = IndependentRecoveryAccess.recoveryEndpoint(context)
                 val saved = DexEndpoint(prefs.host, prefs.connectPort)
-                val candidates = buildList {
-                    local?.let(::add)
-                    tlsEndpoint()?.let(::add)
-                    if (allowed) discovered()?.let(::add)
-                    addAll(VdmRecoveryEndpoints.candidates(saved, savedPairedPort = true, DexAccess::acceptsHost))
-                }.distinct().filter { it.port in 1..65535 && DexAccess.acceptsHost(it.host) &&
+                val endpoint = sequence {
+                    local?.let { yield(it) }
+                    tlsEndpoint()?.let { yield(it) }
+                    if (allowed) discovered()?.let { yield(it) }
+                    yieldAll(VdmRecoveryEndpoints.candidates(saved, savedPairedPort = true, DexAccess::acceptsHost))
+                    if (allowed) scanFallback()?.let { yield(it) }
+                }.distinct().firstOrNull { it.port in 1..65535 && DexAccess.acceptsHost(it.host) &&
                     VdmRecoveryPolicy.endpointAllowed(it, !allowed) && retry.accepts(it) }
-                val endpoint = candidates.firstOrNull()
                 if (endpoint == null) {
                     if (!allowed) throw DesktopPreparationException(
                         "Local debugging is unavailable right now. Turn on Wi-Fi and wireless debugging.", canPair = true)
@@ -53,23 +58,34 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
                     continue
                 }
                 try {
+                    if (expired.get() || SystemClock.elapsedRealtime() >= deadline)
+                        throw DexAccessException(DexAccessStage.PROBE_CONNECT, DexAccessReason.TIMEOUT)
                     val remaining = (deadline - SystemClock.elapsedRealtime()).coerceIn(1, 15_000).toInt()
                     if (endpoint == local) try {
                         LegacyAdbChallenge.requireAuthenticated(endpoint.port, minOf(remaining, 1500))
                     } catch (_: IllegalStateException) {
                         throw DexAccessException(DexAccessStage.PROBE_CONNECT, DexAccessReason.LOCAL_ADB_CONFIGURATION)
                     }
-                    val adb = DexAccess.connectEndpoint(context, endpoint, remaining)
+                    // The discovery timer bounds this probe. The same socket is then used for
+                    // activation, with its normal per-operation timeout.
+                    val adb = DexAccess.connectEndpoint(context, endpoint, 15_000)
                     active.set(adb); owned.set(adb)
+                    var handedOff = false
                     try {
                         ensureActive()
-                        check(!expired.get()) { "Debugging check timed out" }
+                        if (expired.get()) throw DexAccessException(DexAccessStage.PROBE_CONNECT, DexAccessReason.TIMEOUT)
                         DexAccess.verifyShell(adb, endpoint.host, endpoint.port)
                         ensureActive()
                         if (obsolete()) return null
+                        if (expired.get() || SystemClock.elapsedRealtime() >= deadline || !owned.compareAndSet(adb, null))
+                            throw DexAccessException(DexAccessStage.PROBE_CONNECT, DexAccessReason.TIMEOUT)
                         if (endpoint != local) { prefs.host = endpoint.host; prefs.connectPort = endpoint.port }
-                        return endpoint
-                    } finally { owned.compareAndSet(adb, null); active.compareAndSet(adb, null); adb.close() }
+                        handedOff = true
+                        return Connection(endpoint, adb) { release(adb) }
+                    } finally {
+                        owned.compareAndSet(adb, null)
+                        if (!handedOff) release(adb)
+                    }
                 } catch (error: Exception) {
                     ensureActive()
                     if (error is InterruptedException) throw error
@@ -82,12 +98,8 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
         } finally { timer.cancel(false); runCatching { owned.getAndSet(null)?.close() } }
     }
 
-    fun <T> withConnection(endpoint: DexEndpoint, action: (Kadb) -> T): T {
-        ensureActive()
-        val adb = DexAccess.connectEndpoint(context, endpoint, 15_000)
-        active.set(adb)
-        try { ensureActive(); return action(adb) }
-        finally { active.compareAndSet(adb, null); adb.close() }
+    private fun release(adb: Kadb) {
+        if (active.compareAndSet(adb, null)) runCatching { adb.close() }
     }
     private fun ensureActive() { checkActive(); if (closed.get()) throw InterruptedException() }
     override fun close() { closed.set(true); runCatching { active.getAndSet(null)?.close() } }

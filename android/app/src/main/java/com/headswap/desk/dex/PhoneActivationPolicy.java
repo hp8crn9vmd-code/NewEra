@@ -33,6 +33,10 @@ public final class PhoneActivationPolicy {
         return savedCode > 0 && savedCode == installedCode;
     }
 
+    static boolean sameBoot(int savedBoot, int currentBoot) {
+        return savedBoot >= -1 && savedBoot == currentBoot;
+    }
+
     static String logMessage(String text) {
         if (text == null || text.contains("PRIVATE KEY") || text.contains("CERTIFICATE")) return "";
         String clean = text.replaceAll("(?i)\\b[0-9a-f]{32,}\\b|\\b[0-9]{6}\\b", "[hidden]")

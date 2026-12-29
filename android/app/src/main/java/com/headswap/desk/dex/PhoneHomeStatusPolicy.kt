@@ -44,7 +44,7 @@ internal object PhoneHomeStatusPolicy {
 
     private fun of(kind: Kind, message: Message?) = message?.let { View(kind, it.heading, it.detail) }
 
-    /** "Allow NewEra notifications, then activate NewEra." */
+    /** "Choose a desktop, then activate NewEra." */
     private fun steps(missing: List<Item>): String =
         missing.mapIndexed { index, item -> if (index == 0) item.label else item.label.replaceFirstChar(Char::lowercase) }
             .joinToString(", then ").let { if (it.isEmpty()) "" else "$it." }

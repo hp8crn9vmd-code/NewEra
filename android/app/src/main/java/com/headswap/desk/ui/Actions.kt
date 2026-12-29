@@ -149,7 +149,7 @@ object Actions {
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY,
                     if (autoConnect.manual) "Tap “Connect” to start" else "Connection stopped", reason)
             }
-            if (com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(ctx)) {
+            if (com.headswap.desk.dex.PhonePairingService.blocksNewProjection(ctx)) {
                 usbGate.reset()
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Finishing desktop activation check…", reason)
             }
