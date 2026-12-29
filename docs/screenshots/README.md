@@ -1,5 +1,23 @@
 # Screenshots
 
+## Projected car screens
+
+These frames were captured from NewEra 0.0.60's production car-screen views at 1280 × 720 on an Android 15 emulator. The [capture run](https://github.com/hp8crn9vmd-code/NewEra/actions/runs/52292606288) exercised the Android Desktop and NewEra Launcher paths on an emulated secondary display.
+
+| Screen | What it shows |
+| --- | --- |
+| [Android Desktop](newera-desktop.png) | App grid and side dock |
+| [NewEra Launcher](newera-launcher.png) | Home cards and bottom dock |
+
+## NewEra setup and activation
+
+The phone screens were captured from the running NewEra app on the Android 15 emulator during the [activation test for the 0.0.60 release candidate](https://github.com/hp8crn9vmd-code/NewEra/actions/runs/52262833860/artifacts/18037976494). The captures are stored as lossless WebP.
+
+| Screen | What it shows |
+| --- | --- |
+| [Choose a car screen](newera-phone-setup.webp) | The first step of setup, with Android Desktop and NewEra Launcher |
+| [Activate desktop access](newera-phone-activation.webp) | The Wi-Fi activation checklist before pairing |
+
 ## Phone and Android Desktop
 
 The sidebar editing frames were captured in HeadSwap Desktop 0.3.0 on Android 13. Screenshots 01–05 are from version 0.2.12. The landscape PNGs are decoded frames of the CarLife stream on a software head unit receiver.
