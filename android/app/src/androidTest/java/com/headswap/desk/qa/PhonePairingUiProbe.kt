@@ -80,8 +80,8 @@ internal object PhonePairingUiProbe {
             // Replay the terminal callback belonging to the destroyed A instance after B exists.
             // This is the same callback a slow, cancelled ADB socket can finish later.
             test.runOnMainSync {
-                PhonePairingService::class.java.getDeclaredMethod("finish", String::class.java).apply { isAccessible = true }
-                    .invoke(firstService, null)
+                PhonePairingService::class.java.getDeclaredMethod("finish", String::class.java, java.lang.Boolean.TYPE)
+                    .apply { isAccessible = true }.invoke(firstService, null, false)
                 PhonePairingService::class.java.getDeclaredMethod("update", String::class.java, PhonePairingService.Phase::class.java)
                     .apply { isAccessible = true }.invoke(firstService, "stale instance A", PhonePairingService.Phase.CHECKING)
             }
