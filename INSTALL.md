@@ -57,9 +57,9 @@ Choose **Shizuku**, open it with the button in the instructions and start the se
 
 ### From computer
 
-Choose **From computer**: the app shows commands that match the audio and display options you selected. Wi-Fi and computer activation grant the same type of NewEra permissions, so switching between these two instructions does not end access. Commands for Windows and macOS are listed below.
+Choose **From computer** to activate using USB debugging. The app shows a command that matches your audio and display options. Switching between activation methods that use the same desktop service keeps the current access.
 
-The `HEADSWAP_READY` response confirms that permissions were granted and that the current desktop service is ready. It does not promise that this service can restore itself after stopping on Android 17. Restoration without a computer requires NewEra's own saved pairing and an available debugging transport. Working without an external Wi-Fi network also requires the prepared network ADB mode. Do the initial setup with the **Wi-Fi** method and explicitly confirm automatic restoration. Authorizing ADB for a computer does not replace the app's own pairing, and the computer's key is not copied into it.
+The `HEADSWAP_READY` response confirms that permissions and the current desktop service are ready. When **From computer** is selected, reconnect to the authorized USB computer and rerun the command after a restart, update, or force stop. Do the same if Android 17 stops the car screen service. If an earlier Wi-Fi setup left an additional debugging port enabled, use **Fix it** for instructions to return Android to normal USB debugging.
 
 ## 3. Connect your car
 
@@ -71,7 +71,7 @@ On **Android Desktop**, the dock is on the left. To add an app, press and hold i
 
 The **microphone** writes what you say into the open app: into its search, or into the message box of a conversation, which you then send yourself. Allow it on the phone under **Settings → Sound → Voice search**. See [Voice search](docs/NEWERA_LAUNCHER.md#voice-search).
 
-After a normal cable disconnect, the app keeps its access. On Android 17, restoring the separate display service needs ADB to be available: either regular wireless debugging or the restoration-without-Wi-Fi option described above. After a phone reboot, an update or a force stop of NewEra, activate access again. A code is only needed if the previous pairing was lost.
+After a normal cable disconnect, the app keeps its access. On Android 17, if the car screen service stops, restore it using the selected activation method. With **From computer**, reconnect to the authorized USB computer. With **Wi-Fi**, NewEra uses the saved pairing and an available debugging route. After a phone reboot, an update or a force stop of NewEra, activate access again.
 
 ## Activating from a computer over USB
 
@@ -92,6 +92,8 @@ In a macOS or Linux terminal, keep the single quotes.
 ```
 
 `--audio` allows sending playback audio to CarLife. `--screen` allows panel control and reading the screen timeout for the timer. Remove the option for any feature you turned off in the app. Without either option, the command grants basic access to the desktop and player control. On success, the terminal prints `HEADSWAP_READY`.
+
+For a scriptable command, run `python3 tools/activate_usb.py --wait --audio` from this repository with Android Platform-Tools on your PATH. Select **From computer** on the phone first and adjust `--audio` and `--screen` to match your NewEra settings. The script waits for an authorized USB phone, runs the same activation command, and succeeds once NewEra confirms readiness.
 
 ## Testing with an emulator on a Mac
 

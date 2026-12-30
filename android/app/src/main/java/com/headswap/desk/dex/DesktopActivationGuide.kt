@@ -30,6 +30,6 @@ internal object DesktopActivationGuide {
 
         5. Wait for HEADSWAP_READY. Then connect the phone to CarLife.
 
-        The command matches the chosen audio and screen control settings. Activation must be repeated after the phone restarts or the app is updated. On Android 17, restoring the independent display service may need Wi-Fi and wireless debugging.
+        This method uses only USB debugging. Run the command again after a restart, app update, or force stop. On Android 17, reconnect to the computer and rerun the same command if the car screen service stops.
     """.trimIndent()
 }

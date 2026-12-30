@@ -1253,7 +1253,7 @@ open class DexSetupActivity : Activity() {
         ui.choose("Activation method", methods.map { DesktopSetupViews.Option(it.label, when (it) {
             ActivationMethod.WIFI -> "On this phone, with a code from Android"
             ActivationMethod.SHIZUKU -> "With the Shizuku app"
-            ActivationMethod.COMPUTER -> "With a cable and one command"
+            ActivationMethod.COMPUTER -> "USB debugging on an authorized computer"
         }) }, methods.indexOf(prefs.activationMethod)) { index ->
                 val method = methods[index]
                 if (accessChoiceLocked() || method == prefs.activationMethod) return@choose
@@ -1718,6 +1718,12 @@ open class DexSetupActivity : Activity() {
 
     private fun confirmRestoreDebugMode() {
         if (accessChoiceLocked() || !DesktopActivationUiPolicy.showRepair(IndependentRecoveryAccess.snapshot(this).kind)) return
+        if (prefs.activationMethod.usesUsbDebuggingOnly) {
+            Sheet.Builder(this).setTitle("Restore debugging over USB")
+                .setMessage("Connect your phone to an authorized computer and run adb -d usb to close the additional debugging port, or restart your phone.")
+                .setPositiveButton("Got it", null).show()
+            return
+        }
         Sheet.Builder(this).setTitle("Restore normal ADB mode?")
             .setMessage("The additional network ADB mode used by NewEra will be turned off. Debugging connections, including those from a computer and other apps, may be interrupted. Android's “Wireless debugging” setting will be kept. The desktop may require reactivation over Wi-Fi.")
             .setNegativeButton("Cancel", null)
@@ -1959,7 +1965,9 @@ open class DexSetupActivity : Activity() {
         DesktopActivationUiPolicy.State.INCOMPLETE -> "Permissions are saved. Tap “Check desktop” to finish preparing the screen."
         DesktopActivationUiPolicy.State.NEEDS_ACCESS -> "NewEra needs access to draw on the car screen and to open apps there."
         DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "A new feature needs more access. End the present access below, then activate again."
-        DesktopActivationUiPolicy.State.DESKTOP_UNAVAILABLE -> "The access is there, but the car screen is not. Connect again, and activate again if that doesn't help."
+        DesktopActivationUiPolicy.State.DESKTOP_UNAVAILABLE ->
+            if (prefs.activationMethod.usesUsbDebuggingOnly) VdmRecoveryPolicy.USB_HOST_MESSAGE
+            else "The access is there, but the car screen is not. Connect again, and activate again if that doesn't help."
         DesktopActivationUiPolicy.State.CONNECTED, DesktopActivationUiPolicy.State.READY, DesktopActivationUiPolicy.State.ACCESS_ACTIVE ->
             listOf(if (WirelessDebugging.mayTurnOn(this)) "" else "Lasts until the phone restarts or NewEra is updated.", recoveryExplanation(status)).filter(String::isNotBlank).joinToString(" ")
         DesktopActivationUiPolicy.State.FAILED -> PhonePairingService.snapshot.message

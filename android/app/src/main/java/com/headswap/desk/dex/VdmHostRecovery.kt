@@ -74,6 +74,12 @@ internal object VdmHostRecovery {
             check(Looper.myLooper() != Looper.getMainLooper()) { "VDM recovery must run off main" }
             require(timeoutMs in 1..30_000)
             if (Build.VERSION.SDK_INT < 37) return current()
+            if (!current()) return false
+            when (VdmRecoveryPolicy.route(DexPrefs(context).activationMethod, VdmHostLink.isReady)) {
+                VdmRecoveryPolicy.Route.READY -> return true
+                VdmRecoveryPolicy.Route.USB_HOST -> return fail(VdmRecoveryPolicy.USB_HOST_MESSAGE)
+                VdmRecoveryPolicy.Route.PAIRED_DEBUGGING -> Unit
+            }
             val deadline = SystemClock.elapsedRealtime() + timeoutMs
             // A socket timeout bounds each read, not the total handshake/proof/bootstrap chain.
             // One request-owned deadline cancels the current socket and pending handoff only.
@@ -96,6 +102,8 @@ internal object VdmHostRecovery {
                 if (!locked || !current()) return false
                 if (VdmHostLink.isReady) return true
                 if (!DelegatedDesktopAccess.isReady(context)) return fail("NewEra access ended. Activate the app again.")
+                val prefs = DexPrefs(context)
+                if (prefs.activationMethod.usesUsbDebuggingOnly) return fail(VdmRecoveryPolicy.USB_HOST_MESSAGE)
                 val tlsPort = localTlsPort()
                 val wifiDebugging = runCatching {
                     Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", -1)
@@ -103,7 +111,6 @@ internal object VdmHostRecovery {
                 val radioEnabled = wifiEnabled(context)
                 localOnly = !VdmRecoveryPolicy.discoveryAllowed(radioEnabled, wifiDebugging, tlsPort)
                 if (localOnly) AppLog.i("VDM recovery local-only: wifi=$radioEnabled wirelessDebugging=$wifiDebugging activation=ready", false)
-                val prefs = DexPrefs(context)
                 if (!prefs.hasPaired) return fail("To restore the independent display, do the initial pairing via “Activate from phone”.")
                 val owner = activeOwner() ?: return fail("The owner of the current activation is not verified.")
                 val request = VdmHostLink.requestLaunch()

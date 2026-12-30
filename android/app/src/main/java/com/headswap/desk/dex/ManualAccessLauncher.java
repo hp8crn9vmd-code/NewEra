@@ -79,8 +79,10 @@ public final class ManualAccessLauncher {
                     }
                 }
                 System.out.println("HEADSWAP_READY\nPermissions and the current desktop service are ready.\n"
-                    + (Build.VERSION.SDK_INT >= 37
+                    + (Build.VERSION.SDK_INT >= 37 && phoneRequestToken != null
                         ? "To restore automatically after USB reconnects, finish setup in NewEra → Settings → Activation. The current service being ready doesn't confirm that its restoration is ready.\n"
+                        : Build.VERSION.SDK_INT >= 37
+                        ? "You can connect the phone to the car. If the screen service stops, reconnect the computer over USB and rerun this command.\n"
                         : "You can disconnect the computer and connect the phone to CarLife.\n")
                     + "Reactivation is required after a reboot, update, force stop or loss of access.");
             }

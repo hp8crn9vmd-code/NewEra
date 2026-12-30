@@ -4,6 +4,15 @@ package com.headswap.desk.dex
 internal object VdmRecoveryPolicy {
     const val OFFLINE_MESSAGE = "NewEra permissions are kept, but the debugging service is unavailable. " +
         "Turn on wireless debugging and reconnect to the car. You don't need to grant permissions again."
+    const val USB_HOST_MESSAGE = "The car screen service stopped. Connect the phone to your authorized computer by USB and run the NewEra activation command again."
+
+    enum class Route { READY, USB_HOST, PAIRED_DEBUGGING }
+
+    fun route(method: ActivationMethod, hostReady: Boolean): Route = when {
+        hostReady -> Route.READY
+        method.usesUsbDebuggingOnly -> Route.USB_HOST
+        else -> Route.PAIRED_DEBUGGING
+    }
 
     // This only suppresses discovery, never the cached loopback attempt. A missing/filtered
     // property is not proof of a disabled listener, and a local listener may outlast a network change.

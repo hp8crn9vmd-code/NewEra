@@ -84,7 +84,10 @@ internal object DesktopActivationCoordinator {
                         DesktopReadinessPolicy.Step.RECONFIGURATION_REQUIRED -> throw DesktopPreparationException(
                             "Audio or display permissions have changed. End the current NewEra access and activate the app again.")
                         DesktopReadinessPolicy.Step.RECOVER_HOST -> {
-                            if (!DexPrefs(context).hasPaired) throw PairingRequired()
+                            val prefs = DexPrefs(context)
+                            if (prefs.activationMethod.usesUsbDebuggingOnly)
+                                throw DesktopPreparationException(VdmRecoveryPolicy.USB_HOST_MESSAGE)
+                            if (!prefs.hasPaired) throw PairingRequired()
                             stage(Stage.RECOVERING_DESKTOP)
                             VdmHostRecovery.create(context) { !closed.get() && current() }.use { repair ->
                                 recovery = repair

@@ -97,6 +97,9 @@ internal object PhoneGrants {
     /** Worker thread only. Returns what Android still refuses; throws when the phone cannot be reached. */
     fun allow(context: Context, wanted: List<PhoneGrantPolicy.Grant>): List<PhoneGrantPolicy.Grant> {
         check(Looper.myLooper() != Looper.getMainLooper())
+        check(!DexPrefs(context).activationMethod.usesUsbDebuggingOnly) {
+            "Allow these permissions in NewEra's settings while using USB activation."
+        }
         synchronized(this) { check(!running) { "Already running" }; running = true }
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())

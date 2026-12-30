@@ -131,6 +131,10 @@ class PhonePairingService : Service() {
                 val prefs = DexPrefs(this)
                 val forcePair = intent.getBooleanExtra(FORCE_PAIR, false)
                 resumingCommitted = intent.getBooleanExtra(RESUME_COMMITTED, false)
+                if (prefs.activationMethod.usesUsbDebuggingOnly && !resumingCommitted) {
+                    finish("Activate NewEra from your authorized computer over USB.")
+                    return START_NOT_STICKY
+                }
                 if (resumingCommitted && !DelegatedDesktopAccess.isReady(this)) {
                     finish("NewEra access ended. Tap “Activate” to grant it again.")
                     return START_NOT_STICKY
@@ -206,7 +210,8 @@ class PhonePairingService : Service() {
 
     /** Only a fresh user reply can resume a process lost by Android; nothing restarts in the background. */
     private fun resumeReply(token: String, value: String): Boolean {
-        if (worker != null || finished || cancelled || destroyed || !DexPrefs(this).useDelegated ||
+        val prefs = DexPrefs(this)
+        if (worker != null || finished || cancelled || destroyed || !prefs.useDelegated || prefs.activationMethod.usesUsbDebuggingOnly ||
             BridgeService.alive || DexState.running || PhoneActivationStatus.read(this).phase == PhoneActivationStatus.Phase.PENDING)
             return false
         val saved = PairingContinuationStore.consume(this, token) ?: return false
@@ -272,14 +277,19 @@ class PhonePairingService : Service() {
         var wifiInterrupted = false
         try {
             val prefs = DexPrefs(this)
+            val usbOnly = prefs.activationMethod.usesUsbDebuggingOnly
             val needs = DesktopReadinessPolicy.Requirements(prefs.usbPlaybackAudio, prefs.desktopPanelControl)
-            if (forcePair) pairWithNotification()
-            else if (!DelegatedDesktopAccess.isReady(this)) turnOnDebugging()
+            if (!usbOnly) {
+                if (forcePair) pairWithNotification()
+                else if (!DelegatedDesktopAccess.isReady(this)) turnOnDebugging()
+            }
             while (true) {
                 checkActive()
-                codeGate?.takeCode()?.let { pairWithNotification(initialCode = it) }
-                if (!DelegatedDesktopAccess.isReady(this)) awaitWifi()
-                savedRetry.markTried(knownConnectEndpoints(), PhoneAdbEndpointRequest.environment(this), SystemClock.elapsedRealtime())
+                if (!usbOnly) {
+                    codeGate?.takeCode()?.let { pairWithNotification(initialCode = it) }
+                    if (!DelegatedDesktopAccess.isReady(this)) awaitWifi()
+                    savedRetry.markTried(knownConnectEndpoints(), PhoneAdbEndpointRequest.environment(this), SystemClock.elapsedRealtime())
+                }
                 try {
                     val result = DesktopActivationCoordinator.request(applicationContext, needs, explicit = true,
                         allowAcquireGrants = !resumingCommitted, quiet = unattended) {
@@ -343,6 +353,7 @@ class PhonePairingService : Service() {
                     throw DesktopPreparationException("Launch result not confirmed yet. Open NewEra.")
                 } catch (error: Exception) {
                     checkActive()
+                    if (usbOnly) throw error
                     // Closing the current request only interrupts its probe. The same worker then pairs.
                     if (!dispatched && codeGate?.hasCode() == true) continue
                     when {
@@ -640,7 +651,7 @@ class PhonePairingService : Service() {
     /** [again]: the person has just done something, so the notification comes up even with the same words. */
     private fun showCode(problem: String?, reopen: Boolean = true, optional: Boolean = false, savedRetryAllowed: Boolean = false,
         again: Boolean = problem != null) = postAttempt {
-        if (unattended) return@postAttempt
+        if (unattended || DexPrefs(this).activationMethod.usesUsbDebuggingOnly) return@postAttempt
         val previous = codeGate?.token()
         synchronized(attemptLock) {
             if (reopen) codeGate?.open()

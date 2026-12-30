@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VdmRecoveryPolicyTest {
+    @Test fun usbActivationUsesTheLiveHostOrRequiresTheAuthorizedComputer() {
+        assertEquals(VdmRecoveryPolicy.Route.READY, VdmRecoveryPolicy.route(ActivationMethod.COMPUTER, hostReady = true))
+        assertEquals(VdmRecoveryPolicy.Route.USB_HOST, VdmRecoveryPolicy.route(ActivationMethod.COMPUTER, hostReady = false))
+        assertEquals(VdmRecoveryPolicy.Route.PAIRED_DEBUGGING, VdmRecoveryPolicy.route(ActivationMethod.WIFI, hostReady = false))
+    }
+
     @Test fun disabledDebuggingWithoutListenerDoesNotSpendDesktopDeadlineOnClosedPorts() {
         listOf(null, "", "-1", "0").forEach { assertTrue(VdmRecoveryPolicy.debuggingUnavailable(0, it)) }
     }

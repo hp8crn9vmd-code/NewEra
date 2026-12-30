@@ -39,7 +39,8 @@ internal object IndependentRecoveryAccess {
     }.apply { removeOnCancelPolicy = true }
 
     fun requested(context: Context): Boolean = DexPrefs(context).let {
-        IndependentRecoveryPolicy.requested(Build.VERSION.SDK_INT, it.useDelegated, it.desktopMode, it.independentRecoveryWithoutWifi)
+        !it.activationMethod.usesUsbDebuggingOnly &&
+            IndependentRecoveryPolicy.requested(Build.VERSION.SDK_INT, it.useDelegated, it.desktopMode, it.independentRecoveryWithoutWifi)
     }
 
     fun snapshot(context: Context): Snapshot {
@@ -295,9 +296,14 @@ internal object IndependentRecoveryAccess {
         synchronized(operations) {
             val record = read(context)?.takeIf { IndependentRecoveryPolicy.current(it, boot(context)) } ?: return
             if (!explicit && (!record.owned || record.phase != IndependentRecoveryPolicy.Phase.READY)) return
+            val prefs = DexPrefs(context)
+            if (prefs.activationMethod.usesUsbDebuggingOnly) {
+                check(!explicit) { "Restore normal debugging from an authorized USB computer." }
+                if (record.owned) write(context, record.copy(phase = IndependentRecoveryPolicy.Phase.RESTORE_REQUIRED))
+                return
+            }
             withProof(context) { proof ->
                 Scope(null, 12_000).use { scope ->
-                    val prefs = DexPrefs(context)
                     val candidates = listOf(DexEndpoint("127.0.0.1", record.port), DexEndpoint(prefs.host, prefs.connectPort))
                         .filter { it.port in 1..65535 && DexAccess.acceptsHost(it.host) }.distinct()
                     var verified: Kadb? = null
