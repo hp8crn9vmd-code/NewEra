@@ -64,6 +64,10 @@ internal object CarLinkLauncher {
     }
 
     fun wifi(context: Context, target: WirelessTarget, pin: String): Boolean {
+        if (DexPrefs(context).useUsbMirror) {
+            CarLinkState.note = "USB screen sharing requires the cable"
+            return false
+        }
         val app = context.applicationContext
         val pairing = CarLinkPairing(app, CarLinkPairing.wifiReceiver(target.device.address), pin)
         val endpoint = Routes(pairing::authorize).wireless(app, target, consentToAnonymized = SEND_HIDDEN_ADDRESS,

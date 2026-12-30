@@ -1,5 +1,6 @@
 package com.headswap.desk
 
+import android.app.Activity
 import android.app.Notification
 import android.app.KeyguardManager
 import android.app.NotificationChannel
@@ -12,6 +13,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.hardware.usb.UsbManager
+import android.media.projection.MediaProjectionManager
 import android.net.Network
 import android.os.Handler
 import android.os.IBinder
@@ -78,6 +80,8 @@ import com.headswap.desk.link.diag.WLog
 import com.headswap.desk.link.wifi.HotspotBeacon
 import com.headswap.desk.link.wifi.LanIface
 import com.headswap.desk.reserve.DriveReserve
+import com.headswap.desk.mirror.UsbMirrorAccess
+import com.headswap.desk.mirror.UsbMirrorSource
 import com.headswap.desk.ui.HeadswapNotification
 import com.headswap.desk.ui.Actions
 import com.headswap.desk.ui.UsbDetachPolicy
@@ -102,6 +106,7 @@ class BridgeService : Service() {
     private var unobserveNavigationStreetNames: (() -> Unit)? = null
     private var unobserveWirelessEnabled: (() -> Unit)? = null
     private var host: BridgeHost? = null
+    private var mirrorSource: UsbMirrorSource? = null
     private var powerDiagnostics: com.headswap.desk.dex.DesktopPowerDiagnostics? = null
     private var phoneIdleTimer: com.headswap.desk.dex.CarLifePhoneIdleTimer? = null
     private var phoneCurtain: com.headswap.desk.dex.PhoneCurtain? = null
@@ -239,6 +244,7 @@ class BridgeService : Service() {
         if (!UsbDetachPolicy.confirmedDetached(lastSessionWasUsb, present)) return false
         if (physicalUsbDetached) return true
         physicalUsbDetached = true
+        mirrorSource?.closeCapture()
         com.headswap.desk.dex.DesktopMusicPlayback.physicalDetach(this)
         cancelDesktopRecovery()
         Actions.onUsbDetached()
@@ -257,7 +263,7 @@ class BridgeService : Service() {
         cancelLinkWait()
         CarLifeState.wireless = null
         btProbe.stop("USB disconnected")
-        AppLog.i("DESKTOP USB detached: keep 8s desktop grace and activation ($reason)", false)
+        AppLog.i("DESKTOP USB detached ($reason)", false)
         val current = session
         if (current != null && overCable(current.transportKind)) current.close("USB physically disconnected")
         else if (host == null) finish() // Existing host grace/teardown owns its own deadline and ACK.
@@ -362,6 +368,8 @@ class BridgeService : Service() {
         if (intent?.action == ACTION_STOP) {
             AppLog.i("service: stopped by command")
             stopRequested = true
+            UsbMirrorAccess.clear()
+            mirrorSource?.closeCapture()
             Actions.clearManualConnectionRequest()
             usbHandoffFrom = null
             com.headswap.desk.dex.DesktopMusicPlayback.cancel("explicit Stop")
@@ -389,6 +397,16 @@ class BridgeService : Service() {
             CarLifeState.status = "Finishing desktop activation check…"
             AppLog.i("DESKTOP transport start deferred until phone activation completes", false)
             failStart()
+            return
+        }
+        val mirrorSelected = DexPrefs(this).useUsbMirror
+        if (mirrorSelected && (intent?.action in setOf(ACTION_WIFI_B, ACTION_WIFI_B_AUTO, ACTION_WIFI_B_AUTO_OFF) ||
+                carLink?.kind == CarLinkKind.WIFI || DebugTransport.port(intent) != null ||
+                DebugTransport.tcp6(intent) || DebugTransport.wifiB(intent))) {
+            if (session == null) {
+                CarLifeState.status = "USB screen sharing requires the cable"
+                failStart()
+            }
             return
         }
         if (intent?.action == ACTION_WIFI_B_AUTO) {
@@ -482,7 +500,7 @@ class BridgeService : Service() {
             return
         }
 
-        if (WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) {
+        if (!mirrorSelected && WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) {
             CarLifeState.status = "Wi-Fi is selected"
             failStart()
             return
@@ -1161,6 +1179,19 @@ class BridgeService : Service() {
             failStart()
             return
         }
+        val dexPrefs = DexPrefs(this)
+        val mirrorConsent = if (dexPrefs.useUsbMirror) {
+            val consent = if (overCable(kind) && DesktopAccess.isReady(this))
+                UsbMirrorAccess.take(UsbMirrorAccess.attachment(this)) else null
+            if (consent == null) {
+                abort()
+                CarLifeState.status = if (DesktopAccess.isReady(this)) UsbMirrorAccess.SHARE_AGAIN else UsbMirrorAccess.ENABLE_TOUCH
+                failStart()
+                return
+            }
+            cancelWirelessWaiting("USB screen sharing")
+            consent
+        } else null
         lastSessionWasUsb = overCable(kind)
         physicalUsbDetached = false
         main.removeCallbacks(usbToAirTick)
@@ -1174,20 +1205,19 @@ class BridgeService : Service() {
 
         val aaPrefs = AaPrefs(this)
         com.headswap.desk.aa.EqLive.settings = aaPrefs.eq // The process may have started since the user chose it.
-        val dexPrefs = DexPrefs(this)
         val desktopSelection = dexPrefs.desktopVideoSelection()
         val desktopVideo = desktopSelection.takeIf { dexPrefs.useDesktopService }
         val screenOn = getSystemService(PowerManager::class.java).isInteractive
         val carLifeOutput = kind == TransportCaps.USB_AOA.kind || kind == TransportCaps.TCP6.kind
-        val desktopOutput = carLifeOutput || CarLinkKind.owns(kind)
-        val clusterTransport = carLifeOutput || kind == TransportCaps.TCP_DEBUG.kind
+        val desktopOutput = mirrorConsent == null && (carLifeOutput || CarLinkKind.owns(kind))
+        val clusterTransport = mirrorConsent == null && (carLifeOutput || kind == TransportCaps.TCP_DEBUG.kind)
         val cfg = SessionConfig(
             screenOn, false, if (desktopVideo != null) com.headswap.desk.aa.FpsSetting.AUTO else aaPrefs.fpsSetting,
             metaMusic = clusterTransport && aaPrefs.metaMusic, metaNavi = clusterTransport && aaPrefs.metaNavi,
             metaNaviStreetNames = aaPrefs.metaNaviStreetNames,
             naviField6 = aaPrefs.naviField6, desktopVideo = desktopVideo,
             desktopBitrateBps = dexPrefs.desktopBitrateMbps * 1_000_000,
-            receiverAudio = if (desktopVideo != null && !CarLinkKind.owns(kind)) com.headswap.desk.link.ReceiverAudioCalibration(this, kind) else null,
+            receiverAudio = if (desktopOutput && desktopVideo != null && !CarLinkKind.owns(kind)) com.headswap.desk.link.ReceiverAudioCalibration(this, kind) else null,
         )
         MetaRelay.PROGRESS_UNIT = if (aaPrefs.progressSeconds) 1 else 1000
 
@@ -1202,8 +1232,9 @@ class BridgeService : Service() {
         val wantDensity = desktopSelection.densityFor(wantMode)
         // Cancellation and the alive check must hold the same host lock. Otherwise the
         // grace timer can retire it between isDead and the later onUsbSessionStarted call.
-        if (h == null || !h.reserveSession()) {
-            h = createHost(aaPrefs, wantMode, wantDensity, previous = h)
+        if (h == null || mirrorConsent != null || !h.reserveSession()) {
+            if (mirrorConsent != null) h?.shutdown("starting USB screen sharing")
+            h = createHost(aaPrefs, wantMode, wantDensity, previous = h, mirrorConsent = mirrorConsent)
             host = h
             if (h == null) {
                 // Source construction failed; do not leave a USB transport open without a video source.
@@ -1346,7 +1377,7 @@ class BridgeService : Service() {
 
     /** DeX uses the existing CarLife video pipeline; Android Auto certificates are not involved. */
     private fun createHost(aaPrefs: AaPrefs, mode: VideoGeometry, densityOverride: Int, previous: BridgeHost?,
-        recoveredCore: AaBridgeCore? = null): BridgeHost? {
+        recoveredCore: AaBridgeCore? = null, mirrorConsent: UsbMirrorAccess.Consent? = null): BridgeHost? {
         return try {
             val log = { line: String, ui: Boolean -> AppLog.i(line, ui) }
             val core = recoveredCore ?: AaBridgeCore(
@@ -1372,6 +1403,24 @@ class BridgeService : Service() {
             val ref = arrayOfNulls<BridgeHost>(1)
             val access = DexPrefs(applicationContext)
             val conn = when {
+                mirrorConsent != null -> {
+                    startForegroundTyped(HeadswapNotification.build(this, CHANNEL, NOTIF_ID), capture = true)
+                    val projection = checkNotNull(getSystemService(MediaProjectionManager::class.java)
+                        .getMediaProjection(Activity.RESULT_OK, mirrorConsent.data))
+                    try {
+                        UsbMirrorSource(applicationContext, core, projection, mirrorConsent.attachment) { reason ->
+                            if (host === ref[0] && mirrorSource != null) {
+                                mirrorSource?.closeCapture()
+                                DexState.error = reason
+                                session?.close(reason)
+                            }
+                        }.also { mirrorSource = it }
+                    } catch (e: RuntimeException) {
+                        projection.stop()
+                        throw e
+                    }
+                }
+                access.useUsbMirror -> error(UsbMirrorAccess.SHARE_AGAIN)
                 access.useDelegated -> DelegatedDexConnector(applicationContext, core) { reason ->
                     val mapped = when (reason) {
                         DelegatedDexConnector.Failure.HELPER_UNAVAILABLE -> ShizukuDexConnector.Failure.HELPER_UNAVAILABLE
@@ -1387,7 +1436,8 @@ class BridgeService : Service() {
                     main.post { ref[0]?.let { onDesktopSourceFailed(it, ShizukuDexConnector.Failure.OTHER) } }
                 }
             }
-            AppLog.i("DEX: video ${mode.outW}x${mode.outH} over CarLife; USB playback audio opt-in; the CarLife microphone is not forwarded")
+            if (mirrorConsent != null) AppLog.i("USB screen sharing: video ${mode.outW}x${mode.outH}")
+            else AppLog.i("DEX: video ${mode.outW}x${mode.outH} over CarLife; USB playback audio opt-in; the CarLife microphone is not forwarded")
             val h = BridgeHost(core, conn, scheduler, log, previous = previous, onTornDown = {
                 main.post {
                     ref[0]?.let(::onDesktopHostTornDown)
@@ -1397,14 +1447,15 @@ class BridgeService : Service() {
             h
         } catch (e: Exception) {
             AppLog.e("DEX: the bridge did not start", e)
-            DexState.error = "${e.javaClass.simpleName}: ${e.message}"
+            DexState.error = if (mirrorConsent != null) "Couldn't start screen sharing. Tap Connect and approve it again"
+                else "${e.javaClass.simpleName}: ${e.message}"
             null
         }
     }
 
     /** All recovery state belongs to the foreground service, never the setup Activity. */
     private fun canRecoverDesktop(current: HeadUnitSession, isolatedSession: Boolean): Boolean = runCatching {
-        alive && !stopRequested && session === current && DexPrefs(this).useDesktopService &&
+        alive && !stopRequested && session === current && mirrorSource == null && DexPrefs(this).useDesktopService &&
             (!isolatedSession || com.headswap.desk.dex.DesktopDisplayBackendPolicy.requiresVdm(
                 android.os.Build.VERSION.SDK_INT, DexPrefs(this).desktopMode)) &&
             DesktopAccess.isReady(this) && DesktopRecoveryPolicy.phoneStateEligible(
@@ -1484,9 +1535,9 @@ class BridgeService : Service() {
         desktopRecovery.cancel()
     }
 
-    private fun startForegroundTyped(n: Notification) {
-        // This fork does not capture phone or car microphone audio.
-        startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+    private fun startForegroundTyped(n: Notification, capture: Boolean = mirrorSource?.isTerminated == false) {
+        val captureType = if (capture) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+        startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or captureType)
     }
 
     /** Start failed: if the AA host is alive (grace running), the service is not stopped, otherwise finish. */
@@ -1515,6 +1566,9 @@ class BridgeService : Service() {
     private fun onSessionClosed(s: HeadUnitSession, reason: String) {
         AppLog.i("service: session ended ($reason)")
         if (session !== s) return
+        val mirrored = mirrorSource != null
+        mirrorSource?.closeCapture()
+        mirrorSource = null
         stopClusterSources()
         if (!stopRequested && overCable(s.transportKind)) {
             observePhysicalUsbDetach("USB session closed and accessory absent")
@@ -1543,8 +1597,8 @@ class BridgeService : Service() {
             s.transportKind == CarLinkKind.WIFI -> { CarLinkState.note = end?.text; Actions.onUsbSessionClosed() }
             overCable(s.transportKind) -> {
                 // A head unit that stopped reading is still on the cable, and Android announces a cable only once.
-                val again = Actions.onUsbSessionClosed(end) || !stopRequested && StreamTransport.STALL_REASON in reason
-                if (again) main.postDelayed(usbAgain, USB_AGAIN_MS)
+                val again = Actions.onUsbSessionClosed(end, needsScreenConsent = mirrored && !stopRequested) || !stopRequested && StreamTransport.STALL_REASON in reason
+                if (again && !mirrored) main.postDelayed(usbAgain, USB_AGAIN_MS)
             }
         }
         markCarSeen()
@@ -1561,7 +1615,7 @@ class BridgeService : Service() {
             stopCarNet(CarNetEvent.AUTO_OFF, "auto-off")
             WLog.ev(WLog.TRIGGER, "auto-off", "after" to "session")
         }
-        if (!wifiBMode && !stopRequested && BuildConfig.WIRELESS_BETA && s.transportKind == TransportCaps.USB_AOA.kind &&
+        if (!mirrored && !wifiBMode && !stopRequested && BuildConfig.WIRELESS_BETA && s.transportKind == TransportCaps.USB_AOA.kind &&
             WirelessConnectionPolicy.fallbackAfterUsb(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this), autoMode)) {
             // the cable was pulled while the car is nearby over Bluetooth: no new ACL will come, start waiting over the
             // air ourselves (h214)
@@ -1576,7 +1630,7 @@ class BridgeService : Service() {
         } else {
             // The user chose to retain the existing 8-second desktop grace on physical detach.
             // Only explicit Stop tears it down immediately; reconnect can reuse the warm host.
-            h.onUsbSessionClosed(immediate = stopRequested)
+            h.onUsbSessionClosed(immediate = stopRequested || mirrored)
             if (!stopRequested && overCable(s.transportKind)) {
                 // Some firmware updates accessoryList shortly after reporting the read error.
                 for (delay in longArrayOf(250, 1000)) main.postDelayed({
@@ -1631,6 +1685,8 @@ class BridgeService : Service() {
         } catch (_: Exception) {
         }
         stopRequested = true
+        mirrorSource?.closeCapture()
+        mirrorSource = null
         notificationShade?.close()
         notificationShade = null
         stopClusterSources()

@@ -46,6 +46,8 @@ import com.headswap.desk.component.DesktopComponentEntry
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.MainActivity
 import com.headswap.desk.ui.Actions
+import com.headswap.desk.mirror.UsbMirrorAccess
+import com.headswap.desk.mirror.UsbMirrorTouchService
 import com.headswap.desk.link.car.CarLifeConnectionMode
 import com.headswap.desk.link.car.WirelessPrefs
 import com.headswap.desk.link.car.WirelessCarLife
@@ -124,6 +126,9 @@ open class DexSetupActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var phoneActivationSection: LinearLayout
     private lateinit var computerActivationSection: LinearLayout
+    private lateinit var mirrorActivationSection: LinearLayout
+    private lateinit var mirrorTouchButton: Button
+    private var mirrorPrompt: Long? = null
     private lateinit var computerActivationInstructions: TextView
     private lateinit var phoneActivationButton: Button
     private lateinit var offlineRestoration: DesktopSetupViews.Row
@@ -182,7 +187,11 @@ open class DexSetupActivity : Activity() {
     }
     private val desktopProfileName: String get() = selectedPanel?.takeIf { prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP }
         ?.let(DesktopProfilePicker::name) ?: DesktopModePolicy.label(prefs.desktopMode)
-    private val desktopName: String get() = if (prefs.useDesktopService) desktopProfileName else "DeX"
+    private val desktopName: String get() = when {
+        prefs.useUsbMirror -> "Phone screen"
+        prefs.useDesktopService -> desktopProfileName
+        else -> "DeX"
+    }
     private lateinit var setup: LinearLayout
     private lateinit var shizukuSetup: LinearLayout
     private lateinit var shizukuHelp: TextView
@@ -194,9 +203,14 @@ open class DexSetupActivity : Activity() {
     private var autoConnectReverting = false
 
     private fun renderAutoConnect() {
-        setAutoConnectSwitch(prefs.autoConnectUsb)
-        autoConnectRow.setEnabled(!accessChoiceLocked())
-        autoConnectRow.summary(if (prefs.autoConnectUsb) "Starts as soon as the cable is plugged in" else "Starts only when you tap Connect")
+        val automatic = !prefs.useUsbMirror && prefs.autoConnectUsb
+        setAutoConnectSwitch(automatic)
+        autoConnectRow.setEnabled(!prefs.useUsbMirror && !accessChoiceLocked())
+        autoConnectRow.summary(when {
+            prefs.useUsbMirror -> "Screen sharing requires approval at each connection"
+            automatic -> "Starts as soon as the cable is plugged in"
+            else -> "Starts only when you tap Connect"
+        })
     }
 
     private fun applyAutoConnectSetting(on: Boolean) {
@@ -293,6 +307,8 @@ open class DexSetupActivity : Activity() {
         private const val REQUEST_PHONE_CALLS = 22
         private const val REQUEST_MICROPHONE = 23
         private const val REQUEST_SHIZUKU = 1005
+        private const val REQUEST_USB_MIRROR = 1006
+        private const val STATE_MIRROR_ACCESSORY = "mirror_accessory"
         private const val DISCOVERY_TIMEOUT_MS = 12_000L
         // Survives Activity recreation: returning to the app cannot start a second ADB worker.
         private val workerBusy = AtomicBoolean(false)
@@ -492,6 +508,7 @@ open class DexSetupActivity : Activity() {
         AppLocale.dropOldChoice(this)
         if (savedInstanceState == null) OldData.remove(this)
         prefs = DexPrefs(this)
+        mirrorPrompt = savedInstanceState?.getLong(STATE_MIRROR_ACCESSORY, -1)?.takeIf { it >= 0 }
         completeInitialSetupIfReady()
         launchInitialSetup = savedInstanceState == null && prefs.initialSetupAutoPending &&
             !prefs.initialSetupCompleted && !intent.getBooleanExtra(EXTRA_SHOW_ACTIVATION, false) &&
@@ -628,6 +645,7 @@ open class DexSetupActivity : Activity() {
         outState.putInt("page_scroll", if (settingsOpen) settingsPage.scrollY else homePage.scrollY)
         outState.putBoolean("manual_adb_open", manualAdbOpen)
         outState.putBoolean("setup_requested", setupRequested)
+        mirrorPrompt?.let { outState.putLong(STATE_MIRROR_ACCESSORY, it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -724,6 +742,12 @@ open class DexSetupActivity : Activity() {
         ui.button(computerActivationSection, "Get Android Platform Tools", DesktopSetupViews.Emphasis.QUIET) {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DesktopActivationGuide.PLATFORM_TOOLS_URL))) }
                 .onFailure { android.widget.Toast.makeText(this, "Open developer.android.com/tools/releases/platform-tools", android.widget.Toast.LENGTH_LONG).show() }
+        }
+        mirrorActivationSection = ui.group(activation).apply { visibility = View.GONE }
+        ui.text(mirrorActivationSection,
+            "Share the phone screen and control it from the car over USB. Enable NewEra USB touch control once, then approve screen sharing on the phone each time you connect.", 14f)
+        mirrorTouchButton = ui.button(mirrorActivationSection, "Open Accessibility settings", DesktopSetupViews.Emphasis.PRIMARY) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         shizukuSetup = ui.group(activation).apply { visibility = View.GONE }
 
@@ -1245,15 +1269,17 @@ open class DexSetupActivity : Activity() {
         DesktopAccessMode.COMPUTER -> "NewEra access"
         DesktopAccessMode.SHIZUKU -> "Shizuku"
         DesktopAccessMode.LEGACY_ADB -> "Built-in ADB (fallback)"
+        DesktopAccessMode.USB_MIRROR -> "USB screen sharing"
     }
 
     private fun chooseAccessMode() {
         if (accessChoiceLocked()) return
-        val methods = ActivationMethod.entries
+        val methods = ActivationMethod.entries.filter { it != ActivationMethod.USB_MIRROR || it.backend(prefs.desktopMode) != null }
         ui.choose("Activation method", methods.map { DesktopSetupViews.Option(it.label, when (it) {
             ActivationMethod.WIFI -> "On this phone, with a code from Android"
             ActivationMethod.SHIZUKU -> "With the Shizuku app"
             ActivationMethod.COMPUTER -> "USB debugging on an authorized computer"
+            ActivationMethod.USB_MIRROR -> "Display and control the phone over USB, without debugging"
         }) }, methods.indexOf(prefs.activationMethod)) { index ->
                 val method = methods[index]
                 if (accessChoiceLocked() || method == prefs.activationMethod) return@choose
@@ -1266,7 +1292,9 @@ open class DexSetupActivity : Activity() {
                 }
                 if (requireBackendHandoff(backend)) return@choose
                 cancelContinuation()
+                UsbMirrorAccess.clear()
                 prefs.activationMethod = method
+                lookAnew()
                 manualAdbOpen = false
                 renderAccessControls()
                 showAccessSetup()
@@ -1285,7 +1313,9 @@ open class DexSetupActivity : Activity() {
         }
         selectedPanel = entry
         cancelContinuation()
+        UsbMirrorAccess.clear()
         prefs.desktopMode = mode
+        lookAnew()
         manualAdbOpen = false
         renderAccessControls()
         showAccessSetup()
@@ -1902,7 +1932,7 @@ open class DexSetupActivity : Activity() {
         activating = activationStopPending || PhonePairingService.active || phoneLaunchCommitted || restoringDebugMode,
         connected = BridgeService.alive || DexState.running,
         busy = endingComputerAccess || screenBusy || monitorBridge || workerBusy.get() || restartAt != 0L,
-        asking = permissionAction != null || shizukuPermissionToken != null)
+        asking = permissionAction != null || shizukuPermissionToken != null || mirrorPrompt != null)
 
     private fun independentRecoveryApplicable(): Boolean = Build.VERSION.SDK_INT >= 37 && prefs.useDelegated &&
         prefs.desktopMode != DesktopModePolicy.SAMSUNG_DEX
@@ -1959,7 +1989,12 @@ open class DexSetupActivity : Activity() {
         DesktopActivationUiPolicy.Recovery.NOT_REQUIRED, DesktopActivationUiPolicy.Recovery.READY -> ""
     }
 
-    private fun activationExplanation(status: DesktopActivationUiPolicy.Status): String = when (status.state) {
+    private fun activationExplanation(status: DesktopActivationUiPolicy.Status): String = when {
+        prefs.useUsbMirror -> if (UsbMirrorTouchService.isEnabled) UsbMirrorAccess.SHARE_AGAIN else UsbMirrorAccess.ENABLE_TOUCH
+        else -> desktopActivationExplanation(status)
+    }
+
+    private fun desktopActivationExplanation(status: DesktopActivationUiPolicy.Status): String = when (status.state) {
         DesktopActivationUiPolicy.State.ACTIVATING -> stateMessage?.detail.orEmpty()
         DesktopActivationUiPolicy.State.WAITING_WIFI -> PhonePairingService.snapshot.message
         DesktopActivationUiPolicy.State.INCOMPLETE -> "Permissions are saved. Tap “Check desktop” to finish preparing the screen."
@@ -1988,10 +2023,12 @@ open class DexSetupActivity : Activity() {
         allowEverythingRow.enabled = enabled
         activationUi?.let { renderActivationPage(it, activationInProgress) }
         val wirelessPrefs = WirelessPrefs(this)
-        val wirelessSelected = wirelessPrefs.enabled
-        connectionModeChoice.summary(connectionLabel(wirelessPrefs.mode))
-        connectionModeChoice.enabled = enabled
-        settingsNavigator.summary("connection", "${connectionLabel(wirelessPrefs.mode)}, ${if (prefs.autoConnectUsb) "starts by itself" else "starts when you tap Connect"}")
+        val wirelessSelected = !prefs.useUsbMirror && wirelessPrefs.enabled
+        val connectionMode = if (prefs.useUsbMirror) CarLifeConnectionMode.USB else wirelessPrefs.mode
+        connectionModeChoice.summary(connectionLabel(connectionMode))
+        connectionModeChoice.enabled = enabled && !prefs.useUsbMirror
+        val automatic = !prefs.useUsbMirror && prefs.autoConnectUsb
+        settingsNavigator.summary("connection", "${connectionLabel(connectionMode)}, ${if (automatic) "starts by itself" else "starts when you tap Connect"}")
         wirelessSetupButton.visible(wirelessSelected)
         wirelessSetupButton.enabled = enabled
         if (wirelessSelected) wirelessSetupButton.summary(when {
@@ -2124,14 +2161,14 @@ open class DexSetupActivity : Activity() {
         finishComputerAccess.enabled = enabled && DelegatedDesktopAccess.ownsActivation
 
         resolutionChoice.enabled = enabled && desktop
-        densityChoice.enabled = enabled
+        densityChoice.enabled = enabled && !prefs.useUsbMirror
         fpsChoice.enabled = enabled && desktop
-        dpiAppsButton.enabled = desktop
+        dpiAppsButton.enabled = desktop && !prefs.useUsbMirror
         resolutionChoice.summary(when {
             !desktop -> "1280 × 720"
             else -> prefs.desktopResolutionLabel
         })
-        densityChoice.summary(prefs.interfaceSizeLabel)
+        densityChoice.summary(if (prefs.useUsbMirror) "Uses the phone’s display size" else prefs.interfaceSizeLabel)
         fpsChoice.summary(if (desktop) PictureQuality.label(prefs.desktopBitrateMbps) else "Set by Samsung DeX")
         dpiAppsButton.summary(prefs.appScales.size.let { if (it == 0) "A size of its own for single apps" else if (it == 1) "1 app" else "$it apps" })
         videoCard.footer(note.ifEmpty { if (desktop) "Changes apply from the next connection."
@@ -2203,6 +2240,8 @@ open class DexSetupActivity : Activity() {
         if (method == ActivationMethod.COMPUTER) {
             computerActivationInstructions.updateText(DesktopActivationGuide.instructions(prefs.usbPlaybackAudio, prefs.desktopPanelControl))
         }
+        mirrorActivationSection.visibility = if (method == ActivationMethod.USB_MIRROR) View.VISIBLE else View.GONE
+        mirrorTouchButton.visibility = if (UsbMirrorTouchService.isEnabled) View.GONE else View.VISIBLE
         shizukuSetup.visibility = if (method == ActivationMethod.SHIZUKU) View.VISIBLE else View.GONE
         val nextReplyAttempt = PhonePairingService.replyAttempt()
         if (phoneReplyAttempt != nextReplyAttempt) { phonePairCode.text.clear(); phonePairCode.error = null }
@@ -2269,7 +2308,7 @@ open class DexSetupActivity : Activity() {
             videoFlowing = DesktopConnectionState.videoIsFlowing(SystemClock.elapsedRealtime()),
             failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED,
             working = screenBusy || deferredConnect || restartAt != 0L ||
-                permissionAction != null || shizukuPermissionToken != null,
+                permissionAction != null || shizukuPermissionToken != null || mirrorPrompt != null,
             connectionPending = armed || monitorBridge && BridgeService.alive,
         )
         connectionButtonState = state
@@ -2292,10 +2331,15 @@ open class DexSetupActivity : Activity() {
             with(ui) { connectButton.setEmphasis(if (quiet) DesktopSetupViews.Emphasis.SECONDARY else DesktopSetupViews.Emphasis.PRIMARY, fill) }
         }
         val failed = DexState.error != null || !wireless && Actions.lastUsbResult.state == Actions.UsbScanState.FAILED
-        val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage ?: activationProblem.takeIf {
-                homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP || homeAction == PhoneHomeActionPolicy.Action.ACTIVATE },
+        val needsActivation = homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP || homeAction == PhoneHomeActionPolicy.Action.ACTIVATE
+        val activationMessage = if (needsActivation && prefs.useUsbMirror)
+            PhoneHomeStatusPolicy.Message("Enable touch control", UsbMirrorAccess.ENABLE_TOUCH)
+            else activationProblem.takeIf { needsActivation }
+        val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage ?: activationMessage,
             if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) setupMissing(activationReady) else emptyList(),
-            WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb)
+            if (prefs.useUsbMirror) CarLifeConnectionMode.USB
+                else WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)),
+            !prefs.useUsbMirror && prefs.autoConnectUsb)
         when (shown.kind) {
             PhoneHomeStatusPolicy.Kind.CONNECTED -> R.drawable.ic_check to DesktopSetupViews.Tone.SUCCESS
             PhoneHomeStatusPolicy.Kind.WORKING -> R.drawable.ic_car to DesktopSetupViews.Tone.PROGRESS
@@ -2327,7 +2371,7 @@ open class DexSetupActivity : Activity() {
         CarLifeState.running && DexState.error == null && DesktopConnectionState.videoIsFlowing(SystemClock.elapsedRealtime())
 
     private fun renderPhoneScreenControl() {
-        val available = prefs.useDesktopService && BridgeService.alive && DexState.running && !stopped &&
+        val available = !prefs.useUsbMirror && prefs.useDesktopService && BridgeService.alive && DexState.running && !stopped &&
             (prefs.desktopPanelControl || DexState.phoneScreenOff)
         val visibility = if (available) View.VISIBLE else View.GONE
         val mode = prefs.phoneScreenMode
@@ -2399,6 +2443,7 @@ open class DexSetupActivity : Activity() {
             }
             DexAutoConnectPolicy.Decision.CONNECT -> Unit
         }
+        if (prefs.useUsbMirror) { if (explicit) beginUsbMirror(); return }
         if (prefs.useDelegated) { beginDelegated(explicit); return }
         if (prefs.useShizuku) { beginShizuku(explicit); return }
         if (!prefs.hasPaired) { showSetup(); return }
@@ -2409,6 +2454,52 @@ open class DexSetupActivity : Activity() {
         withNetworkPermission {
             prepareAttempt(explicit)
             execute(flow.beginConnect(saved = savedEndpoint()))
+        }
+    }
+
+    private fun beginUsbMirror() {
+        if (mirrorPrompt != null) return
+        if (!UsbMirrorTouchService.isEnabled) {
+            openActivationSetup()
+            return
+        }
+        val attachment = UsbMirrorAccess.attachment(this)
+        if (attachment == null) {
+            showState("Connect the USB cable", UsbMirrorAccess.CONNECT)
+            return
+        }
+        UsbMirrorAccess.clear()
+        mirrorPrompt = attachment
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(UsbMirrorAccess.captureIntent(this), REQUEST_USB_MIRROR)
+        } catch (e: RuntimeException) {
+            mirrorPrompt = null
+            showState("Couldn't open screen sharing", "Tap Connect to try again.")
+        }
+    }
+
+    @Deprecated("Activity result from Android's MediaProjection consent dialog")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_USB_MIRROR) return
+        val attachment = mirrorPrompt
+        mirrorPrompt = null
+        if (attachment == null || !prefs.useUsbMirror || isFinishing) return
+        if (resultCode != RESULT_OK || data == null) {
+            showState("Screen sharing wasn't approved", UsbMirrorAccess.SHARE_AGAIN)
+            return
+        }
+        main.post {
+            if (!visible || isFinishing || isDestroyed || !prefs.useUsbMirror) return@post
+            if (attachment != UsbMirrorAccess.attachment(this)) {
+                showState("USB disconnected", UsbMirrorAccess.CONNECT)
+                return@post
+            }
+            prepareAttempt(explicit = true)
+            UsbMirrorAccess.approve(attachment, data)
+            armed = true
+            scanUsb(retryPermission = true)
         }
     }
 
@@ -2606,7 +2697,8 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun usbAttached() {
-        if (phoneLaunchCommitted || PhonePairingService.active || WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) return
+        if (phoneLaunchCommitted || PhonePairingService.active ||
+            !prefs.useUsbMirror && WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) return
         Actions.observeUsbConnection(this)
         if (stopped) return
         pinDeclined = false
@@ -2623,7 +2715,8 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun scanUsb(retryPermission: Boolean) {
-        if (!visible || stopped || !armed || WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) return
+        if (!visible || stopped || !armed ||
+            !prefs.useUsbMirror && WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) return
         if (!DriveReserve.allowed(this)) {
             cancelContinuation()
             showIdle()
@@ -2642,6 +2735,7 @@ open class DexSetupActivity : Activity() {
         when (result.state) {
             Actions.UsbScanState.DETACHED -> showUsbDetached()
             Actions.UsbScanState.WAITING_FOR_ACCESSORY -> {
+                if (prefs.useUsbMirror) armed = false
                 monitorBridge = false
                 bridgeStartedAt = 0
                 showState("Ready", result.hint ?: "Plug in the cable and open CarLife or CarLink on the head unit.")
@@ -2678,6 +2772,7 @@ open class DexSetupActivity : Activity() {
         pinDialog = HeadUnitPin.ask(this, ui, title, message, cancelled = {
             pinFor = null
             pinDeclined = true
+            if (prefs.useUsbMirror) UsbMirrorAccess.clear()
             if (source == PinFor.CABLE) showUsbResult(Actions.lastUsbResult) // says how to come back to it
         }) { pin ->
             pinFor = null
@@ -2728,7 +2823,9 @@ open class DexSetupActivity : Activity() {
         cancelContinuation()
         bridgeStartedAt = 0
         lastError = ""
-        if (BridgeService.alive) {
+        if (prefs.useUsbMirror) {
+            showState("USB disconnected", UsbMirrorAccess.CONNECT)
+        } else if (BridgeService.alive) {
             showState("USB disconnected", "Waiting briefly for the cable.")
         } else {
             showIdle()

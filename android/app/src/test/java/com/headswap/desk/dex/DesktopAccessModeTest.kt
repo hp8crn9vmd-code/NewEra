@@ -6,9 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DesktopAccessModeTest {
-    @Test fun androidDesktopsUseHeadSwapOrShizuku() {
-        val allowed = listOf(DesktopAccessMode.COMPUTER, DesktopAccessMode.SHIZUKU)
+    @Test fun androidDesktopsKeepComputerAndShizukuAndPhoneSharingIsAnExplicitChoice() {
+        val desktop = listOf(DesktopAccessMode.COMPUTER, DesktopAccessMode.SHIZUKU)
         for (profile in listOf(DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK)) {
+            val allowed = if (profile == DesktopModePolicy.ANDROID_DESKTOP) desktop + DesktopAccessMode.USB_MIRROR else desktop
             assertEquals(allowed, DesktopAccessMode.optionsFor(profile))
             assertEquals(DesktopAccessMode.COMPUTER, DesktopAccessMode.restore(profile, null, null))
             for (name in listOf("LEGACY_ADB", "UNSUPPORTED", "")) {
@@ -31,7 +32,7 @@ class DesktopAccessModeTest {
     @Test fun backendChangeWaitsForActivationCleanupButSameBackendProfilesRemainAvailable() {
         val owner = DelegatedBootstrapState()
         val lease = owner.begin { }
-        for (next in listOf(DesktopAccessMode.SHIZUKU, DesktopAccessMode.LEGACY_ADB)) {
+        for (next in listOf(DesktopAccessMode.SHIZUKU, DesktopAccessMode.LEGACY_ADB, DesktopAccessMode.USB_MIRROR)) {
             assertTrue(DesktopBackendTransitionPolicy.requiresActivationEnd(owner.hasOwner(), DesktopAccessMode.COMPUTER, next))
         }
         for (same in DesktopAccessMode.entries) {

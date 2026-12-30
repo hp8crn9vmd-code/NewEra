@@ -95,7 +95,7 @@ class DexPrefs(context: Context) {
         get() = accessMode == DesktopAccessMode.SHIZUKU
         set(value) {
             accessMode = if (value) DesktopAccessMode.SHIZUKU
-                else DesktopAccessMode.optionsFor(desktopMode).single { it != DesktopAccessMode.SHIZUKU }
+                else DesktopAccessMode.restore(desktopMode, saved = null, legacyUseShizuku = false)
         }
     var useDelegated: Boolean
         get() = accessMode == DesktopAccessMode.COMPUTER
@@ -103,6 +103,7 @@ class DexPrefs(context: Context) {
             if (value) accessMode = DesktopAccessMode.COMPUTER
             else if (useDelegated) accessMode = DesktopAccessMode.SHIZUKU
         }
+    val useUsbMirror: Boolean get() = accessMode == DesktopAccessMode.USB_MIRROR
     val useDesktopService: Boolean get() = accessMode != DesktopAccessMode.LEGACY_ADB
     /** Called on the setup worker before instrumentation deliberately restarts this package. */
     internal fun persistActivationSelection(audio: Boolean, screen: Boolean): Boolean {

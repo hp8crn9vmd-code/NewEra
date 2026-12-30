@@ -52,7 +52,8 @@ object WirelessCarLife {
     }.getOrDefault(false)
 
     fun selectedTransport(context: Context): CarLifeConnectionMode =
-        WirelessConnectionPolicy.selectedTransport(WirelessPrefs(context).mode, hasCompatibleUsb(context), hasConfiguredCar(context))
+        if (com.headswap.desk.dex.DexPrefs(context).useUsbMirror) CarLifeConnectionMode.USB
+        else WirelessConnectionPolicy.selectedTransport(WirelessPrefs(context).mode, hasCompatibleUsb(context), hasConfiguredCar(context))
 
     fun preferUsb(context: Context): Boolean = selectedTransport(context) == CarLifeConnectionMode.USB
 
@@ -66,6 +67,7 @@ object WirelessCarLife {
 
     /** No sockets, Bluetooth listeners or activation are started before this check. */
     fun unavailableReason(context: Context): String? = when {
+        com.headswap.desk.dex.DexPrefs(context).useUsbMirror -> "USB screen sharing requires the cable"
         !BuildConfig.WIRELESS_BETA || !WirelessPrefs(context).enabled -> "Choose Wi-Fi or Automatic under Settings, Connection"
         WirelessPrefs(context).mode == CarLifeConnectionMode.AUTO && !hasConfiguredCar(context) ->
             "Set up a wireless head unit to connect automatically without USB"

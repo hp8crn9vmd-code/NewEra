@@ -23,6 +23,7 @@ import com.headswap.desk.link.carlink.CarLinkPairing
 import com.headswap.desk.link.carlink.CarLinkRetry
 import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.reserve.DriveReserve
+import com.headswap.desk.mirror.UsbMirrorAccess
 
 /** The cable: finds the head unit, asks for access to it, and starts and stops the connection. */
 object Actions {
@@ -42,6 +43,7 @@ object Actions {
     private var observingUsb = false
     private var manualRequest = false
     private var observedAccessory: String? = null
+    private var attachment = 0L
 
     @Synchronized fun hasManualConnectionRequest() = manualRequest
     @Synchronized fun clearManualConnectionRequest() { manualRequest = false }
@@ -73,7 +75,7 @@ object Actions {
     }
 
     /** Observe only; never launch background work from this receiver. */
-    @Synchronized fun observeUsbConnection(ctx: Context) {
+    @Synchronized fun observeUsbConnection(ctx: Context): Boolean {
         autoConnect.manual = !DexPrefs(ctx).autoConnectUsb
         if (!observingUsb) {
             val app = ctx.applicationContext
@@ -90,10 +92,14 @@ object Actions {
             observingUsb = true
         }
         // A failed query is not evidence that the physical accessory was detached.
-        runCatching {
+        return runCatching {
             ctx.getSystemService(UsbManager::class.java).accessoryList.orEmpty()
                 .firstOrNull(::isHeadUnit)?.let(::accessoryKey)
         }.onSuccess { key ->
+            if (observedAccessory != key) {
+                attachment = SystemClock.elapsedRealtimeNanos()
+                UsbMirrorAccess.clear()
+            }
             if (observedAccessory != null && key == null) {
                 manualRequest = false
                 forgetHold()
@@ -109,7 +115,12 @@ object Actions {
             detachedIdle.observeCompatibleAccessory(key != null)
             if (reconnected) publish(UsbScanState.WAITING_FOR_ACCESSORY,
                 "Head unit detected. The connection can be restored", "new accessory after detach")
-        }
+        }.isSuccess
+    }
+
+    /** Consent belongs to a physical attachment. Avoid UsbAccessory.equals(), which reads protected serials. */
+    @Synchronized internal fun mirrorAttachment(ctx: Context): Long? {
+        return if (observeUsbConnection(ctx) && observedAccessory != null) attachment else null
     }
 
     private fun forgetHold() { held = null; carLinkRetry.reset() }
@@ -130,7 +141,8 @@ object Actions {
             // A running CarLink connection is not this scan's: leave its status alone.
             if (CarLifeState.running && CarLifeState.carLink)
                 return publish(UsbScanState.ALREADY_RUNNING, "Head unit connected", reason)
-            if (WirelessPrefs(ctx).mode == CarLifeConnectionMode.WIFI) {
+            val prefs = DexPrefs(ctx)
+            if (!prefs.useUsbMirror && WirelessPrefs(ctx).mode == CarLifeConnectionMode.WIFI) {
                 usbGate.reset()
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Wi-Fi selected", reason)
             }
@@ -153,13 +165,22 @@ object Actions {
                 usbGate.reset()
                 return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Finishing desktop activation check…", reason)
             }
-            if (DexPrefs(ctx).useDesktopService && !DesktopAccess.isReady(ctx)) {
+            if (prefs.useDesktopService && !DesktopAccess.isReady(ctx)) {
                 usbGate.reset() // A late USB grant must not bypass the selected backend's permission.
-                return publish(UsbScanState.FAILED, if (DexPrefs(ctx).useDelegated) "Open NewEra and complete activation" else "Start Shizuku and grant access to NewEra", reason)
+                val instruction = when {
+                    prefs.useUsbMirror -> UsbMirrorAccess.ENABLE_TOUCH
+                    prefs.useDelegated -> "Open NewEra and complete activation"
+                    else -> "Start Shizuku and grant access to NewEra"
+                }
+                return publish(UsbScanState.FAILED, instruction, reason, hint = instruction)
             }
             val usb = ctx.getSystemService(UsbManager::class.java)
             val list = usb.accessoryList.orEmpty()
             val acc = list.firstOrNull(::isHeadUnit)
+            if (prefs.useUsbMirror && !CarLifeState.running && !usbGate.isStarting && !UsbMirrorAccess.hasConsent(mirrorAttachment(ctx))) {
+                val instruction = if (acc == null) UsbMirrorAccess.CONNECT else UsbMirrorAccess.SHARE_AGAIN
+                return publish(UsbScanState.WAITING_FOR_ACCESSORY, instruction, reason, hint = instruction)
+            }
             val carLink = acc != null && headUnit(acc) == HeadUnitKind.CARLINK
             val granted = acc?.let(usb::hasPermission) == true
             // A CarLink cable never takes over from a running wireless connection.
@@ -229,6 +250,7 @@ object Actions {
             val present = usb.accessoryList.orEmpty().any { accessoryKey(it) == key }
             val granted = present && intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) && usb.hasPermission(acc)
             if (!usbGate.permissionResult(key, token, granted)) return null
+            if (!granted && DexPrefs(ctx).useUsbMirror) UsbMirrorAccess.clear()
             return if (!present || granted) scan(ctx, "USB permission result")
                 else publish(UsbScanState.FAILED, "USB access was not granted. Tap “Connect” to try again", "USB permission denied")
         } catch (e: Exception) {
@@ -255,11 +277,17 @@ object Actions {
      * [end] is set when a CarLink connection over the cable ended by itself. True asks the caller to try again: nothing
      * else would, because the head unit is still on the cable.
      */
-    @Synchronized internal fun onUsbSessionClosed(end: CarLinkEnd? = null): Boolean {
+    @Synchronized internal fun onUsbSessionClosed(end: CarLinkEnd? = null, needsScreenConsent: Boolean = false): Boolean {
         manualRequest = false
         if (detachedIdle.idle) {
             usbGate.reset()
             publish(UsbScanState.DETACHED, "USB disconnected. Waiting to reconnect; access retained", "session closed after USB detach")
+            return false
+        }
+        if (needsScreenConsent) {
+            usbGate.reset()
+            publish(UsbScanState.WAITING_FOR_ACCESSORY, UsbMirrorAccess.SHARE_AGAIN, "screen sharing ended",
+                hint = UsbMirrorAccess.SHARE_AGAIN)
             return false
         }
         when (end?.let(carLinkRetry::next)) {
@@ -289,6 +317,8 @@ object Actions {
     /** Only BridgeService calls this after confirming physical accessory absence. No privilege teardown. */
     @Synchronized fun onUsbDetached() {
         manualRequest = false
+        UsbMirrorAccess.clear()
+        observedAccessory = null
         detachedIdle.detached()
         autoConnect.observeAccessory(null)
         forgetHold()
@@ -313,6 +343,7 @@ object Actions {
         }
         AppLog.i(if (userInitiated) "Stop button" else "stopped to restore the connection")
         val serviceRequested = BridgeService.alive || usbGate.isStarting
+        UsbMirrorAccess.clear()
         usbGate.reset() // Any outstanding system USB permission callback is now stale.
         publish(UsbScanState.WAITING_FOR_ACCESSORY, "Connection stopped", "stop")
         if (serviceRequested) ctx.startForegroundService(Intent(ctx, BridgeService::class.java).setAction(BridgeService.ACTION_STOP))

@@ -2,13 +2,14 @@ package com.headswap.desk.dex
 
 /** A saved selection is not evidence of a live privileged process. */
 enum class DesktopAccessMode {
-    SHIZUKU, COMPUTER, LEGACY_ADB;
+    SHIZUKU, COMPUTER, LEGACY_ADB, USB_MIRROR;
 
     companion object {
         /** The first backend is the default for the selected desktop. */
         fun optionsFor(profile: Int): List<DesktopAccessMode> = when (profile) {
             DesktopModePolicy.SAMSUNG_DEX -> listOf(SHIZUKU, LEGACY_ADB)
-            DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK -> listOf(COMPUTER, SHIZUKU)
+            DesktopModePolicy.ANDROID_DESKTOP -> listOf(COMPUTER, SHIZUKU, USB_MIRROR)
+            DesktopModePolicy.DRIVEDECK -> listOf(COMPUTER, SHIZUKU)
             else -> error("Unknown desktop profile")
         }
 

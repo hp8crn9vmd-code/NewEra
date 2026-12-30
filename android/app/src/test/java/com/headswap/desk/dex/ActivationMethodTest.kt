@@ -29,4 +29,14 @@ class ActivationMethodTest {
         assertNull(ActivationMethod.COMPUTER.backend(dex))
         assertEquals(ActivationMethod.WIFI, ActivationMethod.restore(dex, "COMPUTER", DesktopAccessMode.LEGACY_ADB))
     }
+
+    @Test fun usbSharingRestoresWithoutSelectingAnyDebuggingBackend() {
+        val profile = DesktopModePolicy.ANDROID_DESKTOP
+        val mode = DesktopAccessMode.USB_MIRROR
+        assertEquals(mode, ActivationMethod.USB_MIRROR.backend(profile))
+        assertEquals(ActivationMethod.USB_MIRROR, ActivationMethod.restore(profile, null, mode))
+        assertEquals(ActivationMethod.USB_MIRROR, ActivationMethod.restore(profile, "COMPUTER", mode))
+        assertNull(ActivationMethod.USB_MIRROR.backend(DesktopModePolicy.DRIVEDECK))
+        assertNull(ActivationMethod.USB_MIRROR.backend(DesktopModePolicy.SAMSUNG_DEX))
+    }
 }

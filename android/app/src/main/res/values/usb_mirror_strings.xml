@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usb_mirror_accessibility_label">NewEra USB touch control</string>
+    <string name="usb_mirror_accessibility_description">Lets taps and swipes from the car screen control the phone during an approved NewEra USB screen sharing session.</string>
+</resources>

@@ -1,6 +1,7 @@
 package com.headswap.desk.dex
 
 import android.content.Context
+import com.headswap.desk.mirror.UsbMirrorTouchService
 
 /** Check only the explicitly selected backend; never fall back to another grant. */
 object DesktopAccess {
@@ -24,6 +25,7 @@ object DesktopAccess {
     fun isReady(context: Context): Boolean = if (DesktopBackendTransitionPolicy.blocksProjection(
         DelegatedDesktopAccess.ownsActivation, DexPrefs(context).accessMode)) false else when (DexPrefs(context).accessMode) {
         DesktopAccessMode.COMPUTER -> DelegatedDesktopAccess.isReady(context)
+        DesktopAccessMode.USB_MIRROR -> UsbMirrorTouchService.isEnabled
         DesktopAccessMode.SHIZUKU -> DexPrivilegeAccess.isReady(context)
         DesktopAccessMode.LEGACY_ADB -> false // The separate ADB flow performs its own live probe.
     }
