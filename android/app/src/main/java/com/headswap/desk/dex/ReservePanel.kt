@@ -45,7 +45,7 @@ internal class ReservePanel(
     private val button: Button
     private val detail: TextView
     private var shown: ReserveOfferPolicy.Offer? = null
-    /** The head of the card, with room for one control. */
+    /** The head of the card, with room for the controls of the page. */
     val head: LinearLayout
     private val slot = FrameLayout(host).apply { visibility = View.GONE; setPadding(0, ui.dp(8), 0, 0) }
     private var page: View? = null

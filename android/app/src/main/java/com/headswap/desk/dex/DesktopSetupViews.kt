@@ -130,7 +130,7 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
         return header
     }
 
-    /** The mark and the name of NewEra in platinum, with room for one control at the end. The head of a card. */
+    /** The mark and the name of NewEra in platinum, with room for two controls at the end. The head of a card. */
     fun wordmark(card: LinearLayout): LinearLayout {
         val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(sign(com.headswap.desk.R.drawable.ic_mark, InterfaceDesign.PLATINUM), LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) })
@@ -147,7 +147,9 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
             letterSpacing = 0.28f
             typeface = strong
             includeFontPadding = false
-            isSingleLine = true
+            maxLines = 1
+            // On a small phone or with large text the name gives way, and the controls keep their size.
+            setAutoSizeTextTypeUniformWithConfiguration(11, 21, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(0, -2, 1f))
         // The control at the end keeps its whole target and still stands on the edge of the content.
