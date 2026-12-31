@@ -237,10 +237,21 @@ internal object PhonePagesProbe {
     }
 
     private fun open(test: Instrumentation): Activity {
-        val page = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(test.targetContext, DexSetupActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        await("the page", 10_000) { read(test) { page.window.decorView.hasWindowFocus() } }
-        return page
+        // NewEra clears an old per-app locale in onCreate. Android can recreate the activity as a result.
+        val monitor = test.addMonitor(DexSetupActivity::class.java.name, null, false)
+        try {
+            val started = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(test.targetContext, DexSetupActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            var focused: Activity? = null
+            await("the page after the locale change", 30_000) {
+                val latest = monitor.lastActivity ?: started
+                focused = read(test) { latest.takeIf { !it.isDestroyed && it.hasWindowFocus() } }
+                focused != null
+            }
+            return checkNotNull(focused)
+        } finally {
+            test.removeMonitor(monitor)
+        }
     }
 
     private fun await(what: String, forMs: Long, condition: () -> Boolean) {
