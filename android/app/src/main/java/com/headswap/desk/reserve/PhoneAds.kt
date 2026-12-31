@@ -29,8 +29,8 @@ import com.unity3d.services.core.configuration.AdsSdkInitializer
  */
 internal object PhoneAds {
     const val BANNER = "pjfh9aldwym6pvrt"
-    private const val REWARDED = "iepszj5a0kz9t9n2"
-    private const val APP_KEY = "2afec8cc5"
+    const val REWARDED = "iepszj5a0kz9t9n2"
+    const val APP_KEY = "2afec8cc5"
     private const val PREFS = "phone_ads"
     private const val ANSWER_MS = 45_000L
     private const val AGAIN_MS = 120_000L

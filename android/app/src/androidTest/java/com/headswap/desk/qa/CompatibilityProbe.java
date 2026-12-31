@@ -63,6 +63,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("wireless-pairing".equals(probe)) { WirelessPairingProbe.run(this, probeOptions); return; }
         if ("ads-start".equals(probe)) { AdsStartProbe.run(this); return; }
         if ("unity-ads".equals(probe)) { UnityAdsProbe.run(this); return; }
+        if ("ads-config".equals(probe)) { AdsConfigProbe.run(this); return; }
         if ("drive-time".equals(probe)) { DriveTimeProbe.run(this, probeOptions.containsKey("again")); return; }
         if ("voice".equals(probe)) { VoiceProbe.run(this); return; }
         if ("phone-curtain".equals(probe)) { PhoneCurtainProbe.run(this); return; }
