@@ -93,7 +93,7 @@ internal class YourCarPage(private val activity: Activity, private val ui: Deskt
         val live = ui.section(page)
         status = ui.status(live)
         button = with(ui) { button(live, "Choose your car") { choose() }.underStatus() }
-        screenCard = ui.card(page, "Car screen")
+        screenCard = ui.card(page, "Screen of the car")
         screen = ui.info(screenCard.rows, "The head unit asks for")
         sent = ui.info(screenCard.rows, "The picture it gets")
         size = ui.info(screenCard.rows, "Text and buttons")

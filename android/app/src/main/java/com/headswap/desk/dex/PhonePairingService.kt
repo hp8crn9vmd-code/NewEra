@@ -702,10 +702,12 @@ class PhonePairingService : Service() {
     /** On the main thread. [again]: even an unchanged text is posted, which also ends SystemUI's send spinner. */
     private fun presentCode(asked: Boolean, again: Boolean = false) {
         if (!waitingCode || unattended) return
-        // Where the reader does not get on, the person is led as usual, and the notification comes to the front for it.
-        val shown = prompt?.copy(reads = AutomaticPairing.reading(this)) ?: return
+        val words = prompt ?: return
         val token = codeGate?.token() ?: return
         val look = stages.look(WirelessDebugging.state(this), pairing?.port, SystemClock.elapsedRealtime())
+        if (look.changed) PairingCodeReader.moved()
+        // Where the reader does not get on, the person is led as usual, and the notification comes to the front for it.
+        val shown = words.copy(reads = AutomaticPairing.reading(this))
         val other = postedFor != shown
         val repost = look.changed || other || again || postedPrompt != token
         if (!repost && !asked) return

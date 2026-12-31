@@ -264,6 +264,8 @@ class PairingCodeReader : AccessibilityService() {
             PhonePairingService.snapshot.attempt?.let { pace.begin(it, SystemClock.elapsedRealtime()) }
             current?.look(0)
         }
+        /** The activation has reached its next stage. */
+        internal fun moved() = pace.moved(SystemClock.elapsedRealtime())
         internal fun beginBuildNumber() { buildTaps = PairingPace(); current?.look(0) }
     }
 }

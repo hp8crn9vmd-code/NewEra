@@ -14,7 +14,7 @@ Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the 
 | A running trip | is never cut off; after a stop of less than an hour it starts again. Once 3 hours have gone by without any time left only a stop of less than 10 minutes, such as a loose cable, still counts as the same trip |
 
 - Nothing of the ad packages starts before the user allowed ads. The manifest takes away their automatic start and the permission for interest topics.
-- NewEra answers "no" to the use of interests (`setGDPRConsent(false)`, `setCCPA(true)`). The ad networks still receive technical data such as the model of the phone, its advertising ID and its network address.
+- Personal ads are a question of their own, asked after ads were allowed, and a switch under **Settings → Drive Reserve**. Until the person says yes, NewEra answers "no" to every network (`setGDPRConsent(false)`, `setCCPA(true)`). That is allowed and costs ads: several networks do not answer then. In both cases the networks receive technical data such as the model of the phone, its advertising ID and its network address.
 - Videos and the banner are shown only on the home page, while no car is connected or being connected. No connection starts behind a video.
 - The banner stands at the bottom of the screen and the page ends above it. The place opens only when an ad has come. LevelPlay asks for the next banner only while this one can be seen. It stays while the page is left for up to ten minutes and is gone as soon as the car is involved. When none comes, NewEra asks again after 30 seconds, and after four attempts every two minutes.
 - Hours in advance are offered once ads are allowed, when the phone is offline or the service has no video, does not answer or refuses.
@@ -60,7 +60,11 @@ A network shows ads in NewEra only when three things are there: its adapter is p
 | InMobi | `inmobi-adapter`, since 0.0.64 | Until 0.0.63 it had no adapter, so activating it in the dashboard changed nothing |
 | Adster | no | Its adapter is built on Google's ad package, which ends the app at its start without the AdMob or Ad Manager **App ID** of the account in the manifest. That ID comes from Adster |
 
-On 2026-12-31 the settings that LevelPlay sent to the app held instances of **Unity Ads and ironSource only**: one banner and one video of each. InMobi and Adster were not among them, although both had been added to the account. So they still need an instance for `NewEra_Banner` and `NewEra_Rewarded` in the dashboard, under the app itself. The two others answered a request for a banner with 509, no ad.
+On 2026-12-31 the settings that LevelPlay sent to the app held instances of **Unity Ads and ironSource only**. InMobi and Adster were not among them, although both had been added to the account. So they still need an instance for `NewEra_Banner` and `NewEra_Rewarded` in the dashboard, under the app itself: **Manage networks → the network → NewEra → an instance for each ad unit**, switched on.
+
+The same day a **banner from Unity Ads came and was seen on the home page** (`ads-config`, Android 15, 840 × 131). The eleven other requests of that check were answered with 509. So the app key, the ad units, the adapters and the page are right, and what is missing is ads: more networks with an instance, an app that is approved and live in a store, and people who allow personal ads.
+
+Adster is a custom network in LevelPlay. Its package `com.adstertech:customadapter-ironsource` brings Google Mobile Ads, Meta Audience Network and Amazon Publisher Services along, which would collect data as well and more than double the ad code. It is left out until its App ID and placement IDs are known and the project owner agrees to those companies.
 
 To add a network: the adapter and its SDK in `android/app/build.gradle.kts`, its privacy policy in `ReservePanel.choosePolicy`, and a look at what its packages add to the merged manifest. `device_check.py probes --probe ads-config` on Android 15 then says whether the adapters are found, what comes when a banner is asked for, and, with the debug build, for which networks and kinds of ads the account has instances for this app.
 
@@ -68,7 +72,7 @@ InMobi brings the picture loader Picasso. Its provider starts with the app and o
 
 ## When no ads come
 
-**Settings → Drive Reserve** shows the last answer of the ad service about the video and about the banner, and the log holds all of them in lines that begin with `ads:`. A banner that came is logged with its network.
+**Settings → Drive Reserve → Why is there no ad?** says it in words and opens the test page of LevelPlay ("Test the networks"), which lists every network with its adapter and its instances and loads an ad of each. The page works from the next start of NewEra on, because LevelPlay wants to know about it before it starts. The row shows the last answer of the ad service about the video and about the banner, and the log holds all of them in lines that begin with `ads:`. A banner that came is logged with its network.
 
 | Answer | Meaning |
 | --- | --- |

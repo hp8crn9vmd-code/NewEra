@@ -26,9 +26,10 @@ class SettingsSearchTest {
     }
 
     @Test fun aSearchNamesTheSettingsThatItFound() {
-        val picture = listOf("Resolution", "Interface size", "Video quality", "App scaling")
+        val picture = listOf("Resolution", "Interface size (DPI)", "Video quality", "App scaling")
         assertEquals(listOf("Resolution"), SettingsSearch.found(picture, "res"))
-        assertEquals(listOf("Interface size"), SettingsSearch.found(picture, "size"))
+        assertEquals(listOf("Interface size (DPI)"), SettingsSearch.found(picture, "size"))
+        assertEquals(listOf("Interface size (DPI)"), SettingsSearch.found(picture, "dpi"))
         assertEquals(emptyList<String>(), SettingsSearch.found(picture, "picture"))
         // Without a query the page shows its state again.
         assertEquals(emptyList<String>(), SettingsSearch.found(picture, " "))

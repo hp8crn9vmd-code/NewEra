@@ -221,8 +221,9 @@ internal object DesktopSettingsProbe {
                 check(root.nodes().any { it.isShown && it is TextView && it.text.toString() == "Mazda CX-50" })
                 root.navigation("Back").performClick()
                 root.navigation("Picture").performClick()
-                for (name in listOf("Resolution", "Interface size", "Video quality"))
+                for (name in listOf("Resolution", "Interface size (DPI)", "Video quality"))
                     check(!root.navigation(name).stateDescription.isNullOrBlank())
+                check(root.navigation("Interface size (DPI)").stateDescription!!.endsWith("192 DPI")) { "Size of a 1920 × 720 screen: ${root.navigation("Interface size (DPI)").stateDescription}" }
                 root.navigation("Video quality").performClick()
                 val dialog = android.view.inspector.WindowInspector.getGlobalWindowViews().last { view ->
                     view.nodes().any { it.isShown && it.contentDescription == "Cancel" }
@@ -293,8 +294,28 @@ internal object DesktopSettingsProbe {
                 check(root.navigation("Run setup again").isShown)
             }
             checkOnboarding(test, root)
+            onUi(test) { root.navigation("Back").performClick() }
+            prefs.desktopResolution = com.headswap.desk.aa.DesktopResolution.R800_480
+            prefs.desktopDensity = 300
+            prefs.autoMusicPlayback = false
+            val restored = test.addMonitor(DexSetupActivity::class.java.name, null, false)
+            try {
+                onUi(test) {
+                    root.navigation("Restore default settings").performClick()
+                    val question = android.view.inspector.WindowInspector.getGlobalWindowViews().last { view ->
+                        view.nodes().any { it.isShown && it is Button && it.text.toString() == "Restore" }
+                    }
+                    check(prefs.desktopDensity == 300) { "Restored without an answer" }
+                    question.nodes().first { it is Button && it.text.toString() == "Restore" }.performClick()
+                }
+                activity = checkNotNull(test.waitForMonitorWithTimeout(restored, 6_000)) { "The page did not start again" }
+                root = checkNotNull(activity).window.decorView
+                awaitVisibleWindow(test, root)
+            } finally { test.removeMonitor(restored) }
+            check(prefs.desktopResolution == com.headswap.desk.aa.DesktopResolution.AUTO && prefs.desktopDensity == 0 && prefs.autoMusicPlayback)
+            check(prefs.initialSetupCompleted && AaPrefs(context).cars.of("21050015").car == com.headswap.desk.aa.CarPreset.MAZDA_CX50) { "More than the settings went back" }
             onUi(test) {
-                root.navigation("Back").performClick()
+                checkIndex(root)
                 root.navigation("Back").performClick()
                 check(root.navigation("Settings").isShown)
             }

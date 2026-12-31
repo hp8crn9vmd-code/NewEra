@@ -71,14 +71,24 @@ internal object PhoneCurtainProbe {
                 picture.setBackgroundColor(Color.GREEN)
             }
             awaitColor(capture, Color.GREEN)
-            check(phonePixel(phone) == Color.BLACK) { "Phone window did not turn black" }
+            // The frame of the phone may come a moment after the one of the other display.
+            val dark = SystemClock.elapsedRealtime()
+            while (phonePixel(phone) != Color.BLACK) {
+                check(SystemClock.elapsedRealtime() - dark < 2_000) { "Phone window did not turn black: #%08x".format(phonePixel(phone)) }
+                SystemClock.sleep(25)
+            }
+            result.putLong("darkAfterMs", SystemClock.elapsedRealtime() - dark)
             main(test) {
                 controller!!.dismiss()
                 check(!controller!!.isCurtainVisible)
                 picture.setBackgroundColor(Color.BLUE)
             }
             awaitColor(capture, Color.BLUE)
-            check(phonePixel(phone) != Color.BLACK) { "Phone window did not restore" }
+            val light = SystemClock.elapsedRealtime()
+            while (phonePixel(phone) == Color.BLACK) {
+                check(SystemClock.elapsedRealtime() - light < 2_000) { "Phone window did not restore" }
+                SystemClock.sleep(25)
+            }
             result.putString("phone", "primary window black during curtain, restored after dismissal")
             result.putString("projection", "independent virtual display kept rendering RED, GREEN while dimmed, BLUE after restore")
         } catch (error: Throwable) {

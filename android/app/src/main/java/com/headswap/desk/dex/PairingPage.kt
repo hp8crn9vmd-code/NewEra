@@ -182,6 +182,9 @@ internal class PairingPace {
         return true
     }
 
+    /** Android went on: its next page or its window is there. A slow phone gets the whole time for that one as well. */
+    @Synchronized fun moved(now: Long) { movedAt = now }
+
     @Synchronized fun helpless(now: Long): Boolean = exhausted || now - movedAt > PATIENCE_MS
 
     private fun pauseMs(touch: PairingPage.Touch): Long = when (touch) {

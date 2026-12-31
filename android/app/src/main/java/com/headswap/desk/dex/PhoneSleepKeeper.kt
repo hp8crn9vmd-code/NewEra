@@ -372,9 +372,19 @@ class PhoneSleepCoverActivity : Activity() {
         }
     }
 
+    /**
+     * The power button stops this page as well; then the next press decides. And while the phone wakes up, a slow one stops
+     * the page once more and starts it again at once: only a page that stays away was left.
+     */
+    private val gone = Runnable { if (getSystemService(PowerManager::class.java).isInteractive) PhoneSleepCover.left(this) }
+
+    override fun onStart() {
+        super.onStart()
+        window.decorView.removeCallbacks(gone)
+    }
+
     override fun onStop() {
-        // The power button stops this page as well; then the next press decides.
-        if (getSystemService(PowerManager::class.java).isInteractive && !isChangingConfigurations) PhoneSleepCover.left(this)
+        if (!isChangingConfigurations) window.decorView.postDelayed(gone, 700)
         super.onStop()
     }
 
