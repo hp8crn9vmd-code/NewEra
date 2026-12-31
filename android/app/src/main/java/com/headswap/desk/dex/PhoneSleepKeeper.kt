@@ -82,7 +82,7 @@ internal object PhoneSleepText {
         CarLock.TOGETHER -> "This phone darkens both screens together, so NewEra keeps it awake behind a black page. The phone is locked, the car goes on, " +
             "and a double tap shows the phone again."
         CarLock.LOCKS -> "This phone darkens both screens together, so NewEra keeps it awake while the car is connected and its screen does not time out. " +
-            "If you lock a phone with a PIN yourself, the apps on the car screen wait until you unlock it."
+            "If you lock a phone with a PIN yourself, the car screen may wait until you unlock it."
     })
 }
 
@@ -323,11 +323,16 @@ internal object PhoneSleepCover {
         else if (wanted && SystemClock.uptimeMillis() - since > SETTLE_MS) close()
     }
 
-    /** Never where a PIN is asked for: Android would show its page for it instead of the black one. */
-    fun takeLockAway(page: PhoneSleepCoverActivity) {
-        if (!unlocking || this.page !== page) return
+    /**
+     * Never where a PIN is asked for: Android would show its page for it instead of the black one. The lock may come a
+     * second after the button, so this is called for a while. [last]: there will be no other time. true: nothing is left to do.
+     */
+    fun takeLockAway(page: PhoneSleepCoverActivity, last: Boolean): Boolean {
+        if (!unlocking || this.page !== page) return true
         val keyguard = page.getSystemService(KeyguardManager::class.java)
-        if (keyguard.isKeyguardLocked && !keyguard.isDeviceLocked) keyguard.requestDismissKeyguard(page, null) else unlocking = false
+        if (keyguard.isDeviceLocked || last) { unlocking = false; return true }
+        if (keyguard.isKeyguardLocked) keyguard.requestDismissKeyguard(page, null)
+        return false
     }
 
     fun opened(activity: PhoneSleepCoverActivity): Boolean {
@@ -357,8 +362,14 @@ class PhoneSleepCoverActivity : Activity() {
             hide(WindowInsets.Type.systemBars())
         }
         // Android decides a moment after the button whether the phone is locked with a PIN.
-        window.decorView.postDelayed({ if (!isFinishing && !isDestroyed) PhoneSleepCover.takeLockAway(this) },
-            if (getSystemService(KeyguardManager::class.java).isDeviceSecure) 1_200 else 200)
+        window.decorView.postDelayed(lock, if (getSystemService(KeyguardManager::class.java).isDeviceSecure) 1_200 else 200)
+    }
+
+    private var looks = 0
+    private val lock = object : Runnable {
+        override fun run() {
+            if (!isFinishing && !isDestroyed && !PhoneSleepCover.takeLockAway(this@PhoneSleepCoverActivity, last = ++looks >= 8)) window.decorView.postDelayed(this, 500)
+        }
     }
 
     override fun onStop() {

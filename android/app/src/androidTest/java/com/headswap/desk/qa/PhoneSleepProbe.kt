@@ -108,13 +108,20 @@ internal object PhoneSleepProbe {
                     shell(automation, "wm dismiss-keyguard")
                     await("the phone to wake up") { power.isInteractive && !PhoneSleepCover.shown }
                 }
-                /** Presses the power button and tells how long the car was without its picture. */
+                /** Presses the power button and tells after how long everything was well for good. */
                 fun press(until: () -> Boolean): Long {
                     val at = SystemClock.elapsedRealtime()
                     shell(automation, "input keyevent KEYCODE_POWER")
-                    SystemClock.sleep(300)
-                    await("the picture of the car to come back; phone awake=${power.isInteractive}, brightest=${car().second}", 12_000, until)
-                    return SystemClock.elapsedRealtime() - at
+                    var since: Long? = null
+                    while (true) {
+                        SystemClock.sleep(50)
+                        val now = SystemClock.elapsedRealtime()
+                        if (!until()) since = null else if (since == null) since = now
+                        // The lock of Android may come a second after the button.
+                        if (since != null && now - since > 2_000) return since - at
+                        check(now - at < 15_000) { "It did not come back: phone awake=${power.isInteractive}, black page=${PhoneSleepCover.shown}, " +
+                            "lock screen=${keyguard.isKeyguardLocked}, locked=${keyguard.isDeviceLocked}, brightest=${car().second}" }
+                    }
                 }
                 try {
                     check(DesktopDisplayIsolation.confirmedIndependence(display.display) == false) { "The display has a group of its own" }
@@ -154,22 +161,31 @@ internal object PhoneSleepProbe {
                     leave()
                     wake()
 
-                    // With a PIN the phone stays locked, and the page of NewEra goes on over it.
+                    // With a PIN the phone stays locked. The page of NewEra goes on over it, except on Android 15, which puts its
+                    // lock screen over the car as well. There the car goes on as soon as the phone is unlocked.
                     open(overLock = true)
                     ownsPin = true
                     shell(automation, "locksettings set-pin $PIN")
                     await("the PIN") { keyguard.isDeviceSecure }
                     keep(apart = false)
-                    val locked = press { power.isInteractive && PhoneSleepCover.shown && keyguard.isDeviceLocked && bright() }
+                    val covered = Build.VERSION.SDK_INT == 35
+                    val locked = press { power.isInteractive && PhoneSleepCover.shown && keyguard.isDeviceLocked && (covered || bright()) }
                     // The lock screen of Android gives up after ten seconds.
-                    goesOn(12_000)
+                    if (covered) SystemClock.sleep(12_000) else goesOn(12_000)
+                    check(power.isInteractive) { "The phone went to sleep" }
                     check(keyguard.isDeviceLocked) { "The phone has to stay locked" }
                     check(top(automation).contains("PhoneSleepCoverActivity")) { "The black page is not in front: ${top(automation)}" }
-                    result.putString("pin", "the car is back after $locked ms, the phone stays locked and black")
-                    press { power.isInteractive && !PhoneSleepCover.shown && bright() }
+                    result.putString("pin", if (covered) "the phone stays locked and black, brightest spot of the car ${car().second}"
+                        else "the car is back after $locked ms, the phone stays locked and black")
+                    press { power.isInteractive && !PhoneSleepCover.shown && (covered || bright()) }
                     SystemClock.sleep(1_500)
                     check(power.isInteractive && keyguard.isDeviceLocked && !top(automation).contains("PhoneSleepCoverActivity")) { "The lock screen was expected: ${top(automation)}" }
-                    result.putString("second", "the next press shows the lock screen, the car goes on")
+                    shell(automation, "locksettings clear --old $PIN")
+                    ownsPin = false
+                    shell(automation, "wm dismiss-keyguard")
+                    await("the unlocked phone") { !keyguard.isKeyguardLocked && bright() }
+                    goesOn(2_000)
+                    result.putString("second", "the next press shows the lock screen, and the car goes on after it")
 
                     // After the drive the button does what it always did.
                     leave()

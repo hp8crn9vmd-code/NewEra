@@ -55,6 +55,6 @@ class PhoneSleepPolicyTest {
         assertTrue(texts.all { it.title == "The car screen stays on" })
         assertEquals(4, texts.map { it.detail }.toSet().size)
         assertTrue("double tap" in PhoneSleepText.of(CarLock.TOGETHER).detail)
-        assertTrue("no promise that Android does not keep", "until you unlock" in PhoneSleepText.of(CarLock.LOCKS).detail)
+        assertTrue("no promise that Android does not keep", "until you unlock it" in PhoneSleepText.of(CarLock.LOCKS).detail)
     }
 }
