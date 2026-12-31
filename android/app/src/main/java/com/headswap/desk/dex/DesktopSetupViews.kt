@@ -130,32 +130,6 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
         return header
     }
 
-    /** The mark and the name of NewEra in platinum, with room for one control at the end. The head of a card. */
-    fun wordmark(card: LinearLayout): LinearLayout {
-        val head = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(sign(com.headswap.desk.R.drawable.ic_mark, InterfaceDesign.PLATINUM), LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) })
-        head.addView(object : TextView(context) {
-            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-                super.onSizeChanged(w, h, oldw, oldh)
-                paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), primary, InterfaceDesign.PLATINUM, android.graphics.Shader.TileMode.CLAMP)
-            }
-        }.apply {
-            text = "NEWERA"
-            setTextColor(primary)
-            contentDescription = "NewEra"
-            textSize = 21f
-            letterSpacing = 0.28f
-            typeface = strong
-            includeFontPadding = false
-            isSingleLine = true
-            isAccessibilityHeading = true
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        // The control at the end keeps its whole target and still stands on the edge of the content.
-        card.clipToPadding = false
-        card.addView(head, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = -dp(8); marginEnd = -dp(12) })
-        return head
-    }
-
     /** [value] behind a small sign, as one line that is centered as a whole. */
     fun signed(value: String, icon: Int, color: Int, sizeDp: Int): CharSequence = android.text.SpannableString("\u2002  $value").apply {
         val sign = context.getDrawable(icon)!!.mutate().apply { setTint(color); setBounds(0, 0, dp(sizeDp), dp(sizeDp)) }
@@ -284,6 +258,20 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = glass()
             parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (heading == null) dp(12) else 0 })
+        }
+    }
+
+    /** The phone's main action gets its own surface and a labeled status above the button. */
+    fun connectionPanel(parent: LinearLayout) = section(parent).apply {
+        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF263C4A.toInt(), 0xFF171D26.toInt())).apply {
+            cornerRadius = dp(InterfaceDesign.CARD_RADIUS_DP).toFloat()
+            setStroke(dp(1), 0xFF3D5363.toInt())
+        }
+        text(this, "Car connection", 14f, true).apply {
+            setTextColor(CONNECTION_ACCENT)
+            setPadding(0, 0, 0, dp(12))
+            isAccessibilityHeading = true
         }
     }
 
@@ -822,5 +810,9 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
             .setNegativeButton("Cancel", null).show()
     }
 
-    private companion object { const val SWITCH_WIDTH = 52; const val SWITCH_HEIGHT = 30 }
+    companion object {
+        val CONNECTION_ACCENT = 0xFFAAE0FF.toInt()
+        private const val SWITCH_WIDTH = 52
+        private const val SWITCH_HEIGHT = 30
+    }
 }

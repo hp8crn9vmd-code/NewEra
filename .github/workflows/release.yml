@@ -88,6 +88,14 @@ jobs:
       api: '["35"]'
       command: probes --apk apks/release.apk --tests apks/release-tests.apk --probe surface-timing av-playout activation-flow pairing-ui
 
+  phone:
+    needs: probe-apk
+    uses: ./.github/workflows/device-run.yml
+    with:
+      name: release-phone
+      api: '["35"]'
+      command: probes --apk apks/release.apk --tests apks/release-tests.apk --probe phone-pages
+
   activation:
     needs: probe-apk
     uses: ./.github/workflows/device-run.yml
@@ -98,7 +106,7 @@ jobs:
       command: activation --apk apks/release.apk
 
   apk:
-    needs: [probe-apk, projection, activation]
+    needs: [probe-apk, projection, activation, phone]
     runs-on: ubuntu-latest
     permissions:
       contents: write
