@@ -262,13 +262,16 @@ internal object PhonePagesProbe {
         try {
             val started = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(test.targetContext, DexSetupActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            var focused: Activity? = null
-            await("the page after the locale change", 30_000) {
+            var visible: Activity? = null
+            await("the laid-out phone page after the locale change", 30_000) {
                 val latest = monitor.lastActivity ?: started
-                focused = read(test) { latest.takeIf { !it.isDestroyed && it.hasWindowFocus() } }
-                focused != null
+                visible = read(test) {
+                    val decor = latest.window.decorView
+                    latest.takeIf { !it.isDestroyed && decor.isShown && decor.isLaidOut && decor.windowVisibility == View.VISIBLE }
+                }
+                visible != null
             }
-            return checkNotNull(focused)
+            return checkNotNull(visible)
         } finally {
             test.removeMonitor(monitor)
         }
