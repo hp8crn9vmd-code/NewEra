@@ -135,8 +135,7 @@ internal object PhonePagesProbe {
             await("the reason why rows are dimmed", 5_000) { AccessLockPolicy.Lock.ACTIVATING.why in read(test) { root.words() } }
             onUi(test) { root.row("Back").performClick(); root.row("Back").performClick() }
 
-            shell(ui, "svc wifi enable")
-            await("Wi-Fi to be back", 60_000) { WirelessDebugging.onWifi(context) }
+            reconnectWifi(ui, context)
             await("the activation to go on by itself", 8_000) { "not connected to Wi-Fi" !in PhonePairingService.snapshot.message }
             check(PhonePairingService.active) { "The activation ended instead: ${PhonePairingService.snapshot.message}" }
             result.putString("wifiCameBack", "the activation went on by itself")
@@ -171,6 +170,27 @@ internal object PhonePagesProbe {
             }
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    /** The disposable emulator sometimes re-enables the radio without rejoining its virtual access point. */
+    private fun reconnectWifi(ui: UiAutomation, context: Context) {
+        shell(ui, "svc wifi enable")
+        var scanAgainAt = SystemClock.elapsedRealtime() + 5_000
+        await("the emulator to rejoin Wi-Fi", 90_000) {
+            if (WirelessDebugging.onWifi(context)) true
+            else {
+                val now = SystemClock.elapsedRealtime()
+                if (now >= scanAgainAt) {
+                    val candidates = listOf("AndroidWifi", "VirtWifi")
+                    val scans = shell(ui, "cmd wifi list-scan-results")
+                    val network = candidates.firstOrNull { it in scans }
+                    if (network != null) shell(ui, "cmd wifi connect-network $network open")
+                    else shell(ui, "cmd wifi start-scan")
+                    scanAgainAt = now + 10_000
+                }
+                false
+            }
+        }
     }
 
     private fun capture(test: Instrumentation, ui: UiAutomation, name: String) {
