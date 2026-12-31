@@ -98,7 +98,7 @@ Every page was drawn again at the usual size and on a small phone with large tex
 
 | Strength | Added |
 |---|---|
-| Each row says how it is set | Resolution and interface size say it in numbers: “Automatic · 1920 × 720”, “Automatic · 192 DPI”. Every choice of the interface size shows its DPI before it is chosen |
+| Each row says how it is set | Resolution and interface size say it in numbers: “Automatic · 1920 × 720”, “Automatic · 128 DPI”. Every choice of the interface size shows its DPI before it is chosen |
 | The car is recognised | Also when it is not on the list: **Your car** says what the head unit asks for, which picture it gets, and how large text and buttons are |
 | A search names the setting it found | It finds “dpi” and “default”, and rows that do something as well as pages |
 | One button for the next step, and an activation without settings | NewEra stays on the screen while it is activated. Until 0.0.64 Android ended it for a moment, and on some phones it did not come back |

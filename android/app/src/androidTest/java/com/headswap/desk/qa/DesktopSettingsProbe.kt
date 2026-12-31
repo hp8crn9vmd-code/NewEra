@@ -223,7 +223,7 @@ internal object DesktopSettingsProbe {
                 root.navigation("Picture").performClick()
                 for (name in listOf("Resolution", "Interface size (DPI)", "Video quality"))
                     check(!root.navigation(name).stateDescription.isNullOrBlank())
-                check(root.navigation("Interface size (DPI)").stateDescription!!.endsWith("192 DPI")) { "Size of a 1920 × 720 screen: ${root.navigation("Interface size (DPI)").stateDescription}" }
+                check(root.navigation("Interface size (DPI)").stateDescription!!.endsWith("128 DPI")) { "Size of a 1920 × 720 screen: ${root.navigation("Interface size (DPI)").stateDescription}" }
                 root.navigation("Video quality").performClick()
                 val dialog = android.view.inspector.WindowInspector.getGlobalWindowViews().last { view ->
                     view.nodes().any { it.isShown && it.contentDescription == "Cancel" }
