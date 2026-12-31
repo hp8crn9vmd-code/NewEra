@@ -39,7 +39,8 @@ internal object PhoneSleepProbe {
         override fun panelTookThePicture() = Unit
     }
 
-    @JvmStatic fun run(test: Instrumentation) {
+    /** [pinRounds]: only the lock with a PIN, so many times, and what Android lays over the car screen meanwhile. */
+    @JvmStatic @JvmOverloads fun run(test: Instrumentation, pinRounds: Int = 0) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var keeper: PhoneSleepKeeper? = null
@@ -160,6 +161,58 @@ internal object PhoneSleepProbe {
                 try {
                     check(DesktopDisplayIsolation.confirmedIndependence(display.display) == false) { "The display has a group of its own" }
 
+                    if (pinRounds > 0) {
+                        ownsPin = true
+                        shell(automation, "locksettings set-pin $PIN")
+                        await("the PIN") { keyguard.isDeviceSecure }
+                        var darkRounds = 0
+                        repeat(pinRounds) { round ->
+                            open(overLock = true)
+                            keep(apart = false)
+                            val told = StringBuilder()
+                            val at = SystemClock.elapsedRealtime()
+                            fun ms() = SystemClock.elapsedRealtime() - at
+                            shell(automation, "input keyevent KEYCODE_POWER")
+                            var last = ""
+                            var dark: Long? = null
+                            while (ms() < 16_000 && dark == null) {
+                                SystemClock.sleep(150)
+                                val over = systemUi(automation, id)
+                                val seen = car().second
+                                val now = "$over ${if (seen > 100) "bright" else "$seen"}"
+                                if (now != last) { told.append(" | ${ms()} ms: $now"); last = now }
+                                if (ms() > 5_000 && seen in 0..100) dark = ms()
+                            }
+                            if (dark != null) {
+                                darkRounds++
+                                fun tried(what: String, action: () -> Unit) {
+                                    if (car().second > 100) return
+                                    action()
+                                    val since = SystemClock.elapsedRealtime()
+                                    while (SystemClock.elapsedRealtime() - since < 3_000 && car().second <= 100) SystemClock.sleep(50)
+                                    told.append(" | $what: ${car().second} after ${SystemClock.elapsedRealtime() - since} ms, ${systemUi(automation, id)}")
+                                }
+                                told.append(" | ALL ${windows(automation, id)}")
+                                tried("waiting") { }
+                                tried("the page once more") { shell(automation, "am start --display $id --ez overLock true -n ${context.packageName}.test/${VirtualDeviceLockFixture::class.java.name}") }
+                                tried("the black page once more") {
+                                    test.runOnMainSync { PhoneSleepCover.close() }
+                                    SystemClock.sleep(300)
+                                    test.runOnMainSync { PhoneSleepCover.show(context) }
+                                }
+                                tried("display size") { display.resize(640, 362, 128); display.resize(640, 360, 128) }
+                                tried("asleep and awake") { shell(automation, "input keyevent KEYCODE_SLEEP"); SystemClock.sleep(500); shell(automation, "input keyevent KEYCODE_WAKEUP") }
+                            }
+                            result.putString("round %02d".format(round), "${if (dark == null) "bright" else "DARK after $dark ms"} black page=${PhoneSleepCover.shown} lock=${keyguard.isKeyguardLocked}$told")
+                            leave()
+                            shell(automation, "input keyevent KEYCODE_WAKEUP")
+                            unlock()
+                            SystemClock.sleep(500)
+                        }
+                        result.putString("dark", "$darkRounds of $pinRounds")
+                        return@use
+                    }
+
                     // Without the keeper: this is the fault that people see.
                     open(overLock = true)
                     shell(automation, "input keyevent KEYCODE_POWER")
@@ -278,6 +331,11 @@ internal object PhoneSleepProbe {
         val said = shell(ui, "su 0 service call lock_settings $call s16 lockscreen.power_button_instantly_locks i32 ${if (on) 1 else 0} i32 0")
         check(Regex("Parcel\\(\\s*00000000").containsMatchIn(said)) { "Android's lock settings did not take it: $said" }
     }
+
+    private fun systemUi(ui: UiAutomation, id: Int): String = shell(ui, "dumpsys window windows").split(Regex("\\n  Window #")).drop(1)
+        .filter { Regex("mDisplayId=$id\\b").containsMatchIn(it) && "com.android.systemui" in it.lineSequence().first() }
+        .joinToString("+") { window -> window.lineSequence().first().substringAfter("Window{").substringBefore(" ") + "(" +
+            Regex("(ty|isVisible|mPolicyVisibility|mViewVisibility)=\\S+").findAll(window).joinToString(" ") { it.value } + ")" }.ifEmpty { "none" }
 
     /** The windows on the car display as Android's window manager has them, front first. */
     private fun windows(ui: UiAutomation, id: Int): String {
