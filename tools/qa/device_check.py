@@ -170,6 +170,8 @@ def prepare():
     """A phone on which the first setup is done."""
     adb("root", check=False)
     adb("wait-for-device")
+    # A slow emulator reports that its own launcher hangs, and that message covers the screen.
+    shell("settings put global hide_error_dialogs 1", check=False)
     shell(f"am start -W -n {START}")
     time.sleep(4)
     shell(f"am force-stop {PACKAGE}")
@@ -177,8 +179,17 @@ def prepare():
     shell(f"mkdir -p {PREFS.rsplit('/', 1)[0]}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>"
           f"<map><boolean name=\"initial_setup_auto_pending\" value=\"false\" /><boolean name=\"initial_setup_completed\" value=\"true\" />"
           f"</map>' > {PREFS}; chown {owner}:{owner} {PREFS}; chmod 660 {PREFS}")
-    # A slow emulator reports that its own launcher hangs, and that message covers the screen.
-    shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+    shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+    close_message_of_another_app()
+
+
+def close_message_of_another_app():
+    """The message may be older than the setting that hides it. It goes with its app. One about NewEra stays and counts."""
+    for app in re.findall(r"Application Not Responding: ([\w.]+)", focused()):
+        if app != PACKAGE:
+            print(f"    {app} of the emulator hangs, its message is closed")
+            shell(f"am force-stop {app}", check=False)
+            time.sleep(2)
 
 
 def stack():
@@ -438,6 +449,7 @@ def probes(args, out):
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
+        close_message_of_another_app()
         passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages") else 100)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
