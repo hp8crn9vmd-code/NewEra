@@ -42,7 +42,7 @@ internal object PhoneSleepProbe {
     }
 
     /** [pinRounds]: only the lock with a PIN, so many times, and what Android lays over the car screen meanwhile. */
-    @JvmStatic @JvmOverloads fun run(test: Instrumentation, pinRounds: Int = 0) {
+    @JvmStatic @JvmOverloads fun run(test: Instrumentation, pinRounds: Int = 0, kinds: Boolean = false) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var keeper: PhoneSleepKeeper? = null
@@ -75,7 +75,7 @@ internal object PhoneSleepProbe {
                 val flags = DesktopModePolicy.displayFlags(DesktopModePolicy.ANDROID_DESKTOP, Build.VERSION.SDK_INT, true) and
                     DesktopModePolicy.VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP.inv()
                 val display = checkNotNull(manager.createVirtualDisplay("NewEra shared sleep probe", 640, 360, 128, relay.inputSurface, flags))
-                val id = display.display.displayId
+                var id = display.display.displayId
                 /** Pictures so far and the brightest spot of the last one, exactly as a car session sees them. */
                 fun car(): Pair<Long, Int> {
                     val got = CountDownLatch(1)
@@ -176,6 +176,61 @@ internal object PhoneSleepProbe {
                 try {
                     check(DesktopDisplayIsolation.confirmedIndependence(display.display) == false) { "The display has a group of its own" }
 
+                    if (kinds) {
+                        // What a lock does to a car display of each kind. Private: only its owner and the apps on it know it.
+                        val public = 1; val insecure = 1 shl 5; val group = DesktopModePolicy.VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP
+                        fun case(name: String, asked: Int, overLock: Boolean, kept: Boolean) {
+                            val told = StringBuilder()
+                            runCatching {
+                                val other = checkNotNull(manager.createVirtualDisplay("NewEra lock kinds", 640, 360, 128, relay.inputSurface, asked))
+                                val usual = id
+                                try {
+                                    id = other.display.displayId
+                                    told.append("flags=0x${other.display.flags.toString(16)} group=${DesktopDisplayIsolation.groupId(other.display)}")
+                                    open(overLock)
+                                    if (kept) keep(apart = false)
+                                    val at = SystemClock.elapsedRealtime()
+                                    shell(automation, "input keyevent KEYCODE_POWER")
+                                    var last = ""
+                                    while (SystemClock.elapsedRealtime() - at < 9_000) {
+                                        SystemClock.sleep(150)
+                                        val now = "${if (app()) "APP" else colours()} awake=${power.isInteractive} lock=${systemUi(automation, id).substringBefore('(')}"
+                                        if (now != last) { told.append(" | ${SystemClock.elapsedRealtime() - at} ms $now"); last = now }
+                                    }
+                                    val before = car().first
+                                    SystemClock.sleep(2_000)
+                                    told.append(" | END ${if (app()) "APP" else "no app"}, ${car().first - before} pictures in 2 s, state=${manager.getDisplay(id)?.state}")
+                                } finally {
+                                    leave()
+                                    other.release()
+                                    id = usual
+                                    shell(automation, "input keyevent KEYCODE_WAKEUP")
+                                    if (ownsPin) unlock() else shell(automation, "wm dismiss-keyguard")
+                                    SystemClock.sleep(700)
+                                }
+                            }.onFailure { told.append(" | FAILED ${it.message?.take(400)}") }
+                            result.putString(name, told.toString())
+                        }
+                        display.setSurface(null)
+                        val open = flags; val private = flags and public.inv()
+                        for (secure in listOf(false, true)) {
+                            if (secure) {
+                                ownsPin = true
+                                shell(automation, "locksettings set-pin $PIN")
+                                await("the PIN") { keyguard.isDeviceSecure }
+                            }
+                            val lock = if (secure) "pin" else "swipe"
+                            for (over in listOf(false, true)) {
+                                val app = if (over) "newera page" else "ordinary app"
+                                case("$lock, $app, public, kept", open, over, true)
+                                case("$lock, $app, private, kept", private, over, true)
+                                case("$lock, $app, private+insecure, alone", private or insecure, over, false)
+                                case("$lock, $app, private+insecure+group, alone", private or insecure or group, over, false)
+                                case("$lock, $app, public+group, alone", open or group, over, false)
+                            }
+                        }
+                        return@use
+                    }
                     if (pinRounds > 0) {
                         ownsPin = true
                         shell(automation, "locksettings set-pin $PIN")
