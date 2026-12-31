@@ -242,6 +242,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var panelControlChoice: DesktopSetupViews.Toggle
     private lateinit var phoneScreenCard: DesktopSetupViews.Card
     private lateinit var phoneSleep: DesktopSetupViews.Status
+    private lateinit var phoneLockCard: DesktopSetupViews.Card
     private lateinit var dpiAppsButton: DesktopSetupViews.Row
     private lateinit var code: EditText
     private lateinit var host: EditText
@@ -1099,8 +1100,10 @@ open class DexSetupActivity : Activity() {
         renderVoiceSearch()
 
 
-        val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device, "brightness idle timeout sleep dim curtain lock locked dark black battery", "Turn off while connected")
+        val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device, "brightness idle timeout sleep dim curtain lock locked dark black battery pin power button", "Turn off while connected")
         phoneSleep = ui.status(ui.section(phone))
+        phoneLockCard = ui.card(phone)
+        ui.navigation(phoneLockCard.rows, "Keep apps running when you lock the phone", "One switch in Android's lock settings") { explainLaterLock() }
         phoneScreenCard = ui.card(phone)
         panelControlChoice = ui.toggle(phoneScreenCard.rows, "Turn off while connected", prefs.desktopPanelControl,
             "Saves the battery. Double-tap the phone to wake it") { checked ->
@@ -1143,6 +1146,14 @@ open class DexSetupActivity : Activity() {
             openNotificationSettings(Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS), Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS,
                 "Open app notification settings on the phone and allow notifications for your navigation app.")
         }) { renderAccessControls() }
+    }
+
+    private fun explainLaterLock() {
+        Sheet.Builder(this).setTitle("Apps go on when you lock the phone").setMessage(PhoneSleepText.LATER)
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Open settings") { _, _ ->
+                if (runCatching { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.isFailure) runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }.show()
     }
 
     private fun idleLabel(timeout: PhoneIdleTimeout) = if (timeout == PhoneIdleTimeout.SYSTEM) timeout.label else "After ${timeout.label}"
@@ -2240,6 +2251,7 @@ open class DexSetupActivity : Activity() {
         audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing in the car changes with the next activation." else "" })
 
         PhoneSleepText.of(prefs.carLock).let { phoneSleep.show(R.drawable.ic_screen, DesktopSetupViews.Tone.PROGRESS, it.title, it.detail) }
+        phoneLockCard.visible(PhoneSleepText.appsWait(prefs.carLock, getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure))
         panelControlChoice.setEnabled(enabled && desktop)
         val controlled = desktop && prefs.desktopPanelControl
         idleModeChoice.visible(controlled)

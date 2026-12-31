@@ -50,7 +50,6 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("display-isolation".equals(probe)) { DisplayIsolationProbe.run(this); return; }
         if ("phone-sleep".equals(probe)) { PhoneSleepProbe.run(this); return; }
         if ("car-lock-facts".equals(probe)) { CarLockFactsProbe.run(this); return; }
-        if ("car-lock-later".equals(probe)) { CarLockLaterProbe.run(this); return; }
         if ("live-density".equals(probe)) { LiveDensityProbe.run(this); return; }
         if ("density".equals(probe)) { ProjectionDensityProbe.run(this); return; }
         if ("panel".equals(probe)) { PanelProbe.run(this, panelToken); return; }

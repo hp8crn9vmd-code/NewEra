@@ -124,6 +124,16 @@ internal object LiveDensityProbe {
                         SystemClock.sleep(800)
                         result.putString("after Home nothing opens by itself", "${fieldOrNull(third, "openKey")}")
                         check(fieldOrNull(third, "openKey") == null) { "An app opened although Home was shown" }
+
+                        // An app that is just opening when the size changes opens all the same.
+                        onMain(test) {
+                            AndroidDesktopActivity::class.java.getDeclaredMethod("launchApp", DesktopAppCatalog.Entry::class.java, Boolean::class.javaPrimitiveType)
+                                .apply { isAccessible = true }.invoke(third, app, false)
+                            EmbeddedSessionRegistry.changeDensity(160) { }
+                        }
+                        val fourth = page(160, "while an app opens")
+                        await("the app that was opening") { field(fourth, "openKey") == app.key }
+                        result.putString("app opened during the change", child(context, parent))
                         result.putInt("pages", pages.size)
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)

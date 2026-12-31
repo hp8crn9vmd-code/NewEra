@@ -21,7 +21,7 @@ START = f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity"
 RELEASES = "https://github.com/hp8crn9vmd-code/NewEra/releases/download"
 RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
-PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
+PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
           "activation-flow", "settings", "phone-pages", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.
@@ -341,7 +341,7 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "ads-config", "car-lock-facts", "car-lock-later", "live-density", "phone-sleep"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "ads-config", "car-lock-facts", "live-density", "phone-sleep"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -450,7 +450,7 @@ def probes(args, out):
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
         close_message_of_another_app()
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-lock-facts") else 160 if name == "phone-sleep" else 100)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-lock-facts") else 200 if name == "phone-sleep" else 100)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
             for page in ("home", "settings", "settings-search"):

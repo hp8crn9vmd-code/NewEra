@@ -82,14 +82,24 @@ internal object PhoneSleepText {
         CarLock.TOGETHER -> "This phone darkens both screens together, so NewEra keeps it awake behind a black page. The phone is locked, the car goes on, " +
             "and a double tap shows the phone again."
         CarLock.LOCKS -> "This phone darkens both screens together, so NewEra keeps it awake while the car is connected and its screen does not time out. " +
-            "If you lock a phone with a PIN yourself, the car screen may wait until you unlock it."
+            "If you lock a phone with a PIN yourself, the page of NewEra goes on, and other apps wait until you unlock it."
     })
+
+    /** Only where Android's lock covers the car as well, and only where it asks for something. */
+    fun appsWait(lock: CarLock?, secure: Boolean): Boolean = secure && (lock == CarLock.LOCKS || lock == CarLock.TOGETHER)
+
+    const val LATER = "With a PIN, Android covers the apps on the car screen as soon as you press the power button. One switch of Android changes that:\n\n" +
+        "1. Open the security settings of the phone.\n2. Tap the gear beside “Screen lock”. On Samsung: Lock screen → Secure lock settings.\n" +
+        "3. Turn off “Power button instantly locks”. On Samsung: “Lock instantly with Side key”.\n\n" +
+        "Then the apps go on. While the car is connected, the phone is black but not locked: a double tap opens it without the PIN. " +
+        "After the drive it locks itself a few seconds after its screen goes off."
 }
 
 /**
  * Some phones, above all older ones and many of Samsung, put the car display into the power group of the phone: when the
  * phone is locked or its screen times out, the car goes dark as well. On those phones NewEra keeps the phone awake behind
  * a black page of its own. The phone is locked like always, and the power button or a double tap brings its screen back.
+ * An app that is not made for it does not go on over a lock with a PIN; that is for the person to decide ([PhoneSleepText.LATER]).
  * On all others this only watches: the state of the car display, and the picture that the car gets ([PictureTrial]). Up
  * to Android 15 a virtual display says that it is on while it sleeps, and some firmware promises more than it keeps.
  *

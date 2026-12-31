@@ -356,7 +356,8 @@ class AndroidDesktopActivity : Activity() {
         super.onSaveInstanceState(state)
         // Another size of text and buttons starts this page again. What was open comes back.
         state.putBoolean("auto_open_panel", autoOpenPanel || dashboard)
-        if (!dashboard && ::pane.isInitialized && pane.showsApp) state.putString("open_app", openKey)
+        // One that is just opening, or that waits here for its turn, comes back as well.
+        if (!dashboard && ::pane.isInitialized) state.putString("open_app", if (pane.showsApp) launching?.key ?: openKey else reopen)
     }
 
     override fun onResume() {

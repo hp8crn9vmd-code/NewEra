@@ -205,9 +205,26 @@ internal object PhoneSleepProbe {
                     while (watch(1).single().let { it.first < 3 || it.second <= 100 })
                         check(SystemClock.elapsedRealtime() - open < 10_000) { "The car stays dark after unlocking: ${state()}; ${top(automation)}" }
                     goesOn(2_000)
+                    result.putString("second", "the next press shows the lock screen, and the car goes on after it")
+
+                    // Android's switch "Power button instantly locks" is off: an ordinary app goes on in spite of the PIN.
+                    leave()
+                    wake()
+                    lockAtOnce(automation, false)
+                    open(overLock = false)
+                    keep(apart = false)
+                    val later = press { power.isInteractive && PhoneSleepCover.shown && !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked && bright() }
+                    goesOn(8_000)
+                    check(!keyguard.isDeviceLocked && top(automation).contains("PhoneSleepCoverActivity")) { "It was expected to stay open behind the black page: ${state()}; ${top(automation)}" }
+                    leave()
+                    shell(automation, "input keyevent KEYCODE_SLEEP")
+                    await("the lock after the drive", 15_000) { keyguard.isDeviceLocked }
+                    result.putString("later", "with a PIN an ordinary app is back after $later ms when the button does not lock at once; after the drive the phone locks itself")
+                    lockAtOnce(automation, true)
+                    shell(automation, "input keyevent KEYCODE_WAKEUP")
+                    unlock()
                     shell(automation, "locksettings clear --old $PIN")
                     ownsPin = false
-                    result.putString("second", "the next press shows the lock screen, and the car goes on after it")
 
                     // After the drive the button does what it always did.
                     leave()
@@ -227,7 +244,7 @@ internal object PhoneSleepProbe {
         finally {
             ui?.let {
                 timeout?.let { ms -> runCatching { shell(it, "settings put system screen_off_timeout $ms") } }
-                if (ownsPin) runCatching { shell(it, "locksettings clear --old $PIN") }
+                if (ownsPin) { runCatching { lockAtOnce(it, true) }; runCatching { shell(it, "locksettings clear --old $PIN") } }
                 runCatching { shell(it, "input keyevent KEYCODE_WAKEUP") }
                 runCatching { shell(it, "wm dismiss-keyguard") }
                 it.dropShellPermissionIdentity()
@@ -235,6 +252,13 @@ internal object PhoneSleepProbe {
             thread.quitSafely()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    /** What a person does in Android's own lock settings. From outside only root may, which this kind of emulator allows. */
+    private fun lockAtOnce(ui: UiAutomation, on: Boolean) {
+        val call = Class.forName("com.android.internal.widget.ILockSettings\$Stub").getDeclaredField("TRANSACTION_setBoolean").apply { isAccessible = true }.getInt(null)
+        val said = shell(ui, "su 0 service call lock_settings $call s16 lockscreen.power_button_instantly_locks i32 ${if (on) 1 else 0} i32 0")
+        check("Parcel(00000000" in said) { "Android's lock settings did not take it: $said" }
     }
 
     private fun top(ui: UiAutomation): String = shell(ui, "dumpsys activity activities").lineSequence()
