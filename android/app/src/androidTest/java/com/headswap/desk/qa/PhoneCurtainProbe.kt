@@ -80,8 +80,10 @@ internal object PhoneCurtainProbe {
             awaitColor(capture, Color.GREEN)
             // The frame of the phone may come a moment after the one of the other display.
             val dark = SystemClock.elapsedRealtime()
-            while (phonePixel(phone) != Color.BLACK) {
-                check(SystemClock.elapsedRealtime() - dark < 2_000) { "Phone window did not turn black: #%08x".format(phonePixel(phone)) }
+            while (true) {
+                val seen = phonePixel(phone)
+                if (seen == Color.BLACK) break
+                check(SystemClock.elapsedRealtime() - dark < 2_000) { "Phone window did not turn black: ${seen?.let { "#%08x".format(it) } ?: "no frame"}" }
                 SystemClock.sleep(25)
             }
             result.putLong("darkAfterMs", SystemClock.elapsedRealtime() - dark)
@@ -92,7 +94,7 @@ internal object PhoneCurtainProbe {
             }
             awaitColor(capture, Color.BLUE)
             val light = SystemClock.elapsedRealtime()
-            while (phonePixel(phone) == Color.BLACK) {
+            while (phonePixel(phone).let { it == null || it == Color.BLACK }) {
                 check(SystemClock.elapsedRealtime() - light < 2_000) { "Phone window did not restore" }
                 SystemClock.sleep(25)
             }
@@ -124,7 +126,8 @@ internal object PhoneCurtainProbe {
         error("Missing expected color on isolated secondary display")
     }
 
-    private fun phonePixel(activity: Activity): Int {
+    /** null: the window has no frame at the moment, as right after its layout has changed. */
+    private fun phonePixel(activity: Activity): Int? {
         val view = activity.window.decorView
         val x = view.width / 2; val y = view.height / 2
         val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
@@ -132,7 +135,9 @@ internal object PhoneCurtainProbe {
         var status = PixelCopy.ERROR_UNKNOWN
         PixelCopy.request(activity.window, Rect(x, y, x + 1, y + 1), bitmap,
             { status = it; done.countDown() }, Handler(Looper.getMainLooper()))
-        check(done.await(3, TimeUnit.SECONDS) && status == PixelCopy.SUCCESS)
+        check(done.await(3, TimeUnit.SECONDS)) { "Android did not answer for the phone window" }
+        if (status == PixelCopy.ERROR_SOURCE_NO_DATA) return null
+        check(status == PixelCopy.SUCCESS) { "No look at the phone window: $status" }
         return bitmap.getPixel(0, 0)
     }
 
