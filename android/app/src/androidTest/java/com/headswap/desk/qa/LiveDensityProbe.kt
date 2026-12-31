@@ -2,11 +2,13 @@ package com.headswap.desk.qa
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.Application
 import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.ServiceConnection
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -59,10 +61,12 @@ internal object LiveDensityProbe {
             }
             var bound = false
             val pages = CopyOnWriteArrayList<Activity>()
+            val births = Births()
             val monitor = object : Instrumentation.ActivityMonitor(AndroidDesktopActivity::class.java.name, null, false) {
                 override fun onStartActivity(intent: Intent) = null
             }
             test.addMonitor(monitor)
+            (context.applicationContext as Application).registerActivityLifecycleCallbacks(births)
             fun page(density: Int, what: String): AndroidDesktopActivity {
                 val end = SystemClock.elapsedRealtime() + 12_000
                 while (true) {
@@ -106,7 +110,7 @@ internal object LiveDensityProbe {
                         val second = page(200, "larger")
                         check(second !== first) { "The page was not built anew" }
                         result.putString("app at 200", child(context, parent, second, 200))
-                        await("the open app") { field(second, "openKey") == app.key }
+                        await("the open app", { "${page(second)}; built: ${births.told}" }) { field(second, "openKey") == app.key }
                         result.putLong("ms until the app is back", SystemClock.elapsedRealtime() - started)
                         check(kept.get() == 200) { "The connection does not keep the size" }
                         val shown = frames.get()
@@ -142,6 +146,8 @@ internal object LiveDensityProbe {
                 }
             } finally {
                 test.removeMonitor(monitor)
+                (context.applicationContext as Application).unregisterActivityLifecycleCallbacks(births)
+                result.putString("page built", births.told.joinToString("; "))
                 if (bound) context.unbindService(connection)
                 calls.shutdownNow(); gateway.deactivate(); DelegatedDesktopAccess.end(lease)
                 DexState.displayId = -1; DexState.running = false; CarLifeState.running = false
@@ -170,6 +176,28 @@ internal object LiveDensityProbe {
             found.singleOrNull()?.endsWith(" $dpi dpi") == true
         }
         return found.single()
+    }
+
+    /** Every time the car page is built, and what Android had changed before. */
+    private class Births : Application.ActivityLifecycleCallbacks {
+        val told = CopyOnWriteArrayList<String>()
+        private val begun = SystemClock.elapsedRealtime()
+        private var before: Configuration? = null
+        private fun tell(what: String) { told += "${SystemClock.elapsedRealtime() - begun} ms $what" }
+        override fun onActivityCreated(activity: Activity, state: Bundle?) {
+            if (activity !is AndroidDesktopActivity) return
+            val now = Configuration(activity.resources.configuration)
+            val last = before
+            tell(if (last == null) "first with ${now.densityDpi} dpi" else "again with ${now.densityDpi} dpi, changed 0x${Integer.toHexString(last.diff(now))}: " +
+                "$last -> $now".takeIf { last.densityDpi == now.densityDpi }.orEmpty())
+            before = now
+        }
+        override fun onActivityDestroyed(activity: Activity) { if (activity is AndroidDesktopActivity) tell("destroyed, changing=${activity.isChangingConfigurations}") }
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
     }
 
     /** What the page itself believes, for a failure. */
