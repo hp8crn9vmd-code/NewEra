@@ -25,7 +25,7 @@ import com.unity3d.mediation.banner.LevelPlayBannerAdView
 import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
 
 /**
- * The Drive Reserve card on the home page shows the time remaining and how to recharge it. The dial
+ * The Drive Reserve at the head of the home page: the name of NewEra, the dial, and below it what can be added. The dial
  * stays during a trip, the button is gone as soon as the car is involved. The banner stands at the bottom of the screen.
  */
 internal class ReservePanel(
@@ -45,6 +45,8 @@ internal class ReservePanel(
     private val button: Button
     private val detail: TextView
     private var shown: ReserveOfferPolicy.Offer? = null
+    /** The head of the card, with room for one control. */
+    val head: LinearLayout
     private val slot = FrameLayout(host).apply { visibility = View.GONE; setPadding(0, ui.dp(8), 0, 0) }
     private var page: View? = null
     private var active = false
@@ -65,11 +67,10 @@ internal class ReservePanel(
 
     init {
         val card = ui.section(home)
-        ui.navigation(card, "Drive Reserve", icon = R.drawable.ic_clock, action = explain).view.apply {
-            setPaddingRelative(0, 0, 0, 0)
-            minimumHeight = ui.dp(48)
-        }
+        head = ui.wordmark(card)
         val gauge = ReserveGauge(host, { DriveReserve.left(host) }) { DriveReserve.allowed(host) }
+        gauge.tooltipText = "How it works"
+        gauge.setOnClickListener { explain() }
         card.addView(gauge, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ui.dp(8) })
         card.addView(place, LinearLayout.LayoutParams(-1, -2))
         button = ui.button(place, "", DesktopSetupViews.Emphasis.PRIMARY) { act() }

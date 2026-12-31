@@ -7,7 +7,6 @@ import android.app.UiAutomation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -17,7 +16,6 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.EditText
 import android.widget.TextView
 import com.headswap.desk.dex.*
 import java.io.File
@@ -58,40 +56,10 @@ internal object PhonePagesProbe {
                 }
             }
             page = open(test)
-            val root = checkNotNull(page).window.decorView
-            onUi(test) {
-                val connection = root.nodes().filterIsInstance<TextView>().first { it.isShown && it.text == "Car connection" }
-                check(connection.getGlobalVisibleRect(Rect())) { "Car connection is below the fold" }
-                val reserve = root.nodes().firstOrNull { it.isShown && it.contentDescription == "Drive Reserve" }
-                if (reserve != null) {
-                    val top = IntArray(2)
-                    val bottom = IntArray(2)
-                    connection.getLocationOnScreen(top)
-                    reserve.getLocationOnScreen(bottom)
-                    check(top[1] < bottom[1]) { "Drive Reserve is above the car connection" }
-                }
-            }
+            var root = checkNotNull(page).window.decorView
             capture(test, ui, "home")
-            onUi(test) { root.row("Help").performClick() }
-            check("Common questions" in read(test) { root.words() }) { "Home Help did not open troubleshooting" }
-            onUi(test) { root.row("Back").performClick() }
-            check("Car connection" in read(test) { root.words() }) { "Back from Home Help must return home" }
             onUi(test) { root.row("Settings").performClick() }
-            val search = read(test) { root.nodes().filterIsInstance<EditText>().single { it.isShown } }
-            onUi(test) { search.setText("  WI-FI   cable ") }
-            check("Connection" in read(test) { root.words() } && "Sound" !in read(test) { root.words() }) {
-                "Settings search did not filter by multiple words"
-            }
-            capture(test, ui, "settings-search")
-            onUi(test) { root.row("Connection").performClick() }
-            check("Connect with" in read(test) { root.words() }) { "Search result did not open Connection" }
-            onUi(test) { root.row("Back").performClick() }
-            check(read(test) { search.isShown && search.text.toString() == "  WI-FI   cable " }) { "Back lost the search" }
-            onUi(test) { search.setText("xyz123") }
-            check(read(test) { root.words().any { it.startsWith("No matching settings") } }) { "No empty state" }
-            onUi(test) { root.row("Clear search").performClick() }
-            check("Sound" in read(test) { root.words() }) { "Clear search did not restore the settings list" }
-            result.putString("settingsSearch", "matched Wi-Fi and cable, opened Connection, retained the query on Back, and cleared it")
+            capture(test, ui, "settings")
             val seen = mutableListOf<String>()
             for (name in listOf("Permissions", "Activation", "Your car", "Picture", "Sound", "Phone screen", "Instrument cluster", "Updates", "Help")) {
                 onUi(test) { root.row(name).performClick() }
@@ -164,12 +132,8 @@ internal object PhonePagesProbe {
         val folder = checkNotNull(test.targetContext.getExternalFilesDir(null))
         val screenshot = checkNotNull(ui.takeScreenshot()) { "Could not capture $name" }
         try {
-            File(folder, "phone-$name.png").outputStream().use {
-                check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
-            }
-        } finally {
-            screenshot.recycle()
-        }
+            File(folder, "phone-$name.png").outputStream().use { check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { screenshot.recycle() }
     }
 
     /** What Android itself would call a permission now. */

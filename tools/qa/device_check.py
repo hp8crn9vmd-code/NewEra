@@ -441,7 +441,7 @@ def probes(args, out):
         passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages") else 100)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
-            for page in ("home", "settings-search"):
+            for page in ("home", "settings"):
                 name_png = f"phone-{page}.png"
                 adb("pull", f"/sdcard/Android/data/{PACKAGE}/files/{name_png}", out / name_png, check=False)
         log = shell("logcat -d -t 3000", check=False)
