@@ -28,6 +28,8 @@ public final class VirtualDeviceLockFixture extends Activity {
         if (!("ranchu".equals(Build.HARDWARE) || "goldfish".equals(Build.HARDWARE))) {
             finish(); return;
         }
+        // Like the page of NewEra on the car screen. Without it this is an ordinary app.
+        if (getIntent().getBooleanExtra("overLock", false)) setShowWhenLocked(true);
         scene = new View(this) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas canvas) {

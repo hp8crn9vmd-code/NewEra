@@ -27,7 +27,7 @@ internal class HelpPage(
         for (answer in HelpAnswers.all) if (answer.page != HelpAnswers.DRIVE_TIME || com.headswap.desk.reserve.DriveReserve.counted) ui.navigation(questions, answer.question) { show(answer) }
         val tools = ui.card(page, "Still not solved?").rows
         ui.action(tools, "Send log", "Shares what happened with the person who helps you") { sendLog() }
-        ui.navigation(tools, "Run setup again", "Car screen, permissions and activation") { setup() }
+        ui.navigation(tools, "Run setup again", "Car screen and activation") { setup() }
     }
 
     /** Checks again only while the page is read, and once before, so that it never opens empty. */
@@ -83,8 +83,8 @@ internal object HelpAnswers {
             "A resolution that matches the car screen looks sharpest. If the picture stutters, choose the video quality “${com.headswap.desk.aa.PictureQuality.SMOOTH.title}”.",
             "video", "Picture"),
         Answer("NewEra asks to be activated again",
-            "Android ends the activation at every restart. With “Stay activated” NewEra turns on Wireless debugging and activates itself again, without a new code. " +
-                "The phone has to be connected to Wi-Fi for that.", "activation", "Activation"),
+            "Android ends the activation at every restart and update. NewEra then turns on Wireless debugging and activates itself again, without a new code. " +
+                "All it needs from you is a Wi-Fi network; any will do.", "activation", "Activation"),
         Answer("Android says “Restricted setting”",
             "Android holds some permissions back when an app was installed from a file. Tap the permission in NewEra: it opens the right page, and shows the way if Android refuses.",
             "permissions", "Permissions"),

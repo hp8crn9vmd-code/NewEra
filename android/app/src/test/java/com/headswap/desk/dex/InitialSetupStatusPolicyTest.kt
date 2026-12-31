@@ -21,8 +21,8 @@ class InitialSetupStatusPolicyTest {
     }
 
     private fun auto(key: String? = null, ready: Boolean = false, running: Boolean = false, wifi: Boolean = true,
-        paired: Boolean = true, setup: Boolean = true, automatic: Boolean = true) =
-        AutoReactivationPolicy.eligible(automatic, wifi, paired, setup, ready, running, key, "boot7-v63")
+        paired: Boolean = true, setup: Boolean = true, automatic: Boolean = true, open: Boolean = false) =
+        AutoReactivationPolicy.eligible(automatic, wifi, paired, setup, ready, running, AutoReactivationPolicy.tried(key, "boot7-v63", open))
 
     @Test fun wifiIsAskedForOnceAndOnlyWhereNothingElseIsMissing() {
         fun asks(port: Boolean = false, wifi: Boolean = false, may: Boolean = true, open: Boolean = false, asked: Boolean = false) =
@@ -52,6 +52,14 @@ class InitialSetupStatusPolicyTest {
         assertFalse(auto(key = "boot7-v63"))
         assertTrue(auto(key = "boot6-v63"))
         assertTrue(auto(key = "boot7-v62"))
+    }
+
+    @Test fun whatFailedWithNobodyThereIsTriedOnceMoreWhenNewEraIsOpened() {
+        val failed = AutoReactivationPolicy.openOnly("boot7-v63")
+        assertFalse("not again and again in the background", auto(key = failed))
+        assertTrue(auto(key = failed, open = true))
+        assertFalse("nor on an open page", auto(key = "boot7-v63", open = true))
+        assertTrue("the next restart starts anew", auto(key = AutoReactivationPolicy.openOnly("boot6-v63")))
     }
 
     @Test fun neverStartsWhenNotNeededOrNotAllowed() {

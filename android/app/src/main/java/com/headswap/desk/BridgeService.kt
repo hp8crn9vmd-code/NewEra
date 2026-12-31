@@ -105,6 +105,7 @@ class BridgeService : Service() {
     private var powerDiagnostics: com.headswap.desk.dex.DesktopPowerDiagnostics? = null
     private var phoneIdleTimer: com.headswap.desk.dex.CarLifePhoneIdleTimer? = null
     private var phoneCurtain: com.headswap.desk.dex.PhoneCurtain? = null
+    private var phoneSleep: com.headswap.desk.dex.PhoneSleepKeeper? = null
     private val desktopAudio by lazy { DesktopAudioCapture(applicationContext) }
     private var stopRequested = false
     private var lastSessionWasUsb = false
@@ -1177,7 +1178,9 @@ class BridgeService : Service() {
         val dexPrefs = DexPrefs(this)
         val desktopSelection = dexPrefs.desktopVideoSelection()
         val desktopVideo = desktopSelection.takeIf { dexPrefs.useDesktopService }
-        val screenOn = getSystemService(PowerManager::class.java).isInteractive
+        // NewEra's own picture does not need the phone's screen. A session that begins or comes back while the phone is
+        // locked must not tell the car that there is nothing to see.
+        val screenOn = desktopVideo != null || getSystemService(PowerManager::class.java).isInteractive
         val carLifeOutput = kind == TransportCaps.USB_AOA.kind || kind == TransportCaps.TCP6.kind
         val desktopOutput = carLifeOutput || CarLinkKind.owns(kind)
         val clusterTransport = carLifeOutput || kind == TransportCaps.TCP_DEBUG.kind
@@ -1262,12 +1265,16 @@ class BridgeService : Service() {
         powerDiagnostics = if (desktopOutput) com.headswap.desk.dex.DesktopPowerDiagnostics(this).also { it.start() } else null
         phoneIdleTimer?.stop()
         phoneCurtain?.stop()
+        phoneSleep?.stop()
         val ready = { !stopRequested && session === s && DexState.running && s.healthyDesktopForIdleTimer() }
         phoneIdleTimer = if (desktopOutput) {
             com.headswap.desk.dex.CarLifePhoneIdleTimer(this, sessionReady = ready,
                 requestOff = { session === s && h.setPhoneScreenOff(true) }).also { it.start() }
         } else null
         phoneCurtain = if (desktopOutput) com.headswap.desk.dex.PhoneCurtain(this, ready).also { it.start() } else null
+        phoneSleep = if (desktopVideo != null) com.headswap.desk.dex.PhoneSleepKeeper(this, ready,
+            picture = com.headswap.desk.dex.CarPictureWatch(android.os.Handler(mainLooper), com.headswap.desk.desktop.CarPage::redraw, h.core::lookAtPicture)::ask,
+            panelOn = { if (session === s) h.setPhoneScreenOff(false) }).also { it.start() } else null
         s.start()
         if (s is CarLifeSession) startClusterSources(s, cfg, clusterTransport, aaPrefs)
         if (!h.onUsbSessionStarted()) {
@@ -1525,6 +1532,8 @@ class BridgeService : Service() {
         phoneIdleTimer = null
         phoneCurtain?.stop()
         phoneCurtain = null
+        phoneSleep?.stop()
+        phoneSleep = null
         com.headswap.desk.dex.DelegatedPanelAccess.detachOutput(s)
         desktopAudio.detach()
         com.headswap.desk.dex.DesktopMusicPlayback.linkClosed(s)
@@ -1649,6 +1658,8 @@ class BridgeService : Service() {
         phoneIdleTimer = null
         phoneCurtain?.stop()
         phoneCurtain = null
+        phoneSleep?.stop()
+        phoneSleep = null
         audioDiag.stop()
         com.headswap.desk.dex.DelegatedPanelAccess.restoreAll()
         desktopAudio.close()

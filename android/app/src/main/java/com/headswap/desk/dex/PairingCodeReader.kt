@@ -20,9 +20,13 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.headswap.desk.AppLog
 
-/** Whether NewEra reads the pairing code itself. The person decides that once, before the first activation. */
+/** NewEra reads the pairing code itself. The person agrees to that once, before the first activation. */
 internal object AutomaticPairing {
-    enum class Choice { ASK, READ, TYPE }
+    /** Android or the person kept the reader off, so this one activation is led through by notifications. */
+    @Volatile var byHand = false
+
+    /** Agreed to, and not kept off this time. */
+    fun reads(context: Context): Boolean = DexPrefs(context).readerAgreed && !byHand
 
     private fun component(context: Context) = ComponentName(context, PairingCodeReader::class.java)
 
@@ -33,11 +37,10 @@ internal object AutomaticPairing {
     }.getOrDefault(false)
 
     /** After the first activation NewEra holds the permission for Android's switch, and nobody has to look for it again. */
-    fun ready(context: Context): Boolean = DexPrefs(context).pairingChoice == Choice.READ && (enabled(context) || turnOn(context))
+    fun ready(context: Context): Boolean = reads(context) && (enabled(context) || turnOn(context))
 
     /** The reader is at work, so nobody needs to be told what to tap. */
-    fun reading(context: Context): Boolean = PairingCodeReader.current != null && !PairingCodeReader.helpless &&
-        DexPrefs(context).pairingChoice == Choice.READ
+    fun reading(context: Context): Boolean = PairingCodeReader.current != null && !PairingCodeReader.helpless && reads(context)
 
     private fun turnOn(context: Context): Boolean = WirelessDebugging.permitted(context) && write(context) {
         AccessibilityServiceList.with(it, component(context).flattenToString())
@@ -142,7 +145,7 @@ class PairingCodeReader : AccessibilityService() {
 
     private fun lookNow() {
         val need = AutomaticPairing.need()
-        if (need == PairingPage.Need.NOTHING || current !== this || DexPrefs(this).pairingChoice != AutomaticPairing.Choice.READ) {
+        if (need == PairingPage.Need.NOTHING || current !== this || !AutomaticPairing.reads(this)) {
             buildNumberSince = 0L
             return
         }

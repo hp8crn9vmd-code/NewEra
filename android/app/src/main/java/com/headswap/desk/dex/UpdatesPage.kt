@@ -23,14 +23,15 @@ internal class UpdatesPage(private val activity: Activity, private val ui: Deskt
         val state = ui.section(page)
         status = ui.status(state)
         button = with(ui) { button(state, "Check for updates", DesktopSetupViews.Emphasis.SECONDARY) { act() }.underStatus() }
-        notesTitle = ui.caption(page, "")
-        notes = ui.card(page)
+        // Before the news of the version, which can be long.
         val options = ui.card(page, footer = "Each update is checked before Android installs it: its checksum, its package and its signature. Your settings are kept.").rows
         ui.toggle(options, "Check automatically", prefs.enabled, "When NewEra opens") { on ->
             prefs.enabled = on
             if (on) Updater.maybeCheck(activity)
             changed()
         }
+        notesTitle = ui.caption(page, "")
+        notes = ui.card(page)
     }
 
     private fun act() {

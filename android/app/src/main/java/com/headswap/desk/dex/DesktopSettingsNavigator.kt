@@ -26,7 +26,9 @@ internal class DesktopSettingsNavigator(
     container: LinearLayout,
     private val exit: () -> Unit,
 ) {
-    private data class Page(val title: String, val body: LinearLayout, val row: DesktopSetupViews.Row, val terms: List<String>)
+    private class Page(val title: String, val body: LinearLayout, val row: DesktopSetupViews.Row, val terms: List<String>, val settings: List<String>) {
+        var summary = ""
+    }
     private class Section(val card: DesktopSetupViews.Card, val pages: MutableList<Page> = mutableListOf())
     private val pages = linkedMapOf<String, Page>()
     private val sections = mutableListOf<Section>()
@@ -103,20 +105,28 @@ internal class DesktopSettingsNavigator(
         sections += Section(ui.card(index, title))
     }
 
-    fun subpage(id: String, title: String, summary: String, icon: Int, keywords: String): LinearLayout {
+    /** [settings]: the names of what stands on the page. A search names the ones it found. */
+    fun subpage(id: String, title: String, summary: String, icon: Int, keywords: String, vararg settings: String): LinearLayout {
         check(id.isNotEmpty() && id !in pages)
         val section = sections.last()
         val row = ui.navigation(section.card.rows, title, summary, icon) { open(id) }
         val body = ui.group(content).apply { visibility = View.GONE }
-        val page = Page(title, body, row, SettingsSearch.terms("$title $keywords"))
+        val page = Page(title, body, row, SettingsSearch.terms("$title $keywords ${settings.joinToString(" ")}"), settings.toList()).apply { this.summary = summary }
         pages[id] = page
         section.pages += page
         return body
     }
 
     fun summary(id: String, text: String) {
-        pages[id]?.row?.summary(text)
+        val page = pages[id] ?: return
+        if (page.summary == text) return
+        page.summary = text
+        describe(page)
     }
+
+    /** What the search found on the page, otherwise the state of the page. */
+    private fun describe(page: Page) =
+        page.row.summary(SettingsSearch.found(page.settings, search.text.toString()).joinToString(", ").ifEmpty { page.summary })
 
     fun reset() {
         search.text.clear()
@@ -131,6 +141,7 @@ internal class DesktopSettingsNavigator(
             for (page in section.pages) {
                 val matches = SettingsSearch.matches(page.terms, query)
                 page.row.visible(matches)
+                describe(page)
                 shown = shown || matches
             }
             section.card.visible(shown)
@@ -212,4 +223,8 @@ internal object SettingsSearch {
         // "wi fi" and "blue tooth" are one word here.
         return words.all(::known) || words.size > 1 && known(words.joinToString(""))
     }
+
+    /** The settings that [query] means by name: "res" finds "Resolution" and "Resume music". */
+    fun found(settings: List<String>, query: String): List<String> =
+        if (terms(query).isEmpty()) emptyList() else settings.filter { matches(terms(it), query) }
 }

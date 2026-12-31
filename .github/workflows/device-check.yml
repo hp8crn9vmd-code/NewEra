@@ -20,6 +20,9 @@ on:
       probe:
         description: Only these probes, separated by spaces. A name can come more than once
         required: false
+      api:
+        description: For these probes, a list of Android versions such as ["34", "36"]
+        required: false
 
 permissions:
   contents: read
@@ -31,14 +34,8 @@ jobs:
     timeout-minutes: 25
     strategy:
       matrix:
-        include:
-          # An app and its test APK carry the same throwaway key, so both come out of one build.
-          - what: debug
-            tasks: :app:assembleDebug :app:assembleDebugAndroidTest
-          - what: release
-            tasks: :app:assembleRelease :app:assembleReleaseAndroidTest -Pprobe
-          - what: candidate
-            tasks: :app:assembleRelease
+        # An app and its test APK carry the same throwaway key, so both come out of one build. Single probes need no candidate.
+        what: ${{ fromJSON(inputs.probe && '["debug", "release"]' || '["debug", "release", "candidate"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -51,7 +48,12 @@ jobs:
       - name: Build
         working-directory: android
         run: |
-          ./gradlew --no-daemon ${{ matrix.tasks }}
+          case ${{ matrix.what }} in
+            debug) tasks=":app:assembleDebug :app:assembleDebugAndroidTest" ;;
+            release) tasks=":app:assembleRelease :app:assembleReleaseAndroidTest -Pprobe" ;;
+            candidate) tasks=":app:assembleRelease" ;;
+          esac
+          ./gradlew --no-daemon $tasks
           mkdir -p ../apks
           out=app/build/outputs/apk
           if [ ${{ matrix.what }} != candidate ]; then
@@ -67,7 +69,7 @@ jobs:
             sign candidate
             # The same code as an old version, so that it finds an update.
             sed -i 's/versionCode = .*/versionCode = 1/; s/versionName = .*/versionName = "0.0.1"/' app/build.gradle.kts
-            ./gradlew --no-daemon ${{ matrix.tasks }}
+            ./gradlew --no-daemon $tasks
             sign old
           fi
           ls -l ../apks
@@ -97,7 +99,7 @@ jobs:
     uses: ./.github/workflows/device-run.yml
     with:
       name: probe-${{ matrix.what }}
-      api: '["33", "35", "37.0"]'
+      api: ${{ inputs.api || '["33", "35", "37.0"]' }}
       command: probes --apk apks/${{ matrix.what }}.apk --tests apks/${{ matrix.what }}-tests.apk --probe ${{ inputs.probe }}
 
   check:

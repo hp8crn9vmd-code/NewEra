@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Optional HU notification shade, enabled only after standard Android overlay consent. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- Only after the user allowed "Stay activated": Android grants the first one to nobody by itself. It turns on
+    <!-- Only through an activation that the user agreed to: Android grants the first one to nobody by itself. It turns on
          Wireless debugging after a restart; the receiver that needs the second one is disabled until then. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -50,6 +50,8 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Comes with the ad packages. NewEra asks for ads that do not use the interests of the user. -->
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_TOPICS" tools:node="remove" />
+    <!-- InMobi brings it for the tablets of Amazon, which NewEra does not support. -->
+    <uses-permission android:name="com.amazon.privacypass.ATTEST" tools:node="remove" />
 
     <!-- Other apps NewEra has to see: Android hides what is not listed. -->
     <queries>
@@ -108,6 +110,12 @@
             <meta-data android:name="com.unity3d.services.core.configuration.AdsSdkInitializer" tools:node="remove" />
             <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
         </provider>
+
+        <activity android:name=".dex.PhoneSleepCoverActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonesleep"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:resizeableActivity="false" android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
         <activity android:name=".dex.PhonePanelWakeActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonepanel"

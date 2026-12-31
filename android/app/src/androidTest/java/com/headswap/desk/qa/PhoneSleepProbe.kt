@@ -1,0 +1,251 @@
+package com.headswap.desk.qa
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.KeyguardManager
+import android.app.UiAutomation
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.media.ImageReader
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import android.os.SystemClock
+import com.headswap.desk.aa.GlRelay
+import com.headswap.desk.dex.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * The phone is locked, or its screen times out, on a phone that keeps the car display in its own power group. An emulator
+ * does not do that by itself, so the display is made without a group of its own. What counts is the picture that would go
+ * to the car, read behind the same relay that a car session uses. Disposable emulator only: the PIN and the time until the
+ * screen goes off are set and taken away again.
+ */
+internal object PhoneSleepProbe {
+    private const val PIN = "1234"
+
+    private class Learned : PhoneSleepKeeper.Memory {
+        @Volatile var state: CarLock? = null
+        @Volatile var proofs = 0
+        override val sleepsTogether get() = false
+        override fun lock(state: CarLock) { this.state = state }
+        override fun sleepTookThePicture() { proofs++ }
+        override fun panelTookThePicture() = Unit
+    }
+
+    @JvmStatic fun run(test: Instrumentation) {
+        val result = Bundle()
+        var ui: UiAutomation? = null
+        var keeper: PhoneSleepKeeper? = null
+        var ownsPin = false
+        var timeout: String? = null
+        val thread = HandlerThread("phone-sleep-pictures").apply { start() }
+        val context = test.targetContext
+        val manager = context.getSystemService(DisplayManager::class.java)
+        val power = context.getSystemService(PowerManager::class.java)
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        try {
+            check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
+            check(!keyguard.isDeviceSecure) { "A PIN is set already" }
+            val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            ui = automation
+            automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY,
+                DelegatedDesktopAccess.ADD_ALWAYS_UNLOCKED_DISPLAY, "android.permission.INJECT_EVENTS", "android.permission.WAKE_LOCK")
+            result.putInt("sdk", Build.VERSION.SDK_INT)
+            val encoded = AtomicInteger()
+            ImageReader.newInstance(640, 360, PixelFormat.RGBA_8888, 3).use { images ->
+                images.setOnImageAvailableListener({ it.acquireLatestImage()?.use { encoded.incrementAndGet() } }, Handler(thread.looper))
+                val relay = GlRelay(images.surface, 640, 360).also { it.start() }
+                val flags = DesktopModePolicy.displayFlags(DesktopModePolicy.ANDROID_DESKTOP, Build.VERSION.SDK_INT, true) and
+                    DesktopModePolicy.VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP.inv()
+                val display = checkNotNull(manager.createVirtualDisplay("NewEra shared sleep probe", 640, 360, 128, relay.inputSurface, flags))
+                val id = display.display.displayId
+                /** Pictures so far and the brightest spot of the last one, exactly as a car session sees them. */
+                fun car(): Pair<Long, Int> {
+                    val got = CountDownLatch(1)
+                    var answer = 0L to -1
+                    relay.look { frames, brightest -> answer = frames to brightest; got.countDown() }
+                    got.await(2, TimeUnit.SECONDS)
+                    return answer
+                }
+                fun bright() = car().second > 100
+                /** It is bright and new pictures come. */
+                fun goesOn(forMs: Long) {
+                    val before = car()
+                    val until = SystemClock.elapsedRealtime() + forMs
+                    while (SystemClock.elapsedRealtime() < until) {
+                        SystemClock.sleep(500)
+                        check(power.isInteractive && bright()) { "The car went dark: phone awake=${power.isInteractive}, brightest=${car().second}" }
+                    }
+                    val came = car().first - before.first
+                    check(came > forMs / 1_000 * 2) { "The picture of the car stands still: $came in $forMs ms" }
+                }
+                fun state() = "phone awake=${power.isInteractive}, black page=${PhoneSleepCover.shown}, lock screen=${keyguard.isKeyguardLocked}, " +
+                    "locked=${keyguard.isDeviceLocked}, brightest=${car().second}"
+                /** How many pictures came in each second, and their brightest spot. The clock of a lock screen is white as well, but it stands still. */
+                fun watch(seconds: Int): List<Pair<Long, Int>> {
+                    var before = car().first
+                    return List(seconds) {
+                        SystemClock.sleep(1_000)
+                        val (frames, brightest) = car()
+                        (frames - before to brightest).also { before = frames }
+                    }
+                }
+                /** Like a person: opens the page for the PIN and enters it. */
+                fun unlock() {
+                    repeat(3) {
+                        shell(automation, "wm dismiss-keyguard")
+                        SystemClock.sleep(1_500)
+                        // The keys belong to the phone, whichever screen was touched last.
+                        shell(automation, "input -d 0 text $PIN")
+                        shell(automation, "input -d 0 keyevent KEYCODE_ENTER")
+                        val until = SystemClock.elapsedRealtime() + 3_000
+                        while (SystemClock.elapsedRealtime() < until) { if (!keyguard.isKeyguardLocked) return; SystemClock.sleep(50) }
+                    }
+                    error("The PIN did not unlock the phone: ${state()}; ${top(automation)}")
+                }
+                fun open(overLock: Boolean) {
+                    val before = car().first
+                    shell(automation, "am start --display $id --ez overLock $overLock -n ${context.packageName}.test/${VirtualDeviceLockFixture::class.java.name}")
+                    await("the app on the car display", 20_000) { car().first > before + 5 && bright() }
+                }
+                fun keep(apart: Boolean?): Learned {
+                    val learned = Learned()
+                    test.runOnMainSync {
+                        keeper?.stop()
+                        keeper = PhoneSleepKeeper(context, sessionReady = { true }, carDisplays = { setOf(id) }, confirmed = { apart },
+                            picture = CarPictureWatch(Handler(Looper.getMainLooper()), redraw = { false }, look = { relay.look(it); true })::ask,
+                            panelOff = { false }, memory = learned).also { it.start() }
+                    }
+                    SystemClock.sleep(500)
+                    return learned
+                }
+                fun leave() { test.runOnMainSync { keeper?.stop(); keeper = null } }
+                fun wake() {
+                    shell(automation, "input keyevent KEYCODE_WAKEUP")
+                    shell(automation, "wm dismiss-keyguard")
+                    await("the phone to wake up") { power.isInteractive && !PhoneSleepCover.shown }
+                }
+                /** Presses the power button and tells after how long everything was well for good. */
+                fun press(until: () -> Boolean): Long {
+                    val at = SystemClock.elapsedRealtime()
+                    shell(automation, "input keyevent KEYCODE_POWER")
+                    var since: Long? = null
+                    while (true) {
+                        SystemClock.sleep(50)
+                        val now = SystemClock.elapsedRealtime()
+                        if (!until()) since = null else if (since == null) since = now
+                        // The lock of Android may come a second after the button.
+                        if (since != null && now - since > 2_000) return since - at
+                        check(now - at < 15_000) { "It did not come back: ${state()}" }
+                    }
+                }
+                try {
+                    check(DesktopDisplayIsolation.confirmedIndependence(display.display) == false) { "The display has a group of its own" }
+
+                    // Without the keeper: this is the fault that people see.
+                    open(overLock = true)
+                    shell(automation, "input keyevent KEYCODE_POWER")
+                    await("the car to go dark with the phone") { !power.isInteractive && car().second in 0..CarPicture.BLACK }
+                    result.putString("without", "the car is dark while the phone sleeps, its display says state ${manager.getDisplay(id)?.state}")
+                    wake()
+
+                    // Nobody touches the phone: its screen does not time out, and nothing is locked.
+                    open(overLock = false)
+                    timeout = shell(automation, "settings get system screen_off_timeout").trim()
+                    val plain = keep(apart = false)
+                    shell(automation, "settings put system screen_off_timeout 3000")
+                    goesOn(7_000)
+                    shell(automation, "settings put system screen_off_timeout $timeout")
+                    check(plain.state == CarLock.LOCKS)
+                    result.putString("timeout", "an ordinary app goes on after the time of the phone's screen")
+
+                    // The power button without a PIN: an ordinary app goes on as well.
+                    val back = press { power.isInteractive && PhoneSleepCover.shown && !keyguard.isKeyguardLocked && bright() }
+                    goesOn(4_000)
+                    check(PhoneSleepCover.shown && top(automation).contains("PhoneSleepCoverActivity")) { "The black page is not in front: ${top(automation)}" }
+                    result.putString("swipe", "an ordinary app is back after $back ms, the phone is black")
+                    leave()
+                    wake()
+
+                    // Flags that promise independence are not believed when the car goes dark all the same.
+                    open(overLock = true)
+                    val learned = keep(apart = true)
+                    check(learned.state == CarLock.APART)
+                    val noticed = press { power.isInteractive && PhoneSleepCover.shown && learned.state == CarLock.TOGETHER && bright() }
+                    goesOn(2_000)
+                    result.putString("learned", "noticed after $noticed ms, by ${if (learned.proofs == 1) "the picture" else "the state of the display"}")
+                    leave()
+                    wake()
+
+                    // With a PIN the phone stays locked, and the page of NewEra goes on over it.
+                    open(overLock = true)
+                    ownsPin = true
+                    shell(automation, "locksettings set-pin $PIN")
+                    await("the PIN") { keyguard.isDeviceSecure }
+                    keep(apart = false)
+                    val locked = press { power.isInteractive && PhoneSleepCover.shown && keyguard.isDeviceLocked && bright() }
+                    // The lock screen of Android gives up after ten seconds.
+                    goesOn(12_000)
+                    check(power.isInteractive) { "The phone went to sleep" }
+                    check(keyguard.isDeviceLocked) { "The phone has to stay locked" }
+                    check(top(automation).contains("PhoneSleepCoverActivity")) { "The black page is not in front: ${top(automation)}" }
+                    result.putString("pin", "the car is back after $locked ms, the phone stays locked and black")
+                    press { power.isInteractive && !PhoneSleepCover.shown && bright() }
+                    SystemClock.sleep(1_500)
+                    check(power.isInteractive && keyguard.isDeviceLocked && !top(automation).contains("PhoneSleepCoverActivity")) { "The lock screen was expected: ${top(automation)}" }
+                    unlock()
+                    val open = SystemClock.elapsedRealtime()
+                    while (watch(1).single().let { it.first < 3 || it.second <= 100 })
+                        check(SystemClock.elapsedRealtime() - open < 10_000) { "The car stays dark after unlocking: ${state()}; ${top(automation)}" }
+                    goesOn(2_000)
+                    shell(automation, "locksettings clear --old $PIN")
+                    ownsPin = false
+                    result.putString("second", "the next press shows the lock screen, and the car goes on after it")
+
+                    // After the drive the button does what it always did.
+                    leave()
+                    shell(automation, "input keyevent KEYCODE_SLEEP")
+                    await("the phone to sleep") { !power.isInteractive }
+                    SystemClock.sleep(3_000)
+                    check(!power.isInteractive) { "The phone was woken after the drive" }
+                    check(encoded.get() > 0) { "Nothing reached the encoder" }
+                    result.putString("after", "the phone sleeps again")
+                } finally {
+                    test.runOnMainSync { keeper?.stop() }
+                    display.release()
+                    relay.stop()
+                }
+            }
+        } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
+        finally {
+            ui?.let {
+                timeout?.let { ms -> runCatching { shell(it, "settings put system screen_off_timeout $ms") } }
+                if (ownsPin) runCatching { shell(it, "locksettings clear --old $PIN") }
+                runCatching { shell(it, "input keyevent KEYCODE_WAKEUP") }
+                runCatching { shell(it, "wm dismiss-keyguard") }
+                it.dropShellPermissionIdentity()
+            }
+            thread.quitSafely()
+        }
+        test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun top(ui: UiAutomation): String = shell(ui, "dumpsys activity activities").lineSequence()
+        .filter { it.contains("ResumedActivity") }.joinToString(" ") { it.trim() }
+
+    private fun await(what: String, forMs: Long = 8_000, done: () -> Boolean) {
+        val until = SystemClock.elapsedRealtime() + forMs
+        while (SystemClock.elapsedRealtime() < until) { if (done()) return; SystemClock.sleep(40) }
+        error("Waited in vain for $what")
+    }
+
+    private fun shell(ui: UiAutomation, command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes().decodeToString() }
+}

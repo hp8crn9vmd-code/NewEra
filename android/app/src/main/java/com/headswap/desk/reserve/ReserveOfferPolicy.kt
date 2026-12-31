@@ -5,6 +5,9 @@ import com.headswap.desk.reserve.ReservePolicy.HOUR
 /** Where the next video stands. NONE: the ad service was reached or tried, and has nothing to show. */
 internal enum class Video { IDLE, LOADING, READY, NONE, OFFLINE }
 
+/** Where the banner stands. NONE: every network was asked and has nothing to show. */
+internal enum class Banner { IDLE, LOADING, READY, NONE, OFFLINE }
+
 /** The one thing that can be done about the Drive Reserve now, in the words of its button. */
 internal object ReserveOfferPolicy {
     enum class Act { ALLOW, WATCH, ADVANCE, AGAIN, WAIT, FULL }
@@ -39,6 +42,16 @@ internal object ReserveOfferPolicy {
         Video.NONE -> "The ad service has no video right now. The home page looks again by itself."
         Video.OFFLINE -> "The phone is offline. A video needs the internet."
     }
+
+    /** Both, one below the other. A banner is never missed for long without a word about why. */
+    fun state(video: Video, banner: Banner): String = if (video == Video.OFFLINE && banner == Banner.OFFLINE) "The phone is offline. Ads need the internet."
+        else state(video) + "\n" + when (banner) {
+            Banner.IDLE -> "The banner is looked for while the home page is open and no car is connected."
+            Banner.LOADING -> "Looking for a banner…"
+            Banner.READY -> "The banner is at the bottom of the home page."
+            Banner.NONE -> "No ad network has a banner right now. The home page asks again by itself."
+            Banner.OFFLINE -> "The phone is offline. A banner needs the internet."
+        }
 
     /** Codes of the LevelPlay SDK that speak of the connection and not of the ads. */
     fun missing(code: Int?, online: Boolean) = if (!online || code == NO_INTERNET) Video.OFFLINE else Video.NONE

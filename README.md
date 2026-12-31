@@ -69,7 +69,7 @@ For Android Desktop, components and DeX via Shizuku, you choose the video qualit
 
 1. **Install.** Install the NewEra APK on an Android 13+ phone.
 2. **Set up.** On first launch, a short setup walks you through **Car screen → Activation**.
-3. **Activate.** Grant desktop access once over **Wi-Fi** (after one agreement NewEra goes through Android's pages and reads the pairing code itself, or you type it), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing, and with **Stay activated** NewEra brings the access back by itself after a restart.
+3. **Activate.** Grant desktop access once over **Wi-Fi** (after one agreement NewEra goes through Android's pages and reads the pairing code itself), with **Shizuku**, or **from a computer** over ADB. Later activations reuse the saved pairing, and NewEra brings the access back by itself after a restart or an update.
 4. **Connect.** Open CarLife or CarLink on the head unit, plug in the USB cable and tap **Connect**. Turn on **Settings → Connection → Connect automatically** to leave out the tap.
 
 The home screen has two cards: the Drive Reserve with the hours that are left, and the connection with one button. How NewEra connects (USB, Wi-Fi or Automatic) is chosen under **Settings → Connection**, the car screen under **Settings → Car screen**. **Settings → Your car** is where you choose your car and see what NewEra does differently in it. NewEra names no car you did not choose. Why it looks the way it does: [UI and UX review](docs/UI_UX_REVIEW.md).
@@ -123,4 +123,4 @@ NewEra stands on the work of these projects and authors:
 
 ## License
 
-NewEra is distributed under the [GNU General Public License v3.0](LICENSE). The DriveDeck changes are available as source patches. Rights to the original DriveDeck app and its resources belong to their respective owners. The ad packages of Unity LevelPlay in the APK are proprietary and not covered by this license. See [BUILDING.md](BUILDING.md) for third-party components.
+NewEra is distributed under the [GNU General Public License v3.0](LICENSE). The DriveDeck changes are available as source patches. Rights to the original DriveDeck app and its resources belong to their respective owners. The ad packages of Unity LevelPlay and InMobi in the APK are proprietary and not covered by this license. See [BUILDING.md](BUILDING.md) for third-party components.

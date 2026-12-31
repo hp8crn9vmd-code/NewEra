@@ -48,6 +48,8 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("activation-flow".equals(probe)) { ActivationFlowProbe.run(this); return; }
         if ("notification-shade".equals(probe)) { NotificationShadeProbe.run(this); return; }
         if ("display-isolation".equals(probe)) { DisplayIsolationProbe.run(this); return; }
+        if ("phone-sleep".equals(probe)) { PhoneSleepProbe.run(this); return; }
+        if ("car-lock-facts".equals(probe)) { CarLockFactsProbe.run(this); return; }
         if ("density".equals(probe)) { ProjectionDensityProbe.run(this); return; }
         if ("panel".equals(probe)) { PanelProbe.run(this, panelToken); return; }
         if ("panel-reconnect".equals(probe)) { PanelReconnectProbe.run(this, panelToken); return; }
@@ -63,6 +65,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("wireless-pairing".equals(probe)) { WirelessPairingProbe.run(this, probeOptions); return; }
         if ("ads-start".equals(probe)) { AdsStartProbe.run(this); return; }
         if ("unity-ads".equals(probe)) { UnityAdsProbe.run(this); return; }
+        if ("ads-config".equals(probe)) { AdsConfigProbe.run(this); return; }
         if ("drive-time".equals(probe)) { DriveTimeProbe.run(this, probeOptions.containsKey("again")); return; }
         if ("voice".equals(probe)) { VoiceProbe.run(this); return; }
         if ("phone-curtain".equals(probe)) { PhoneCurtainProbe.run(this); return; }

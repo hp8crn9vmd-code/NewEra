@@ -329,6 +329,7 @@ class AndroidDesktopActivity : Activity() {
         // Render a neutral first frame; reveal the catalog only after the client confirms ownership.
         if (currentDisplayId() <= 0) { finish(); return }
         setShowWhenLocked(true)
+        CarPage.opened(this)
         AppLog.init(this)
         autoOpenPanel = savedInstanceState?.getBoolean("auto_open_panel", true) ?: true
         buildView()
@@ -396,6 +397,7 @@ class AndroidDesktopActivity : Activity() {
     }
 
     override fun onDestroy() {
+        CarPage.closed(this)
         targetGuidance.close()
         if (stopObserving != null) {
             stopObserving?.invoke()

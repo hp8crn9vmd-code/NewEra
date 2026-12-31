@@ -49,15 +49,32 @@ There is no server and no account, so the phone itself has to keep the count. Th
 
 They are in `PhoneAds.kt`, are part of every APK and are not secret.
 
+## Networks
+
+A network shows ads in NewEra only when three things are there: its adapter is part of the APK, it is active for this app in the LevelPlay dashboard with an instance for the ad unit, and the network itself has approved the app. When one is missing, LevelPlay leaves the network out without a word.
+
+| Network | In the APK | What to know |
+| --- | --- | --- |
+| ironSource Ads | part of the LevelPlay SDK | |
+| Unity Ads | `unityads-adapter` | |
+| InMobi | `inmobi-adapter`, since 0.0.64 | Until 0.0.63 it had no adapter, so activating it in the dashboard changed nothing |
+| Adster | no | Its adapter is built on Google's ad package, which ends the app at its start without the AdMob or Ad Manager **App ID** of the account in the manifest. That ID comes from Adster |
+
+On 2026-12-31 the settings that LevelPlay sent to the app held instances of **Unity Ads and ironSource only**: one banner and one video of each. InMobi and Adster were not among them, although both had been added to the account. So they still need an instance for `NewEra_Banner` and `NewEra_Rewarded` in the dashboard, under the app itself. The two others answered a request for a banner with 509, no ad.
+
+To add a network: the adapter and its SDK in `android/app/build.gradle.kts`, its privacy policy in `ReservePanel.choosePolicy`, and a look at what its packages add to the merged manifest. `device_check.py probes --probe ads-config` on Android 15 then says whether the adapters are found, what comes when a banner is asked for, and, with the debug build, for which networks and kinds of ads the account has instances for this app.
+
+InMobi brings the picture loader Picasso. Its provider starts with the app and only remembers the app's context: it opens no connection and reads nothing, and InMobi needs it for its ads. So the first rule above still holds.
+
 ## When no ads come
 
-**Settings → Drive Reserve** shows the last answer of the ad service about the video and about the banner, and the log holds all of them in lines that begin with `ads:`.
+**Settings → Drive Reserve** shows the last answer of the ad service about the video and about the banner, and the log holds all of them in lines that begin with `ads:`. A banner that came is logged with its network.
 
 | Answer | Meaning |
 | --- | --- |
 | `video · came`, `banner · came` | An ad is there |
 | `not asked yet` | The home page has not asked: the car is involved, the setup is not finished, the service has not started, or there is no room for a video |
-| `video · 509`, `1024` or `1058`, `banner · 606` | The networks were asked and have no ad right now |
+| `video · 509`, `1024` or `1058`, `banner · 509` or `606` | The networks were asked and have no ad right now. If that never changes, look at the three conditions under Networks |
 | `video · 626` | The ad unit is unknown: compare it with the dashboard |
 | `start · …` | The service refused the app: compare the app key, and see whether the app and the account are approved |
 | `video · no answer`, `banner · no answer` | The service did not answer within 45 seconds, for example behind an ad blocker |

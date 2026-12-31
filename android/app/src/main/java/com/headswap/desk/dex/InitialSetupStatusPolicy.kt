@@ -30,9 +30,14 @@ internal object AutoReactivationPolicy {
     fun getsNewCode(needed: Boolean, paired: Boolean, reads: Boolean, permitted: Boolean, onWifi: Boolean, accessReady: Boolean): Boolean =
         needed && !paired && reads && permitted && onWifi && !accessReady
 
-    /** When NewEra opens. [reachable]: nothing has to be turned on by hand first. */
+    /** The mark for: not in the background any more, but once more when NewEra is opened. */
+    fun openOnly(key: String) = "$key-open"
+
+    /** Once per restart, update or loss: in the background, and where that failed, when NewEra is opened. */
+    fun tried(last: String?, key: String, open: Boolean): Boolean = last == key || !open && last == openOnly(key)
+
+    /** [reachable]: nothing has to be turned on by hand first. */
     fun eligible(automatic: Boolean, useWifiActivation: Boolean, pairedBefore: Boolean, setupCompleted: Boolean,
-        accessReady: Boolean, busy: Boolean, lastAttemptKey: String?, currentKey: String): Boolean =
-        automatic && useWifiActivation && pairedBefore && setupCompleted && !accessReady && !busy &&
-            lastAttemptKey != currentKey
+        accessReady: Boolean, busy: Boolean, tried: Boolean): Boolean =
+        automatic && useWifiActivation && pairedBefore && setupCompleted && !accessReady && !busy && !tried
 }

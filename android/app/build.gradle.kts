@@ -21,8 +21,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 119
-        versionName = "0.0.63"
+        versionCode = 120
+        versionName = "0.0.64"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         // Devices with Android 13 or later: ARM, and x86_64 for tablets with it and the emulator of Android Studio.
@@ -140,10 +140,13 @@ dependencies {
     implementation(project(":desktop-panel-sdk"))
     // NewEra Launcher, the second built-in car screen.
     implementation(project(":launcher"))
-    // Ads on the phone: Unity LevelPlay with its own network and Unity Ads. See reserve/PhoneAds.kt.
+    // Ads on the phone: Unity LevelPlay with its own network, Unity Ads and InMobi. See reserve/PhoneAds.kt. A network that
+    // is only switched on in the dashboard shows nothing: its adapter has to be part of the app.
     implementation("com.unity3d.ads-mediation:mediation-sdk:9.8.0")
     implementation("com.unity3d.ads-mediation:unityads-adapter:5.17.0")
     implementation("com.unity3d.ads:unity-ads:4.22.0")
+    implementation("com.unity3d.ads-mediation:inmobi-adapter:5.14.0")
+    implementation("com.inmobi.monetization:inmobi-ads-kotlin:11.6.0")
     // The packages above accept any later version of these two; a release must not change by itself.
     implementation("com.unity3d.ads-mediation:adquality-sdk") { version { strictly("9.13.0") } }
     implementation("com.unity3d.coherence:coherencelib") { version { strictly("0.3.0") } }

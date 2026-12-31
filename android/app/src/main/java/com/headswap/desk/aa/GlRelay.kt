@@ -361,6 +361,52 @@ class GlRelay(
         }
     }
 
+    /**
+     * How many pictures the source made so far, and the brightest spot of the last one, 0..255; -1 when there is none.
+     * For the question whether the car still shows something. Answers on the GL thread, or at once when it has ended.
+     */
+    fun look(answer: (frames: Long, brightest: Int) -> Unit) {
+        val asked = !released && handler.post {
+            val spot = if (released || !haveFrame) -1 else try { brightest() } catch (t: Throwable) {
+                log("GlRelay.look: ${t.javaClass.simpleName}: ${t.message}")
+                -1
+            }
+            answer(fresh.get(), spot)
+        }
+        if (!asked) answer(fresh.get(), -1)
+    }
+
+    /** Draws the picture once more, very small and beside the encoder, and reads it back. */
+    private fun brightest(): Int {
+        val texture = IntArray(1)
+        val target = IntArray(1)
+        GLES20.glGenTextures(1, texture, 0)
+        GLES20.glGenFramebuffers(1, target, 0)
+        try {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, LOOK_W, LOOK_H, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target[0])
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, texture[0], 0)
+            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) return -1
+            GLES20.glViewport(0, 0, LOOK_W, LOOK_H)
+            GLES20.glUseProgram(program)
+            GLES20.glUniformMatrix4fv(uMatrix, 1, false, tm, 0)
+            paint(aPos, aTex)
+            val spots = ByteBuffer.allocateDirect(LOOK_W * LOOK_H * 4).order(ByteOrder.nativeOrder())
+            GLES20.glReadPixels(0, 0, LOOK_W, LOOK_H, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, spots)
+            if (GLES20.glGetError() != GLES20.GL_NO_ERROR) return -1
+            var most = 0
+            for (at in 0 until LOOK_W * LOOK_H * 4) if (at % 4 != 3) most = maxOf(most, spots.get(at).toInt() and 0xff)
+            return most
+        } finally {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glDeleteFramebuffers(1, target, 0)
+            GLES20.glDeleteTextures(1, texture, 0)
+        }
+    }
+
     private fun draw(sourcePts: Long?) {
         GLES20.glViewport(0, 0, width, height)
         var pos = aPos
@@ -388,6 +434,15 @@ class GlRelay(
             GLES20.glUseProgram(program)
             GLES20.glUniformMatrix4fv(uMatrix, 1, false, tm, 0)
         }
+        paint(pos, texAttr)
+        lastDrawNs = SystemClock.elapsedRealtimeNanos()
+        // Native input keeps the source buffer PTS, including time spent waiting for GL/FPS.
+        // AA retains its existing relay-time behavior because decoder timestamps are media time.
+        EGLExt.eglPresentationTimeANDROID(display, eglSurface, sourcePts ?: System.nanoTime())
+        EGL14.eglSwapBuffers(display, eglSurface)
+    }
+
+    private fun paint(pos: Int, texAttr: Int) {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
         quad.position(0)
@@ -397,11 +452,6 @@ class GlRelay(
         GLES20.glVertexAttribPointer(texAttr, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(texAttr)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-        lastDrawNs = SystemClock.elapsedRealtimeNanos()
-        // Native input keeps the source buffer PTS, including time spent waiting for GL/FPS.
-        // AA retains its existing relay-time behavior because decoder timestamps are media time.
-        EGLExt.eglPresentationTimeANDROID(display, eglSurface, sourcePts ?: System.nanoTime())
-        EGL14.eglSwapBuffers(display, eglSurface)
     }
 
     private fun buildProgram(vs: String, fs: String): Int {
@@ -427,6 +477,9 @@ class GlRelay(
     companion object {
         private const val EGL_RECORDABLE_ANDROID = 0x3142
         private const val NEVER = Long.MAX_VALUE
+        /** Fine enough to meet the words and signs of any page. */
+        private const val LOOK_W = 96
+        private const val LOOK_H = 54
 
         private const val STEADY_PERIOD_NS = 1_000_000_000L / 30
 

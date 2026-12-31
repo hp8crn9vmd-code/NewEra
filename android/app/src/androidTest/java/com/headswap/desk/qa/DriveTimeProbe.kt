@@ -30,7 +30,7 @@ object DriveTimeProbe {
                 check(!WirelessDebugging.permitted(app)) { "The permission outlived the app" }
                 check(!DriveReserve.recordDue(app)) { "The record is behind at once" }
                 check(DriveReserve.addVideo(app) && DriveReserve.recordDue(app)) { "A video changes nothing" }
-                // As the running activation does it for a phone that did not allow NewEra to stay activated.
+                // As the running activation does it for a phone that has not allowed NewEra to change this setting yet.
                 probe.uiAutomation.adoptShellPermissionIdentity(WirelessDebugging.PERMISSION)
                 try { DriveReserve.writeRecord(app) } finally { probe.uiAutomation.dropShellPermissionIdentity() }
                 check(!WirelessDebugging.permitted(app) && !DriveReserve.recordDue(app)) { "The activation did not write the record" }

@@ -31,28 +31,31 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
             val family = VdmDisplayFamily(context, inputGateway.openVdmSession(producerLifetime, sessionToken))
             return family.create(name, surface, width, height, density, flags, parent = true)
         }
-        return LocalDesktopDisplay(create(name, surface, width, height, density, flags), producerLifetime)
+        return LocalDesktopDisplay(create(name, surface, width, height, density, DesktopModePolicy.displayFlags(mode, Build.VERSION.SDK_INT, true)), producerLifetime)
     }
 
     override fun createChildDisplay(parent: OwnedDesktopDisplay, name: String, surface: Surface,
         width: Int, height: Int, density: Int): OwnedDesktopDisplay {
         val flags = EmbeddedDisplayPolicy.displayFlags(Build.VERSION.SDK_INT, independentLock)
         return parent.family?.create(name, surface, width, height, density, flags, parent = false)
-            ?: LocalDesktopDisplay(create(name, surface, width, height, density, flags), parent.nativeLifetime)
+            ?: LocalDesktopDisplay(create(name, surface, width, height, density, EmbeddedDisplayPolicy.displayFlags(Build.VERSION.SDK_INT, true)), parent.nativeLifetime)
     }
 
-    // Permission-gated flags are intentionally absent from the SDK IntDef. A vendor refusing
+    // Permission-gated flags are intentionally absent from the SDK IntDef. Independence is always asked for: Android's
+    // own answer counts, not what a look at the permission says beforehand. A vendor refusing
     // lock isolation must still permit normal projection with the previously supported flags.
     @SuppressLint("WrongConstant")
     private fun create(name: String, surface: Surface, width: Int, height: Int, density: Int, flags: Int): VirtualDisplay {
-        val isolation = DesktopModePolicy.VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP or DesktopModePolicy.VIRTUAL_DISPLAY_ALWAYS_UNLOCKED
-        return checkNotNull(try {
-            displays.createVirtualDisplay(name, width, height, density, surface, flags)
-        } catch (denied: SecurityException) {
-            if (flags and isolation == 0) throw denied
-            com.headswap.desk.AppLog.i("DESKTOP LOCK: isolation rejected by framework, creating normal display", false)
-            displays.createVirtualDisplay(name, width, height, density, surface, flags and isolation.inv())
-        }) { "Android rejected the trusted virtual display" }
+        var refused: SecurityException? = null
+        for (attempt in DesktopModePolicy.isolationAttempts(flags)) {
+            try {
+                return checkNotNull(displays.createVirtualDisplay(name, width, height, density, surface, attempt)) { "Android rejected the trusted virtual display" }
+            } catch (denied: SecurityException) {
+                refused = denied
+                com.headswap.desk.AppLog.i("DESKTOP LOCK: display flags 0x${attempt.toString(16)} refused by Android", false)
+            }
+        }
+        throw checkNotNull(refused)
     }
 
     override fun inject(event: InputEvent, id: Int, actionButton: Int) {

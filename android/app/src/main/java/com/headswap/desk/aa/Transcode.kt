@@ -94,6 +94,9 @@ interface VideoTranscoder {
     /** The oldest picture that left the encoder since the last call: from its drawing to the encoded data, ms (0 = none came). */
     fun takePictureAgeMs(): Long = 0L
 
+    /** [GlRelay.look]; false when nothing here can tell. */
+    fun look(answer: (frames: Long, brightest: Int) -> Unit): Boolean = false
+
     /** Statistics line for the window since the previous call (decoder->encoder latency, fps, repeats). */
     fun statsLine(): String
 

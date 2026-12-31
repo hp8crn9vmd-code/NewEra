@@ -21,7 +21,7 @@ START = f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity"
 RELEASES = "https://github.com/hp8crn9vmd-code/NewEra/releases/download"
 RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
-PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "display-isolation", "wireless-opt-out", "media-artwork",
+PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
           "activation-flow", "settings", "phone-pages", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.
@@ -341,7 +341,7 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost", "phone-pages"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "ads-config", "car-lock-facts", "phone-sleep"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -450,7 +450,7 @@ def probes(args, out):
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
         close_message_of_another_app()
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages") else 100)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-lock-facts") else 160 if name == "phone-sleep" else 100)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
             for page in ("home", "settings", "settings-search"):
@@ -675,7 +675,7 @@ def activation(args, out):
     if not step("Basic activation needs no offline restoration consent",
                 not any(node[0] == "Automatic restoration" for node in screen.nodes())):
         return 1
-    offered = any(node[0] == "Activate automatically?" for node in screen.show("who-reads-the-code"))
+    offered = any(node[0] == "NewEra activates itself" for node in screen.show("who-reads-the-code"))
     step("NewEra offers to read the code itself", offered)
     granted = "android.permission.POST_NOTIFICATIONS: granted=true" in shell(f"dumpsys package {PACKAGE}", check=False)
     if not step("The answer about notifications counts", granted):
@@ -691,7 +691,12 @@ def activation(args, out):
     if args.automatic:
         by_itself(args, screen, step, until, places)
         return end(17)
-    screen.tap(r"^Type the code myself$")
+    # Whoever leaves Android's page without switching the service on types the code. That is the only way to it.
+    screen.tap("^Allow$", wait=10, package=PACKAGE)
+    until(lambda: "ettings" in front(), 15)
+    time.sleep(2)
+    shell("input keyevent KEYCODE_BACK")
+    step("Without the service the code can be entered by hand", screen.tap("^Enter the code by hand$", wait=15), front())
     time.sleep(1)
     screen.show("developer-options-are-off")
     screen.tap(r"^Open About phone$")
@@ -764,21 +769,16 @@ def activation(args, out):
     took = until(lambda: re.search(r"ACTIVATION (ready|failed)|phase=FAILED", shell("logcat -d -s NewEra:*", check=False)), 100)
     print(f"    from the code to an activated NewEra: {took} s")
     if took is not None:
-        time.sleep(4)
-        took = until(lambda: any("Allow everything?" == node[0] for node in screen.nodes()), 20)
-    screen.show("activated")
-    step("Activated, NewEra is back and offers the rest", took is not None and PACKAGE in front(), f"after {took} s, {front()}")
-    screen.tap(r"^Allow all$", wait=5)
-    until(lambda: not any(node[0] == "Allowing…" for node in screen.nodes()), 40)
-    time.sleep(2)
-    screen.show("allowed")
-    allowed = rights()
-    step("One tap allowed the rest", all(allowed.values()), str(allowed))
+        took = until(lambda: PACKAGE in front(), 20)
+    step("Activated, NewEra is back", took is not None and activated() == "ready", f"after {took} s, {front()}, {activated()}")
+    took = until(lambda: all(rights().values()), 60)
+    asked = any(node[0].startswith("Allow everything") for node in screen.show("activated"))
+    step("What was agreed to is allowed without another question", took is not None and not asked, f"after {took} s, {rights()}")
     shell(f"am force-stop {PACKAGE}; am start -W -n {START}")
     time.sleep(5)
     labels = [node[0] for node in screen.show("next-start")]
     step("The next start shows the home page", "Settings" in labels and "Set up NewEra" not in labels)
-    return end(11)
+    return end(13)
 
 
 def main():

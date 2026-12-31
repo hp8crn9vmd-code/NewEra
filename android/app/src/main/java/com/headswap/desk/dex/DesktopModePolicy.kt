@@ -40,6 +40,14 @@ object DesktopModePolicy {
             (if (independentLock) VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP or VIRTUAL_DISPLAY_ALWAYS_UNLOCKED else 0)
     }
 
+    /**
+     * Android may refuse one of the two parts of the independence from the phone. A power group of its own is what keeps
+     * the car screen lit when the phone sleeps, so it is not given up together with the other one.
+     */
+    fun isolationAttempts(flags: Int): List<Int> = listOf(flags, flags and VIRTUAL_DISPLAY_ALWAYS_UNLOCKED.inv(),
+        flags and VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP.inv(),
+        flags and (VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP or VIRTUAL_DISPLAY_ALWAYS_UNLOCKED).inv()).distinct()
+
     /** Every launch names the owned secondary display; no default-display or phone-HOME fallback. */
     fun homeCommand(mode: Int, displayId: Int, appPackage: String): Array<String> {
         requireMode(mode)

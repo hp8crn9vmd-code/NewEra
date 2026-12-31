@@ -48,8 +48,9 @@ internal class DesktopDisplayWakeLocks(private val context: Context) {
         val group = DesktopDisplayIsolation.groupId(display)
         val independent = DesktopDisplayIsolation.independent(display.flags, group)
         AppLog.i("DESKTOP LOCK: display=$displayId group=$group independent=$independent flags=0x${display.flags.toString(16)}", false)
-        // Unknown group is not enough to risk a display0 lock, even when the flags claim independence.
-        if (displayId <= 0 || !independent || group == null || group <= 0) return
+        // Where the group cannot be read the lock is taken all the same: it names this display. If it turns out to share
+        // the group of the phone, the phone stays awake with it, and a phone that sleeps would darken the car.
+        if (displayId <= 0 || DesktopDisplayIsolation.confirmedIndependence(display) == false) return
         try {
             val power = context.getSystemService(PowerManager::class.java)
             @Suppress("DEPRECATION")

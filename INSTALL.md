@@ -27,21 +27,21 @@ On first launch, choose **Wi-Fi**, **Shizuku** or **From computer** right on the
 
 ### Wi-Fi (no computer needed)
 
-**Automatically.** Tap **Activate** and answer **Activate automatically?** with **Allow**. The same answer covers the permissions in the list below the question. What is left to you:
+NewEra activates itself. Tap **Activate**, read what **NewEra activates itself** says and tap **Allow**. The same answer covers the permissions in the list below. What is left to you:
 
 1. Turn on **NewEra automatic pairing** on Android's Accessibility page; NewEra opens it. If Android answers “Restricted setting”, NewEra leads you through **App info → ⋮ → Allow restricted settings** first. This is needed once, before the first activation.
 2. Connect to Wi-Fi. Any network will do, also one without internet.
 3. Enter your screen lock if Android asks for it, and allow wireless debugging on this network. Tick **Always allow on this network** so that Android does not ask again.
 
-NewEra does the rest in Android's settings: Developer options, **Wireless debugging**, the window with the code, the code itself and the permissions you agreed to. Leave the phone alone meanwhile. If a page of your phone looks different and NewEra does not get on, its notification tells you the step that is left. After the pairing the accessibility service is off again. **Settings → Activation → Read the pairing code automatically** changes your choice later.
+NewEra does the rest in Android's settings: Developer options, **Wireless debugging**, the window with the code, the code itself and the permissions you agreed to. Leave the phone alone meanwhile. If a page of your phone looks different and NewEra does not get on, its notification tells you the step that is left. After the pairing the accessibility service is off again.
 
-**By hand.** Choose **Type the code myself**:
+**If your phone does not let you turn the service on,** go back to NewEra and choose **Enter the code by hand**. That holds for this activation:
 
 1. Connect the phone to Wi-Fi, choose **Wi-Fi** in NewEra and tap **Activate**. On Android 17 allow local network access. Allow notifications for guided code entry, or choose **Enter in app** to use split screen.
 2. **Developer options** (only if Android still hides them): NewEra opens **About phone**. Tap **Build number** 7 times and enter the screen lock. NewEra comes back by itself and goes on. Some phones keep the row under **Software information** (Samsung) or **Version** (Oppo, Realme, OnePlus), or call it **OS version** (Xiaomi); NewEra names the right one.
 3. **Wireless debugging:** NewEra opens the page at this switch. Turn it on and allow the network.
 4. **The code:** tap the words **Wireless debugging**, then **Pair device with pairing code**. As soon as the window with the code is open, a notification of NewEra comes up: type the 6 digits there, or in the app itself using split screen. Keep the window open until then.
-5. NewEra activates, comes back and offers **Allow all**. With a saved pairing, a new code is usually not needed. If Android no longer accepts the key, NewEra asks for a new code within the same attempt. Until the launch is handed to Android, you can stop the attempt with **Cancel activation**, even with notifications turned off.
+5. NewEra activates, comes back and has the permissions you agreed to. With a saved pairing, a new code is usually not needed. If Android no longer accepts the key, NewEra asks for a new code within the same attempt. Until the launch is handed to Android, you can stop the attempt with **Cancel activation**, even with notifications turned off.
 
 On Android 17, you can activate and connect with standard debugging. To prepare the car screen for recovery after a USB disconnect without Wi-Fi, finish activation and open **Settings → Activation → Set up restoration without Wi-Fi**. Read the network debugging explanation, then tap **Set up restoration** to apply it.
 
@@ -59,7 +59,7 @@ There is no longer a permanent button for restoring normal ADB. It appears on th
 
 If debugging is unavailable, use an authorized computer and run `adb -d usb` (PowerShell: `.\adb.exe -d usb`), or restart the phone. If restoring failed, don't assume the additional port is closed.
 
-After a phone reboot, an update or a force stop of NewEra, the app needs a new activation. **Settings → Activation → Stay activated** does it for you after a restart or an update: it turns on Wireless debugging and activates with the saved pairing, without a new code. The phone has to be on Wi-Fi for that. If it is not, a notification asks you to connect, and NewEra goes on by itself as soon as there is a network. If Android has dropped the saved pairing, open NewEra: with automatic reading on, it gets a new code itself. To add audio or panel permissions that weren't granted before, end the current access and activate again with the options you want. Simply reconnecting USB does not end the app's access.
+After a phone reboot, an update or a force stop of NewEra, the app needs a new activation. After a restart or an update it does that itself: it turns on Wireless debugging and uses the saved pairing, without a new code. There is nothing to switch on for it. The phone has to be on Wi-Fi for that. If it is not, a notification asks you to connect, and NewEra goes on by itself as soon as there is a network. If Android has dropped the saved pairing, open NewEra: it gets a new code itself. To add audio or panel permissions that weren't granted before, end the current access and activate again with the options you want. Simply reconnecting USB does not end the app's access.
 
 ### Shizuku
 
@@ -119,18 +119,18 @@ The home screen has two cards: the Drive Reserve with the hours that are left, a
 
 | Page | Settings |
 |---|---|
-| **Activation** | The steps as they stand, Stay activated, who reads the pairing code, the method, ending the access |
+| **Activation** | The steps as they stand, the method, ending the access |
 | **Permissions** | What NewEra needs, and what some features need. A green check means that access is granted. **Allow everything** grants what is missing in one go once NewEra is activated over Wi-Fi |
 | **Picture** | Resolution, interface size, video quality, a size for each app |
 | **Sound** | Playing in the car, resuming music, sound and picture in sync, the equalizer |
-| **Phone screen** | Whether, how and when it turns off while connected |
+| **Phone screen** | What the car screen does when the phone is locked; whether, how and when the phone turns off while connected |
 | **Instrument cluster** | What the car shows right now, a sample turn, navigation prompts and street names |
 | **Updates** | The installed version, what's new, checking and installing |
 | **Help** | A check that finds what is wrong and leads to the fix, common questions, sending the log, running the setup again |
 
 Saved settings are never reset. A choice that depends on a switch appears when the switch is on, and keeps its value while it is off. The button for the next step is bright, and there is only one on a page. **Disconnect** is red.
 
-NewEra installs over the previous version. After updating, tap **Activate** on the home screen, or let **Stay activated** do it: it needs Wi-Fi, and asks for it if there is none. If the pairing was kept, you won't need to enter a code again. NewEra checks for its own updates when it opens. **Settings → Updates** shows what a new version brings, how far the download is, and when NewEra last looked for one. Each APK is verified before Android installs it.
+NewEra installs over the previous version. After an update NewEra activates itself again: it needs Wi-Fi, and asks for it if there is none. If the pairing was kept, you won't need to enter a code again. NewEra checks for its own updates when it opens. **Settings → Updates** shows what a new version brings, how far the download is, and when NewEra last looked for one. Each APK is verified before Android installs it.
 
 - **Phone screen.** Turn on **Turn off while connected**, then choose **How**. **Turn off screen** cuts power to the panel while CarLife is active. **Dim screen** shows a black page at minimum brightness. With the permission to display over other apps it covers every app; without it, keep NewEra open on the phone. It goes away for a call. Double-tap to bring the picture back. **When** offers fixed times, the system timeout and **Only by hand**, which leaves the button on the home screen.
 - **If panel control is unavailable.** The desktop keeps working without the timer. When activating from a computer, the line `HEADSWAP_PANEL_UNAVAILABLE` appears before `HEADSWAP_READY`.
@@ -138,7 +138,9 @@ NewEra installs over the previous version. After updating, tap **Activate** on t
 - **Diagnostics.** To contact support, open **Settings → Help → Send log** and send the ZIP report. New logs are named `HeadSwapDesk-YYYYMMDD-HHMMSS.log` and include the activation result. If an app did not open on the car screen, the log also holds its name and the reason. Older `headswap-*.log` files are also available.
 - To migrate from versions before 0.2.10, end access in the old app, install the new package, set it up, and disable the old copy once everything works.
 
-**HONOR ABR-LX1.** On this model, cutting panel power may also blank the head unit screen. **Dim screen** is selected by default. If you explicitly choose either method, your choice is kept.
+**The car screen and the lock of the phone.** Lock the phone or let its screen time out: the car goes on. On most phones the car screen has a display of its own that knows no lock. Some phones darken both screens together. NewEra sees that in the picture itself, brings it back and keeps the phone awake behind a black page while the car is connected; a double tap or the power button shows the phone again. **Settings → Phone screen** says which kind yours is. On a phone that also covers the car screen with its lock screen, the page of NewEra goes on, but other apps there wait until you unlock a phone that you locked with a PIN yourself. Android's **Extend Unlock** with the Bluetooth of your car avoids that.
+
+**HONOR ABR-LX1.** On this model, cutting panel power may also blank the head unit screen. **Dim screen** is selected by default. If you explicitly choose either method, your choice is kept. On any phone, NewEra changes to **Dim screen** when it sees that switching the screen off took the picture away from the car.
 
 ## Map scaling
 
