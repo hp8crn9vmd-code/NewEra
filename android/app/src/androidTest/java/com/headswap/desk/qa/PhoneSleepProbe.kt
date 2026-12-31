@@ -182,6 +182,12 @@ internal object PhoneSleepProbe {
                     goesOn(4_000)
                     check(PhoneSleepCover.shown && top(automation).contains("PhoneSleepCoverActivity")) { "The black page is not in front: ${top(automation)}" }
                     result.putString("swipe", "an ordinary app is back after $back ms, the phone is black")
+
+                    // Many phones change their wallpaper with every lock, and with it the colours of all apps.
+                    PhoneColors.change(automation, context)
+                    goesOn(3_000)
+                    check(PhoneSleepCover.shown && top(automation).contains("PhoneSleepCoverActivity")) { "Other colours of the phone took the black page away: ${top(automation)}" }
+                    result.putString("colours", "the black page stays when the phone gets other colours")
                     leave()
                     wake()
 
@@ -256,6 +262,7 @@ internal object PhoneSleepProbe {
             ui?.let {
                 timeout?.let { ms -> runCatching { shell(it, "settings put system screen_off_timeout $ms") } }
                 if (ownsPin) { runCatching { lockAtOnce(it, true) }; runCatching { shell(it, "locksettings clear --old $PIN") } }
+                runCatching { PhoneColors.restore(it) }
                 runCatching { shell(it, "input keyevent KEYCODE_WAKEUP") }
                 runCatching { shell(it, "wm dismiss-keyguard") }
                 it.dropShellPermissionIdentity()

@@ -137,6 +137,16 @@ internal object LiveDensityProbe {
                         await("the app that was opening") { field(fourth, "openKey") == app.key }
                         result.putString("app opened during the change", child(context, parent, fourth, 160))
                         result.putInt("pages", pages.size)
+
+                        // Another wallpaper gives the phone other colours. The page in the car has its own and goes on with its app.
+                        repeat(2) {
+                            PhoneColors.change(automation, context)
+                            SystemClock.sleep(1_500)
+                            check(!fourth.isDestroyed) { "Other colours of the phone started the page in the car again: ${births.told}" }
+                            child(context, parent, fourth, 160)
+                        }
+                        check(births.built == 4) { "The page was started ${births.built} times instead of 4: ${births.told}" }
+                        result.putString("other colours", "the page and its app go on")
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
                         service.stop(); EmbeddedSessionRegistry.producerStopped(owner)
@@ -154,6 +164,7 @@ internal object LiveDensityProbe {
             }
         } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
         finally {
+            ui?.let { runCatching { PhoneColors.restore(it) } }
             runCatching { vdm?.close() }
             ui?.dropShellPermissionIdentity()
         }
@@ -181,6 +192,8 @@ internal object LiveDensityProbe {
     /** Every time the car page is built, and what Android had changed before. */
     private class Births : Application.ActivityLifecycleCallbacks {
         val told = CopyOnWriteArrayList<String>()
+        @Volatile var built = 0
+            private set
         private val begun = SystemClock.elapsedRealtime()
         private var before: Configuration? = null
         private fun tell(what: String) { told += "${SystemClock.elapsedRealtime() - begun} ms $what" }
@@ -188,6 +201,7 @@ internal object LiveDensityProbe {
             if (activity !is AndroidDesktopActivity) return
             val now = Configuration(activity.resources.configuration)
             val last = before
+            built++
             tell(if (last == null) "first with ${now.densityDpi} dpi" else "again with ${now.densityDpi} dpi, changed 0x${Integer.toHexString(last.diff(now))}: " +
                 "$last -> $now".takeIf { last.densityDpi == now.densityDpi }.orEmpty())
             before = now
