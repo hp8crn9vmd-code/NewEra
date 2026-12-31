@@ -470,6 +470,11 @@ def front():
     return match.group(1) if match else ""
 
 
+def focused():
+    """The window that gets the next touch."""
+    return " ".join(re.findall(r"mCurrentFocus=(.*)", shell("dumpsys window", check=False)))
+
+
 def notice(number=72):
     """Title and text of a notification of NewEra, and whether the code can be typed into it."""
     text = shell("dumpsys notification --noredact", check=False)
@@ -540,7 +545,8 @@ def by_itself(args, screen, step, until, places):
             locks += 1
             shell("input text 1234; input keyevent KEYCODE_ENTER")
             time.sleep(2)
-        elif "WifiDebugging" in page and all(places):
+        # A person answers what they see: the window is there a moment after its activity.
+        elif "WifiDebugging" in page and all(places) and until(lambda: "WifiDebugging" in focused(), 10) is not None:
             questions += 1
             time.sleep(1)
             for x, y in places:

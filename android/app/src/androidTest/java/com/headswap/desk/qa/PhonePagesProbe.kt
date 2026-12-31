@@ -207,14 +207,15 @@ internal object PhonePagesProbe {
     private fun open(test: Instrumentation): Activity {
         val page = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(test.targetContext, DexSetupActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        await("the page", 10_000) { read(test) { page.window.decorView.hasWindowFocus() } }
+        await("the page", 10_000, { "in front is " + shell(test.uiAutomation, "dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }
+            .joinToString(" ") { it.trim() } + ", the page is ${if (page.isDestroyed) "gone" else "there"}" }) { read(test) { page.window.decorView.hasWindowFocus() } }
         return page
     }
 
-    private fun await(what: String, forMs: Long, condition: () -> Boolean) {
+    private fun await(what: String, forMs: Long, instead: () -> String = { "the activation says: ${PhonePairingService.snapshot.message}" }, condition: () -> Boolean) {
         val until = SystemClock.elapsedRealtime() + forMs
         while (!condition()) {
-            check(SystemClock.elapsedRealtime() < until) { "Waited in vain for $what; the activation says: ${PhonePairingService.snapshot.message}" }
+            check(SystemClock.elapsedRealtime() < until) { "Waited in vain for $what; ${instead()}" }
             SystemClock.sleep(50)
         }
     }
