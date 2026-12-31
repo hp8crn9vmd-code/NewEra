@@ -75,6 +75,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | Sound before or after the picture | `ReceiverAudioCalibration`, `VideoHold`, the lines `DESKTOP AV` and `the pictures wait` in the log |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
+| NewEra does not get to the pairing code by itself | The lines `PHONE pairing reader` in the log, `PairingPage` (what it recognises), `PairingPace` (when it gives up) |
 | The activation waits, or takes long | The lines `PHONE activation` and `PHONE loopback` in the log, `PhonePairingService`, `ManualAccessLauncher` |
 | A cause on the help page | `ConnectionDiagnosis`; the records are in the preferences `connection_log` |
 | The car stays on the radio, or leaves it | `DesktopSilenceGate`, the lines `MEDIA INIT` and `MEDIA PAUSE` in the log |
