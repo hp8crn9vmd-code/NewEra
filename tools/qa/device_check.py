@@ -456,7 +456,8 @@ def probes(args, out):
             for page in ("home", "settings", "settings-search"):
                 name_png = f"phone-{page}.png"
                 adb("pull", f"/sdcard/Android/data/{PACKAGE}/files/{name_png}", out / name_png, check=False)
-        log = shell("logcat -d -t 3000", check=False)
+        # A probe that waited in vain is explained by what came long before its end.
+        log = shell("logcat -d -t 3000" if passed else "logcat -d", check=False)
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
         if "banner=none" in text:
             told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]

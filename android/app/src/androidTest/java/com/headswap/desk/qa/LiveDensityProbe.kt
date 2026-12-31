@@ -95,7 +95,7 @@ internal object LiveDensityProbe {
                         val app = checkNotNull(entry(first))
                         onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("launchApp", DesktopAppCatalog.Entry::class.java, Boolean::class.javaPrimitiveType)
                             .apply { isAccessible = true }.invoke(first, app, false) }
-                        result.putString("app at 128", child(context, parent, first))
+                        result.putString("app at 128", child(context, parent, first, 128))
                         check(EmbeddedSessionRegistry.takesDensity) { "The size of a running car screen cannot be changed" }
 
                         val started = SystemClock.elapsedRealtime()
@@ -105,9 +105,7 @@ internal object LiveDensityProbe {
                         check(answer.await(5, TimeUnit.SECONDS) && changed) { "Android did not take the new size" }
                         val second = page(200, "larger")
                         check(second !== first) { "The page was not built anew" }
-                        val open = child(context, parent, second)
-                        result.putString("app at 200", open)
-                        check(open.endsWith(" 200 dpi")) { "The app has another size: $open" }
+                        result.putString("app at 200", child(context, parent, second, 200))
                         await("the open app") { field(second, "openKey") == app.key }
                         result.putLong("ms until the app is back", SystemClock.elapsedRealtime() - started)
                         check(kept.get() == 200) { "The connection does not keep the size" }
@@ -133,7 +131,7 @@ internal object LiveDensityProbe {
                         }
                         val fourth = page(160, "while an app opens")
                         await("the app that was opening") { field(fourth, "openKey") == app.key }
-                        result.putString("app opened during the change", child(context, parent, fourth))
+                        result.putString("app opened during the change", child(context, parent, fourth, 160))
                         result.putInt("pages", pages.size)
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
@@ -156,21 +154,22 @@ internal object LiveDensityProbe {
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
     }
 
-    /** The display of the test app inside the car page, and its size. */
-    private fun child(context: Context, parent: Int, page: Activity): String {
-        var found = -1
-        await("the app on the car screen", { "car display $parent, ${page(page)}; tasks: ${tasks(context)}" }) {
+    /**
+     * The size of the test app's display inside the car page. The page before this one may still be closing its own, so
+     * the app has to be on one display alone, and that one has to have the size of [page].
+     */
+    private fun child(context: Context, parent: Int, page: Activity, dpi: Int): String {
+        var found = emptyList<String>()
+        await("the app on the car screen with $dpi dpi alone", { "found $found, car display $parent, ${page(page)}; tasks: ${tasks(context)}" }) {
             @Suppress("DEPRECATION")
-            context.getSystemService(ActivityManager::class.java).getRunningTasks(100).any { task ->
-                val display = FrameworkTaskIdentityReader.read(task)?.displayId ?: -1
-                (display > 0 && display != parent && task.topActivity?.packageName == "com.newera.app.test" &&
-                    context.getSystemService(DisplayManager::class.java).getDisplay(display) != null).also { if (it) found = display }
-            }
+            found = context.getSystemService(ActivityManager::class.java).getRunningTasks(100)
+                .filter { it.topActivity?.packageName == "com.newera.app.test" }
+                .mapNotNull { FrameworkTaskIdentityReader.read(it)?.displayId }.filter { it > 0 && it != parent }.distinct()
+                .mapNotNull { context.getSystemService(DisplayManager::class.java).getDisplay(it) }
+                .map { display -> DisplayMetrics().also(display::getRealMetrics).let { "${it.widthPixels} x ${it.heightPixels} ${it.densityDpi} dpi" } }
+            found.singleOrNull()?.endsWith(" $dpi dpi") == true
         }
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        context.getSystemService(DisplayManager::class.java).getDisplay(found).getRealMetrics(metrics)
-        return "${metrics.widthPixels} x ${metrics.heightPixels} ${metrics.densityDpi} dpi"
+        return found.single()
     }
 
     /** What the page itself believes, for a failure. */
