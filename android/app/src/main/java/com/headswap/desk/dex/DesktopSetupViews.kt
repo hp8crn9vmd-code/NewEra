@@ -262,13 +262,13 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
     }
 
     /** The phone's main action gets its own surface and a labeled status above the button. */
-    fun connectionPanel(parent: LinearLayout) = section(parent).apply {
+    fun connectionPanel(parent: LinearLayout, label: String = "Car connection") = section(parent).apply {
         background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
             intArrayOf(0xFF263C4A.toInt(), 0xFF171D26.toInt())).apply {
             cornerRadius = dp(InterfaceDesign.CARD_RADIUS_DP).toFloat()
             setStroke(dp(1), 0xFF3D5363.toInt())
         }
-        text(this, "Car connection", 14f, true).apply {
+        text(this, label, 14f, true).apply {
             setTextColor(CONNECTION_ACCENT)
             setPadding(0, 0, 0, dp(12))
             isAccessibilityHeading = true

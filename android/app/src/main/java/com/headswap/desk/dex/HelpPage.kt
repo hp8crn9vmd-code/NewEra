@@ -1,54 +1,27 @@
 package com.headswap.desk.dex
 
 import android.content.Context
-import android.view.View
 import android.widget.LinearLayout
 import com.headswap.desk.R
 import com.newera.launcher.ui.Sheet
 
-/** The help page: a check that finds what is wrong and leads to it, answers to the usual questions, and the log. */
+/** Help topics and support actions. Live connection checks have their own page. */
 internal class HelpPage(
     private val context: Context,
-    private val ui: DesktopSetupViews,
-    private val page: LinearLayout,
-    private val fix: (HealthCheckPolicy.Item) -> Unit,
+    ui: DesktopSetupViews,
+    page: LinearLayout,
     private val open: (String) -> Unit,
     setup: () -> Unit,
     private val sendLog: () -> Unit,
 ) {
-    private val status: DesktopSetupViews.Status
-    private val found: DesktopSetupViews.Card
-    private var shown: List<HealthCheckPolicy.Finding>? = null
-
     init {
-        status = ui.status(ui.section(page))
-        found = ui.card(page)
+        ui.navigation(ui.card(page).rows, "Connection check", "Find the next step for setup or a failed connection",
+            R.drawable.ic_gauge) { open(ConnectionCheckPage.ID) }
         val questions = ui.card(page, "Common questions").rows
         for (answer in HelpAnswers.all) if (answer.page != HelpAnswers.DRIVE_TIME || com.headswap.desk.reserve.DriveReserve.counted) ui.navigation(questions, answer.question) { show(answer) }
         val tools = ui.card(page, "Still not solved?").rows
         ui.action(tools, "Send log", "Shares what happened with the person who helps you") { sendLog() }
         ui.navigation(tools, "Run setup again", "Car screen, permissions and activation") { setup() }
-    }
-
-    /** Checks again only while the page is read, and once before, so that it never opens empty. */
-    fun render(check: () -> List<HealthCheckPolicy.Finding>) {
-        if (shown == null || page.visibility == View.VISIBLE) show(check())
-    }
-
-    private fun show(findings: List<HealthCheckPolicy.Finding>) {
-        if (findings == shown) return
-        shown = findings
-        val fault = findings.any { it.item.fault }
-        status.show(if (fault) R.drawable.ic_alert else R.drawable.ic_check,
-            if (fault) DesktopSetupViews.Tone.WARNING else DesktopSetupViews.Tone.SUCCESS,
-            HealthCheckPolicy.title(findings), HealthCheckPolicy.detail(findings))
-        found.rows.removeAllViews()
-        for (finding in findings) ui.notice(found.rows, if (finding.item.fault) R.drawable.ic_alert else R.drawable.ic_info,
-            if (finding.item.fault) DesktopSetupViews.Tone.WARNING else DesktopSetupViews.Tone.PROGRESS, null) { fix(finding.item) }.apply {
-            title(finding.title)
-            summary(finding.detail)
-        }
-        found.visible(findings.isNotEmpty())
     }
 
     private fun show(answer: HelpAnswers.Answer) {

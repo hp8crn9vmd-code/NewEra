@@ -74,6 +74,11 @@ internal object PhonePagesProbe {
             capture(test, ui, "home")
             onUi(test) { root.row("Help").performClick() }
             check("Common questions" in read(test) { root.words() }) { "Home Help did not open troubleshooting" }
+            onUi(test) { root.row("Connection check").performClick() }
+            await("the connection check results", 5_000) { "Phone diagnostics" in read(test) { root.words() } }
+            capture(test, ui, "connection-check")
+            onUi(test) { root.row("Back").performClick() }
+            check("Common questions" in read(test) { root.words() }) { "Back from Connection check lost Help" }
             onUi(test) { root.row("Back").performClick() }
             check("Car connection" in read(test) { root.words() }) { "Back from Home Help must return home" }
             onUi(test) { root.row("Settings").performClick() }
@@ -112,6 +117,15 @@ internal object PhonePagesProbe {
             await("Wi-Fi to be off", 15_000) { !WirelessDebugging.onWifi(context) }
             await("the home page to ask for Wi-Fi", 5_000) { read(test) { root.words() }.let { "Activation needs Wi-Fi" in it && "Connect to Wi-Fi" in it } }
             result.putString("homeWithoutWifi", "says what is missing")
+            onUi(test) { root.row("Help").performClick(); root.row("Connection check").performClick() }
+            await("a specific Wi-Fi issue in the connection check", 5_000) {
+                read(test) { "Activation needs Wi-Fi" in root.words() && "NewEra isn't activated" !in root.words() }
+            }
+            onUi(test) { root.row("Activation needs Wi-Fi").performClick() }
+            check("Activation" in read(test) { root.words() }) { "The Wi-Fi issue did not open Activation" }
+            onUi(test) { repeat(3) { root.row("Back").performClick() } }
+            check("Car connection" in read(test) { root.words() }) { "Could not return to the home screen" }
+            result.putString("connectionCheck", "opened from Help, showed the offline activation blocker and opened Activation")
 
             test.runOnMainSync { check(PhonePairingService.start(context, allowWithoutNotification = true) != null) }
             val began = SystemClock.elapsedRealtime()
@@ -121,8 +135,7 @@ internal object PhonePagesProbe {
             await("the reason why rows are dimmed", 5_000) { AccessLockPolicy.Lock.ACTIVATING.why in read(test) { root.words() } }
             onUi(test) { root.row("Back").performClick(); root.row("Back").performClick() }
 
-            shell(ui, "svc wifi enable")
-            await("Wi-Fi to be back", 60_000) { WirelessDebugging.onWifi(context) }
+            reconnectWifi(ui, context)
             await("the activation to go on by itself", 8_000) { "not connected to Wi-Fi" !in PhonePairingService.snapshot.message }
             check(PhonePairingService.active) { "The activation ended instead: ${PhonePairingService.snapshot.message}" }
             result.putString("wifiCameBack", "the activation went on by itself")
@@ -157,6 +170,27 @@ internal object PhonePagesProbe {
             }
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    /** The disposable emulator sometimes re-enables the radio without rejoining its virtual access point. */
+    private fun reconnectWifi(ui: UiAutomation, context: Context) {
+        shell(ui, "svc wifi enable")
+        var scanAgainAt = SystemClock.elapsedRealtime() + 5_000
+        await("the emulator to rejoin Wi-Fi", 90_000) {
+            if (WirelessDebugging.onWifi(context)) true
+            else {
+                val now = SystemClock.elapsedRealtime()
+                if (now >= scanAgainAt) {
+                    val candidates = listOf("AndroidWifi", "VirtWifi")
+                    val scans = shell(ui, "cmd wifi list-scan-results")
+                    val network = candidates.firstOrNull { it in scans }
+                    if (network != null) shell(ui, "cmd wifi connect-network $network open")
+                    else shell(ui, "cmd wifi start-scan")
+                    scanAgainAt = now + 10_000
+                }
+                false
+            }
+        }
     }
 
     private fun capture(test: Instrumentation, ui: UiAutomation, name: String) {
@@ -223,10 +257,24 @@ internal object PhonePagesProbe {
     }
 
     private fun open(test: Instrumentation): Activity {
-        val page = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(test.targetContext, DexSetupActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        await("the page", 10_000) { read(test) { page.window.decorView.hasWindowFocus() } }
-        return page
+        // NewEra clears an old per-app locale in onCreate. Android can recreate the activity as a result.
+        val monitor = test.addMonitor(DexSetupActivity::class.java.name, null, false)
+        try {
+            val started = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(test.targetContext, DexSetupActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            var visible: Activity? = null
+            await("the laid-out phone page after the locale change", 30_000) {
+                val latest = monitor.lastActivity ?: started
+                visible = read(test) {
+                    val decor = latest.window.decorView
+                    latest.takeIf { !it.isDestroyed && decor.isShown && decor.isLaidOut && decor.windowVisibility == View.VISIBLE }
+                }
+                visible != null
+            }
+            return checkNotNull(visible)
+        } finally {
+            test.removeMonitor(monitor)
+        }
     }
 
     private fun await(what: String, forMs: Long, condition: () -> Boolean) {
