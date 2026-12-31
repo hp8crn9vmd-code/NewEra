@@ -56,6 +56,7 @@ object AdsConfigProbe {
             probe.runOnMainSync { LevelPlay.validateIntegration(app) }
             if (start == "started") result.putString("banner", banner(probe))
             Thread.sleep(2_000)
+            result.putString("networks", networks())
             log().forEachIndexed { index, line -> result.putString("log%03d".format(index), line) }
         } catch (failure: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(failure))
@@ -80,6 +81,22 @@ object AdsConfigProbe {
         probe.runOnMainSync { view?.destroy() }
         return answer
     }
+
+    /**
+     * The networks that the account of NewEra has for this app, as LevelPlay received them, and for which kinds of ads.
+     * Names only, no keys. LevelPlay has no function for it, so this reads its own list: the class is the one of 9.8.0.
+     */
+    private fun networks(): String = runCatching {
+        val holder = Class.forName("com.ironsource.de")
+        val one = holder.declaredMethods.first { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.parameterCount == 0 && it.returnType == holder }
+            .apply { isAccessible = true }.invoke(null)
+        val all = holder.declaredMethods.first { it.parameterCount == 0 && java.util.Map::class.java.isAssignableFrom(it.returnType) }
+            .apply { isAccessible = true }.invoke(one) as Map<*, *>
+        all.values.filterIsInstance<com.ironsource.mediationsdk.model.NetworkSettings>().joinToString("; ") {
+            fun keys(settings: org.json.JSONObject?) = settings?.keys()?.asSequence()?.toList().orEmpty().joinToString(",")
+            "${it.providerInstanceName} (${it.providerTypeForReflection}): app[${keys(it.applicationSettings)}] banner[${keys(it.bannerSettings)}] video[${keys(it.rewardedVideoSettings)}]"
+        }.ifEmpty { "none" }
+    }.getOrElse { "not readable: $it" }
 
     /** Without addresses and long identifiers: the log of the check is public. */
     private fun log(): List<String> = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "tag", "--pid=${Process.myPid()}")).inputStream

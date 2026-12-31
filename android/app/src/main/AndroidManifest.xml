@@ -50,6 +50,8 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Comes with the ad packages. NewEra asks for ads that do not use the interests of the user. -->
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_TOPICS" tools:node="remove" />
+    <!-- InMobi brings it for the tablets of Amazon, which NewEra does not support. -->
+    <uses-permission android:name="com.amazon.privacypass.ATTEST" tools:node="remove" />
 
     <!-- Other apps NewEra has to see: Android hides what is not listed. -->
     <queries>
