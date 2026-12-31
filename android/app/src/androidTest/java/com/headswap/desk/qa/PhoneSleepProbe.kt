@@ -78,12 +78,21 @@ internal object PhoneSleepProbe {
                 /** It is bright and new pictures come. */
                 fun goesOn(forMs: Long) {
                     val before = car()
+                    val began = SystemClock.elapsedRealtime()
                     val until = SystemClock.elapsedRealtime() + forMs
                     while (SystemClock.elapsedRealtime() < until) {
                         SystemClock.sleep(500)
                         // Below 0: a slow emulator did not answer in time. That says nothing about the picture, so it is asked again.
                         val seen = generateSequence { car().second }.take(3).firstOrNull { it >= 0 } ?: -1
-                        check(power.isInteractive && seen > 100) { "The car went dark: phone awake=${power.isInteractive}, brightest=$seen, then ${car().second}" }
+                        check(power.isInteractive && seen > 100) {
+                            // For how long, how dark, and what lies over the car screen meanwhile.
+                            val at = SystemClock.elapsedRealtime()
+                            val then = List(4) { car() }.joinToString { "${it.second} (${it.first})" }
+                            val over = windows(automation, id)
+                            val later = List(20) { SystemClock.sleep(100); car().second }
+                            "The car went dark after ${at - began} ms: phone awake=${power.isInteractive}, brightest=$seen, then $then, then every 100 ms $later; " +
+                                "lock screen=${keyguard.isKeyguardLocked}, locked=${keyguard.isDeviceLocked}, black page=${PhoneSleepCover.shown}; ${top(automation)}; then $over; now ${windows(automation, id)}"
+                        }
                     }
                     val came = car().first - before.first
                     check(came > forMs / 1_000 * 2) { "The picture of the car stands still: $came in $forMs ms" }
@@ -261,6 +270,15 @@ internal object PhoneSleepProbe {
         val call = Class.forName("com.android.internal.widget.ILockSettings\$Stub").getDeclaredField("TRANSACTION_setBoolean").apply { isAccessible = true }.getInt(null)
         val said = shell(ui, "su 0 service call lock_settings $call s16 lockscreen.power_button_instantly_locks i32 ${if (on) 1 else 0} i32 0")
         check(Regex("Parcel\\(\\s*00000000").containsMatchIn(said)) { "Android's lock settings did not take it: $said" }
+    }
+
+    /** The windows on the car display as Android's window manager has them, front first. */
+    private fun windows(ui: UiAutomation, id: Int): String {
+        val all = shell(ui, "dumpsys window windows").split(Regex("\\n  Window #")).drop(1)
+        return all.filter { Regex("mDisplayId=$id\\b").containsMatchIn(it) }.joinToString(" | ", "[", "]") { window ->
+            window.lineSequence().first().substringAfter("Window{").substringBefore("}:") + " " +
+                Regex("(mHasSurface|isVisible|isReadyForDisplay\\(\\)|mShownAlpha|mAlpha|mLastAlpha|mDrawState|dimAmount|mViewVisibility)=\\S+").findAll(window).joinToString(" ") { it.value }
+        }
     }
 
     private fun top(ui: UiAutomation): String = shell(ui, "dumpsys activity activities").lineSequence()

@@ -343,7 +343,7 @@ def instrument(name, seconds=100, **options):
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
     if name in ("voice", "av-playout", "picture-cost", "phone-pages", "ads-config", "car-lock-facts", "live-density", "phone-sleep"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
-    reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:900]
+    reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)
     return passed, text
@@ -464,7 +464,7 @@ def probes(args, out):
             print("\n".join("    " + line[:330] for line in told[-25:]))
         if not passed:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
-            told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera", line)][-30:]
+            told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|DisplayPowerController\S*|KeyguardViewMediator|DreamManagerService|WindowManager) *:", line)][-40:]
             print("\n".join("    " + line[:230] for line in crash + told))
     if not args.probe:
         shell("logcat -c", check=False)
