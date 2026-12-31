@@ -49,4 +49,11 @@ class PhoneSleepPolicyTest {
             DesktopModePolicy.isolationAttempts(DesktopModePolicy.displayFlags(DesktopModePolicy.ANDROID_DESKTOP, 33, true)))
         assertEquals("a refusal of something else is not tried again", listOf(plain), DesktopModePolicy.isolationAttempts(plain))
     }
+
+    @Test fun thePageAlwaysSaysWhatThisPhoneDoes() {
+        val texts = listOf(null, false, true).map { PhoneSleepText.of(it) }
+        assertTrue(texts.all { it.title == "The car screen stays on" })
+        assertEquals(3, texts.map { it.detail }.toSet().size)
+        assertTrue("double tap" in PhoneSleepText.of(true).detail)
+    }
 }

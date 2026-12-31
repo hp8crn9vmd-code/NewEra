@@ -80,8 +80,8 @@ class LauncherSettingsActivity : Activity() {
                 prefs.setPalette(all[it]); render()
             }
         }.summary(themeName(prefs.palette()))
-        ui.toggle(look.rows, "24-hour clock", prefs.clock24h()) { prefs.setClock24h(it) }
-        ui.toggle(look.rows, "Less motion", prefs.reduceMotion()) { prefs.setReduceMotion(it) }
+        ui.toggle(look.rows, "24-hour clock", prefs.clock24h(), "18:30 instead of 6:30 on the car screen") { prefs.setClock24h(it) }
+        ui.toggle(look.rows, "Less motion", prefs.reduceMotion(), "Pages of the car screen change without moving") { prefs.setReduceMotion(it) }
     }
 
     /** In the place of an app icon, so that all names stand in one line. */

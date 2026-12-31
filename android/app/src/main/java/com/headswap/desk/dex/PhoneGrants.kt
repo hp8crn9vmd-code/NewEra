@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal object PhoneGrantPolicy {
     enum class Grant(val title: String, val reason: String) {
-        STAY_ACTIVATED("Stay activated", "After a restart or an update, NewEra turns on Wireless debugging and activates itself. Paired devices no longer expire after 7 days"),
+        STAY_ACTIVATED("Automatic activation", "After a restart or an update, NewEra turns on Wireless debugging and activates itself. Paired devices no longer expire after 7 days"),
         NOTIFICATION_ACCESS("Notification access", "Navigation prompts on the instrument cluster and HUD"),
         OVERLAY("Display over other apps", "Darkens the phone over any app while the car shows NewEra"),
         BATTERY("Unrestricted battery", "Keeps the connection alive in the background"),
@@ -62,6 +62,13 @@ internal object PhoneGrantPolicy {
             Grant.USB_DEBUGGING -> listOf(DesktopUsbDebuggingPolicy.TURN_ON)
         }
     }
+
+    /**
+     * What is given on the connection that activates NewEra anyway. Staying activated belongs to every activation. The rest
+     * was agreed to before it. The switch for USB debugging is left out: some phones end the connection with it.
+     */
+    fun withActivation(missing: List<Grant>, agreed: Set<String>): List<Grant> =
+        missing.filter { it == Grant.STAY_ACTIVATED || it != Grant.USB_DEBUGGING && it.name in agreed }
 
     /** What the person has agreed to before the first activation and what is still missing after it. */
     fun agreed(missing: List<Grant>, names: Set<String>): List<Grant> = missing.filter { it.name in names }
@@ -132,7 +139,7 @@ internal object PhoneGrants {
             }
             // Android tells other processes about a change a moment later.
             val deadline = System.nanoTime() + 3_000_000_000L
-            if (PhoneGrantPolicy.Grant.STAY_ACTIVATED in wanted && WirelessDebugging.permitted(app)) WirelessDebugging.keep(app, true)
+            WirelessDebugging.stayActivated(app)
             while (wanted.any { !granted(app, it) } && System.nanoTime() < deadline) Thread.sleep(150)
             return wanted.filterNot { granted(app, it) }
         } finally {
@@ -141,6 +148,21 @@ internal object PhoneGrants {
             running = false
         }
     }
+
+    /** [adb] is proved to lead to this phone. An activation never fails because of this: what is missing is offered afterwards. */
+    fun withActivation(context: Context, adb: Kadb, checkActive: () -> Unit) {
+        val wanted = PhoneGrantPolicy.withActivation(missing(context), DexPrefs(context).agreedGrants)
+        val until = SystemClock.elapsedRealtime() + WITH_ACTIVATION_MS
+        for (grant in wanted) {
+            checkActive()
+            if (SystemClock.elapsedRealtime() > until) return
+            try { apply(grant, adb) } catch (error: InterruptedException) { throw error } catch (error: Exception) {
+                AppLog.i("PHONE grant ${grant.name} during the activation: ${error.javaClass.simpleName}", false)
+                return
+            }
+        }
+    }
+    private const val WITH_ACTIVATION_MS = 6_000L
 
     private fun apply(grant: PhoneGrantPolicy.Grant, adb: Kadb) {
         for (command in PhoneGrantPolicy.commands(grant, Process.myUid())) {

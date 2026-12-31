@@ -10,8 +10,9 @@ import android.provider.Settings
 import com.headswap.desk.AppLog
 
 /**
- * Android's switch for Wireless debugging. NewEra turns it on only if the user allowed that ("Stay activated"), and
- * never turns it off: Android does so itself when the phone leaves the Wi-Fi network or restarts.
+ * Android's switch for Wireless debugging. NewEra turns it on when an activation needs it, which every activation allows
+ * it anew. It turns it off only to start it again when nothing answers behind it: Android does the rest itself when the
+ * phone leaves the Wi-Fi network or restarts.
  */
 internal object WirelessDebugging {
     const val PERMISSION = "android.permission.WRITE_SECURE_SETTINGS"
@@ -21,7 +22,7 @@ internal object WirelessDebugging {
 
     fun permitted(context: Context): Boolean = context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-    fun mayTurnOn(context: Context): Boolean = DexPrefs(context).keepActivated && permitted(context)
+    fun mayTurnOn(context: Context): Boolean = permitted(context)
 
     private fun global(context: Context, name: String): String? =
         runCatching { Settings.Global.getString(context.contentResolver, name) }.getOrNull()
@@ -71,25 +72,30 @@ internal object WirelessDebugging {
         return state(context) != false // A phone that does not say is asked by the connection itself.
     }
 
-    /** The user's switch. Off gives Android's own value back and stops everything that runs after a restart. */
-    fun keep(context: Context, on: Boolean) {
-        val prefs = DexPrefs(context)
-        check(!on || permitted(context)) { "Android has not granted the permission" }
-        if (permitted(context)) runCatching {
-            if (on && !prefs.keepActivated) {
-                prefs.keyLifetimeBefore = global(context, KEY_LIFETIME) ?: DexPrefs.ANDROID_DEFAULT
-                Settings.Global.putLong(context.contentResolver, KEY_LIFETIME, 0L)
-            } else if (!on && prefs.keyLifetimeBefore != null) {
-                Settings.Global.putString(context.contentResolver, KEY_LIFETIME,
-                    prefs.keyLifetimeBefore.takeIf { it != DexPrefs.ANDROID_DEFAULT })
-                prefs.keyLifetimeBefore = null
-            }
+    /** Some phones keep the switch on while nothing answers behind it any more. Off and on again starts it anew. */
+    fun restart(context: Context, timeoutMs: Long, checkActive: () -> Unit): Boolean {
+        if (!mayTurnOn(context) || !onWifi(context)) return false
+        AppLog.i("PHONE wireless debugging does not answer: started anew", false)
+        if (runCatching { Settings.Global.putInt(context.contentResolver, SWITCH, 0) }.getOrDefault(false) != true) return false
+        val off = SystemClock.elapsedRealtime() + 1_200
+        while (SystemClock.elapsedRealtime() < off) { checkActive(); Thread.sleep(100) }
+        return turnOnAndWait(context, timeoutMs, checkActive)
+    }
+
+    /**
+     * NewEra activates itself after every restart and update; there is nothing to choose. This makes Android wake it for
+     * that and keep the pairing. It is called again and again, and changes only what is not so yet.
+     */
+    fun stayActivated(context: Context) {
+        if (!permitted(context)) return
+        runCatching {
+            if (global(context, KEY_LIFETIME) != "0") Settings.Global.putLong(context.contentResolver, KEY_LIFETIME, 0L)
         }.onFailure { AppLog.e("PHONE pairing lifetime", it) }
-        prefs.keepActivated = on
-        context.packageManager.setComponentEnabledSetting(ComponentName(context, ReactivationReceiver::class.java),
-            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP)
-        if (!on) Reactivation.disarm(context)
+        runCatching {
+            val receiver = ComponentName(context, ReactivationReceiver::class.java)
+            if (context.packageManager.getComponentEnabledSetting(receiver) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+                context.packageManager.setComponentEnabledSetting(receiver, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        }.onFailure { AppLog.e("PHONE reactivation receiver", it) }
     }
 }
 

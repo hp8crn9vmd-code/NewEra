@@ -115,6 +115,14 @@ class WirelessDebuggingPolicyTest {
         assertTrue(PhoneGrantPolicy.worthAsking(listOf(Grant.OVERLAY, Grant.USB_DEBUGGING), usbDebuggingRequired = false))
     }
 
+    @Test fun everyActivationLeavesNewEraAbleToRepeatIt() {
+        val missing = listOf(Grant.STAY_ACTIVATED, Grant.OVERLAY, Grant.MICROPHONE, Grant.USB_DEBUGGING)
+        assertEquals(listOf(Grant.STAY_ACTIVATED), PhoneGrantPolicy.withActivation(missing, emptySet()))
+        assertEquals("only what was agreed to, and never the switch that may end the connection",
+            listOf(Grant.STAY_ACTIVATED, Grant.OVERLAY), PhoneGrantPolicy.withActivation(missing, setOf("OVERLAY", "USB_DEBUGGING")))
+        assertTrue(PhoneGrantPolicy.withActivation(emptyList(), setOf("OVERLAY")).isEmpty())
+    }
+
     @Test fun whatIsAllowedIsSaidBefore() {
         Grant.entries.forEach { assertTrue(it.name, it.title.isNotBlank() && it.reason.isNotBlank()) }
         assertTrue("the changed limit of 7 days is part of the question", "7 days" in Grant.STAY_ACTIVATED.reason)

@@ -62,7 +62,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
         val wireless = PhonePairingService.wirelessDebuggingIntent()
         val needed = ui.card(parent, "Needed").rows
         row(needed, "Wireless debugging", WirelessDebugging.state(activity),
-            "Activates NewEra on this phone with a 6-digit code",
+            "Activates NewEra on this phone. It is turned on when needed",
             required = DexPrefs(activity).activationMethod == ActivationMethod.WIFI) {
             if (WirelessDebugging.developerOptions(activity)) settings(wireless, debug, Intent(Settings.ACTION_SETTINGS))
             else ActivationHelp.developerOptions(activity) { settings(wireless, debug, Intent(Settings.ACTION_SETTINGS)) }

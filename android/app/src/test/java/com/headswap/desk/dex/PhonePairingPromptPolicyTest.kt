@@ -26,6 +26,13 @@ class PhonePairingPromptPolicyTest {
         assertEquals(500L, PhonePairingPromptPolicy.lookAgainMs(30 * 60_000L))
     }
 
+    @Test fun debuggingThatWasStartedAnewMayAnswerBeforeACodeIsAskedFor() {
+        assertEquals(1_000 + 25_000L, PhonePairingPromptPolicy.newCodeAt(1_000, 8_000, -1))
+        assertEquals(1_000 + 45_000L, PhonePairingPromptPolicy.newCodeAt(1_000, 45_000, -1))
+        assertEquals(20_000 + 12_000L, PhonePairingPromptPolicy.newCodeAt(1_000, 8_000, 20_000))
+        assertTrue("started anew first, a code last", PhonePairingPromptPolicy.START_ANEW_MS < PhonePairingPromptPolicy.SAVED_SILENT_MS)
+    }
+
     @Test fun readyFastPathAndPermissionReconfigurationDoNotShowAnUnnecessaryCodeForm() {
         assertFalse(PhonePairingPromptPolicy.offer(true, false, false))
         assertFalse(PhonePairingPromptPolicy.offer(false, false, true))

@@ -56,6 +56,12 @@ internal class NewEraButton(context: Context) : Button(context) {
  * above it and its explanation below it. A row says one thing and shows its present value. No cards inside cards,
  * and one filled button per card. The cards are panes of glass before a dark ground.
  */
+internal object RowSpace {
+    /** Less than this much room, counted in lines of text of the normal size, breaks words in rows that end with a switch. */
+    private const val ROOMY_DP = 290
+    fun narrow(screenWidthDp: Int, fontScale: Float): Boolean = screenWidthDp > 0 && screenWidthDp / fontScale < ROOMY_DP
+}
+
 internal class DesktopSetupViews(private val context: Context, private val whyDimmed: () -> String = { "" }) {
     private fun sayWhyDimmed() {
         val why = whyDimmed()
@@ -85,6 +91,8 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
     private val strong = Ui.font(context, true)
 
     fun dp(value: Int) = (context.resources.displayMetrics.density * value + 0.5f).toInt()
+    /** On a small phone or with large text the signs give way, so that the words keep whole lines. */
+    private val tight = context.resources.configuration.run { RowSpace.narrow(screenWidthDp, fontScale) }
     fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     fun group(parent: LinearLayout): LinearLayout = column().apply { parent.addView(this, LinearLayout.LayoutParams(-1, -2)) }
 
@@ -365,7 +373,8 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
             indeterminateTintList = ColorStateList.valueOf(NewEraPalette.accent)
         }
         holder.addView(progress, android.widget.FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
-        row.addView(holder, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(14) })
+        val size = dp(if (tight) 44 else 52)
+        row.addView(holder, LinearLayout.LayoutParams(size, size).apply { marginEnd = dp(if (tight) 12 else 14) })
         val copy = column()
         row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
         val title = text(copy, "", 20f, true).apply {
@@ -529,9 +538,10 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
 
     /** The sign of a row, on a plate of its own so that signs of any shape line up. The plate is always neutral. */
     private fun plate(icon: Int, color: Int = NewEraPalette.accent) = sign(icon, color).apply {
-        background = shape(InterfaceDesign.GLASS_RAISED, 13)
-        setPadding(dp(9), dp(9), dp(9), dp(9))
-        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) }
+        background = shape(InterfaceDesign.GLASS_RAISED, if (tight) 10 else 13)
+        dp(if (tight) 7 else 9).let { setPadding(it, it, it, it) }
+        val size = dp(if (tight) 32 else 40)
+        layoutParams = LinearLayout.LayoutParams(size, size).apply { marginEnd = dp(if (tight) 10 else 14) }
     }
 
     private fun sign(icon: Int, color: Int) = ImageView(context).apply {

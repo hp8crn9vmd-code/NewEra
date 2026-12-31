@@ -78,6 +78,7 @@ internal class YourCarPage(private val activity: Activity, private val ui: Deskt
     private val music: DesktopSetupViews.Row
     private val colors: DesktopSetupViews.Row
     private val volume: DesktopSetupViews.Row
+    private val hint: android.widget.TextView
 
     init {
         val live = ui.section(page)
@@ -88,6 +89,8 @@ internal class YourCarPage(private val activity: Activity, private val ui: Deskt
         music = ui.info(card.rows, "Music")
         colors = ui.info(card.rows, "Colors")
         volume = ui.info(card.rows, "Volume")
+        hint = ui.text(page, "With your car chosen, NewEra uses the picture size, the frames and the sound that work best in it. " +
+            "Without it, NewEra asks the head unit and changes nothing else.", 13f).apply { setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0) }
     }
 
     private fun choose() {
@@ -116,6 +119,7 @@ internal class YourCarPage(private val activity: Activity, private val ui: Deskt
         if (button.text.toString() != label) button.text = label
         val car = choices.of(last?.channel).inUse(last?.channel)
         card.visible(car != null)
+        hint.visibility = if (car == null) View.VISIBLE else View.GONE
         if (car != null) {
             val own = dex.desktopResolution != DesktopResolution.AUTO
             picture.summary(when {

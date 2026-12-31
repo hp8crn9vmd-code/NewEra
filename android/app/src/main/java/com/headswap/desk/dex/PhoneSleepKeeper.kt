@@ -61,6 +61,18 @@ internal class PhoneSleepPolicy {
     }
 }
 
+/** What the page about the phone screen says of the car screen. [sharesSleep]: what the last connection showed, null before the first. */
+internal object PhoneSleepText {
+    data class View(val title: String, val detail: String)
+
+    fun of(sharesSleep: Boolean?): View = View("The car screen stays on", when (sharesSleep) {
+        null -> "Lock the phone or let its screen time out: the car goes on. The next connection shows how this phone does it."
+        false -> "Lock the phone or let its screen time out: the car goes on. This phone keeps the two screens apart."
+        true -> "This phone darkens both screens together. NewEra therefore keeps it awake behind a black page: the phone is locked, the car goes on, " +
+            "and a double tap shows the phone again. A closed cover or the battery saver of the phone can still stop it."
+    })
+}
+
 /**
  * Some phones, above all older ones and many of Samsung, put the car display into the power group of the phone: when the
  * phone is locked or its screen times out, the car goes dark as well. On those phones NewEra keeps the phone awake behind

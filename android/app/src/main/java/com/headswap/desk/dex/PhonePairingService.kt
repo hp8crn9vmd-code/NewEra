@@ -80,6 +80,8 @@ class PhonePairingService : Service() {
     @Volatile private var pairedAt = -1L
     /** Since when the saved pairing gets no answer. Trying it again in between does not begin the wait anew. */
     private var savedSilentSince = -1L
+    /** Once per activation: Wireless debugging was on, nothing answered, and NewEra switched it off and on. */
+    private var startedAnewAt = -1L
     @Volatile private var dispatched = false
     @Volatile private var destroyed = false
     @Volatile private var finished = false
@@ -423,7 +425,7 @@ class PhonePairingService : Service() {
             VdmRecoveryEndpoints.candidates(DexEndpoint(prefs.host, prefs.connectPort), true, DexAccess::acceptsHost)
     }
 
-    /** With the permission of "Stay activated" Android's switch needs no hand. */
+    /** Every activation leaves NewEra the permission for Android's switch, so the next one needs no hand. */
     private fun turnOnDebugging() {
         awaitWifi()
         if (!WirelessDebugging.mayTurnOn(this) || WirelessDebugging.isOn(this) || !WirelessDebugging.onWifi(this)) return
@@ -471,15 +473,15 @@ class PhonePairingService : Service() {
         val now = SystemClock.elapsedRealtime()
         if (savedSilentSince < 0) savedSilentSince = now
         val since = savedSilentSince
-        val deadline = since + if (unattended) 45_000L else PhonePairingPromptPolicy.SAVED_GIVES_UP_MS
+        val deadline = since + if (unattended) 60_000L else PhonePairingPromptPolicy.SAVED_GIVES_UP_MS
         // Android needs a few seconds to announce the debugging port (longer right after pairing).
         // Only if it stays silent is the optional code entry shown again.
         val sincePairing = sincePairing()
         val grace = PhonePairingPromptPolicy.savedRetryGraceMs(sincePairing)
         val promptAt = since + grace
-        val newCodeAt = since + maxOf(grace, PhonePairingPromptPolicy.SAVED_SILENT_MS)
         var prompted = false
         var newCode = false
+        val startAnewAt = since + maxOf(grace, PhonePairingPromptPolicy.START_ANEW_MS)
         if (SystemClock.elapsedRealtime() < promptAt)
             update(if (sincePairing < PhonePairingPromptPolicy.FRESH_PAIRING_MS) "Paired. Connecting to wireless debugging…"
                 else "Connecting with the saved pairing…", Phase.CHECKING)
@@ -493,7 +495,16 @@ class PhonePairingService : Service() {
                 scanLoopbackConnectPort(quiet = prompted)
                 scanAt = SystemClock.elapsedRealtime() + PhonePairingPromptPolicy.scanAgainMs(++scans)
             }
-            if (!newCode && SystemClock.elapsedRealtime() >= newCodeAt) {
+            if (startedAnewAt < 0 && pairing == null && SystemClock.elapsedRealtime() >= startAnewAt && WirelessDebugging.mayTurnOn(this) &&
+                WirelessDebugging.onWifi(this) && WirelessDebugging.isOn(this)) {
+                update("Starting Wireless debugging anew…", Phase.CHECKING)
+                WirelessDebugging.restart(this, 6_000, ::checkActive)
+                startedAnewAt = SystemClock.elapsedRealtime()
+                refreshPairingDiscovery()
+                scans = 0
+                scanAt = startedAnewAt + PhonePairingPromptPolicy.scanAgainMs(scans)
+            }
+            if (!newCode && SystemClock.elapsedRealtime() >= PhonePairingPromptPolicy.newCodeAt(since, grace, startedAnewAt)) {
                 newCode = true
                 prompted = true
                 openPageForReader()
@@ -781,6 +792,8 @@ class PhonePairingService : Service() {
             // Somebody who has just typed the code still looks at Android's page.
             alert = !unattended && !inFront())
         if (waitsForWifi) Reactivation.waitForWifi(applicationContext)
+        else if (unattended && failure != null && !cancelled) Reactivation.failed(applicationContext)
+        if (failure == null && !cancelled) { AutomaticPairing.byHand = false; WirelessDebugging.stayActivated(applicationContext) }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

@@ -162,6 +162,7 @@ object DexAccess {
             }
             fun dispatch(adb: Kadb) {
                 ensureActive()
+                PhoneGrants.withActivation(context, adb, ::ensureActive)
                 val command = PhoneActivationPolicy.dispatchCommand(context.applicationInfo.sourceDir, Process.myUid(), request.token)
                 // The service can cancel all preflight work. Only this detached handoff
                 // intentionally ends its ability to cancel from the old application process.

@@ -108,8 +108,8 @@ internal class GrantSheet(private val activity: Activity, private val ui: Deskto
             .setPositiveButton(if (grants.size == 1) "Allow" else "Allow all") { _, _ -> allow(grants) }.show()
     }
 
-    /** Before the first activation: one answer for reading the code and for everything that is allowed afterwards. */
-    fun askForAutomatic(missing: List<PhoneGrantPolicy.Grant>, answer: (Boolean) -> Unit) {
+    /** Before the first activation: one agreement to reading the code and to everything that is allowed with it. */
+    fun askForAutomatic(missing: List<PhoneGrantPolicy.Grant>, agreed: () -> Unit) {
         val content = column()
         ui.text(content, "You connect to Wi-Fi and answer Android's questions. NewEra turns on Wireless debugging, reads the pairing code, " +
             "enters it and activates itself.", 15f)
@@ -117,13 +117,13 @@ internal class GrantSheet(private val activity: Activity, private val ui: Deskto
             "only during an activation, and is turned off again after the pairing. Android's warning about full control is the same for every such service. If a new code is ever needed, NewEra turns it on again for that moment.", 14f)
             .setPadding(0, ui.dp(8), 0, 0)
         if (missing.isNotEmpty()) {
-            ui.text(content, "Once activated, NewEra allows itself:", 15f, true).setPadding(0, ui.dp(16), 0, 0)
+            ui.text(content, "With the activation, NewEra allows itself:", 15f, true).setPadding(0, ui.dp(16), 0, 0)
             list(content, missing)
         }
-        Sheet.Builder(activity).setTitle("Activate automatically?")
+        Sheet.Builder(activity).setTitle("NewEra activates itself")
             .setView(content)
-            .setNegativeButton("Type the code myself") { _, _ -> answer(false) }
-            .setPositiveButton("Allow") { _, _ -> answer(true) }.show()
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Allow") { _, _ -> agreed() }.show()
     }
 
     private fun column() = ui.column().apply { setPadding(ui.dp(24), 0, ui.dp(24), 0) }

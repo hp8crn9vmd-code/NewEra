@@ -83,6 +83,12 @@ internal object PhonePairingPromptPolicy {
 
     /** A saved pairing that stays silent this long is not worth waiting for alone: the way to a new code is then said plainly. */
     const val SAVED_SILENT_MS = 25_000L
+    /** Before that, a switch that is on without an answer is turned off and on once. */
+    const val START_ANEW_MS = 12_000L
+    private const val ANEW_ANSWERS_MS = 12_000L
+    /** When a new code is asked for. Wireless debugging that was just started anew gets the time to answer. */
+    fun newCodeAt(since: Long, graceMs: Long, startedAnewAt: Long): Long =
+        maxOf(since + maxOf(graceMs, SAVED_SILENT_MS), if (startedAnewAt < 0) 0 else startedAnewAt + ANEW_ANSWERS_MS)
     /** NewEra keeps its settings closed while it waits, so waiting for nothing has an end. */
     const val SAVED_GIVES_UP_MS = 10 * 60_000L
     const val NO_WIFI_GIVES_UP_MS = 2 * 60_000L

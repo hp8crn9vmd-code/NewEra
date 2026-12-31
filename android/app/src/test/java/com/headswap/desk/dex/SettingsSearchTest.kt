@@ -25,6 +25,25 @@ class SettingsSearchTest {
         assertTrue(finds("down", SettingsSearch.terms("Your car head unit download")))
     }
 
+    @Test fun aSearchNamesTheSettingsThatItFound() {
+        val picture = listOf("Resolution", "Interface size", "Video quality", "App scaling")
+        assertEquals(listOf("Resolution"), SettingsSearch.found(picture, "res"))
+        assertEquals(listOf("Interface size"), SettingsSearch.found(picture, "size"))
+        assertEquals(emptyList<String>(), SettingsSearch.found(picture, "picture"))
+        // Without a query the page shows its state again.
+        assertEquals(emptyList<String>(), SettingsSearch.found(picture, " "))
+    }
+
+    @Test fun rowsGiveTheirRoomToTheWordsOnlyWhereItIsShort() {
+        assertFalse(RowSpace.narrow(360, 1f))
+        assertFalse(RowSpace.narrow(412, 1.3f))
+        assertFalse(RowSpace.narrow(320, 1f))
+        assertTrue(RowSpace.narrow(320, 1.3f))
+        assertTrue(RowSpace.narrow(360, 1.3f))
+        // Android does not always tell the width.
+        assertFalse(RowSpace.narrow(0, 1f))
+    }
+
     @Test fun signsBetweenWordsDoNotCount() {
         assertEquals(listOf("wifi", "usb", "dex"), SettingsSearch.terms("Wi-Fi, USB / DeX"))
     }

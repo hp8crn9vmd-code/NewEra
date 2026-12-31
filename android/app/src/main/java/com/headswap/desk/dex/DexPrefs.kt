@@ -198,14 +198,6 @@ class DexPrefs(context: Context) {
         get() = prefs.getInt("initial_setup_step", 0).coerceIn(0, 1)
         set(value) { prefs.edit().putInt("initial_setup_step", value.coerceIn(0, 1)).apply() }
 
-    /** The user's "Stay activated": NewEra may turn on Wireless debugging and activate itself after a restart. */
-    var keepActivated: Boolean
-        get() = prefs.getBoolean("keep_activated", false)
-        set(value) { prefs.edit().putBoolean("keep_activated", value).apply() }
-    /** What Android's own value was before "Stay activated", to give it back. */
-    var keyLifetimeBefore: String?
-        get() = prefs.getString("adb_key_lifetime_before", null)
-        set(value) { prefs.edit().putString("adb_key_lifetime_before", value).apply() }
     /** Some phones do not report Developer options; then the user says so. */
     var developerOptionsConfirmed: Boolean
         get() = prefs.getBoolean("developer_options_confirmed", false)
@@ -218,10 +210,10 @@ class DexPrefs(context: Context) {
         get() = prefs.getBoolean("grants_notice_hidden", false)
         set(value) { prefs.edit().putBoolean("grants_notice_hidden", value).apply() }
 
-    /** Who reads the pairing code from Android's page. Asked once, before the first activation. */
-    internal var pairingChoice: AutomaticPairing.Choice
-        get() = AutomaticPairing.Choice.entries.firstOrNull { it.name == prefs.getString("pairing_choice", null) } ?: AutomaticPairing.Choice.ASK
-        set(value) { prefs.edit().putString("pairing_choice", value.name).apply() }
+    /** The person agreed that NewEra reads the pairing code from Android's page. Asked before the first activation. */
+    var readerAgreed: Boolean
+        get() = prefs.getString("pairing_choice", null) == "READ"
+        set(value) { prefs.edit().putString("pairing_choice", if (value) "READ" else null).apply() }
     /** Permissions the person agreed to together with the automatic pairing. They are given once NewEra is active. */
     var agreedGrants: Set<String>
         get() = prefs.getStringSet("agreed_grants", null).orEmpty().toSet()
@@ -235,9 +227,7 @@ class DexPrefs(context: Context) {
         get() = prefs.getString("wifi_asked_key", null)
         set(value) { prefs.edit().putString("wifi_asked_key", value).apply() }
 
-    companion object { const val ANDROID_DEFAULT = "default" }
-
-    /** Boot count + version code of the last automatic reactivation, so it runs at most once per boot/update. */
+    /** The restart or update of the last automatic reactivation, see [AutoReactivationPolicy]. */
     var autoReactivationKey: String?
         get() = prefs.getString("auto_reactivation_key", null)
         set(value) { prefs.edit().putString("auto_reactivation_key", value).apply() }

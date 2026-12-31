@@ -36,7 +36,7 @@ internal object HealthCheckPolicy {
         if (facts.wirelessPermissionMissing) add(Finding(Item.WIRELESS_PERMISSION, "A permission for Wi-Fi is missing", "The head unit can't be found without it"))
         if (facts.soundError != null) add(Finding(Item.SOUND, "No sound in the car", facts.soundError))
         if (facts.lastDrive != null) add(Finding(Item.LAST_DRIVE, facts.lastDrive.title, facts.lastDrive.evidence))
-        if (facts.mayStayActivated) add(Finding(Item.STAY_ACTIVATED, "Stay activated", "Android ends the activation at every restart. NewEra can bring it back by itself"))
+        if (facts.mayStayActivated) add(Finding(Item.STAY_ACTIVATED, "Automatic activation", "Android ends the activation at every restart, and does not let NewEra bring it back yet"))
         if (facts.activated && facts.soundNextTime) add(Finding(Item.SOUND_NEXT_TIME, "Sound in the car", "Starts after the next activation"))
         if (facts.directionsWithoutAccess) add(Finding(Item.DIRECTIONS, "Directions on the instrument cluster", "They need notification access"))
         if (facts.darkWithoutOverlay) add(Finding(Item.DARK_PHONE, "Dark phone screen", "Works only while NewEra is open. Allow it over other apps"))

@@ -102,7 +102,7 @@ internal object RestrictedSettings {
         Sheet.Builder(activity).setTitle("${access.title} is still off")
             .setMessage("If Android answered “Restricted setting”, it holds this back because NewEra was installed from a file.\n\n" +
                 "1. Open App info.\n2. Tap ⋮ at the top right.\n3. Tap “Allow restricted settings” and confirm.\n4. Come back. NewEra opens the page again.")
-            .setNegativeButton(if (access == Access.PAIRING) "Type the code myself" else "Later") { _, _ -> end(activity, false) }
+            .setNegativeButton(if (access == Access.PAIRING) "Enter the code by hand" else "Later") { _, _ -> end(activity, false) }
             .setOnCancelListener { wanted = null; answer = null }
             .setNeutralButton("Try again") { _, _ -> openAccess(activity, access) }
             .setPositiveButton("Open App info") { _, _ ->
