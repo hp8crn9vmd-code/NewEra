@@ -54,6 +54,8 @@ interface IDexUserService {
     @nullable int[] childFields(IBinder childToken) = 29;
     /** Protocol 22: one of a few fixed editing keys for the field that has the focus there, see ChildEditKeys. */
     void injectChildEdit(IBinder childToken, int key) = 30;
+    /** Protocol 23: another density for the running parent display. Its size, its encoder and the connection stay. */
+    void setDesktopDensity(int density) = 31;
     // Reserved destroy transaction from the official Shizuku UserService sample.
     void destroy() = 16777114;
 }

@@ -942,6 +942,28 @@ open class DexSetupActivity : Activity() {
                 setupResumeScheduled = false
                 startActivity(Intent(this, DesktopOnboardingActivity::class.java))
             }, sendLog = { LogShare.shareLog(this) })
+        settingsNavigator.action("defaults", "Restore default settings", "The settings that NewEra recommends", R.drawable.ic_restore,
+            "reset default original factory best recommended undo") { restoreDefaults() }
+    }
+
+    private fun restoreDefaults() {
+        if (accessChoiceLocked()) {
+            Sheet.Builder(this).setTitle("Restore default settings")
+                .setMessage(lockedNote(false).ifEmpty { "Disconnect the car first." }).setPositiveButton("OK", null).show()
+            return
+        }
+        Sheet.Builder(this).setTitle("Restore default settings?")
+            .setMessage(DefaultSettings.CHANGES + "\n\n" + DefaultSettings.STAYS)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Restore") { _, _ ->
+                if (!accessChoiceLocked()) {
+                    DefaultSettings.restore(this)
+                    AppLog.i("SETTINGS restored to the defaults", false)
+                    phoneIdle.refresh()
+                    recreate() // Every switch of the page shows its new state.
+                    android.widget.Toast.makeText(this, "Default settings restored", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }.show()
     }
 
     private fun openPage(id: String) {
@@ -1021,16 +1043,18 @@ open class DexSetupActivity : Activity() {
                 }
             }
         }
-        densityChoice = ui.choice(rows, "Interface size") {
-            if (!accessChoiceLocked()) {
+        densityChoice = ui.choice(rows, "Interface size (DPI)") {
+            if (sizeChangeable()) {
                 val values = InterfaceSize.entries
                 val own = prefs.desktopDensity.takeIf { it > 0 }
-                ui.choose("Interface size", values.map { DesktopSetupViews.Option(it.title, it.detail) } +
+                val screen = CarScreen.of(prefs, clusterPrefs)
+                ui.choose("Interface size (DPI)", values.map {
+                    DesktopSetupViews.Option(it.title, listOf("${screen.dpi(it)} DPI", it.detail).filter(String::isNotEmpty).joinToString(" · ")) } +
                     DesktopSetupViews.Option("Other size…", own?.let { "$it DPI" }.orEmpty()),
                     if (own != null) values.size else values.indexOf(prefs.interfaceSize),
-                    "The size of text and buttons on the car screen. The phone keeps its own size.") { index ->
-                    if (!accessChoiceLocked()) {
-                        if (index == values.size) showCustomDensity() else prefs.interfaceSize = values[index]
+                    "The size of text and buttons on the car screen. The phone keeps its own size. While the car is connected it changes at once.") { index ->
+                    if (sizeChangeable()) {
+                        if (index == values.size) showCustomDensity() else { prefs.interfaceSize = values[index]; sizeChanged() }
                     }
                     renderAccessControls()
                 }
@@ -1406,24 +1430,37 @@ open class DexSetupActivity : Activity() {
     private fun showCustomDensity() {
         val value = numberField("DPI", prefs.desktopDensity.takeIf { it > 0 } ?: 160, 4)
         val fields = ui.dialogColumn().apply {
-            ui.text(this, "From 96 to 640 DPI. A higher number means a larger interface. This setting only affects the head unit desktop.")
+            ui.text(this, "From 96 to 640 DPI. A higher number means larger text and buttons. Now it is ${CarScreen.of(prefs, clusterPrefs).dpi}. The phone keeps its own size.")
             addView(value)
         }
         val dialog = Sheet.Builder(this).setTitle("Custom interface size")
             .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
             dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
-                if (accessChoiceLocked()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
+                if (!sizeChangeable()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
                 val dpi = value.text.toString().toIntOrNull()
                 if (dpi == null || dpi !in 96..640) {
                     value.error = "Enter a number from 96 to 640"; return@setOnClickListener
                 }
                 prefs.desktopDensity = dpi
+                sizeChanged()
                 dialog.dismiss()
                 renderAccessControls()
             }
         }
         dialog.show()
+    }
+
+    /** Text and buttons can take another size on a running car screen. Everything else about the picture belongs to one connection. */
+    private fun sizeChangeable() = !accessChoiceLocked() || CarLifeState.running && com.headswap.desk.embed.EmbeddedSessionRegistry.takesDensity
+
+    private fun sizeChanged() {
+        if (!CarLifeState.running || !com.headswap.desk.embed.EmbeddedSessionRegistry.takesDensity) return
+        com.headswap.desk.embed.EmbeddedSessionRegistry.changeDensity(CarScreen.of(prefs, clusterPrefs).dpi) { changed ->
+            if (!changed) runOnUiThread {
+                if (!isDestroyed) android.widget.Toast.makeText(this, "The new size applies from the next connection", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun beginShizuku(explicit: Boolean) {
@@ -2142,6 +2179,7 @@ open class DexSetupActivity : Activity() {
 
     private fun renderSettingsControls(desktop: Boolean, enabled: Boolean, activationInProgress: Boolean) {
         val note = lockedNote(enabled)
+        val carScreen = CarScreen.of(prefs, clusterPrefs)
         if (desktop) setup.visibility = View.GONE
         adbOptions.visibility = if (desktop) View.GONE else View.VISIBLE
         adbAdvanced.visibility = if (!desktop && manualAdbOpen) View.VISIBLE else View.GONE
@@ -2158,17 +2196,20 @@ open class DexSetupActivity : Activity() {
         finishComputerAccess.enabled = enabled && DelegatedDesktopAccess.ownsActivation
 
         resolutionChoice.enabled = enabled && desktop
-        densityChoice.enabled = enabled
+        val resizable = desktop && sizeChangeable()
+        densityChoice.enabled = enabled || resizable
         fpsChoice.enabled = enabled && desktop
         dpiAppsButton.enabled = desktop
         resolutionChoice.summary(when {
             !desktop -> "1280 × 720"
-            else -> prefs.desktopResolutionLabel + inUse()
+            else -> prefs.desktopResolutionLabel + inUse().ifEmpty {
+                if (prefs.desktopResolution == DesktopResolution.AUTO) carScreen.let { " · ${it.width} × ${it.height}" } else "" }
         })
-        densityChoice.summary(prefs.interfaceSizeLabel)
+        densityChoice.summary(if (prefs.desktopDensity > 0) prefs.interfaceSizeLabel else "${prefs.interfaceSizeLabel} · ${carScreen.dpi} DPI")
         fpsChoice.summary(if (desktop) PictureQuality.label(prefs.desktopBitrateMbps) else "Set by Samsung DeX")
         dpiAppsButton.summary(prefs.appScales.size.let { if (it == 0) "A size of its own for single apps" else if (it == 1) "1 app" else "$it apps" })
-        videoCard.footer(note.ifEmpty { if (desktop) "Changes apply from the next connection."
+        videoCard.footer(if (!enabled && resizable) "Interface size and app scaling change at once. Disconnect to change the rest."
+            else note.ifEmpty { if (desktop) "Changes apply from the next connection."
             else "Samsung DeX over Wi-Fi debugging has a fixed size. With Shizuku you can choose it." })
 
         applyingAccessChoice = true

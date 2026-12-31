@@ -54,8 +54,8 @@ internal class GuidancePaneVisibility {
 /** Session authority stays in HeadSwap. Public handles are unrelated to Android display IDs. */
 internal object EmbeddedSessionRegistry {
     private class Parent(val owner: Any, val remote: IDexUserService, val displayId: Int, val calls: ExecutorService,
-        val mode: Int, val density: Int, @Volatile var scales: Map<String, AppScale>, val shizuku: Boolean,
-        val nativeLifetime: IBinder) {
+        val mode: Int, @Volatile var density: Int, @Volatile var scales: Map<String, AppScale>, val shizuku: Boolean,
+        val nativeLifetime: IBinder, val densityChanged: (Int) -> Unit) {
         // Another publisher may ask for its own density only while an app has a size of its own.
         fun bufferDensity(requested: Int): Int = if (scales.isNotEmpty()) requested else density
     }
@@ -76,16 +76,45 @@ internal object EmbeddedSessionRegistry {
     }
 
     fun activate(owner: Any, remote: IDexUserService, displayId: Int, calls: ExecutorService, mode: Int,
-        density: Int, scales: Map<String, AppScale> = emptyMap(), shizuku: Boolean = false, nativeLifetime: IBinder = remote.asBinder()) = synchronized(lock) {
+        density: Int, scales: Map<String, AppScale> = emptyMap(), shizuku: Boolean = false, nativeLifetime: IBinder = remote.asBinder(),
+        densityChanged: (Int) -> Unit = {}) = synchronized(lock) {
         require(displayId > 0)
         DesktopGeometryPolicy.requireDensity(density)
         check(parent == null || parent?.owner === owner) { "The previous desktop is still active" }
         check(nativeLifetime.isBinderAlive) { "The desktop provider has exited" }
-        parent = Parent(owner, remote, displayId, calls, mode, density, scales.toMap(), shizuku, nativeLifetime)
+        parent = Parent(owner, remote, displayId, calls, mode, density, scales.toMap(), shizuku, nativeLifetime, densityChanged)
     }
 
-    /** The user's new choice reaches a running car screen. An open app takes it the next time it is opened or resized. */
-    fun updateScales(scales: Map<String, AppScale>) = synchronized(lock) { parent?.let { it.scales = scales.toMap() }; Unit }
+    /** The user's new choice reaches a running car screen at once, an open app included. */
+    fun updateScales(scales: Map<String, AppScale>) {
+        synchronized(lock) { parent?.let { it.scales = scales.toMap() } }
+        sizesChanged?.invoke()
+    }
+
+    /** Set by the page on the car screen while it is there. Called on any thread. */
+    @Volatile var sizesChanged: (() -> Unit)? = null
+
+    /** A car screen is running that can take another size of text and buttons without a new connection. */
+    val takesDensity: Boolean get() = synchronized(lock) {
+        parent?.let { it.mode != DesktopModePolicy.SAMSUNG_DEX && it.nativeLifetime.isBinderAlive } == true
+    }
+
+    /** Another size of everything on the running car screen. [done] tells on a worker whether Android took it. */
+    fun changeDensity(density: Int, done: (Boolean) -> Unit) {
+        DesktopGeometryPolicy.requireDensity(density)
+        val active = synchronized(lock) { parent } ?: return done(false)
+        cleanup.execute {
+            val before = active.density
+            val changed = runCatching {
+                // First here: the page on the car screen starts again as soon as the display has changed.
+                active.density = density
+                call(active) { it.setDesktopDensity(density) }
+            }.onFailure { active.density = before; Log.w("HeadSwapEmbedded", "Density not changed", it) }.isSuccess
+            if (changed) active.densityChanged(density) // A picture that starts anew in this connection keeps it.
+            AppLog.i("DESKTOP density $before -> $density: ${if (changed) "changed" else "not changed"}", false)
+            done(changed)
+        }
+    }
 
     /** Buffer width, height and density of this app in a window of this size. */
     fun renderGeometry(parentId: Int, ownDesktop: Boolean, packageName: String, width: Int, height: Int): IntArray = synchronized(lock) {

@@ -187,7 +187,8 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
             synchronized(stateLock) {
                 check(!stopping.get() && retiringGeneration != generation) { "Session ended" }
                 DexState.displayId = id
-                EmbeddedSessionRegistry.activate(this, remote, id, this.input, desktopMode, density, prefs.appScales, shizuku = true)
+                EmbeddedSessionRegistry.activate(this, remote, id, this.input, desktopMode, density, prefs.appScales, shizuku = true,
+                    densityChanged = { core.densityOverride = it })
             }
             status("Desktop ${input.width}×${input.height} ready, waiting for video…")
             AppLog.i("DESKTOP mode=$desktopMode Shizuku display=$id generation=$generation native=${input.width}x${input.height} density=$density preview=false singleEncode=true", false)

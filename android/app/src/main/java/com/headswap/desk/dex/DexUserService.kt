@@ -73,7 +73,7 @@ class DexUserService private constructor(private val context: Context, private v
     private var mouseDownTime = 0L
 
     private class Session(val epoch: Long, val surface: Surface, val token: IBinder, val death: IBinder.DeathRecipient,
-        val density: Int, val desktopMode: Int, val width: Int, val height: Int) {
+        var density: Int, val desktopMode: Int, val width: Int, val height: Int) {
         var display: OwnedDesktopDisplay? = null
         var linked = false
         val children = LinkedHashMap<IBinder, ChildSession>()
@@ -180,6 +180,21 @@ class DexUserService private constructor(private val context: Context, private v
             // Includes a request cancelled while still queued, before Session was installed.
             surface.release()
             throw e
+        }
+    }
+
+    override fun setDesktopDensity(density: Int) {
+        enforceClient()
+        DexUserServicePolicy.requireDensity(density)
+        serialized(START_TIMEOUT_MS) {
+            val active = requireSession()
+            if (active.density == density) return@serialized
+            // DeX keeps its own scale for a display, so a change there would not be the one that was asked for.
+            check(active.desktopMode != DesktopModePolicy.SAMSUNG_DEX) { "Samsung DeX sets its own size" }
+            checkNotNull(active.display).resize(active.width, active.height, density)
+            active.density = density
+            ensureActive(active.epoch)
+            Log.i(TAG, "display=${active.display?.display?.displayId} density=$density")
         }
     }
 

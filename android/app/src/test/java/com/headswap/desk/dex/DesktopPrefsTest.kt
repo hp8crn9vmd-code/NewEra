@@ -18,6 +18,7 @@ class DesktopPrefsTest {
         private val editor = Proxy.newProxyInstance(SharedPreferences.Editor::class.java.classLoader,
             arrayOf(SharedPreferences.Editor::class.java)) { proxy, method, args ->
             when {
+                method.name == "remove" -> { values.remove(args!![0] as String); proxy }
                 method.name.startsWith("put") -> { values[args!![0] as String] = args[1]; proxy }
                 method.name == "apply" -> null
                 method.name == "commit" -> { commits++; commitSucceeds }
@@ -178,6 +179,27 @@ class DesktopPrefsTest {
         assertEquals(128, prefs.desktopVideoSelection().let { it.densityFor(it.resolve(1280, 720)) })
         assertEquals(192, prefs.desktopVideoSelection().let { it.densityFor(it.resolve(1920, 1080)) })
         assertEquals(FpsSetting.FPS15, prefs.desktopFps)
+    }
+    @Test fun theDefaultsComeBackAndWhatThePersonDidStays() {
+        val context = MemoryPrefs()
+        val fresh = DexPrefs(MemoryPrefs())
+        context.values["density"] = 240 // of an early version
+        context.values["dpi_correction_packages"] = setOf("ru.yandex.yandexnavi")
+        val prefs = DexPrefs(context).apply {
+            setCustomDesktopSize(1024, 600); interfaceSize = InterfaceSize.LARGEST; desktopDensity = 300; desktopBitrateMbps = 2
+            appScales = mapOf("com.waze" to AppScale.LARGER); desktopPanelControl = true; phoneScreenMode = PhoneIdleMode.CURTAIN
+            phoneTimerEnabled = false; phoneIdleTimeout = PhoneIdleTimeout.entries.last(); usbPlaybackAudio = false; autoMusicPlayback = false
+            voiceLanguage = "ar"; huNotificationsEnabled = true
+            hasPaired = true; readerAgreed = true; agreedGrants = setOf("CALLS"); initialSetupCompleted = true; autoConnectUsb = true
+        }
+        prefs.restoreDefaults()
+        fun choices(of: DexPrefs) = listOf(of.desktopResolution, of.interfaceSize, of.desktopDensity, of.desktopBitrateMbps, of.desktopFps, of.appScales,
+            of.desktopPanelControl, of.phoneScreenMode, of.phoneTimerEnabled, of.phoneIdleTimeout, of.usbPlaybackAudio, of.autoMusicPlayback,
+            of.voiceLanguage, of.huNotificationsEnabled, of.customDesktopWidth)
+        assertEquals(choices(fresh), choices(prefs))
+        assertTrue(prefs.hasPaired && prefs.readerAgreed && prefs.initialSetupCompleted && prefs.autoConnectUsb)
+        assertEquals(setOf("CALLS"), prefs.agreedGrants)
+        assertEquals("nothing is removed twice", DexPrefs.CHOICES.size, DexPrefs.CHOICES.toSet().size)
     }
     @Test fun aRelativeSizeFollowsEveryCarScreenAndEndsAnExplicitDpi() {
         val context = MemoryPrefs()

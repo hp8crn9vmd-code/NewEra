@@ -1,0 +1,176 @@
+package com.headswap.desk.qa
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.media.ImageReader
+import android.os.Binder
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import com.headswap.desk.CarLifeState
+import com.headswap.desk.desktop.AndroidDesktopActivity
+import com.headswap.desk.desktop.DesktopAppCatalog
+import com.headswap.desk.dex.*
+import com.headswap.desk.embed.EmbeddedSessionRegistry
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/** "Interface size" on a running car screen: the car page and the app in it take the new size, and the app stays open. */
+internal object LiveDensityProbe {
+    @JvmStatic fun run(test: Instrumentation) {
+        val result = Bundle()
+        var ui: UiAutomation? = null
+        var vdm: AutoCloseable? = null
+        try {
+            check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
+            val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            ui = automation
+            automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
+                DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION, "android.permission.DUMP")
+            val context = test.targetContext
+            DesktopComponents.clear(context)
+            val lease = DelegatedDesktopAccess.begin {}
+            vdm = VdmProbeHost.start(test, automation)
+            val gateway = DelegatedInputGateway(context)
+            val token = Binder(); gateway.beginGeneration(1, token, true)
+            val owner = Any()
+            val calls = Executors.newSingleThreadExecutor()
+            val ready = CountDownLatch(1)
+            var remote: IDexUserService? = null
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, binder: IBinder) { remote = IDexUserService.Stub.asInterface(binder); ready.countDown() }
+                override fun onServiceDisconnected(name: ComponentName) { remote = null }
+            }
+            var bound = false
+            val pages = CopyOnWriteArrayList<Activity>()
+            val monitor = object : Instrumentation.ActivityMonitor(AndroidDesktopActivity::class.java.name, null, false) {
+                override fun onStartActivity(intent: Intent) = null
+            }
+            test.addMonitor(monitor)
+            fun page(density: Int, what: String): AndroidDesktopActivity {
+                val end = SystemClock.elapsedRealtime() + 12_000
+                while (true) {
+                    val activity = monitor.lastActivity as? AndroidDesktopActivity
+                    if (activity != null && !activity.isDestroyed && activity.resources.configuration.densityDpi == density) return activity.also { pages.addIfAbsent(it) }
+                    check(SystemClock.elapsedRealtime() < end) { "$what: the car page has ${activity?.resources?.configuration?.densityDpi} DPI instead of $density" }
+                    SystemClock.sleep(50)
+                }
+            }
+            try {
+                val intent = Intent(context, DelegatedDesktopService::class.java)
+                    .setAction(DelegatedDesktopService.BIND_ACTION_PREFIX + "live-density-" + SystemClock.uptimeMillis())
+                    .putExtras(Bundle().apply { putBinder(DelegatedInputGateway.EXTRA_BINDER, gateway) })
+                bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+                check(bound && ready.await(8, TimeUnit.SECONDS)) { "No desktop service" }
+                val service = checkNotNull(remote)
+                ImageReader.newInstance(1280, 720, PixelFormat.RGBA_8888, 3).use { pixels ->
+                    val drain = HandlerThread("qa-density-images").apply { start() }
+                    val frames = AtomicInteger()
+                    pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.close(); frames.incrementAndGet() }, Handler(drain.looper))
+                    try {
+                        val parent = service.startDesktopSized(pixels.surface, token, 1280, 720, 128, DesktopModePolicy.ANDROID_DESKTOP)
+                        val kept = AtomicInteger()
+                        EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, 128, densityChanged = kept::set)
+                        DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
+                        val first = page(128, "start")
+                        fun entry(activity: Activity) = (field(activity, "entries") as List<*>).filterIsInstance<DesktopAppCatalog.Entry>()
+                            .firstOrNull { it.packageName == "com.newera.app.test" && "KnobTarget" in it.key }
+                        await("the list of apps") { entry(first) != null }
+                        val app = checkNotNull(entry(first))
+                        onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("launchApp", DesktopAppCatalog.Entry::class.java, Boolean::class.javaPrimitiveType)
+                            .apply { isAccessible = true }.invoke(first, app, false) }
+                        result.putString("app at 128", child(context, parent))
+                        check(EmbeddedSessionRegistry.takesDensity) { "The size of a running car screen cannot be changed" }
+
+                        val started = SystemClock.elapsedRealtime()
+                        val answer = CountDownLatch(1)
+                        var changed = false
+                        EmbeddedSessionRegistry.changeDensity(200) { changed = it; answer.countDown() }
+                        check(answer.await(5, TimeUnit.SECONDS) && changed) { "Android did not take the new size" }
+                        val second = page(200, "larger")
+                        check(second !== first) { "The page was not built anew" }
+                        val open = child(context, parent)
+                        result.putString("app at 200", open)
+                        check(open.endsWith(" 200 dpi")) { "The app has another size: $open" }
+                        await("the open app") { field(second, "openKey") == app.key }
+                        result.putLong("ms until the app is back", SystemClock.elapsedRealtime() - started)
+                        check(kept.get() == 200) { "The connection does not keep the size" }
+                        val shown = frames.get()
+                        await("a picture after the change") { frames.get() > shown || frames.get() > 2 }
+
+                        service.showDesktop()
+                        SystemClock.sleep(800)
+                        val back = CountDownLatch(1)
+                        EmbeddedSessionRegistry.changeDensity(128) { back.countDown() }
+                        check(back.await(5, TimeUnit.SECONDS))
+                        val third = page(128, "back")
+                        await("the list of apps again") { entry(third) != null }
+                        SystemClock.sleep(800)
+                        result.putString("after Home nothing opens by itself", "${fieldOrNull(third, "openKey")}")
+                        check(fieldOrNull(third, "openKey") == null) { "An app opened although Home was shown" }
+                        result.putInt("pages", pages.size)
+                    } finally {
+                        EmbeddedSessionRegistry.deactivate(owner)
+                        service.stop(); EmbeddedSessionRegistry.producerStopped(owner)
+                        pixels.setOnImageAvailableListener(null, null)
+                        drain.quitSafely(); drain.join(2000)
+                    }
+                }
+            } finally {
+                test.removeMonitor(monitor)
+                if (bound) context.unbindService(connection)
+                calls.shutdownNow(); gateway.deactivate(); DelegatedDesktopAccess.end(lease)
+                DexState.displayId = -1; DexState.running = false; CarLifeState.running = false
+            }
+        } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
+        finally {
+            runCatching { vdm?.close() }
+            ui?.dropShellPermissionIdentity()
+        }
+        test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    /** The display of the test app inside the car page, and its size. */
+    private fun child(context: Context, parent: Int): String {
+        var found = -1
+        await("the app on the car screen") {
+            @Suppress("DEPRECATION")
+            context.getSystemService(ActivityManager::class.java).getRunningTasks(100).any { task ->
+                val display = FrameworkTaskIdentityReader.read(task)?.displayId ?: -1
+                (display > 0 && display != parent && task.topActivity?.packageName == "com.newera.app.test" &&
+                    context.getSystemService(DisplayManager::class.java).getDisplay(display) != null).also { if (it) found = display }
+            }
+        }
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        context.getSystemService(DisplayManager::class.java).getDisplay(found).getRealMetrics(metrics)
+        return "${metrics.widthPixels} x ${metrics.heightPixels} ${metrics.densityDpi} dpi"
+    }
+
+    private fun onMain(test: Instrumentation, action: () -> Unit) {
+        var failure: Throwable? = null
+        test.runOnMainSync { failure = runCatching(action).exceptionOrNull() }
+        failure?.let { throw it }
+    }
+    private fun field(owner: Any, name: String): Any? = fieldOrNull(owner, name)
+    private fun fieldOrNull(owner: Any, name: String): Any? = AndroidDesktopActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(owner)
+    private fun await(what: String, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + 12_000
+        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for $what" }; SystemClock.sleep(50) }
+    }
+}

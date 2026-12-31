@@ -168,11 +168,44 @@ data class CarChoices(val next: CarChoice = CarChoice.AUTOMATIC, val byChannel: 
 
     companion object {
         /** A few head units send no channel; they share the empty one. */
-        private fun key(channel: String?) = channel.orEmpty().filter { it.isLetterOrDigit() }
+        internal fun key(channel: String?) = channel.orEmpty().filter { it.isLetterOrDigit() }
 
         fun parse(next: String?, byChannel: String?) = CarChoices(CarChoice.parse(next), byChannel.orEmpty().split(',')
             .filter { ':' in it }.associate { it.substringBefore(':') to CarChoice.parse(it.substringAfter(':')) }
             .filterValues { !it.automatic })
+    }
+}
+
+/** What a head unit said about its own screen: the size and the frames that it asks for. */
+data class HeadUnitScreen(val width: Int, val height: Int, val fps: Int = 0) {
+    override fun toString() = "${width}x$height@$fps"
+
+    companion object {
+        /** null for a head unit that asks for nothing in particular. */
+        fun of(width: Int, height: Int, fps: Int): HeadUnitScreen? =
+            if (width in 1..MAX && height in 1..MAX) HeadUnitScreen(width, height, fps.coerceIn(0, 120)) else null
+        internal fun parse(value: String): HeadUnitScreen? = value.split('x', '@').map { it.toIntOrNull() }
+            .takeIf { it.size == 3 && null !in it }?.let { (w, h, fps) -> of(w!!, h!!, fps!!) }
+        private const val MAX = 8192
+    }
+}
+
+/** The screens of the head units that were connected, the last one at the end. */
+data class HeadUnitScreens(private val byChannel: Map<String, HeadUnitScreen> = emptyMap()) {
+    fun of(channel: String?): HeadUnitScreen? = byChannel[CarChoices.key(channel)]
+
+    fun with(channel: String?, screen: HeadUnitScreen): HeadUnitScreens {
+        val key = CarChoices.key(channel)
+        return HeadUnitScreens(((byChannel - key).entries.toList().takeLast(KEPT - 1).associate { it.key to it.value }) + (key to screen))
+    }
+
+    val stored: String get() = byChannel.entries.joinToString(",") { "${it.key}:${it.value}" }
+
+    companion object {
+        private const val KEPT = 12
+        fun parse(value: String?) = HeadUnitScreens(value.orEmpty().split(',').filter { ':' in it }.mapNotNull { line ->
+            HeadUnitScreen.parse(line.substringAfter(':'))?.let { line.substringBefore(':') to it }
+        }.toMap())
     }
 }
 
