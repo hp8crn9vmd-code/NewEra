@@ -507,6 +507,8 @@ def rights():
         "battery": PACKAGE in shell("cmd deviceidle whitelist", check=False),
         "updates": may_install(),
         "nearby": "android.permission.BLUETOOTH_CONNECT: granted=true" in permissions,
+        "calls": all(f"android.permission.{name}: granted=true" in permissions for name in ("READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS")),
+        "microphone": "android.permission.RECORD_AUDIO: granted=true" in permissions,
     }
 
 
@@ -521,6 +523,16 @@ def question_about_the_network(screen):
     time.sleep(1)
     shell("settings put global adb_wifi_enabled 0; settings put global development_settings_enabled 0")
     return places
+
+
+def process():
+    return shell(f"pidof {PACKAGE}", check=False).strip()
+
+
+def stayed(step, before):
+    """Up to 0.0.64 Android ended NewEra in the middle of its activation, and the page was gone for some seconds."""
+    said = re.findall(r"ACTIVATION without a new start: (.*)|ACTIVATION start: .*(stays=\w+)", shell("logcat -d -s NewEra:*", check=False))
+    step("NewEra went on through its activation and never left the screen", before and process() == before, f"process {before} and {process()}, {said}")
 
 
 def activated():
@@ -545,7 +557,7 @@ def by_itself(args, screen, step, until, places, what_android_did):
     if not step("The person switches the service on", screen.tap("^(Allow|ALLOW)$", wait=10)):
         return
     # From here on nothing reads the screen but NewEra.
-    started, locks, questions, said, seen = time.time(), 0, 0, [], []
+    started, locks, questions, said, seen, before = time.time(), 0, 0, [], [], process()
     while time.time() - started < 300 and not activated():
         page = front()
         if not seen or seen[-1] != page:
@@ -576,6 +588,9 @@ def by_itself(args, screen, step, until, places, what_android_did):
         screen.show("where-it-stopped")
         what_android_did()
         return
+    stayed(step, before)
+    took = until(lambda: PACKAGE in front(), 20)
+    step("The page of NewEra is in front", took is not None, f"after {took} s, {front()}")
     step("The screen lock and the network stay with the person", locks and questions, f"{locks} and {questions}")
     step("Nobody was asked to do NewEra's part", not said, str(said))
     took = until(lambda: all(rights().values()), 60)
@@ -691,7 +706,7 @@ def activation(args, out):
 
     if args.automatic:
         by_itself(args, screen, step, until, places, what_android_did)
-        return end(17)
+        return end(19)
     # Whoever leaves Android's page without switching the service on types the code. That is the only way to it.
     screen.tap("^Allow$", wait=10, package=PACKAGE)
     until(lambda: "ettings" in front(), 15)
@@ -765,6 +780,7 @@ def activation(args, out):
     time.sleep(1)
     shell(f"input text {code or '000000'}")
     screen.show("typed")
+    before = process()
     shell("input keyevent KEYCODE_ENTER")
     # Reading the screen would take away what NewEra needs for a moment, so its own words tell when it is done.
     took = until(lambda: re.search(r"ACTIVATION (ready|failed)|phase=FAILED", shell("logcat -d -s NewEra:*", check=False)), 100)
@@ -772,14 +788,24 @@ def activation(args, out):
     if took is not None:
         took = until(lambda: PACKAGE in front(), 20)
     step("Activated, NewEra is back", took is not None and activated() == "ready", f"after {took} s, {front()}, {activated()}")
+    stayed(step, before)
     took = until(lambda: all(rights().values()), 60)
     asked = any(node[0].startswith("Allow everything") for node in screen.show("activated"))
     step("What was agreed to is allowed without another question", took is not None and not asked, f"after {took} s, {rights()}")
+    # Whoever ends the access stays on the page as well, and the phone gives nothing more to NewEra.
+    ended = screen.tap("^Settings$", wait=10) and screen.tap("^Activation$", wait=10)
+    if ended and not any(node[0] == "End access" for node in screen.nodes()):
+        scroll_to_row(screen, "End access")
+    ended = ended and screen.tap("^End access$", wait=5)
+    took = until(lambda: "STOPPED protocol=1" in shell("logcat -d -s HeadSwapDelegated:*", check=False), 20)
+    time.sleep(2)
+    screen.show("access-ended")
+    step("Ending the access leaves NewEra open", ended and took is not None and process() == before and PACKAGE in front(), f"after {took} s, process {process()}, {front()}")
     shell(f"am force-stop {PACKAGE}; am start -W -n {START}")
     time.sleep(5)
     labels = [node[0] for node in screen.show("next-start")]
     step("The next start shows the home page", "Settings" in labels and "Set up NewEra" not in labels)
-    return end(13)
+    return end(15)
 
 
 def main():

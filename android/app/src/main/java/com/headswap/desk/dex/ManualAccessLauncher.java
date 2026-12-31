@@ -25,6 +25,11 @@ import java.util.regex.Pattern;
 @Keep
 public final class ManualAccessLauncher {
     private static final int COMMAND_LIMIT = 16_384;
+    /** NEW_TASK and RESET_TASK_IF_NEEDED: what the home screen of a phone uses for an icon. */
+    private static final String LIKE_THE_ICON = "0x10200000";
+    /** A process that runs answers within a second or two. One that does not is started anew in time for the whole deadline. */
+    private static final long STAY_READY_MS = 12_000;
+    private static final long NEW_START_READY_MS = 30_000;
     private static final String STATUS = ShellBridgePolicy.COMPUTER_STATUS;
     private static final String END = "\u0000";
     private static final String OVERFLOW = "\u0000OVERFLOW";
@@ -68,16 +73,8 @@ public final class ManualAccessLauncher {
                 int uid = packageUid();
                 String appUid = read(8000, uid, ShellBridgePolicy.UID).trim();
                 check(appUid.equals(Integer.toString(uid)), "NewEra didn't confirm its identity. Update NewEra and repeat the command.");
-                boolean newActivation = activate(uid, options, phoneRequestToken);
-                if (newActivation && openApp) {
-                    closeShade();
-                    try {
-                        String opened = run(5000, "am", "start", "--user", "current", "--display", "0", "-n", ManualAccessPolicy.ACTIVITY);
-                        if (opened.contains("Error:") || opened.contains("Exception")) throw new IOException("Activity launch rejected");
-                    } catch (Exception ignored) {
-                        System.out.println("Access enabled. Open NewEra on the phone manually.");
-                    }
-                }
+                if (activate(uid, options, phoneRequestToken, openApp) && openApp && !showApp())
+                    System.out.println("Access enabled. Open NewEra on the phone manually.");
                 System.out.println("HEADSWAP_READY\nPermissions and the current desktop service are ready.\n"
                     + (Build.VERSION.SDK_INT >= 37
                         ? "To restore automatically after USB reconnects, finish setup in NewEra → Settings → Activation. The current service being ready doesn't confirm that its restoration is ready.\n"
@@ -103,7 +100,17 @@ public final class ManualAccessLauncher {
         return uid;
     }
 
-    private static boolean activate(int uid, ManualAccessPolicy.Options options, String phoneRequestToken) throws Exception {
+    /** Like a tap on the icon: what is open of NewEra comes to the front as it is, and nothing is put on top of it. */
+    static boolean showApp() {
+        closeShade();
+        try {
+            String opened = run(5000, "am", "start", "--user", "current", "--display", "0", "-a", "android.intent.action.MAIN",
+                "-c", "android.intent.category.LAUNCHER", "-f", LIKE_THE_ICON, "-n", ManualAccessPolicy.ACTIVITY);
+            return !opened.contains("Error:") && !opened.contains("Exception");
+        } catch (Exception ignored) { return false; }
+    }
+
+    private static boolean activate(int uid, ManualAccessPolicy.Options options, String phoneRequestToken, boolean openApp) throws Exception {
         JSONObject active = heartbeat(uid, null);
         if (active != null) {
             active = ensureKeyboard(uid, active);
@@ -122,6 +129,27 @@ public final class ManualAccessLauncher {
         catch (Exception error) {
             System.err.println("Couldn't start the keyboard service on the head unit: " + error.getClass().getSimpleName());
         }
+        if (options.stay) {
+            // NewEra goes on as it is. Where that does not work, Android ends it and starts it anew, as up to 0.0.64.
+            try { start(uid, options, token, STAY_READY_MS, null); return true; }
+            catch (NotReady refused) {
+                if (!ManualAccessPolicy.newStartMayHelp(refused.answer)) throw refused;
+                System.err.println("NewEra has to start anew: " + safe(refused.getMessage()));
+            }
+        }
+        // The page is gone with the old process, so it comes back with the first sign of the new one, not after all checks.
+        start(uid, options.withNewStart(), token, NEW_START_READY_MS, openApp ? ManualAccessLauncher::showApp : null);
+        return true;
+    }
+
+    /** Before READY nothing was given to NewEra, so another way can be tried. */
+    private static final class NotReady extends IOException {
+        /** What NewEra or Android said, if anything. */
+        final String answer;
+        NotReady(String message, String answer) { super(message); this.answer = answer; }
+    }
+
+    private static void start(int uid, ManualAccessPolicy.Options options, String token, long readyMs, Runnable whenReady) throws Exception {
         java.lang.Process launcher = new ProcessBuilder("/system/bin/sh", "-c", ManualAccessPolicy.launchCommand(token, options))
             .redirectErrorStream(true).start();
         ArrayBlockingQueue<String> lines = new ArrayBlockingQueue<>(128);
@@ -130,17 +158,17 @@ public final class ManualAccessLauncher {
         ManualAccessPolicy.ReadyOutput output = new ManualAccessPolicy.ReadyOutput();
         boolean launcherStopped = false;
         try {
-            long deadline = SystemClock.elapsedRealtime() + 30_000;
+            long deadline = SystemClock.elapsedRealtime() + readyMs;
             while (!output.ready) {
                 long left = deadline - SystemClock.elapsedRealtime();
-                check(left > 0, "NewEra didn't confirm access within 30 seconds. Check the selected options in the app.");
-                String line = lines.poll(left, TimeUnit.MILLISECONDS);
-                check(line != null, "NewEra didn't confirm access within 30 seconds.");
-                check(!END.equals(line), "The launch process ended without READY.");
-                check(!OVERFLOW.equals(line), "Launch process response is too large.");
+                String line = left > 0 ? lines.poll(left, TimeUnit.MILLISECONDS) : null;
+                if (line == null) throw new NotReady("NewEra didn't confirm access within " + readyMs / 1000 + " seconds. Check the selected options in the app.", null);
+                if (END.equals(line)) throw new NotReady("The launch process ended without READY.", null);
+                if (OVERFLOW.equals(line)) throw new NotReady("Launch process response is too large.", null);
                 output.feed(line);
-                check(output.failure == null, output.failure);
+                if (output.failure != null) throw new NotReady(output.failure, output.failure);
             }
+            if (whenReady != null) whenReady.run();
             check(output.pid != null, "No PID for our own launch process: termination not allowed.");
             stopOwnedLauncher(output.pid, token, options);
             launcherStopped = true;
@@ -155,7 +183,7 @@ public final class ManualAccessLauncher {
                     status = ensureKeyboard(uid, status);
                     requireCapabilities(status, options);
                     ensureIndependentDisplay(uid, status);
-                    return true;
+                    return;
                 }
                 Thread.sleep(200);
             }

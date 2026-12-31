@@ -295,7 +295,7 @@ class PhonePairingService : Service() {
                                     DesktopActivationCoordinator.Stage.CHECKING -> update("Checking saved access…", Phase.CHECKING)
                                     DesktopActivationCoordinator.Stage.PREPARING_RECOVERY -> update("Preparing restoration without Wi-Fi…", Phase.PREPARING_RECOVERY)
                                     DesktopActivationCoordinator.Stage.RECOVERING_DESKTOP -> update("Preparing desktop…", Phase.RECOVERING_DESKTOP)
-                                    DesktopActivationCoordinator.Stage.DISPATCHED -> update("Enabling access. NewEra will now restart…", Phase.DISPATCHED)
+                                    DesktopActivationCoordinator.Stage.DISPATCHED -> update(if (HiddenAccess.open) "Enabling access…" else "Enabling access. NewEra will now restart…", Phase.DISPATCHED)
                                 }
                                 if (stage != DesktopActivationCoordinator.Stage.DISPATCHED) showCode(null, optional = true)
                             }, {
@@ -305,7 +305,7 @@ class PhonePairingService : Service() {
                                     waitingCode = false
                                     dispatched = true
                                     PairingContinuationStore.clear(this)
-                                    // This process ends now, and Android would connect the reader to the next one.
+                                    // Its work is done, and where Android starts NewEra anew it would connect the reader to that one.
                                     AutomaticPairing.finished(this)
                                 }
                                 postAttempt { notifications.cancel(CODE_ID) }
@@ -326,26 +326,19 @@ class PhonePairingService : Service() {
                         update("NewEra is ready to connect.", Phase.READY)
                         return
                     }
-                    val deadline = SystemClock.elapsedRealtime() + PhoneActivationPolicy.DEADLINE_MS
-                    while (!cancelled && SystemClock.elapsedRealtime() < deadline) {
-                        val state = PhoneActivationStatus.read(this)
-                        when (state.phase) {
-                            PhoneActivationStatus.Phase.READY -> {
-                                if (DesktopActivationCoordinator.isReady(this)) {
-                                    synchronized(attemptLock) {
-                                        checkActive()
-                                        completeCommittedActivation(this, completionReceiptStarted)
-                                    }
-                                    update("NewEra is ready to connect.", Phase.READY)
-                                    return
-                                }
-                                throw DesktopPreparationException("Access granted, but the desktop isn't ready yet. Repeat activation.")
-                            }
-                            PhoneActivationStatus.Phase.FAILED -> throw DesktopPreparationException(state.message)
-                            else -> Thread.sleep(250)
+                    // Only where NewEra goes on through its activation does this worker see the end of it.
+                    val given = awaitAccess()
+                    completionReceiptStarted = given.startedElapsedMs
+                    if (DesktopActivationCoordinator.isReady(this)) {
+                        synchronized(attemptLock) {
+                            checkActive()
+                            completeCommittedActivation(this, completionReceiptStarted)
                         }
+                        update("NewEra is ready to connect.", Phase.READY)
+                        return
                     }
-                    throw DesktopPreparationException("Launch result not confirmed yet. Open NewEra.")
+                    if (resumingCommitted) throw DesktopPreparationException("Access granted, but the desktop isn't ready yet. Repeat activation.")
+                    prepareWithAccess()
                 } catch (error: Exception) {
                     checkActive()
                     // Closing the current request only interrupts its probe. The same worker then pairs.
@@ -380,6 +373,28 @@ class PhonePairingService : Service() {
                 }
             }
         }
+    }
+
+    private fun awaitAccess(): PhoneActivationStatus.Snapshot {
+        val deadline = SystemClock.elapsedRealtime() + PhoneActivationPolicy.DEADLINE_MS
+        while (!cancelled && SystemClock.elapsedRealtime() < deadline) {
+            val state = PhoneActivationStatus.read(this)
+            when (state.phase) {
+                PhoneActivationStatus.Phase.READY -> return state
+                PhoneActivationStatus.Phase.FAILED -> throw DesktopPreparationException(state.message)
+                else -> Thread.sleep(250)
+            }
+        }
+        checkActive()
+        throw DesktopPreparationException("Launch result not confirmed yet. Open NewEra.")
+    }
+
+    /** What is left once the access is there: the same as [RESUME_COMMITTED] after a new start, and no code is wanted for it. */
+    private fun prepareWithAccess() = synchronized(attemptLock) {
+        checkActive()
+        resumingCommitted = true
+        dispatched = false
+        codeGate = PhonePairingAttemptGate(checkNotNull(replyToken))
     }
 
     private fun sincePairing(): Long = if (pairedAt < 0) Long.MAX_VALUE else SystemClock.elapsedRealtime() - pairedAt
@@ -848,7 +863,7 @@ class PhonePairingService : Service() {
         internal fun cancel(context: Context, attempt: String): Boolean =
             currentInstance?.cancelAttempt(attempt) == true
 
-        /** From the moment NewEra restarts for it, an activation can only be waited for. */
+        /** From the moment Android enables the access, an activation can only be waited for. */
         internal val cancellable: Boolean get() = currentInstance?.let {
             it.replyToken != null && !it.cancelled && !it.dispatched && !it.finished && !it.destroyed } == true
 
@@ -976,7 +991,7 @@ class PhonePairingService : Service() {
                 .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(openApp(context)).setAutoCancel(true).build())
         }
-        /** Called after the intentional process restart, only when access is actually confirmed. */
+        /** Called by the page, only when access is actually confirmed. */
         fun onAccessReady(context: Context) {
             PairingContinuationStore.clear(context)
             WifiReminder.cancel(context)

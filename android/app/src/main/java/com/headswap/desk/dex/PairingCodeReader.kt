@@ -39,6 +39,19 @@ internal object AutomaticPairing {
     /** After the first activation NewEra holds the permission for Android's switch, and nobody has to look for it again. */
     fun ready(context: Context): Boolean = reads(context) && (enabled(context) || turnOn(context))
 
+    /** Agreed to, and nobody has to look for Android's switch when a code is needed. */
+    fun standsBy(context: Context): Boolean = DexPrefs(context).readerAgreed && (WirelessDebugging.permitted(context) || enabled(context))
+
+    /** The person wants it, from the list of permissions. Once NewEra may turn it on itself, Android's page is not needed for that. */
+    fun allow(activity: Activity) {
+        byHand = false
+        val prefs = DexPrefs(activity)
+        if (WirelessDebugging.permitted(activity)) {
+            prefs.readerAgreed = true
+            Toast.makeText(activity, "NewEra turns it on by itself when a code is needed", Toast.LENGTH_SHORT).show()
+        } else RestrictedSettings.request(activity, RestrictedSettings.Access.PAIRING) { _, on -> if (on) prefs.readerAgreed = true }
+    }
+
     /** The reader is at work, so nobody needs to be told what to tap. */
     fun reading(context: Context): Boolean = PairingCodeReader.current != null && !PairingCodeReader.helpless && reads(context)
 

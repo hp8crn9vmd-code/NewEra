@@ -302,6 +302,11 @@ open class DexSetupActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             if (!visible) return
+            if (endingComputerAccess && !DelegatedDesktopAccess.ownsActivation) {
+                endingComputerAccess = false
+                showState("Access ended", "Activate NewEra again before the next drive.")
+                renderAccessControls()
+            }
             reservePanel?.refresh()
             phoneIdle.refresh()
 
@@ -787,7 +792,7 @@ open class DexSetupActivity : Activity() {
             finish()
         }
         finishAccessCard = ui.card(activation)
-        finishComputerAccess = ui.action(finishAccessCard.rows, "End access", "Takes the access back and closes NewEra") {
+        finishComputerAccess = ui.action(finishAccessCard.rows, "End access", "Takes back what the activation gave NewEra") {
             finishActivationForBackendChange()
         }
         activationRepairSection = ui.section(activation).apply { visibility = View.GONE }
@@ -1321,8 +1326,8 @@ open class DexSetupActivity : Activity() {
 
     private fun showBackendHandoff(next: DesktopAccessMode) {
         Sheet.Builder(this).setTitle("Switching to ${accessLabel(next)}")
-            .setMessage("First end the current activation. NewEra will close and release the desktop service. Then open the app and choose again.")
-            .setPositiveButton("End access and close") { _, _ -> finishActivationForBackendChange() }
+            .setMessage("First end the current activation. NewEra releases the desktop service. Then choose again.")
+            .setPositiveButton("End access") { _, _ -> finishActivationForBackendChange() }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -1334,7 +1339,7 @@ open class DexSetupActivity : Activity() {
             cancelContinuation()
             val recovery = if (IndependentRecoveryAccess.hasManagedState(this))
                 " NewEra's own additional debugging will be closed if its owner is verified. If the restore isn't confirmed, a message about unfinished setup will remain on the next launch." else ""
-            showState("Ending NewEra access…", "The app will close after the desktop is released.$recovery", busy = true)
+            showState("Ending NewEra access…", "The desktop is being released.$recovery", busy = true)
             renderAccessControls()
         }
     }
@@ -1875,7 +1880,7 @@ open class DexSetupActivity : Activity() {
         when (status.phase) {
             PhoneActivationStatus.Phase.PENDING -> {
                 phoneLaunchCommitted = true
-                showState("Enabling NewEra access…", "Wait for the restart and the activation result.", busy = true)
+                showState("Enabling NewEra access…", "Android is giving NewEra its access. This takes a few seconds.", busy = true)
                 return true
             }
             PhoneActivationStatus.Phase.FAILED -> if (force || phoneStatusSeen != key || phoneLaunchCommitted) {
@@ -2400,7 +2405,7 @@ open class DexSetupActivity : Activity() {
         if (!BridgeService.alive && !wizardStep && !DriveReserve.allowed(this)) { showIdle(); return }
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, prefs.accessMode)) {
             if (explicit) showBackendHandoff(prefs.accessMode)
-            else showState("End the previous activation", "Tap “End access” under Settings → Activation. Then open NewEra again to connect with ${accessLabel(prefs.accessMode)}.")
+            else showState("End the previous activation", "Tap “End access” under Settings → Activation. Then connect with ${accessLabel(prefs.accessMode)}.")
             return
         }
         Actions.observeUsbConnection(this)

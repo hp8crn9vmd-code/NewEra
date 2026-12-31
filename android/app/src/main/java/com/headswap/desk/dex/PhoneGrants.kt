@@ -28,6 +28,8 @@ internal object PhoneGrantPolicy {
         OVERLAY("Display over other apps", "Darkens the phone over any app while the car shows NewEra"),
         BATTERY("Unrestricted battery", "Keeps the connection alive in the background"),
         NEARBY("Bluetooth and nearby devices", "Connects to a wireless head unit"),
+        CALLS("Phone calls", "Shows a call on the car screen, answers and ends it, and calls the number you choose there"),
+        NOTIFICATIONS("Notifications", "Shows how far an activation is, and the connection to the car"),
         MICROPHONE("Microphone", "Voice search on the car screen. NewEra listens only after you tap the microphone"),
         LOCAL_NETWORK("Local network", "Finds the phone and the head unit on the local network"),
         INSTALL("Install updates", "Installs verified updates of NewEra"),
@@ -36,6 +38,8 @@ internal object PhoneGrantPolicy {
 
     private const val PREFIX = "android.permission."
     val nearby = listOf("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "NEARBY_WIFI_DEVICES").map(PREFIX::plus)
+    val calls = listOf("READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS").map(PREFIX::plus)
+    const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
     const val MICROPHONE = "android.permission.RECORD_AUDIO"
     const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
@@ -56,6 +60,8 @@ internal object PhoneGrantPolicy {
             Grant.OVERLAY -> listOf(restricted, operation("SYSTEM_ALERT_WINDOW"))
             Grant.BATTERY -> listOf("cmd deviceidle whitelist +$app")
             Grant.NEARBY -> nearby.map(::permission)
+            Grant.CALLS -> calls.map(::permission)
+            Grant.NOTIFICATIONS -> listOf(permission(NOTIFICATIONS))
             Grant.MICROPHONE -> listOf(permission(MICROPHONE))
             Grant.LOCAL_NETWORK -> listOf(permission(LOCAL_NETWORK))
             Grant.INSTALL -> listOf(operation("REQUEST_INSTALL_PACKAGES"))
@@ -92,6 +98,8 @@ internal object PhoneGrants {
             PhoneGrantPolicy.Grant.OVERLAY -> Settings.canDrawOverlays(context)
             PhoneGrantPolicy.Grant.BATTERY -> DesktopOnboardingActivity.batteryExempt(context)
             PhoneGrantPolicy.Grant.NEARBY -> PhoneGrantPolicy.nearby.all(::has)
+            PhoneGrantPolicy.Grant.CALLS -> PhoneGrantPolicy.calls.all(::has)
+            PhoneGrantPolicy.Grant.NOTIFICATIONS -> has(PhoneGrantPolicy.NOTIFICATIONS)
             PhoneGrantPolicy.Grant.MICROPHONE -> has(PhoneGrantPolicy.MICROPHONE)
             PhoneGrantPolicy.Grant.LOCAL_NETWORK -> has(Manifest.permission.ACCESS_LOCAL_NETWORK)
             PhoneGrantPolicy.Grant.INSTALL -> context.packageManager.canRequestPackageInstalls()

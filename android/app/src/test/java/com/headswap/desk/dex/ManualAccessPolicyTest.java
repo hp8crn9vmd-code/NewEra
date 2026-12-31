@@ -69,6 +69,27 @@ public final class ManualAccessPolicyTest {
         assertEquals(1, args.stream().filter("--no-hidden-api-checks"::equals).count());
     }
 
+    /** Android ends an app before it starts it for an activation. Only where that is not needed does NewEra stay on the screen. */
+    @Test public void aRunningNewEraIsLeftAlone() {
+        List<String> stays = ManualAccessPolicy.arguments(TOKEN, options("--audio", "--stay"));
+        assertTrue(stays.contains("--no-restart"));
+        assertFalse(stays.contains("--no-hidden-api-checks"));
+        assertEquals("true", stays.get(stays.indexOf(ManualAccessPolicy.STAY_ARGUMENT) + 1));
+        assertEquals(ManualAccessPolicy.COMPONENT, stays.get(stays.size() - 1));
+        assertFalse(ManualAccessPolicy.arguments(TOKEN, options("--audio")).contains("--no-restart"));
+        assertEquals("the way back is the way it always was", ManualAccessPolicy.arguments(TOKEN, options("--audio")),
+            ManualAccessPolicy.arguments(TOKEN, options("--audio", "--stay").withNewStart()));
+        assertTrue(options("--stay").withHudApi().stay);
+        rejected(() -> options("--stay", "--stay")); rejected(() -> options("--help", "--stay"));
+    }
+
+    @Test public void aNewStartIsTriedOnlyWhereItCanHelp() {
+        assertTrue("Android said nothing", ManualAccessPolicy.newStartMayHelp(null));
+        assertTrue(ManualAccessPolicy.newStartMayHelp("Android holds back what the car screen needs"));
+        assertFalse("another app has the access", ManualAccessPolicy.newStartMayHelp(ManualAccessPolicy.conciseFailure(
+            new SecurityException("Permission delegation can delegate permissions only to one instrumentation at a time"))));
+    }
+
     @Test public void launchUsesExecAndRejectsShellInjectedTokens() {
         String command = ManualAccessPolicy.launchCommand(TOKEN, options());
         assertTrue(command.startsWith("echo HEADSWAP_ACCESS_LAUNCHER_PID=$$; exec am instrument -w -r"));

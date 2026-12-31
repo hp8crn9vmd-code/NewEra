@@ -18,6 +18,8 @@ public final class ManualAccessPolicy {
     public static final String ACTIVITY = PACKAGE + "/" + DEX_CLASS_PACKAGE + ".DexSetupActivity";
     public static final String AM_CLASS = "com.android.commands.am.Am";
     static final String HUD_ARGUMENT = "headswap_hud_api";
+    static final String STAY_ARGUMENT = "headswap_stay";
+    private static final String GIVEN_AWAY = "Android has already given this access to another app";
     public static final long MAX_HEARTBEAT_AGE_MS = 15_000;
     private static final Pattern TOKEN = Pattern.compile("[0-9a-f]{32}");
     private static final Pattern UID = Pattern.compile("^Uid:\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s*$", Pattern.MULTILINE);
@@ -26,28 +28,34 @@ public final class ManualAccessPolicy {
 
     public static final class Options {
         public final boolean audio, screen, help;
+        /** NewEra opened the framework API by itself ({@code HiddenAccess}), so its process can go on. */
+        public final boolean stay;
         private final boolean hudApi;
         public Options(boolean audio, boolean screen, boolean help) {
-            this(audio, screen, help, false);
+            this(audio, screen, help, false, false);
         }
-        private Options(boolean audio, boolean screen, boolean help, boolean hudApi) {
-            this.audio = audio; this.screen = screen; this.help = help; this.hudApi = hudApi;
+        private Options(boolean audio, boolean screen, boolean help, boolean stay, boolean hudApi) {
+            this.audio = audio; this.screen = screen; this.help = help; this.stay = stay; this.hudApi = hudApi;
         }
         Options withHudApi() {
-            return new Options(audio, screen, help, true);
+            return new Options(audio, screen, help, stay, true);
+        }
+        Options withNewStart() {
+            return new Options(audio, screen, help, false, hudApi);
         }
         public static Options parse(String[] args) {
-            boolean audio = false, screen = false, help = false;
+            boolean audio = false, screen = false, help = false, stay = false;
             for (String arg : args) {
                 switch (arg) {
                     case "--audio": if (audio) throw new IllegalArgumentException("Duplicate --audio"); audio = true; break;
                     case "--screen": if (screen) throw new IllegalArgumentException("Duplicate --screen"); screen = true; break;
+                    case "--stay": if (stay) throw new IllegalArgumentException("Duplicate --stay"); stay = true; break;
                     case "--help": if (help) throw new IllegalArgumentException("Duplicate --help"); help = true; break;
                     default: throw new IllegalArgumentException("Unknown option: " + arg);
                 }
             }
-            if (help && (audio || screen)) throw new IllegalArgumentException("--help must be used alone");
-            return new Options(audio, screen, help);
+            if (help && (audio || screen || stay)) throw new IllegalArgumentException("--help must be used alone");
+            return new Options(audio, screen, help, stay, false);
         }
     }
 
@@ -56,7 +64,9 @@ public final class ManualAccessPolicy {
         List<String> args = new ArrayList<>(Arrays.asList("instrument", "-w", "-r", "-e", "headswap_activation_token", token));
         // The base desktop configures IME routing on each new HU display. Framework
         // API access is scoped to this activated process; optional grants remain separate.
-        args.add("--no-hidden-api-checks");
+        // Android opens it for a process that it starts, so without --no-restart it first ends the one that runs.
+        if (options.stay) args.addAll(Arrays.asList("--no-restart", "-e", STAY_ARGUMENT, "true"));
+        else args.add("--no-hidden-api-checks");
         if (!options.audio && !options.screen)
             args.addAll(Arrays.asList("-e", HUD_ARGUMENT, Boolean.toString(options.hudApi)));
         if (options.audio) args.addAll(Arrays.asList("-e", "headswap_audio", "true"));
@@ -145,7 +155,7 @@ public final class ManualAccessPolicy {
         for (int depth = 0; current != null && depth < 4 && seen.add(current); depth++) {
             String message = current.getMessage();
             if (message != null && message.contains("delegate permissions only to one instrumentation"))
-                return "Android has already given this access to another app, for example HeadSwap or an older NewEra. "
+                return GIVEN_AWAY + ", for example HeadSwap or an older NewEra. "
                     + "End access in that app, then activate NewEra again.";
             String part = current.getClass().getSimpleName() + (message == null || message.trim().isEmpty() ? "" : ": " + message);
             if (text.length() > 0) text.append("; reason: ");
@@ -154,6 +164,9 @@ public final class ManualAccessPolicy {
         }
         return conciseText(text.length() == 0 ? "NewEra activation error" : text.toString());
     }
+
+    /** The way without a new start failed. A new start helps against everything that is wrong with NewEra's process alone. */
+    static boolean newStartMayHelp(String failure) { return failure == null || !failure.startsWith(GIVEN_AWAY); }
 
     private static String conciseText(String text) {
         String clean = text.replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
