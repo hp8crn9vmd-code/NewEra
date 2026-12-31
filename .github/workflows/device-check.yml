@@ -119,6 +119,10 @@ jobs:
             api: '["33", "35", "37.0"]'
             target: google_apis_playstore
             command: activation --apk apks/release.apk
+          - name: activation-automatic
+            api: '["33", "35", "37.0"]'
+            target: google_apis_playstore
+            command: activation --automatic --apk apks/release.apk
           - name: offer
             api: '["33", "35"]'
             command: offer --apk apks/old.apk

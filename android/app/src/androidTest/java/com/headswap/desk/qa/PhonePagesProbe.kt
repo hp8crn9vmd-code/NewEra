@@ -7,7 +7,6 @@ import android.app.UiAutomation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -58,40 +57,27 @@ internal object PhonePagesProbe {
                 }
             }
             page = open(test)
-            val root = checkNotNull(page).window.decorView
-            onUi(test) {
-                val connection = root.nodes().filterIsInstance<TextView>().first { it.isShown && it.text == "Car connection" }
-                check(connection.getGlobalVisibleRect(Rect())) { "Car connection is below the fold" }
-                val reserve = root.nodes().firstOrNull { it.isShown && it.contentDescription == "Drive Reserve" }
-                if (reserve != null) {
-                    val top = IntArray(2)
-                    val bottom = IntArray(2)
-                    connection.getLocationOnScreen(top)
-                    reserve.getLocationOnScreen(bottom)
-                    check(top[1] < bottom[1]) { "Drive Reserve is above the car connection" }
-                }
-            }
+            var root = checkNotNull(page).window.decorView
             capture(test, ui, "home")
             onUi(test) { root.row("Help").performClick() }
-            check("Common questions" in read(test) { root.words() }) { "Home Help did not open troubleshooting" }
+            check("Common questions" in read(test) { root.words() }) { "Help on the home page did not open the answers" }
             onUi(test) { root.row("Back").performClick() }
-            check("Car connection" in read(test) { root.words() }) { "Back from Home Help must return home" }
+            check(read(test) { root.row("Help").isShown }) { "Back from Help must return home" }
             onUi(test) { root.row("Settings").performClick() }
+            capture(test, ui, "settings")
             val search = read(test) { root.nodes().filterIsInstance<EditText>().single { it.isShown } }
             onUi(test) { search.setText("  WI-FI   cable ") }
-            check("Connection" in read(test) { root.words() } && "Sound" !in read(test) { root.words() }) {
-                "Settings search did not filter by multiple words"
-            }
+            check(read(test) { root.words() }.let { "Connection" in it && "Sound" !in it }) { "The search did not look for both words" }
             capture(test, ui, "settings-search")
             onUi(test) { root.row("Connection").performClick() }
-            check("Connect with" in read(test) { root.words() }) { "Search result did not open Connection" }
+            check("Connect with" in read(test) { root.words() }) { "The result did not open Connection" }
             onUi(test) { root.row("Back").performClick() }
             check(read(test) { search.isShown && search.text.toString() == "  WI-FI   cable " }) { "Back lost the search" }
             onUi(test) { search.setText("xyz123") }
-            check(read(test) { root.words().any { it.startsWith("No matching settings") } }) { "No empty state" }
-            onUi(test) { root.row("Clear search").performClick() }
-            check("Sound" in read(test) { root.words() }) { "Clear search did not restore the settings list" }
-            result.putString("settingsSearch", "matched Wi-Fi and cable, opened Connection, retained the query on Back, and cleared it")
+            check(read(test) { root.words().any { it.startsWith("No matching settings") } }) { "Nothing found, and nothing said" }
+            onUi(test) { root.row("Back").performClick() }
+            check(read(test) { search.isShown && search.text.isEmpty() } && "Sound" in read(test) { root.words() }) { "The first Back must leave the search only" }
+            result.putString("settingsSearch", "found, opened, kept on Back, nothing found, left")
             val seen = mutableListOf<String>()
             for (name in listOf("Permissions", "Activation", "Your car", "Picture", "Sound", "Phone screen", "Instrument cluster", "Updates", "Help")) {
                 onUi(test) { root.row(name).performClick() }
@@ -164,12 +150,8 @@ internal object PhonePagesProbe {
         val folder = checkNotNull(test.targetContext.getExternalFilesDir(null))
         val screenshot = checkNotNull(ui.takeScreenshot()) { "Could not capture $name" }
         try {
-            File(folder, "phone-$name.png").outputStream().use {
-                check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
-            }
-        } finally {
-            screenshot.recycle()
-        }
+            File(folder, "phone-$name.png").outputStream().use { check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { screenshot.recycle() }
     }
 
     /** What Android itself would call a permission now. */
@@ -225,14 +207,15 @@ internal object PhonePagesProbe {
     private fun open(test: Instrumentation): Activity {
         val page = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(test.targetContext, DexSetupActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        await("the page", 10_000) { read(test) { page.window.decorView.hasWindowFocus() } }
+        await("the page", 10_000, { "in front is " + shell(test.uiAutomation, "dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }
+            .joinToString(" ") { it.trim() } + ", the page is ${if (page.isDestroyed) "gone" else "there"}" }) { read(test) { page.window.decorView.hasWindowFocus() } }
         return page
     }
 
-    private fun await(what: String, forMs: Long, condition: () -> Boolean) {
+    private fun await(what: String, forMs: Long, instead: () -> String = { "the activation says: ${PhonePairingService.snapshot.message}" }, condition: () -> Boolean) {
         val until = SystemClock.elapsedRealtime() + forMs
         while (!condition()) {
-            check(SystemClock.elapsedRealtime() < until) { "Waited in vain for $what; the activation says: ${PhonePairingService.snapshot.message}" }
+            check(SystemClock.elapsedRealtime() < until) { "Waited in vain for $what; ${instead()}" }
             SystemClock.sleep(50)
         }
     }

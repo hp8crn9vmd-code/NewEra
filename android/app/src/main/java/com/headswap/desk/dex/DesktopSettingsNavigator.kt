@@ -1,5 +1,6 @@
 package com.headswap.desk.dex
 
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputFilter
@@ -10,6 +11,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -24,14 +26,14 @@ internal class DesktopSettingsNavigator(
     container: LinearLayout,
     private val exit: () -> Unit,
 ) {
-    private data class Page(val title: String, val body: LinearLayout, val row: DesktopSetupViews.Row, val terms: String)
+    private data class Page(val title: String, val body: LinearLayout, val row: DesktopSetupViews.Row, val terms: List<String>)
     private class Section(val card: DesktopSetupViews.Card, val pages: MutableList<Page> = mutableListOf())
     private val pages = linkedMapOf<String, Page>()
     private val sections = mutableListOf<Section>()
     private val positions = mutableMapOf<String, Int>()
     private val history = mutableListOf<String?>()
     private val heading: TextView
-    private val searchBar: LinearLayout
+    private val searchBar: FrameLayout
     private val search: EditText
     private val empty: TextView
     private val index: LinearLayout
@@ -45,9 +47,8 @@ internal class DesktopSettingsNavigator(
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         header.isFocusableInTouchMode = true
-        searchBar = LinearLayout(header.context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            header.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) })
+        searchBar = FrameLayout(header.context).apply {
+            header.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4); bottomMargin = ui.dp(4) })
         }
         search = ui.field("Find a setting").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -55,6 +56,11 @@ internal class DesktopSettingsNavigator(
             filters = arrayOf(InputFilter.LengthFilter(80))
             minHeight = ui.dp(48)
             textSize = 16f
+            // The glass before the words, and room for the button that clears them.
+            setCompoundDrawablesRelativeWithIntrinsicBounds(context.getDrawable(R.drawable.ic_search)?.mutate()
+                ?.apply { setTint(currentHintTextColor) }, null, null, null)
+            compoundDrawablePadding = ui.dp(12)
+            setPaddingRelative(ui.dp(14), ui.dp(8), ui.dp(48), ui.dp(8))
             setOnEditorActionListener { _, action, _ ->
                 if (action != EditorInfo.IME_ACTION_SEARCH) false else {
                     dismissKeyboard()
@@ -62,9 +68,15 @@ internal class DesktopSettingsNavigator(
                 }
             }
         }
-        searchBar.addView(search, LinearLayout.LayoutParams(0, -2, 1f))
-        val clear = ui.iconButton(searchBar, R.drawable.ic_close, "Clear search") { search.text.clear() }
-            .apply { visibility = View.GONE }
+        searchBar.addView(search, FrameLayout.LayoutParams(-1, -2))
+        val end = ui.column()
+        searchBar.addView(end, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
+        val clear = ui.iconButton(end, R.drawable.ic_close, "Clear search") { search.text.clear() }
+            .apply {
+                visibility = View.GONE
+                imageTintList = ColorStateList.valueOf(search.currentHintTextColor) // As quiet as the glass.
+                ui.dp(14).let { setPadding(it, it, it, it) }
+            }
         index = ui.group(container)
         empty = ui.text(index, "No matching settings. Try a word like Wi-Fi or sound.").apply {
             setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0)
@@ -96,7 +108,7 @@ internal class DesktopSettingsNavigator(
         val section = sections.last()
         val row = ui.navigation(section.card.rows, title, summary, icon) { open(id) }
         val body = ui.group(content).apply { visibility = View.GONE }
-        val page = Page(title, body, row, normalized("$title $keywords"))
+        val page = Page(title, body, row, SettingsSearch.terms("$title $keywords"))
         pages[id] = page
         section.pages += page
         return body
@@ -111,15 +123,13 @@ internal class DesktopSettingsNavigator(
         open(null)
     }
 
-    private fun normalized(text: String) = text.lowercase(Locale.ROOT).replace("-", "")
-
     private fun filter() {
-        val words = normalized(search.text.toString()).trim().split(WHITESPACE).filter(String::isNotEmpty)
+        val query = search.text.toString()
         var any = false
         for (section in sections) {
             var shown = false
             for (page in section.pages) {
-                val matches = words.all { it in page.terms }
+                val matches = SettingsSearch.matches(page.terms, query)
                 page.row.visible(matches)
                 shown = shown || matches
             }
@@ -152,7 +162,9 @@ internal class DesktopSettingsNavigator(
     }
     fun back() {
         dismissKeyboard()
-        if (current == null || current == entry && history.isEmpty()) exit() else {
+        // The first Back leaves the search, the next one the settings.
+        if (current == null && search.text.isNotEmpty()) search.text.clear()
+        else if (current == null || current == entry && history.isEmpty()) exit() else {
             positions[current.orEmpty()] = scroll.scrollY
             current = history.removeLastOrNull()
             render()
@@ -186,8 +198,18 @@ internal class DesktopSettingsNavigator(
         state?.getBundle("settings_scroll")?.let { saved -> saved.keySet().forEach { positions[it] = saved.getInt(it) } }
         render()
     }
+}
 
-    private companion object {
-        val WHITESPACE = Regex("""\s+""")
+/** Finds a page by the beginnings of words, as they are typed: "wi" is enough for Wi-Fi, and "ad" does not find "head unit". */
+internal object SettingsSearch {
+    private val between = Regex("""[^\p{L}\p{N}]+""")
+
+    fun terms(text: String): List<String> = text.lowercase(Locale.ROOT).replace("-", "").split(between).filter(String::isNotEmpty)
+
+    fun matches(terms: List<String>, query: String): Boolean {
+        val words = terms(query)
+        fun known(word: String) = terms.any { it.startsWith(word) }
+        // "wi fi" and "blue tooth" are one word here.
+        return words.all(::known) || words.size > 1 && known(words.joinToString(""))
     }
 }

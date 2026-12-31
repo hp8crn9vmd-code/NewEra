@@ -1,0 +1,31 @@
+package com.headswap.desk.dex
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SettingsSearchTest {
+    private val connection = SettingsSearch.terms("Connection usb cable wifi wireless bluetooth pairing")
+    private fun finds(query: String, terms: List<String> = connection) = SettingsSearch.matches(terms, query)
+
+    @Test fun aPageIsFoundWhileTheWordIsStillTyped() {
+        for (query in listOf("", "  ", "c", "conn", "Connection", "USB", "  WI-FI   cable ", "wi-", "pair")) assertTrue(query, finds(query))
+        for (query in listOf("sound", "usb sound", "able", "xyz123")) assertFalse(query, finds(query))
+    }
+
+    @Test fun oneWordMayBeWrittenAsTwo() {
+        assertTrue(finds("wi fi"))
+        assertTrue(finds("blue tooth"))
+        assertFalse(finds("wi sound"))
+    }
+
+    @Test fun theMiddleOfAWordIsNoResult() {
+        assertFalse(finds("ad", SettingsSearch.terms("Your car head unit download")))
+        assertTrue(finds("down", SettingsSearch.terms("Your car head unit download")))
+    }
+
+    @Test fun signsBetweenWordsDoNotCount() {
+        assertEquals(listOf("wifi", "usb", "dex"), SettingsSearch.terms("Wi-Fi, USB / DeX"))
+    }
+}

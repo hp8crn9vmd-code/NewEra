@@ -214,6 +214,23 @@ class DexPrefs(context: Context) {
         get() = prefs.getBoolean("grants_notice_hidden", false)
         set(value) { prefs.edit().putBoolean("grants_notice_hidden", value).apply() }
 
+    /** Who reads the pairing code from Android's page. Asked once, before the first activation. */
+    internal var pairingChoice: AutomaticPairing.Choice
+        get() = AutomaticPairing.Choice.entries.firstOrNull { it.name == prefs.getString("pairing_choice", null) } ?: AutomaticPairing.Choice.ASK
+        set(value) { prefs.edit().putString("pairing_choice", value.name).apply() }
+    /** Permissions the person agreed to together with the automatic pairing. They are given once NewEra is active. */
+    var agreedGrants: Set<String>
+        get() = prefs.getStringSet("agreed_grants", null).orEmpty().toSet()
+        set(value) { prefs.edit().putStringSet("agreed_grants", value).apply() }
+    /** Android refused the saved pairing while nobody was there. NewEra gets a new code when it is opened. */
+    var newCodeNeeded: Boolean
+        get() = prefs.getBoolean("new_code_needed", false)
+        set(value) { prefs.edit().putBoolean("new_code_needed", value).apply() }
+    /** Like [autoReactivationKey], for the request to connect to Wi-Fi. */
+    var wifiAskedKey: String?
+        get() = prefs.getString("wifi_asked_key", null)
+        set(value) { prefs.edit().putString("wifi_asked_key", value).apply() }
+
     companion object { const val ANDROID_DEFAULT = "default" }
 
     /** Boot count + version code of the last automatic reactivation, so it runs at most once per boot/update. */

@@ -69,6 +69,9 @@ class WirelessDebuggingPolicyTest {
         assertFalse(ActivationStepsPolicy.oneTap(off.copy(switchesItself = true, wifi = false)))
         assertFalse(ActivationStepsPolicy.oneTap(off.copy(switchesItself = true, paired = false)))
         assertEquals("NewEra turns it on", ActivationStepsPolicy.detail(Step.WIRELESS_DEBUGGING, State.DONE, off.copy(switchesItself = true)))
+        assertEquals("NewEra turns it on", ActivationStepsPolicy.detail(Step.WIRELESS_DEBUGGING, State.NOW, off.copy(readsCode = true)))
+        assertEquals("NewEra reads it from Android and enters it", ActivationStepsPolicy.detail(Step.CODE, State.LATER, off.copy(readsCode = true)))
+        assertEquals("Entered. It is not needed again", ActivationStepsPolicy.detail(Step.CODE, State.DONE, off.copy(paired = true, readsCode = true)))
     }
 
     @Test fun onlyAndroidsOwnPagesStopAnActivationBeforeItBegins() {

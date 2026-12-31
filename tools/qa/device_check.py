@@ -3,7 +3,8 @@
 update   installs a published release and updates it to another one from inside the app
 measure  size, cold start, memory and processor time of an APK
 probes   runs the probes of the test APK against an APK, and pairs with the wireless debugging of this Android
-activation  goes the whole way of a first activation on a phone where nothing is switched on yet
+activation  goes the whole way of a first activation on a phone where nothing is switched on yet. With --automatic NewEra
+            reads the code itself, and then has to come back after an update and after a restart, once there is Wi-Fi
 """
 import argparse
 import json
@@ -169,6 +170,8 @@ def prepare():
     """A phone on which the first setup is done."""
     adb("root", check=False)
     adb("wait-for-device")
+    # A slow emulator reports that its own launcher hangs, and that message covers the screen.
+    shell("settings put global hide_error_dialogs 1", check=False)
     shell(f"am start -W -n {START}")
     time.sleep(4)
     shell(f"am force-stop {PACKAGE}")
@@ -176,8 +179,17 @@ def prepare():
     shell(f"mkdir -p {PREFS.rsplit('/', 1)[0]}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>"
           f"<map><boolean name=\"initial_setup_auto_pending\" value=\"false\" /><boolean name=\"initial_setup_completed\" value=\"true\" />"
           f"</map>' > {PREFS}; chown {owner}:{owner} {PREFS}; chmod 660 {PREFS}")
-    # A slow emulator reports that its own launcher hangs, and that message covers the screen.
-    shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+    shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+    close_message_of_another_app()
+
+
+def close_message_of_another_app():
+    """The message may be older than the setting that hides it. It goes with its app. One about NewEra stays and counts."""
+    for app in re.findall(r"Application Not Responding: ([\w.]+)", focused()):
+        if app != PACKAGE:
+            print(f"    {app} of the emulator hangs, its message is closed")
+            shell(f"am force-stop {app}", check=False)
+            time.sleep(2)
 
 
 def stack():
@@ -437,10 +449,11 @@ def probes(args, out):
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
+        close_message_of_another_app()
         passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages") else 100)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
-            for page in ("home", "settings-search"):
+            for page in ("home", "settings", "settings-search"):
                 name_png = f"phone-{page}.png"
                 adb("pull", f"/sdcard/Android/data/{PACKAGE}/files/{name_png}", out / name_png, check=False)
         log = shell("logcat -d -t 3000", check=False)
@@ -469,6 +482,11 @@ def front():
     return match.group(1) if match else ""
 
 
+def focused():
+    """The window that gets the next touch."""
+    return " ".join(re.findall(r"mCurrentFocus=(.*)", shell("dumpsys window", check=False)))
+
+
 def notice(number=72):
     """Title and text of a notification of NewEra, and whether the code can be typed into it."""
     text = shell("dumpsys notification --noredact", check=False)
@@ -477,6 +495,122 @@ def notice(number=72):
             said = {key: match.group(1) if (match := re.search(rf"android\.{key}=\w+ \((.*?)\)\n", record, re.S)) else "" for key in ("title", "text")}
             return said["title"], said["text"], "Type the code" in record
     return "", "", False
+
+
+def rights():
+    """What "Allow all" stands for, as Android itself reports it."""
+    permissions = shell(f"dumpsys package {PACKAGE}", check=False)
+    return {
+        "stay activated": "android.permission.WRITE_SECURE_SETTINGS: granted=true" in permissions,
+        "notifications": PACKAGE in shell("settings get secure enabled_notification_listeners", check=False),
+        "over other apps": "allow" in shell(f"cmd appops get {PACKAGE} SYSTEM_ALERT_WINDOW", check=False),
+        "battery": PACKAGE in shell("cmd deviceidle whitelist", check=False),
+        "updates": may_install(),
+        "nearby": "android.permission.BLUETOOTH_CONNECT: granted=true" in permissions,
+    }
+
+
+def question_about_the_network(screen):
+    """Where Android's question about this network has its answers. While the reader works, nobody may look at the screen
+    with uiautomator: Android switches every accessibility service off for that moment."""
+    shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
+    time.sleep(4)
+    nodes = screen.show("the-question-beforehand")
+    places = [next((node[1:3] for node in nodes if re.search(words, node[0])), None) for words in ("^Always allow on this network$", "^(Allow|ALLOW)$")]
+    shell("input keyevent KEYCODE_BACK")
+    time.sleep(1)
+    shell("settings put global adb_wifi_enabled 0; settings put global development_settings_enabled 0")
+    return places
+
+
+def activated():
+    """The last word of NewEra about an activation."""
+    said = re.findall(r"ACTIVATION (ready|failed)|phase=(FAILED)", shell("logcat -d -s NewEra:*", check=False))
+    return "".join(said[-1]) if said else ""
+
+
+def by_itself(args, screen, step, until, places):
+    """From the one answer on, the person enters the screen lock and allows the network. Everything else is NewEra's."""
+    step("Allow leads to Accessibility", screen.tap("^Allow$", wait=10, package=PACKAGE) and until(lambda: "ettings" in front(), 15) is not None, front())
+    time.sleep(2)
+    screen.show("accessibility")
+    if not any(node[0] == "NewEra automatic pairing" for node in screen.nodes()):
+        scroll_to_row(screen, "NewEra automatic pairing")
+    screen.tap("^NewEra automatic pairing$", wait=10)
+    time.sleep(2)
+    screen.show("the-service")
+    screen.tap("^Use NewEra automatic pairing$", wait=10)
+    time.sleep(2)
+    screen.show("what-android-says-about-it")
+    if not step("The person switches the service on", screen.tap("^(Allow|ALLOW)$", wait=10)):
+        return
+    # From here on nothing reads the screen but NewEra.
+    started, locks, questions, said, seen = time.time(), 0, 0, [], []
+    while time.time() - started < 300 and not activated():
+        page = front()
+        if not seen or seen[-1] != page:
+            seen.append(page)
+            print(f"    {time.time() - started:.0f} s: {page}", flush=True)
+            screen.count += 1
+            screen.shoot("by-itself")
+        if re.search("ConfirmLock|ConfirmDeviceCredential", page):
+            locks += 1
+            shell("input text 1234; input keyevent KEYCODE_ENTER")
+            time.sleep(2)
+        # A person answers what they see: the window is there a moment after its activity.
+        elif "WifiDebugging" in page and all(places) and until(lambda: "WifiDebugging" in focused(), 10) is not None:
+            questions += 1
+            time.sleep(1)
+            for x, y in places:
+                shell(f"input tap {x} {y}")
+                time.sleep(0.7)
+        title = notice()[0]
+        if title and title not in said:
+            said.append(title)
+        time.sleep(0.5)
+    took, end = time.time() - started, activated()
+    screen.count += 1
+    screen.shoot("after-the-activation")
+    print(f"    from the service to an activated NewEra: {took:.0f} s, the screen lock {locks} times, the network {questions} times")
+    if not step("NewEra read the code, entered it and is active", end == "ready", end or "no end"):
+        screen.show("where-it-stopped")
+        return
+    step("The screen lock and the network stay with the person", locks and questions, f"{locks} and {questions}")
+    step("Nobody was asked to do NewEra's part", not said, str(said))
+    took = until(lambda: all(rights().values()), 60)
+    step("What was agreed to is allowed without another question", took is not None, f"after {took} s, {rights()}")
+    services = shell("settings get secure enabled_accessibility_services", check=False)
+    step("The reader is off again", PACKAGE not in services, services)
+    screen.show("activated")
+
+    def comes_back(what, begin):
+        """[begin] ends the activation. Only Wi-Fi is missing then, and only Wi-Fi is asked for."""
+        shell("svc wifi disable; input keyevent KEYCODE_HOME")
+        time.sleep(3)
+        shell("logcat -c")
+        begin()
+        took = until(lambda: notice(76)[0] == "Connect to Wi-Fi", 240)
+        step(f"After {what} NewEra asks for Wi-Fi", took is not None, f"after {took} s, {notice(76)}")
+        shell("svc wifi enable")
+        took = until(lambda: activated() == "ready", 150)
+        done = step(f"After {what} it activates itself with Wi-Fi", took is not None, f"after {took} s, {activated()}")
+        step(f"After {what} the request is gone", until(lambda: not notice(76)[0], 15) is not None, str(notice(76)))
+        if not done:
+            print("\n".join("    " + line[:240] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-40:]))
+
+    comes_back("an update", lambda: adb("install", "-r", args.apk[0], timeout=240))
+
+    def restart():
+        adb("reboot")
+        time.sleep(15)
+        adb("wait-for-device", timeout=300)
+        until(lambda: shell("getprop sys.boot_completed", check=False) == "1", 240)
+        time.sleep(8)
+        shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
+        time.sleep(3)
+        shell("input text 1234; input keyevent KEYCODE_ENTER", check=False)
+
+    comes_back("a restart", restart)
 
 
 def activation(args, out):
@@ -527,6 +661,7 @@ def activation(args, out):
     shell("settings put global hide_error_dialogs 1; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
     shell("settings put global adb_wifi_enabled 0; settings put global development_settings_enabled 0; locksettings set-pin 1234", check=False)
     wait_for_network()
+    places = question_about_the_network(screen) if args.automatic else None
     shell(f"logcat -c; am start -W -n {START}")
     time.sleep(3)
     screen.show("first-start")
@@ -540,10 +675,25 @@ def activation(args, out):
     if not step("Basic activation needs no offline restoration consent",
                 not any(node[0] == "Automatic restoration" for node in screen.nodes())):
         return 1
-    screen.show("developer-options-are-off")
+    offered = any(node[0] == "Activate automatically?" for node in screen.show("who-reads-the-code"))
+    step("NewEra offers to read the code itself", offered)
     granted = "android.permission.POST_NOTIFICATIONS: granted=true" in shell(f"dumpsys package {PACKAGE}", check=False)
     if not step("The answer about notifications counts", granted):
         what_android_did()
+
+    def end(steps_expected):
+        print(f"the whole way: {time.time() - started:.0f} s on this emulator")
+        log = shell("logcat -d -s NewEra:* AndroidRuntime:E", check=False)
+        (out / "activation.txt").write_text(log)
+        print("\n".join(line[:260] for line in log.splitlines() if not re.search(r"\bat [\w.$]+\(", line))[-9000:])
+        return 0 if all(steps) and len(steps) >= steps_expected else 1
+
+    if args.automatic:
+        by_itself(args, screen, step, until, places)
+        return end(17)
+    screen.tap(r"^Type the code myself$")
+    time.sleep(1)
+    screen.show("developer-options-are-off")
     screen.tap(r"^Open About phone$")
     time.sleep(3)
     (out / "about-phone.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
@@ -622,25 +772,13 @@ def activation(args, out):
     until(lambda: not any(node[0] == "Allowing…" for node in screen.nodes()), 40)
     time.sleep(2)
     screen.show("allowed")
-    permissions = shell(f"dumpsys package {PACKAGE}", check=False)
-    allowed = {
-        "stay activated": "android.permission.WRITE_SECURE_SETTINGS: granted=true" in permissions,
-        "notifications": PACKAGE in shell("settings get secure enabled_notification_listeners", check=False),
-        "over other apps": "allow" in shell(f"cmd appops get {PACKAGE} SYSTEM_ALERT_WINDOW", check=False),
-        "battery": PACKAGE in shell("cmd deviceidle whitelist", check=False),
-        "updates": may_install(),
-        "nearby": "android.permission.BLUETOOTH_CONNECT: granted=true" in permissions,
-    }
+    allowed = rights()
     step("One tap allowed the rest", all(allowed.values()), str(allowed))
     shell(f"am force-stop {PACKAGE}; am start -W -n {START}")
     time.sleep(5)
     labels = [node[0] for node in screen.show("next-start")]
     step("The next start shows the home page", "Settings" in labels and "Set up NewEra" not in labels)
-    print(f"the whole way: {time.time() - started:.0f} s on this emulator")
-    log = shell("logcat -d -s NewEra:* AndroidRuntime:E", check=False)
-    (out / "activation.txt").write_text(log)
-    print("\n".join(line[:260] for line in log.splitlines() if not re.search(r"\bat [\w.$]+\(", line))[-9000:])
-    return 0 if all(steps) and len(steps) >= 10 else 1
+    return end(11)
 
 
 def main():
@@ -653,6 +791,7 @@ def main():
     parser.add_argument("--tests")
     parser.add_argument("--probe", action="extend", nargs="+", default=[])
     parser.add_argument("--starts", type=int, default=9)
+    parser.add_argument("--automatic", action="store_true", help="activation: NewEra reads the code itself")
     parser.add_argument("--out", type=Path, default=Path("device-check"))
     args = parser.parse_args()
     if shell("getprop ro.kernel.qemu") != "1":

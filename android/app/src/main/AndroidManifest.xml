@@ -138,6 +138,14 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
         <activity android:name=".dex.DesktopOnboardingActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".link.car.WirelessSetupActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
+        <!-- Reads the pairing code from Android's own page during an activation. The person switches it on; it switches itself off. -->
+        <service android:name=".dex.PairingCodeReader" android:exported="false" android:label="@string/pairing_reader_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/pairing_reader" />
+        </service>
         <service android:name=".dex.PhonePairingService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <receiver android:name=".link.car.CarAclReceiver" android:exported="true" android:enabled="false">
             <intent-filter>

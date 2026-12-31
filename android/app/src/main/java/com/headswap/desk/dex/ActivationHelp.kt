@@ -41,6 +41,7 @@ internal class SettingsTrip(private val activity: Activity, private val facts: (
         // The page belongs to this task, so that it can be closed from here.
         if (pages.none { page -> runCatching { @Suppress("DEPRECATION") activity.startActivityForResult(page, REQUEST) }.isSuccess }) return
         this.step = step
+        AutomaticPairing.tapsBuildNumber = step == ActivationStepsPolicy.Step.DEVELOPER_OPTIONS && AutomaticPairing.ready(activity)
         doneAt = 0
         until = SystemClock.elapsedRealtime() + LOOK_FOR_MS
         main.postDelayed(look, LOOK_MS)
@@ -63,7 +64,7 @@ internal class SettingsTrip(private val activity: Activity, private val facts: (
         if (ActivationStepsPolicy.done(finished, facts())) goOn()
     }
 
-    fun cancel() { step = null; main.removeCallbacks(look) }
+    fun cancel() { step = null; AutomaticPairing.tapsBuildNumber = false; main.removeCallbacks(look) }
 
     companion object {
         const val EXTRA_CAME_BACK = "com.headswap.desk.CAME_BACK"
@@ -101,18 +102,40 @@ internal object ActivationHelp {
 internal class GrantSheet(private val activity: Activity, private val ui: DesktopSetupViews, private val changed: () -> Unit) {
     fun ask(grants: List<PhoneGrantPolicy.Grant>) {
         if (grants.isEmpty() || PhoneGrants.running) return
-        val list = ui.column().apply { setPadding(ui.dp(24), 0, ui.dp(24), 0) }
-        grants.forEach { grant ->
-            ui.text(list, grant.title, 16f, true).setPadding(0, ui.dp(10), 0, 0)
-            ui.text(list, grant.reason, 14f).setPadding(0, ui.dp(1), 0, 0)
-        }
         Sheet.Builder(activity).setTitle(if (grants.size == 1) "Allow this?" else "Allow everything?")
-            .setView(list)
+            .setView(column().also { list(it, grants) })
             .setNegativeButton("Not now", null)
             .setPositiveButton(if (grants.size == 1) "Allow" else "Allow all") { _, _ -> allow(grants) }.show()
     }
 
-    private fun allow(grants: List<PhoneGrantPolicy.Grant>) {
+    /** Before the first activation: one answer for reading the code and for everything that is allowed afterwards. */
+    fun askForAutomatic(missing: List<PhoneGrantPolicy.Grant>, answer: (Boolean) -> Unit) {
+        val content = column()
+        ui.text(content, "You connect to Wi-Fi and answer Android's questions. NewEra turns on Wireless debugging, reads the pairing code, " +
+            "enters it and activates itself.", 15f)
+        ui.text(content, "For this, Android asks you to turn on “NewEra automatic pairing” under Accessibility. It reads only Android's settings, " +
+            "only during an activation, and is turned off again after the pairing. Android's warning about full control is the same for every such service. If a new code is ever needed, NewEra turns it on again for that moment.", 14f)
+            .setPadding(0, ui.dp(8), 0, 0)
+        if (missing.isNotEmpty()) {
+            ui.text(content, "Once activated, NewEra allows itself:", 15f, true).setPadding(0, ui.dp(16), 0, 0)
+            list(content, missing)
+        }
+        Sheet.Builder(activity).setTitle("Activate automatically?")
+            .setView(content)
+            .setNegativeButton("Type the code myself") { _, _ -> answer(false) }
+            .setPositiveButton("Allow") { _, _ -> answer(true) }.show()
+    }
+
+    private fun column() = ui.column().apply { setPadding(ui.dp(24), 0, ui.dp(24), 0) }
+
+    private fun list(parent: LinearLayout, grants: List<PhoneGrantPolicy.Grant>) = grants.forEach { grant ->
+        ui.text(parent, grant.title, 16f, true).setPadding(0, ui.dp(10), 0, 0)
+        ui.text(parent, grant.reason, 14f).setPadding(0, ui.dp(1), 0, 0)
+    }
+
+    /** Without another question: these are [grants] that the person has agreed to. */
+    fun allow(grants: List<PhoneGrantPolicy.Grant>) {
+        if (grants.isEmpty() || PhoneGrants.running) return
         val app = activity.applicationContext
         val wait = Sheet.Builder(activity).setTitle("Allowing…").setMessage("Keep Wi-Fi on. This takes a few seconds.")
             .setCancelable(false).show()

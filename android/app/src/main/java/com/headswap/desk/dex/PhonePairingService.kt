@@ -72,6 +72,10 @@ class PhonePairingService : Service() {
     @Volatile private var scannedConnection: DexEndpoint? = null
     @Volatile private var cancelled = false
     @Volatile private var waitingCode = false
+    /** Android has to show a new code. While a saved pairing is still being checked, one is only possible. */
+    @Volatile private var codeWanted = false
+    /** From the same window as the code, so that it does not have to be searched for on the network. */
+    @Volatile private var readPort: Int? = null
     /** Elapsed time of the last accepted pairing; a fresh pairing never asks for another code at once. */
     @Volatile private var pairedAt = -1L
     /** Since when the saved pairing gets no answer. Trying it again in between does not begin the wait anew. */
@@ -299,6 +303,8 @@ class PhonePairingService : Service() {
                                     waitingCode = false
                                     dispatched = true
                                     PairingContinuationStore.clear(this)
+                                    // This process ends now, and Android would connect the reader to the next one.
+                                    AutomaticPairing.finished(this)
                                 }
                                 postAttempt { notifications.cancel(CODE_ID) }
                             })
@@ -490,6 +496,7 @@ class PhonePairingService : Service() {
             if (!newCode && SystemClock.elapsedRealtime() >= newCodeAt) {
                 newCode = true
                 prompted = true
+                openPageForReader()
                 showCode("The saved pairing gets no answer.", again = false)
             } else if (!prompted && SystemClock.elapsedRealtime() >= promptAt) {
                 prompted = true
@@ -515,13 +522,14 @@ class PhonePairingService : Service() {
 
     private fun pairWithNotification(initialProblem: String? = null, initialCode: String? = null) {
         if (unattended) {
-            // The page then shows the code as the step that is left.
-            DexPrefs(this).hasPaired = false
+            // The page then shows the code as the step that is left, and NewEra gets a new one when it is opened.
+            DexPrefs(this).apply { hasPaired = false; newCodeNeeded = true }
             throw DesktopPreparationException("Android no longer accepts the saved pairing. A new code is needed.")
         }
         val deadline = SystemClock.elapsedRealtime() + CODE_TIMEOUT_MS
         var problem: String? = initialProblem
         var suppliedCode = initialCode
+        if (initialProblem != null) openPageForReader()
         while (true) {
             checkActive()
             if (SystemClock.elapsedRealtime() >= deadline) throw DesktopPreparationException("Code entry timed out. Repeat activation.")
@@ -544,7 +552,8 @@ class PhonePairingService : Service() {
             try {
                 update("Code accepted. Looking for the open Android pairing dialog…", Phase.PAIRING)
                 refreshPairingDiscovery()
-                val endpoint = awaitEndpoint(20_000) { pairing }
+                val endpoint = readPort?.let { DexEndpoint(LOOPBACK, it) } ?: awaitEndpoint(20_000) { pairing }
+                readPort = null
                 if (endpoint == null) {
                     problem = "Android's window with the code was not found."
                     continue
@@ -569,6 +578,12 @@ class PhonePairingService : Service() {
                 stages.windowUsed()
             } finally { codeGate?.pairingFinished() }
         }
+    }
+
+    /** The person has just tapped "Activate" and still looks at NewEra, but only Android's page can show a new code. */
+    private fun openPageForReader() = postAttempt {
+        if (unattended || !inFront() || !AutomaticPairing.ready(this)) return@postAttempt
+        runCatching { startActivity(wirelessDebuggingIntent()) }.onFailure { AppLog.i("PHONE pairing reader: Android's page did not open", false) }
     }
 
     /** [quiet]: the page already says what the person can do, and a search in between must not replace it. */
@@ -633,6 +648,7 @@ class PhonePairingService : Service() {
             if (reopen) codeGate?.open()
             waitingCode = codeGate?.token() != null
         }
+        codeWanted = !optional && !savedRetryAllowed
         if (!waitingCode) return@postAttempt
         if (previous == null) AppLog.i("PHONE pairing input available: optional=$optional", false)
         // A saved key may be rejected after startup, when the code channel was not required.
@@ -642,11 +658,12 @@ class PhonePairingService : Service() {
         prompt = Prompt(listOfNotNull(problem, if (blocked) "The code entry notification is turned off." else null), savedRetryAllowed)
         // While saved access is still being checked, the code stays available in the app only:
         // a high-priority code notification is posted only when a code is actually needed.
+        PairingCodeReader.wake()
         if (!optional) presentCode(asked = true, again = again)
     }
 
-    /** What the notification and the page say around the present stage. */
-    private data class Prompt(val notes: List<String>, val saved: Boolean)
+    /** What the notification and the page say around the present stage. [reads]: NewEra goes through Android's pages itself. */
+    private data class Prompt(val notes: List<String>, val saved: Boolean, val reads: Boolean = false)
 
     /** Called while a code is awaited: the notification follows what the person has done in Android. */
     private fun followStage() {
@@ -658,36 +675,42 @@ class PhonePairingService : Service() {
 
     /** On the main thread. [again]: even an unchanged text is posted, which also ends SystemUI's send spinner. */
     private fun presentCode(asked: Boolean, again: Boolean = false) {
-        val shown = prompt ?: return
         if (!waitingCode || unattended) return
+        // Where the reader does not get on, the person is led as usual, and the notification comes to the front for it.
+        val shown = prompt?.copy(reads = AutomaticPairing.reading(this)) ?: return
         val token = codeGate?.token() ?: return
         val look = stages.look(WirelessDebugging.state(this), pairing?.port, SystemClock.elapsedRealtime())
         val other = postedFor != shown
         val repost = look.changed || other || again || postedPrompt != token
         if (!repost && !asked) return
-        val title = PairingStageText.title(look.stage, shown.saved)
-        val text = PairingStageText.text(look.stage, shown.saved)
+        val title = PairingStageText.title(look.stage, shown.saved, shown.reads)
+        val text = PairingStageText.text(look.stage, shown.saved, shown.reads)
         if (look.changed) AppLog.i("PHONE pairing stage=${look.stage.name}", false)
         publish(Phase.WAITING_CODE, (shown.notes + "$title. $text").joinToString("\n"))
-        notifications.notify(PROGRESS_ID, progress(if (inAppOnly) status else "Waiting for the pairing code"))
-        if (inAppOnly) notifications.cancel(CODE_ID) else if (repost) {
-            if (postedPrompt != token) PairingContinuationStore.save(this, checkNotNull(replyToken), token, attemptStarted)
+        notifications.notify(PROGRESS_ID, progress(if (inAppOnly || shown.reads) status else "Waiting for the pairing code"))
+        if (inAppOnly || shown.reads) {
+            notifications.cancel(CODE_ID)
+            postedPrompt = token
+            postedFor = shown
+        } else if (repost) {
+            if (postedPrompt != token || postedFor?.reads == true) PairingContinuationStore.save(this, checkNotNull(replyToken), token, attemptStarted)
             notifications.notify(CODE_ID, codeNotification(title, (shown.notes + text).joinToString("\n"), look.stage.takesCode,
                 alert = look.alert || other || again, windowOpen = look.stage == PairingStage.ENTER_CODE))
             postedPrompt = token
             postedFor = shown
         }
     }
-    private fun acceptCode(token: String, value: String): Boolean {
+    private fun acceptCode(token: String, value: String, port: Int? = null): Boolean {
         val interrupted = synchronized(attemptLock) {
             if (cancelled || finished || destroyed || dispatched || !waitingCode || codeGate?.offer(token, value) != true) return false
             waitingCode = false
+            readPort = port
             PairingContinuationStore.clear(this)
             coordinator
         }
         // This request owns only verification/recovery. Never interrupt the committed bootstrap.
         AppLog.i("PHONE pairing code accepted for the current attempt", false)
-        postAttempt { if (!inAppOnly) notifications.notify(CODE_ID, codeNotification("Code accepted", "Pairing…", allowReply = false)) }
+        postAttempt { if (!inAppOnly && postedFor?.reads != true) notifications.notify(CODE_ID, codeNotification("Code accepted", "Pairing…", allowReply = false)) }
         closeOffMain(interrupted)
         return true
     }
@@ -751,9 +774,13 @@ class PhonePairingService : Service() {
         codeGate?.cancel()
         waitingCode = false
         notifications.cancel(CODE_ID)
-        if (failure != null && !cancelled) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
+        // Where NewEra may not turn the reader on again, it stays for the next try, and does nothing until then.
+        if (failure == null && !cancelled || WirelessDebugging.permitted(this)) AutomaticPairing.finished(this)
+        val waitsForWifi = unattended && failure != null && !cancelled && Reactivation.wifiWasMissing(this)
+        if (failure != null && !cancelled && !waitsForWifi) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
             // Somebody who has just typed the code still looks at Android's page.
             alert = !unattended && !inFront())
+        if (waitsForWifi) Reactivation.waitForWifi(applicationContext)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -791,10 +818,19 @@ class PhonePairingService : Service() {
             if (it.waitingCode && !it.cancelled && !it.finished && !it.destroyed) it.codeGate?.token() else null
         }
 
-        internal fun submitCode(context: Context, attempt: String, value: String): Boolean {
+        internal fun submitCode(context: Context, attempt: String, value: String, port: Int? = null): Boolean {
             val code = PairingReplyPolicy.code(value) ?: return false
-            return currentInstance?.acceptCode(attempt, code) == true
+            return currentInstance?.acceptCode(attempt, code, port) == true
         }
+
+        /** What [PairingCodeReader] may do on Android's pages now: nothing at all unless an activation waits there. */
+        internal fun readerNeed(): PairingPage.Need = currentInstance?.let {
+            when {
+                !it.waitingCode || it.unattended || it.cancelled || it.finished || it.destroyed || it.dispatched -> PairingPage.Need.NOTHING
+                it.codeWanted -> PairingPage.Need.CODE
+                else -> PairingPage.Need.DEBUGGING
+            }
+        } ?: PairingPage.Need.NOTHING
 
         internal fun cancel(context: Context, attempt: String): Boolean =
             currentInstance?.cancelAttempt(attempt) == true
@@ -813,6 +849,7 @@ class PhonePairingService : Service() {
         private const val UNATTENDED = "unattended"
         private const val TOKEN = "attempt"
         private const val CODE = "headswap_desk_pairing_code"
+        private const val LOOPBACK = "127.0.0.1"
         private const val PROGRESS_CHANNEL = "headswap_desk_activation"
         private const val CODE_CHANNEL = "headswap_desk_pairing"
         private const val PROGRESS_ID = 71
@@ -929,6 +966,7 @@ class PhonePairingService : Service() {
         /** Called after the intentional process restart, only when access is actually confirmed. */
         fun onAccessReady(context: Context) {
             PairingContinuationStore.clear(context)
+            WifiReminder.cancel(context)
             val manager = context.getSystemService(NotificationManager::class.java)
             if (manager.activeNotifications.none { it.id in setOf(PROGRESS_ID, CODE_ID) }) return
             manager.cancel(PROGRESS_ID)

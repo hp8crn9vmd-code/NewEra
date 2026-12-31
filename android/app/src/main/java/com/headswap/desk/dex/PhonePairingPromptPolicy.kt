@@ -49,12 +49,19 @@ internal class PairingStageTracker {
     }
 }
 
-/** The words for a stage. With a saved pairing a new code is only the second way. */
+/** The words for a stage. With a saved pairing a new code is only the second way. [reads]: NewEra does it, the person only answers Android. */
 internal object PairingStageText {
-    fun title(stage: PairingStage, saved: Boolean): String =
-        if (saved && stage == PairingStage.OPEN_CODE) "Checking the saved pairing" else stage.title
+    fun title(stage: PairingStage, saved: Boolean, reads: Boolean = false): String = when {
+        saved && stage == PairingStage.OPEN_CODE -> "Checking the saved pairing"
+        !reads -> stage.title
+        stage == PairingStage.TURN_ON -> "Turning on Wireless debugging"
+        stage == PairingStage.OPEN_CODE -> "Getting the pairing code"
+        else -> "Entering the pairing code"
+    }
 
-    fun text(stage: PairingStage, saved: Boolean): String = when {
+    fun text(stage: PairingStage, saved: Boolean, reads: Boolean = false): String = when {
+        reads && stage == PairingStage.TURN_ON -> "If Android asks about this network, tick “Always allow on this network” and tap Allow."
+        reads && !(saved && stage == PairingStage.OPEN_CODE) -> "NewEra does this in Android's settings. Only allow the network if Android asks about it."
         saved && stage == PairingStage.TURN_ON -> "NewEra then goes on by itself, without a new code."
         saved && stage == PairingStage.OPEN_CODE -> "It was not removed. If this takes long, get a new code: ${stage.text}"
         else -> stage.text

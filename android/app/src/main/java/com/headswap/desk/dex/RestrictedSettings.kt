@@ -20,7 +20,9 @@ import com.newera.launcher.ui.Sheet
  * only after Android has refused the access once, so NewEra opens the access first and looks at the result on the way back.
  */
 internal object RestrictedSettings {
-    enum class Access(val title: String) { NOTIFICATIONS("Notification access"), OVERLAY("Display over other apps") }
+    enum class Access(val title: String) {
+        NOTIFICATIONS("Notification access"), OVERLAY("Display over other apps"), PAIRING("Automatic pairing")
+    }
 
     private const val OP = "android:access_restricted_settings"
     private const val PREFS = "restricted_settings"
@@ -28,11 +30,14 @@ internal object RestrictedSettings {
 
     private var wanted: Access? = null
     private var at = RestrictedSettingsPolicy.At.ASKED
+    /** Gets the activity that is there by then: the one that asked may be gone. */
+    private var answer: ((Activity, Boolean) -> Unit)? = null
 
     fun granted(context: Context, access: Access): Boolean = when (access) {
         Access.NOTIFICATIONS -> context.getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(context, ClusterNavigationListener::class.java))
         Access.OVERLAY -> Settings.canDrawOverlays(context)
+        Access.PAIRING -> AutomaticPairing.enabled(context)
     }
 
     @Suppress("DEPRECATION") // the only way that Android 13 to 16 offer
@@ -52,8 +57,9 @@ internal object RestrictedSettings {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(HIDDEN, false)
 
     /** The user wants this access. Everything after this tap is one path: the page, and only if Android refuses, the way out. */
-    fun request(activity: Activity, access: Access) {
+    fun request(activity: Activity, access: Access, answer: ((Activity, Boolean) -> Unit)? = null) {
         wanted = null
+        this.answer = answer
         if (granted(activity, access)) { openPage(activity, access); return }
         wanted = access
         at = RestrictedSettingsPolicy.At.ASKED
@@ -63,6 +69,7 @@ internal object RestrictedSettings {
     /** From onResume: what became of the page that was opened. */
     fun returned(activity: Activity) {
         val access = wanted ?: return
+        AutomaticPairing.returnTo = null
         if (at == RestrictedSettingsPolicy.At.ASKED) return // A sheet is in front.
         go(activity, access)
     }
@@ -70,12 +77,19 @@ internal object RestrictedSettings {
     private fun go(activity: Activity, access: Access) {
         when (RestrictedSettingsPolicy.next(at, granted(activity, access), hold(activity, access))) {
             RestrictedSettingsPolicy.Next.DONE -> {
-                wanted = null
                 Toast.makeText(activity, "${access.title} is on", Toast.LENGTH_SHORT).show()
+                end(activity, true)
             }
             RestrictedSettingsPolicy.Next.PAGE -> openAccess(activity, access)
             RestrictedSettingsPolicy.Next.GUIDE -> guide(activity, access)
         }
+    }
+
+    private fun end(activity: Activity, on: Boolean) {
+        val told = answer
+        wanted = null
+        answer = null
+        told?.invoke(activity, on)
     }
 
     private fun openAccess(activity: Activity, access: Access) {
@@ -88,8 +102,8 @@ internal object RestrictedSettings {
         Sheet.Builder(activity).setTitle("${access.title} is still off")
             .setMessage("If Android answered “Restricted setting”, it holds this back because NewEra was installed from a file.\n\n" +
                 "1. Open App info.\n2. Tap ⋮ at the top right.\n3. Tap “Allow restricted settings” and confirm.\n4. Come back. NewEra opens the page again.")
-            .setNegativeButton("Later") { _, _ -> wanted = null }
-            .setOnCancelListener { wanted = null }
+            .setNegativeButton(if (access == Access.PAIRING) "Type the code myself" else "Later") { _, _ -> end(activity, false) }
+            .setOnCancelListener { wanted = null; answer = null }
             .setNeutralButton("Try again") { _, _ -> openAccess(activity, access) }
             .setPositiveButton("Open App info") { _, _ ->
                 at = RestrictedSettingsPolicy.At.APP_INFO
@@ -105,6 +119,12 @@ internal object RestrictedSettings {
                     ComponentName(activity, ClusterNavigationListener::class.java).flattenToString()),
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             Access.OVERLAY -> listOf(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app))
+            Access.PAIRING -> {
+                // The service itself leads back as soon as it is on.
+                AutomaticPairing.returnTo = activity.javaClass
+                listOf(ActivationHelp.page(Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                    ComponentName(activity, PairingCodeReader::class.java).flattenToString()), Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         }
         for (page in pages) if (runCatching { activity.startActivity(page) }.isSuccess) return
         openAppInfo(activity)

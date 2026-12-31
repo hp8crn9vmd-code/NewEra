@@ -70,4 +70,14 @@ class PairingStageTrackerTest {
             assertEquals(stage.text, PairingStageText.text(stage, saved = false))
         }
     }
+
+    /** What is left to the person then is Android's own question, and nobody is told to tap or to type anything else. */
+    @Test fun aReaderIsNotExplainedAsWorkForThePerson() {
+        assertTrue("Always allow on this network" in PairingStageText.text(PairingStage.TURN_ON, saved = false, reads = true))
+        for (stage in listOf(PairingStage.OPEN_CODE, PairingStage.ENTER_CODE)) {
+            assertFalse(PairingStageText.title(stage, saved = false, reads = true) == stage.title)
+            assertFalse(PairingStageText.text(stage, saved = false, reads = true) == stage.text)
+        }
+        assertEquals("Checking the saved pairing", PairingStageText.title(PairingStage.OPEN_CODE, saved = true, reads = true))
+    }
 }
