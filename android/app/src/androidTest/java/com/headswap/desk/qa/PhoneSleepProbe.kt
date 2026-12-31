@@ -4,8 +4,10 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.app.KeyguardManager
 import android.app.UiAutomation
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
+import android.media.Image
 import android.media.ImageReader
 import android.os.Build
 import android.os.Bundle
@@ -61,7 +63,14 @@ internal object PhoneSleepProbe {
             result.putInt("sdk", Build.VERSION.SDK_INT)
             val encoded = AtomicInteger()
             ImageReader.newInstance(640, 360, PixelFormat.RGBA_8888, 3).use { images ->
-                images.setOnImageAvailableListener({ it.acquireLatestImage()?.use { encoded.incrementAndGet() } }, Handler(thread.looper))
+                val ground = AtomicInteger()
+                val sign = AtomicInteger()
+                images.setOnImageAvailableListener({
+                    it.acquireLatestImage()?.use { image ->
+                        ground.set(colour(image, 600, 340)); sign.set(colour(image, 100, 260))
+                        encoded.incrementAndGet()
+                    }
+                }, Handler(thread.looper))
                 val relay = GlRelay(images.surface, 640, 360).also { it.start() }
                 val flags = DesktopModePolicy.displayFlags(DesktopModePolicy.ANDROID_DESKTOP, Build.VERSION.SDK_INT, true) and
                     DesktopModePolicy.VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP.inv()
@@ -75,7 +84,13 @@ internal object PhoneSleepProbe {
                     got.await(2, TimeUnit.SECONDS)
                     return answer
                 }
-                fun bright() = car().second > 100
+                /** The car gets the test app itself: its green ground and its blue sign. The clock of a lock screen is bright as well. */
+                fun app(): Boolean {
+                    val (red, green, blue) = Triple(Color.red(ground.get()), Color.green(ground.get()), Color.blue(ground.get()))
+                    return red < 40 && green in 75..185 && blue < 75 && Color.red(sign.get()) < 60 && Color.green(sign.get()) > 200 && Color.blue(sign.get()) > 200
+                }
+                fun colours() = "app=${app()} ground=#%06x sign=#%06x".format(ground.get() and 0xffffff, sign.get() and 0xffffff)
+                fun bright() = car().second > 100 && app()
                 /** It is bright and new pictures come. */
                 fun goesOn(forMs: Long) {
                     val before = car()
@@ -85,13 +100,13 @@ internal object PhoneSleepProbe {
                         SystemClock.sleep(500)
                         // Below 0: a slow emulator did not answer in time. That says nothing about the picture, so it is asked again.
                         val seen = generateSequence { car().second }.take(3).firstOrNull { it >= 0 } ?: -1
-                        check(power.isInteractive && seen > 100) {
+                        check(power.isInteractive && seen > 100 && app()) {
                             // For how long, how dark, and what lies over the car screen meanwhile.
                             val at = SystemClock.elapsedRealtime()
                             val then = List(4) { car() }.joinToString { "${it.second} (${it.first})" }
                             val over = windows(automation, id)
                             val later = List(20) { SystemClock.sleep(100); car().second }
-                            "The car went dark after ${at - began} ms: phone awake=${power.isInteractive}, brightest=$seen, then $then, then every 100 ms $later; " +
+                            "The car went dark after ${at - began} ms: phone awake=${power.isInteractive}, ${colours()}, brightest=$seen, then $then, then every 100 ms $later; " +
                                 "lock screen=${keyguard.isKeyguardLocked}, locked=${keyguard.isDeviceLocked}, black page=${PhoneSleepCover.shown}; ${top(automation)}; then $over; now ${windows(automation, id)}"
                         }
                     }
@@ -99,7 +114,7 @@ internal object PhoneSleepProbe {
                     check(came > forMs / 1_000 * 2) { "The picture of the car stands still: $came in $forMs ms" }
                 }
                 fun state() = "phone awake=${power.isInteractive}, black page=${PhoneSleepCover.shown}, lock screen=${keyguard.isKeyguardLocked}, " +
-                    "locked=${keyguard.isDeviceLocked}, brightest=${car().second}"
+                    "locked=${keyguard.isDeviceLocked}, brightest=${car().second}, ${colours()}"
                 /** How many pictures came in each second, and their brightest spot. The clock of a lock screen is white as well, but it stands still. */
                 fun watch(seconds: Int): List<Pair<Long, Int>> {
                     var before = car().first
@@ -179,18 +194,18 @@ internal object PhoneSleepProbe {
                                 SystemClock.sleep(150)
                                 val over = systemUi(automation, id)
                                 val seen = car().second
-                                val now = "$over ${if (seen > 100) "bright" else "$seen"}"
-                                if (now != last) { told.append(" | ${ms()} ms: $now"); last = now }
-                                if (ms() > 5_000 && seen in 0..100) dark = ms()
+                                val now = "$over ${if (app()) "the app" else if (seen > 100) "NOT THE APP" else "$seen"}"
+                                if (now != last) { told.append(" | ${ms()} ms: $now ${if (app()) "" else colours()}"); last = now }
+                                if (ms() > 5_000 && !app()) dark = ms()
                             }
                             if (dark != null) {
                                 darkRounds++
                                 fun tried(what: String, action: () -> Unit) {
-                                    if (car().second > 100) return
+                                    if (app()) return
                                     action()
                                     val since = SystemClock.elapsedRealtime()
-                                    while (SystemClock.elapsedRealtime() - since < 3_000 && car().second <= 100) SystemClock.sleep(50)
-                                    told.append(" | $what: ${car().second} after ${SystemClock.elapsedRealtime() - since} ms, ${systemUi(automation, id)}")
+                                    while (SystemClock.elapsedRealtime() - since < 3_000 && !app()) SystemClock.sleep(50)
+                                    told.append(" | $what: ${colours()} after ${SystemClock.elapsedRealtime() - since} ms, ${systemUi(automation, id)}")
                                 }
                                 told.append(" | ALL ${windows(automation, id)}")
                                 tried("waiting") { }
@@ -272,7 +287,7 @@ internal object PhoneSleepProbe {
                     check(power.isInteractive && keyguard.isDeviceLocked && !top(automation).contains("PhoneSleepCoverActivity")) { "The lock screen was expected: ${top(automation)}" }
                     unlock()
                     val open = SystemClock.elapsedRealtime()
-                    while (watch(1).single().let { it.first < 3 || it.second <= 100 })
+                    while (watch(1).single().let { it.first < 3 || it.second <= 100 || !app() })
                         check(SystemClock.elapsedRealtime() - open < 10_000) { "The car stays dark after unlocking: ${state()}; ${top(automation)}" }
                     goesOn(2_000)
                     result.putString("second", "the next press shows the lock screen, and the car goes on after it")
@@ -323,6 +338,12 @@ internal object PhoneSleepProbe {
             thread.quitSafely()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun colour(image: Image, x: Int, y: Int): Int = image.planes[0].let { plane ->
+        val at = y * image.height / 360 * plane.rowStride + x * image.width / 640 * plane.pixelStride
+        fun part(offset: Int) = plane.buffer.get(at + offset).toInt() and 0xff
+        Color.rgb(part(0), part(1), part(2))
     }
 
     /** What a person does in Android's own lock settings. From outside only root may, which this kind of emulator allows. */
