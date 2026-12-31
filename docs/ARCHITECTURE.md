@@ -53,16 +53,20 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - The Wi-Fi of the phone is kept awake only while a car is connected over it (`WifiAwake`).
 - A timer runs only while it has work (`WhilePending`), and timers with the same period share one wake-up.
 - A cause is named on the help page only when several connections show it (`ConnectionDiagnosis`). A single break says nothing.
-- An activation says what it waits for, has an end for each wait, and its Cancel works until NewEra restarts for it (`PhonePairingService.cancellable`). Without Wi-Fi it says so at once: the switch of Wireless debugging may stay on without any.
+- An activation says what it waits for, has an end for each wait, and its Cancel works until Android gives NewEra its access (`PhonePairingService.cancellable`). Without Wi-Fi it says so at once: the switch of Wireless debugging may stay on without any.
 - The car display always asks Android for a power group of its own and for never being locked (`DesktopModePolicy.isolationAttempts`). What Android says of it is not believed blindly: while the phone is locked, `PhoneSleepKeeper` looks at the picture that goes to the car (`CarPicture`, `GlRelay.look`).
 - A dark picture alone wakes no phone for long: the cause is proven only when the picture comes back at once (`PictureTrial`). What was learned holds for one build of Android.
+- The activation leaves the running NewEra alone: `am instrument --no-restart`. Without a new start the process has to open the functions it needs itself (`HiddenAccess`). Where that fails NewEra is started anew, as until 0.0.64. Its end goes through `finishAlone`; `Instrumentation.finish` would end the process.
+- The size of text and buttons belongs to the running display and can change at any time (`EmbeddedSessionRegistry.changeDensity`). The desktop page starts again with it and opens the same app. Resolution, frames and quality belong to one connection.
+- What the settings say about the car screen comes from `CarScreen`, which asks the same rules as a connection.
+- A new setting that the person can choose goes into `DexPrefs.CHOICES` or `AaPrefs`, so that **Restore default settings** brings it back (`DefaultSettings`). What the person did, such as the activation, the pairing or the car, does not.
 - A dimmed row says why (`AccessLockPolicy`). Waiting for a cable dims nothing.
 - The shell reads and writes the files of an activation in its own process (`ShellFiles`). Android's `content` command is only the way out where that fails: it starts a runtime for every file.
 - Android's own names of permissions and apps are in the language of the phone. The pages of NewEra are English, so they use `PermissionWords` and `EnglishLabels`.
 - Codes of the ad service belong in the log, not on a page.
 - Passwords, network names, keys and the list of apps never reach the log.
 - The name of a car is only shown after the person chose it, and only with the head unit it was chosen for.
-- The person's choice comes before the settings known for the head unit, and those before what the head unit asks for.
+- The person's choice comes before the settings known for the head unit, and those before what the head unit asks for. Where it asks for nothing, the size it asked for last time counts (`AaPrefs.screens`), then 1280 × 720. The shape of the screen is kept, also when the phone cannot encode its exact size (`DesktopGeometryPolicy.easier`).
 - Nothing about a head unit is guessed. A rule for one head unit needs a log of that head unit: [HEAD-UNITS.md](HEAD-UNITS.md).
 
 ## Where to look
@@ -71,7 +75,9 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 |---|---|
 | Frozen picture, then a new connection | `the head unit stopped reading` in the log, `StreamTransport` |
 | Touch answers late, or the picture jerks | `dynamic fps` in the log: `backlog` is the head unit, `encoder` the phone. `videoWaitMs` in `DESKTOP AV` |
-| Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve` |
+| Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve`. **Settings → Your car** shows what the head unit asks for and what it gets |
+| Text and buttons keep their size after a change | `DESKTOP density` in the log. Samsung DeX keeps the size it started with |
+| NewEra vanishes during the activation | `ACTIVATION without a new start` and `stays=` in the log |
 | Blocks or a black screen on one car only | `HeadUnitVideoLimits`, the flags `hu…` in `AaBridge` |
 | The car goes dark when the phone is locked | `PhoneSleepKeeper`, the lines `DESKTOP LOCK` and `PHONE SLEEP` in the log. `device_check.py probes --probe car-lock-facts` shows what each version of Android does. On a car display that shares the group of a phone locked with a PIN the page of NewEra goes on, ordinary apps wait until it is unlocked (`phone-sleep`, result `pin`) |
 | No sound after a call or the radio | `huPausedAa` and `onCarlifeMusicControl` in `AaBridge` |

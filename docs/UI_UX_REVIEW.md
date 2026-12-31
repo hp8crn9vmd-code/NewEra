@@ -90,6 +90,29 @@ All 19 pages were drawn at two sizes, an ordinary phone and a small one (320 dp 
 | Nothing on the phone said why no banner came | **Drive Reserve** shows the state of the video and of the banner |
 | "Run setup again" named a page that no longer exists | Corrected |
 
+### The phone app in 0.0.65
+
+Every page was drawn again at the usual size and on a small phone with large text, and looked at one by one.
+
+**Strengths, and what was added to them**
+
+| Strength | Added |
+|---|---|
+| Each row says how it is set | Resolution and interface size say it in numbers: “Automatic · 1920 × 720”, “Automatic · 192 DPI”. Every choice of the interface size shows its DPI before it is chosen |
+| The car is recognised | Also when it is not on the list: **Your car** says what the head unit asks for, which picture it gets, and how large text and buttons are |
+| A search names the setting it found | It finds “dpi” and “default”, and rows that do something as well as pages |
+| One button for the next step, and an activation without settings | NewEra stays on the screen while it is activated. Until 0.0.64 Android ended it for a moment, and on some phones it did not come back |
+
+**Weaknesses, and what changed**
+
+| Weakness | Change |
+|---|---|
+| The interface size could only be changed without the car, so finding the right one took a new connection for every try | It changes at once while the car is connected, and the open app comes back |
+| After many changes nobody knew what NewEra recommends | **Settings → App → Restore default settings**. It says before what goes back and what stays |
+| No ad came, and the page showed a code at best | A row that says why in words, the choice of personal ads, and the test page of the ad service |
+| Phone calls, answering them and the microphone were allowed one by one | They are in the one list that is agreed to before the activation, and come with it |
+| “End access” closed NewEra | The page stays and says that the access has ended |
+
 ## NewEra Launcher
 
 ![Home page](ui/launcher-home.png)
