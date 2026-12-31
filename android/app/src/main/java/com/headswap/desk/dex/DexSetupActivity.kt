@@ -2193,7 +2193,7 @@ open class DexSetupActivity : Activity() {
         })
         audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing in the car changes with the next activation." else "" })
 
-        PhoneSleepText.of(prefs.carSleepsWithPhone).let { phoneSleep.show(R.drawable.ic_screen, DesktopSetupViews.Tone.PROGRESS, it.title, it.detail) }
+        PhoneSleepText.of(prefs.carLock).let { phoneSleep.show(R.drawable.ic_screen, DesktopSetupViews.Tone.PROGRESS, it.title, it.detail) }
         panelControlChoice.setEnabled(enabled && desktop)
         val controlled = desktop && prefs.desktopPanelControl
         idleModeChoice.visible(controlled)
@@ -2202,6 +2202,8 @@ open class DexSetupActivity : Activity() {
         phoneScreenCard.footer(when {
             DexState.phoneScreenError != null -> DexState.phoneScreenError.orEmpty()
             !desktop -> "Not available with Samsung DeX over Wi-Fi debugging. Use Shizuku or another car screen."
+            controlled && prefs.panelDarkensCar -> if (prefs.phoneScreenMode == PhoneIdleMode.CURTAIN) "Switching the screen off took the picture away from the car, so NewEra dims it instead."
+                else "Switching the screen off took the picture away from the car at the last connection. Choose “${PhoneIdleMode.CURTAIN.label}”."
             !prefs.desktopPanelControl || prefs.phoneScreenMode == PhoneIdleMode.CURTAIN -> note
             prefs.useDelegated && DelegatedPanelAccess.unsupportedThisActivation -> PhoneActivationPolicy.PANEL_MESSAGE
             PhonePanelPolicy.prefersCurtain -> "On this phone the car picture may go dark together with the screen. If it does, choose “${PhoneIdleMode.CURTAIN.label}”."

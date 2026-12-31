@@ -112,6 +112,7 @@ class AaTranscoder(
     private val winEncLatN = AtomicLong()
     private val oldestPictureUs = AtomicLong()
     override fun takePictureAgeMs(): Long = oldestPictureUs.getAndSet(0) / 1000
+    override fun look(answer: (frames: Long, brightest: Int) -> Unit): Boolean = relay?.let { it.look(answer); true } ?: false
     private var winStartMs = SystemClock.elapsedRealtime()
     val totalIn = AtomicLong()
     val totalDecoded = AtomicLong()

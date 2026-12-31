@@ -31,17 +31,18 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
             val family = VdmDisplayFamily(context, inputGateway.openVdmSession(producerLifetime, sessionToken))
             return family.create(name, surface, width, height, density, flags, parent = true)
         }
-        return LocalDesktopDisplay(create(name, surface, width, height, density, flags), producerLifetime)
+        return LocalDesktopDisplay(create(name, surface, width, height, density, DesktopModePolicy.displayFlags(mode, Build.VERSION.SDK_INT, true)), producerLifetime)
     }
 
     override fun createChildDisplay(parent: OwnedDesktopDisplay, name: String, surface: Surface,
         width: Int, height: Int, density: Int): OwnedDesktopDisplay {
         val flags = EmbeddedDisplayPolicy.displayFlags(Build.VERSION.SDK_INT, independentLock)
         return parent.family?.create(name, surface, width, height, density, flags, parent = false)
-            ?: LocalDesktopDisplay(create(name, surface, width, height, density, flags), parent.nativeLifetime)
+            ?: LocalDesktopDisplay(create(name, surface, width, height, density, EmbeddedDisplayPolicy.displayFlags(Build.VERSION.SDK_INT, true)), parent.nativeLifetime)
     }
 
-    // Permission-gated flags are intentionally absent from the SDK IntDef. A vendor refusing
+    // Permission-gated flags are intentionally absent from the SDK IntDef. Independence is always asked for: Android's
+    // own answer counts, not what a look at the permission says beforehand. A vendor refusing
     // lock isolation must still permit normal projection with the previously supported flags.
     @SuppressLint("WrongConstant")
     private fun create(name: String, surface: Surface, width: Int, height: Int, density: Int, flags: Int): VirtualDisplay {

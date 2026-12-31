@@ -1272,7 +1272,9 @@ class BridgeService : Service() {
                 requestOff = { session === s && h.setPhoneScreenOff(true) }).also { it.start() }
         } else null
         phoneCurtain = if (desktopOutput) com.headswap.desk.dex.PhoneCurtain(this, ready).also { it.start() } else null
-        phoneSleep = if (desktopVideo != null) com.headswap.desk.dex.PhoneSleepKeeper(this, ready).also { it.start() } else null
+        phoneSleep = if (desktopVideo != null) com.headswap.desk.dex.PhoneSleepKeeper(this, ready,
+            picture = com.headswap.desk.dex.CarPictureWatch(android.os.Handler(mainLooper), com.headswap.desk.desktop.CarPage::redraw, h.core::lookAtPicture)::ask,
+            panelOn = { if (session === s) h.setPhoneScreenOff(false) }).also { it.start() } else null
         s.start()
         if (s is CarLifeSession) startClusterSources(s, cfg, clusterTransport, aaPrefs)
         if (!h.onUsbSessionStarted()) {

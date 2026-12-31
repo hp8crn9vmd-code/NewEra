@@ -52,7 +52,14 @@ internal object DisplayIsolationProbe {
                         if (independent) {
                             check(manager.getDisplay(0).state == Display.STATE_OFF) { "Physical screen must sleep" }
                             check(manager.getDisplay(actual.displayId).state == Display.STATE_ON) { "Independent display slept" }
-                        } else error("Android ${Build.VERSION.SDK_INT} did not isolate the car display: group=$group flags=0x${actual.flags.toString(16)}")
+                        } else {
+                            // Android 17 gives a plain display no group of its own, whatever its flags say. NewEra uses a virtual
+                            // device there, which vdm-runtime looks at, and must not take this one for independent.
+                            check(DesktopDisplayBackendPolicy.requiresVdm(Build.VERSION.SDK_INT, DesktopModePolicy.ANDROID_DESKTOP) &&
+                                DesktopDisplayIsolation.confirmedIndependence(actual) == false) {
+                                "Android ${Build.VERSION.SDK_INT} did not isolate the car display: group=$group flags=0x${actual.flags.toString(16)}"
+                            }
+                        }
                     } finally { holds.close(); display.release() }
                 }
             } finally { holds.close() }

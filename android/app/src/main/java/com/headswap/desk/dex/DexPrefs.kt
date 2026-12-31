@@ -53,10 +53,22 @@ class DexPrefs(context: Context) {
     var desktopPanelControl: Boolean
         get() = prefs.getBoolean("desktop_panel_control", false)
         set(value) { prefs.edit().putBoolean("desktop_panel_control", value).apply() }
-    /** What the last connection showed: this phone puts the car display to sleep together with its own. null: not seen yet. */
-    var carSleepsWithPhone: Boolean?
-        get() = if (prefs.contains("car_sleeps_with_phone")) prefs.getBoolean("car_sleeps_with_phone", false) else null
-        set(value) { prefs.edit().apply { if (value == null) remove("car_sleeps_with_phone") else putBoolean("car_sleeps_with_phone", value) }.apply() }
+    /** What the last connection showed of the car screen while the phone is locked. null: not seen yet. */
+    internal var carLock: CarLock?
+        get() = CarLock.entries.firstOrNull { it.name == learned("car_lock") }
+        set(value) = learn("car_lock", value?.name)
+    /** In how many connections the picture of the car went away with the phone and came back with it. */
+    var carSleepProofs: Int
+        get() = learned("car_sleep_proofs")?.toIntOrNull() ?: 0
+        set(value) = learn("car_sleep_proofs", value.toString())
+    /** Switching off the panel of this phone took the picture away from the car. */
+    var panelDarkensCar: Boolean
+        get() = learned("panel_darkens_car") == "true"
+        set(value) = learn("panel_darkens_car", value.toString())
+
+    /** Learned about this system. An update of Android may change it, so it holds for one build only. */
+    private fun learned(key: String): String? = prefs.getString(key, null)?.takeIf { it.startsWith(android.os.Build.FINGERPRINT + "|") }?.substringAfterLast('|')
+    private fun learn(key: String, value: String?) { prefs.edit().putString(key, value?.let { "${android.os.Build.FINGERPRINT}|$it" }).apply() }
     /** First activation offers USB playback. Changing the selection takes effect on the next activation. */
     var usbPlaybackAudio: Boolean
         get() = prefs.getBoolean("desktop_usb_playback_audio", true)

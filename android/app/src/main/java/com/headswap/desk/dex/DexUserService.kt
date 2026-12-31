@@ -1084,8 +1084,23 @@ class DexUserService private constructor(private val context: Context, private v
                 val remote = VdmHostCore.openLocalSession(context, sessionToken, Process.myPid(), context.applicationInfo.uid)
                 return VdmDisplayFamily(context, remote).create(name, surface, width, height, density, flags, parent = true)
             }
-            return LocalDesktopDisplay(checkNotNull(create.invoke(displayManager, name, width, height, density,
-                surface, flags) as? VirtualDisplay) { "Android rejected the virtual display" }, producerLifetime)
+            return LocalDesktopDisplay(checkNotNull(local(name, surface, width, height, density,
+                DesktopModePolicy.displayFlags(mode, android.os.Build.VERSION.SDK_INT, true))) { "Android rejected the virtual display" }, producerLifetime)
+        }
+
+        /** As much independence from the phone as Android gives: [DesktopModePolicy.isolationAttempts]. */
+        private fun local(name: String, surface: Surface, width: Int, height: Int, density: Int, flags: Int): VirtualDisplay? {
+            var refused: Throwable? = null
+            for (attempt in DesktopModePolicy.isolationAttempts(flags)) {
+                try {
+                    return create.invoke(displayManager, name, width, height, density, surface, attempt) as? VirtualDisplay
+                } catch (denied: java.lang.reflect.InvocationTargetException) {
+                    if (denied.targetException !is SecurityException) throw denied
+                    refused = denied
+                    Log.i(TAG, "DESKTOP LOCK: display flags 0x${attempt.toString(16)} refused by Android")
+                }
+            }
+            throw checkNotNull(refused)
         }
 
         override fun createChildDisplay(parent: OwnedDesktopDisplay, name: String, surface: Surface,
@@ -1093,8 +1108,8 @@ class DexUserService private constructor(private val context: Context, private v
             val flags = EmbeddedDisplayPolicy.displayFlags(android.os.Build.VERSION.SDK_INT,
                 DelegatedDesktopAccess.canKeepDisplayUnlocked(context))
             return parent.family?.create(name, surface, width, height, density, flags, parent = false)
-                ?: LocalDesktopDisplay(checkNotNull(create.invoke(displayManager, name, width, height, density,
-                    surface, flags) as? VirtualDisplay) { "Android rejected the widget display" }, parent.nativeLifetime)
+                ?: LocalDesktopDisplay(checkNotNull(local(name, surface, width, height, density,
+                    EmbeddedDisplayPolicy.displayFlags(android.os.Build.VERSION.SDK_INT, true))) { "Android rejected the widget display" }, parent.nativeLifetime)
         }
 
         private val displayLocks = HashMap<Int, DexWakeLease>()

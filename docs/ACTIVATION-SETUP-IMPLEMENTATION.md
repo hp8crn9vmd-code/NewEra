@@ -108,3 +108,17 @@ The person joins a Wi-Fi network and agrees to what is asked. Everything else is
 Android 13+ holds an accessibility service of an app from a file back as well, so `RestrictedSettings` leads through "Allow restricted settings" for it too. Google Play Protect may judge an installation more strictly because of the declaration.
 
 Covered by `PairingPageTest` and `InitialSetupStatusPolicyTest`, and by `device_check.py activation --automatic`. The names of the rows were read from Google's own systems of Android 13, 15 and 17; the pages of Samsung, Honor, Xiaomi, Oppo and the others have to be tried on their phones.
+
+## Always automatic (after 0.0.63)
+
+The two switches of the sections above, "Stay activated" and "Read the pairing code automatically", are gone. The owner decided that the automatic activation needs no setting: it is what NewEra does.
+
+- **One agreement.** The first activation shows "NewEra activates itself" with what will happen, the accessibility service that Android asks for, and the permissions. "Allow" is remembered (`DexPrefs.readerAgreed`); a person who chose the automatic way in 0.0.63 is not asked again.
+- **The way out** is not a setting but a situation: when the service is still off on the way back from Android's page, the sheet offers "Enter the code by hand". It holds for that activation only (`AutomaticPairing.byHand`, never stored).
+- **Permissions with the same connection.** `PhoneGrants.withActivation` runs right after the proof that the connection leads to this phone and before NewEra restarts for the activation. "Automatic activation" (`WRITE_SECURE_SETTINGS`) is always among them, the others only after the agreement. It has 6 seconds and never fails an activation; what is left is offered afterwards. The switch for USB debugging is left out, because some phones end the connection with it.
+- **The key does not expire.** `WirelessDebugging.stayActivated` takes away the limit of 7 days and enables the receiver after every activation. It replaces the switch, so there is no way back to the old limit inside NewEra: Developer options → "Disable adb authorization timeout" is Android's own place for it.
+- **Wireless debugging that says it is on but does not answer** (seen after a change of the network) is switched off and on once, after 12 seconds without an answer. An unattended attempt may take 60 seconds because of that.
+- **Sooner after a restart or an update.** The request for Wi-Fi waits 20 seconds for a known network after a restart and 6 seconds after an update (25 before), with an exact alarm where Android allows it.
+- **One more try.** An attempt in the background that failed is made once more when NewEra is opened, and only then is a tap needed.
+
+Covered by `InitialSetupStatusPolicyTest`, `PhonePairingPromptPolicyTest` and `WirelessDebuggingPolicyTest`, and by both ways of `device_check.py activation`.

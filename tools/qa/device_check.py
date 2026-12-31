@@ -450,7 +450,7 @@ def probes(args, out):
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
         close_message_of_another_app()
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-lock-facts") else 100)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-lock-facts") else 160 if name == "phone-sleep" else 100)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
             for page in ("home", "settings", "settings-search"):

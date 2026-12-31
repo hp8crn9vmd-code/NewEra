@@ -2,6 +2,7 @@ package com.headswap.desk.dex
 
 import android.app.Activity
 import android.app.ActivityOptions
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -61,15 +62,27 @@ internal class PhoneSleepPolicy {
     }
 }
 
-/** What the page about the phone screen says of the car screen. [sharesSleep]: what the last connection showed, null before the first. */
+/** What becomes of the car screen when the phone is locked. */
+internal enum class CarLock {
+    /** The car has a display of its own and goes on. */
+    APART,
+    /** It goes dark with the phone, but nothing covers it when the phone is awake. */
+    TOGETHER,
+    /** As TOGETHER, and the lock screen covers the apps on it as well. */
+    LOCKS,
+}
+
+/** What the page about the phone screen says of the car screen. [lock]: what the last connection showed, null before the first. */
 internal object PhoneSleepText {
     data class View(val title: String, val detail: String)
 
-    fun of(sharesSleep: Boolean?): View = View("The car screen stays on", when (sharesSleep) {
+    fun of(lock: CarLock?): View = View("The car screen stays on", when (lock) {
         null -> "Lock the phone or let its screen time out: the car goes on. The next connection shows how this phone does it."
-        false -> "Lock the phone or let its screen time out: the car goes on. This phone keeps the two screens apart."
-        true -> "This phone darkens both screens together. NewEra therefore keeps it awake behind a black page: the phone is locked, the car goes on, " +
-            "and a double tap shows the phone again. A closed cover or the battery saver of the phone can still stop it."
+        CarLock.APART -> "Lock the phone or let its screen time out: the car goes on. This phone keeps the two screens apart."
+        CarLock.TOGETHER -> "This phone darkens both screens together, so NewEra keeps it awake behind a black page. The phone is locked, the car goes on, " +
+            "and a double tap shows the phone again."
+        CarLock.LOCKS -> "This phone darkens both screens together, so NewEra keeps it awake while the car is connected and its screen does not time out. " +
+            "If you lock a phone with a PIN yourself, the apps on the car screen wait until you unlock it."
     })
 }
 
@@ -77,15 +90,39 @@ internal object PhoneSleepText {
  * Some phones, above all older ones and many of Samsung, put the car display into the power group of the phone: when the
  * phone is locked or its screen times out, the car goes dark as well. On those phones NewEra keeps the phone awake behind
  * a black page of its own. The phone is locked like always, and the power button or a double tap brings its screen back.
- * On all others this only watches. One car session owns it. Main thread only.
+ * On all others this only watches: the state of the car display, and the picture that the car gets ([PictureTrial]). Up
+ * to Android 15 a virtual display says that it is on while it sleeps, and some firmware promises more than it keeps.
+ *
+ * The picture also shows whether switching off the panel of the phone takes it away from the car, as one phone by HONOR
+ * does ([PhonePanelPolicy]). One car session owns this. Main thread only.
  */
 internal class PhoneSleepKeeper(
     context: Context,
     private val sessionReady: () -> Boolean,
     private val carDisplays: () -> Set<Int> = { (DelegatedInputGateway.ownedDisplayIds() + DexState.displayId).filter { it > 0 }.toSet() },
     private val confirmed: () -> Boolean? = { DexState.independentPhoneLock },
-    private val report: (Boolean) -> Unit = { DexPrefs(context).carSleepsWithPhone = it },
+    private val picture: (answer: (CarPicture) -> Unit) -> Unit = {},
+    private val panelOff: () -> Boolean = { DexState.phoneScreenOff },
+    private val panelOn: () -> Unit = {},
+    private val memory: Memory = PrefsMemory(DexPrefs(context)),
 ) {
+    /** What was learned about this phone, for its settings page and for the next connection. */
+    interface Memory {
+        val sleepsTogether: Boolean
+        fun lock(state: CarLock)
+        fun sleepTookThePicture()
+        fun panelTookThePicture()
+    }
+
+    private class PrefsMemory(private val prefs: DexPrefs) : Memory {
+        override val sleepsTogether get() = prefs.carSleepProofs >= SURE
+        override fun lock(state: CarLock) { prefs.carLock = state }
+        override fun sleepTookThePicture() { prefs.carSleepProofs++ }
+        override fun panelTookThePicture() { prefs.panelDarkensCar = true; prefs.phoneScreenMode = PhoneIdleMode.CURTAIN }
+        /** Once could still be a coincidence. */
+        private companion object { const val SURE = 2 }
+    }
+
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val power = context.getSystemService(PowerManager::class.java)
@@ -99,10 +136,14 @@ internal class PhoneSleepKeeper(
         .apply { setReferenceCounted(false) }
     private var active = false
     private var registered = false
-    private var seenAsleep = false
+    private var seenAsleep = memory.sleepsTogether
     private var asleepSince: Long? = null
     private var answered = false
-    private var reported: Boolean? = null
+    private var reported: CarLock? = null
+    private val sleepTrial = PictureTrial()
+    private val panelTrial = PictureTrial()
+    private var panelSince: Long? = null
+    private var nextPicture = 0L
     private var renewAt = 0L
     private val tick = Runnable { look() }
     private val receiver = object : BroadcastReceiver() {
@@ -155,11 +196,15 @@ internal class PhoneSleepKeeper(
             seenAsleep = true
             AppLog.i("PHONE SLEEP: the car display sleeps with the phone; ${phoneDisplayStatus(context)}", false)
         }
-        val shared = ready && ids.isNotEmpty() && PhoneSleepPolicy.shared(confirmed(), seenAsleep)
-        if (ready && ids.isNotEmpty() && reported != shared && (shared || confirmed() == true)) {
-            reported = shared
-            runCatching { report(shared) }
+        val apart = confirmed()
+        val known = PhoneSleepPolicy.shared(apart, seenAsleep)
+        val shared = ready && ids.isNotEmpty() && (known || sleepTrial.trying)
+        val lock = if (apart == false) CarLock.LOCKS else if (seenAsleep) CarLock.TOGETHER else if (apart == true) CarLock.APART else null
+        if (ready && ids.isNotEmpty() && lock != null && lock != reported) {
+            reported = lock
+            runCatching { memory.lock(lock) }
         }
+        val pictures = if (ready && ids.isNotEmpty()) watchPicture(now, awake, known) else false
         if (!shared) { if (hold.isHeld) hold.release(); renewAt = 0L }
         else if (now >= renewAt) { hold.acquire(HOLD_MS); renewAt = now + HOLD_MS / 3 }
         if (!ready) PhoneSleepCover.close()
@@ -167,13 +212,47 @@ internal class PhoneSleepKeeper(
             answered = true
             answer(policy.slept(now, PhoneSleepCover.shown))
         }
-        main.postDelayed(tick, if (shared) SHARED_TICK_MS else if (!awake && !seenAsleep) PhoneSleepPolicy.SETTLE_MS / 2 else IDLE_TICK_MS)
+        main.postDelayed(tick, if (shared) SHARED_TICK_MS else if (pictures || !awake && !seenAsleep) PhoneSleepPolicy.SETTLE_MS / 2 else IDLE_TICK_MS)
+    }
+
+    /** true while a look at the picture is due soon. */
+    private fun watchPicture(now: Long, awake: Boolean, known: Boolean): Boolean {
+        val slept = asleepSince
+        if (slept == null) sleepTrial.ends() else sleepTrial.begins(slept)
+        if (awake && panelOff()) { if (panelSince == null) panelSince = now } else panelSince = null
+        val dark = panelSince
+        if (dark == null) panelTrial.ends() else panelTrial.begins(dark)
+        val trial = when {
+            sleepTrial.trying -> sleepTrial
+            panelTrial.trying -> panelTrial
+            !sleepTrial.over && !known && slept != null && now - slept >= PhoneSleepPolicy.SETTLE_MS -> sleepTrial
+            !panelTrial.over && dark != null && now - dark >= PhoneSleepPolicy.SETTLE_MS -> panelTrial
+            else -> return false
+        }
+        if (now < nextPicture) return nextPicture - now < PictureTrial.CALM_MS / 2
+        val pause = trial.pause(now)
+        nextPicture = now + pause
+        picture { seen -> if (active) judge(trial, trial.seen(SystemClock.uptimeMillis(), seen), seen) }
+        return pause < PictureTrial.CALM_MS
+    }
+
+    private fun judge(trial: PictureTrial, step: PictureTrial.Step, seen: CarPicture) {
+        if (step == PictureTrial.Step.WATCH) return
+        AppLog.i("PHONE SLEEP: the picture of the car is $seen, ${if (trial === panelTrial) "panel" else "sleep"} $step; ${phoneDisplayStatus(context)}", false)
+        when (step) {
+            PictureTrial.Step.UNDO -> if (trial === panelTrial) runCatching { panelOn() }
+            PictureTrial.Step.PROVEN -> runCatching { if (trial === panelTrial) memory.panelTookThePicture() else { seenAsleep = true; memory.sleepTookThePicture() } }
+            PictureTrial.Step.MISTAKEN -> if (trial === sleepTrial) PhoneSleepCover.close()
+            PictureTrial.Step.WATCH -> Unit
+        }
+        look()
     }
 
     private fun answer(action: PhoneSleepPolicy.Action) {
         AppLog.i("PHONE SLEEP: $action; ${phoneDisplayStatus(context)}", false)
         when (action) {
-            PhoneSleepPolicy.Action.COVER -> { PhoneSleepCover.show(context); wake() }
+            // Where the lock screen covers the car as well, a lock without a PIN is only in the way.
+            PhoneSleepPolicy.Action.COVER -> { PhoneSleepCover.show(context, unlock = confirmed() != true); wake() }
             PhoneSleepPolicy.Action.SHOW_PHONE -> { PhoneSleepCover.close(); wake() }
             PhoneSleepPolicy.Action.GIVE_UP -> PhoneSleepCover.close()
             PhoneSleepPolicy.Action.NONE -> Unit
@@ -212,13 +291,16 @@ internal object PhoneSleepCover {
     private var page: PhoneSleepCoverActivity? = null
     private var wanted = false
     private var since = 0L
+    private var unlocking = false
     /** A finger that still rests on a power button with a fingerprint reader unlocks the phone at once. */
     private const val SETTLE_MS = 2_500L
 
     val shown: Boolean get() = wanted
 
-    fun show(context: Context) {
+    /** [unlock]: takes away a lock that asks for nothing: only a swipe, or a phone that Android trusts at the moment. */
+    fun show(context: Context, unlock: Boolean = false) {
         wanted = true
+        unlocking = unlock
         since = SystemClock.uptimeMillis()
         if (page != null) return
         runCatching {
@@ -234,7 +316,17 @@ internal object PhoneSleepCover {
         page?.let { page = null; if (!it.isFinishing) it.finishAndRemoveTask() }
     }
 
-    fun unlocked() { if (wanted && SystemClock.uptimeMillis() - since > SETTLE_MS) close() }
+    fun unlocked() {
+        if (unlocking) unlocking = false
+        else if (wanted && SystemClock.uptimeMillis() - since > SETTLE_MS) close()
+    }
+
+    /** Never where a PIN is asked for: Android would show its page for it instead of the black one. */
+    fun takeLockAway(page: PhoneSleepCoverActivity) {
+        if (!unlocking || this.page !== page) return
+        val keyguard = page.getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked && !keyguard.isDeviceLocked) keyguard.requestDismissKeyguard(page, null) else unlocking = false
+    }
 
     fun opened(activity: PhoneSleepCoverActivity): Boolean {
         if (wanted) page = activity
@@ -262,6 +354,9 @@ class PhoneSleepCoverActivity : Activity() {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsets.Type.systemBars())
         }
+        // Android decides a moment after the button whether the phone is locked with a PIN.
+        window.decorView.postDelayed({ if (!isFinishing && !isDestroyed) PhoneSleepCover.takeLockAway(this) },
+            if (getSystemService(KeyguardManager::class.java).isDeviceSecure) 1_200 else 200)
     }
 
     override fun onStop() {

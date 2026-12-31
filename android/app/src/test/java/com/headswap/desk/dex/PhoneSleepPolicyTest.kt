@@ -51,9 +51,10 @@ class PhoneSleepPolicyTest {
     }
 
     @Test fun thePageAlwaysSaysWhatThisPhoneDoes() {
-        val texts = listOf(null, false, true).map { PhoneSleepText.of(it) }
+        val texts = (listOf(null) + CarLock.entries).map { PhoneSleepText.of(it) }
         assertTrue(texts.all { it.title == "The car screen stays on" })
-        assertEquals(3, texts.map { it.detail }.toSet().size)
-        assertTrue("double tap" in PhoneSleepText.of(true).detail)
+        assertEquals(4, texts.map { it.detail }.toSet().size)
+        assertTrue("double tap" in PhoneSleepText.of(CarLock.TOGETHER).detail)
+        assertTrue("no promise that Android does not keep", "until you unlock" in PhoneSleepText.of(CarLock.LOCKS).detail)
     }
 }

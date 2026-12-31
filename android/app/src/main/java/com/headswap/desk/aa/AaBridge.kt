@@ -3237,6 +3237,9 @@ class AaBridgeCore(
 
     fun takePictureAgeMs(): Long = transcoder?.takePictureAgeMs() ?: 0L
 
+    /** Whether the car still shows something: [GlRelay.look]. */
+    fun lookAtPicture(answer: (frames: Long, brightest: Int) -> Unit): Boolean = transcoder?.look(answer) ?: false
+
     /**
      * Encoder bitrate on the fly (adapting to the HU drain). false = no transcoder (passthrough or not created yet).
      */

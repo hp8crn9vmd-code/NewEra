@@ -68,6 +68,28 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 | Help was a button for the log | A quick check lists faults first and suggestions after them, each with a way to the fix (`HealthCheckPolicy`, tested). Eight answers to common questions follow |
 | The phone went dark only while NewEra was open | With the permission to display over other apps, the black page covers every app. It goes away for a call |
 
+### The whole phone app once more (0.0.64)
+
+All 19 pages were drawn at two sizes, an ordinary phone and a small one (320 dp wide) with text at 130 %, and every setting was followed from its row to the place in the code where it has its effect.
+
+| Strength | Made stronger |
+|---|---|
+| One state, one sentence, one button on the home page | "Activate" on the home page now begins the activation. Before, it opened a page with another button |
+| Each row of the settings says how it is set now | "Phone call permissions" and "Your car" say it too, and Resolution shows the size the car gets while it is connected |
+| The search finds a page while a word is typed | It names the settings it found on that page, and knows every setting by its name |
+| The steps of the activation as they stand | They come first on the page. "Method", which few people change, stands below the button |
+| A quick check in Help that leads to the fix | One sign for Help in both places |
+
+| Weakness | Change |
+|---|---|
+| On a small phone with large text, words broke in the middle ("auto-matically") | The signs before the rows get smaller there and leave the room to the words (`RowSpace`) |
+| Nobody could see what the car screen does when the phone is locked | It is the first thing on the page **Phone screen**, in the words of what this phone did at the last connection |
+| "Check automatically" stood below the news of a version, which can be long | It stands above them |
+| "24-hour clock" and "Less motion" did not say where they work | They do |
+| Two switches for something nobody wants to switch off: staying activated and reading the code | Gone. NewEra always does both |
+| Nothing on the phone said why no banner came | **Drive Reserve** shows the state of the video and of the banner |
+| "Run setup again" named a page that no longer exists | Corrected |
+
 ## NewEra Launcher
 
 ![Home page](ui/launcher-home.png)
