@@ -58,6 +58,26 @@ class PairingPageTest {
         assertEquals(Step.Tap(row, Touch.OPEN_DEBUGGING), next(on, debugging = true))
     }
 
+    /** Android 17: a page that opens after the switch would cover the question about the network. */
+    @Test fun onAndroid17ThePageComesBeforeTheSwitch() {
+        fun next17(nodes: List<PageNode>, on: Boolean, need: Need = Need.CODE) = PairingPage.next(nodes, english, need, on, pageFirst = true)
+        val off = developerOptions(false)
+        val row = off[off.indexOfFirst { it.text == "Wireless debugging" }].parent
+        assertEquals(Step.Tap(row, Touch.OPEN_DEBUGGING), next17(off, false))
+        assertEquals(Touch.SWITCH, (next17(debuggingPage(false), false) as Step.Tap).touch)
+        assertEquals(Touch.PAIR, (next17(debuggingPage(true), true) as Step.Tap).touch)
+        // A saved pairing needs no page at all.
+        assertEquals(Touch.SWITCH, (next17(off, false, Need.DEBUGGING) as Step.Tap).touch)
+    }
+
+    @Test fun aSwitchThatOnlySaysOffIsFoundByTheTitleOfItsPage() {
+        fun page(on: Boolean, title: String = "Wireless debugging") = page { add(PageNode(root, title)); mainSwitch(if (on) "On" else "Off", on); if (on) row("Pair device with pairing code") }
+        assertEquals(Touch.SWITCH, (next(page(false)) as Step.Tap).touch)
+        assertEquals(Touch.PAIR, (next(page(true), debugging = true) as Step.Tap).touch)
+        assertEquals(Step.Wait, next(page(false, title = "Bluetooth")))
+        assertEquals(Step.Wait, next(page { add(PageNode(root, "Wireless debugging")); mainSwitch("Off", false); mainSwitch("Off", false) }))
+    }
+
     @Test fun aSavedPairingNeedsTheSwitchOnly() {
         assertTrue(next(developerOptions(false), Need.DEBUGGING) is Step.Tap)
         assertEquals(Step.Wait, next(developerOptions(true), Need.DEBUGGING, debugging = true))
@@ -207,6 +227,16 @@ class PairingPaceTest {
         assertTrue(off(60_000, 66_000).last())
         assertFalse(off(80_000, 90_000).any { it })
         assertTrue(pace.helpless(90_000))
+    }
+
+    /** The switch went off and on again: the person needs time for the new question as well. */
+    @Test fun theNextQuestionGetsItsWholeTime() {
+        val pace = pace()
+        for (at in 20_000L..25_500 step 500) assertFalse(pace.mayTap(Touch.ASK_AGAIN, at))
+        assertTrue(pace.mayTap(Touch.ASK_AGAIN, 26_000))
+        assertTrue(pace.mayTap(Touch.SWITCH, 26_500))
+        for (at in 27_000L..32_500 step 500) assertFalse("$at", pace.mayTap(Touch.ASK_AGAIN, at))
+        assertTrue(pace.mayTap(Touch.ASK_AGAIN, 33_000))
     }
 
     @Test fun aRefusedCodeIsNotEnteredWithoutEnd() {

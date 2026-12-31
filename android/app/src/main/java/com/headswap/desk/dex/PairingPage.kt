@@ -42,8 +42,12 @@ internal object PairingPage {
     private val closeButtons = setOf("android:id/button1", "android:id/button2", "android:id/button3")
     private val address = Regex("""(?:\d{1,3}(?:\.\d{1,3}){3}|\[?[0-9a-fA-F:]*:[0-9a-fA-F:]*]?):(\d{4,5})""")
 
-    /** [debugging]: Android's switch as the phone reports it, null where it does not. */
-    fun next(nodes: List<PageNode>, labels: PageLabels, need: Need, debugging: Boolean?): Step {
+    /**
+     * [debugging]: Android's switch as the phone reports it, null where it does not. [pageFirst]: Android 17 reports it on
+     * before the network is allowed. A page that opened then would cover the question about the network, however late that
+     * comes. So the page with the code is opened first and the switch used there, where nothing else has to open.
+     */
+    fun next(nodes: List<PageNode>, labels: PageLabels, need: Need, debugging: Boolean?, pageFirst: Boolean = false): Step {
         // The page that asks for the screen lock belongs to the settings too. It is the person's alone.
         if (need == Need.NOTHING || nodes.any(PageNode::password)) return Step.Wait
         fun find(words: Set<String>) = nodes.indices.firstOrNull { nodes[it].text?.let(PageLabels::plain) in words }
@@ -56,17 +60,17 @@ internal object PairingPage {
             if (find(labels.pairingFailed) != null)
                 return nodes.indexOfFirst { it.id in closeButtons && it.clickable }.takeIf { it >= 0 }?.let { Step.Tap(it, Touch.CLOSE_FAILURE) } ?: Step.Wait
         }
-        find(labels.useDebugging)?.let { label ->
-            val control = switchNear(nodes, label)
-            val on = debugging ?: control?.let { nodes[it].checked }
-            if (on == false) return control?.let { Step.Tap(tappable(nodes, it) ?: it, Touch.SWITCH) } ?: Step.Wait
+        val main = mainSwitch(nodes, labels)
+        if (main != null || find(labels.useDebugging) != null) {
+            val on = debugging ?: main?.let { nodes[it].checked }
+            if (on == false) return main?.let { Step.Tap(tappable(nodes, it) ?: it, Touch.SWITCH) } ?: Step.Wait
         }
         find(labels.pairWithCode)?.let { label ->
             if (need != Need.CODE) return Step.Wait
             val row = clickable(nodes, label) ?: label
             // Android 17 leaves the switch on while the network is not allowed, and only this row says so.
-            if (!nodes[label].enabled || !nodes[row].enabled) return find(labels.useDebugging)?.let { switchNear(nodes, it) }
-                ?.let { Step.Tap(tappable(nodes, it) ?: it, Touch.ASK_AGAIN) } ?: Step.Wait
+            if (!nodes[label].enabled || !nodes[row].enabled)
+                return main?.let { Step.Tap(tappable(nodes, it) ?: it, Touch.ASK_AGAIN) } ?: Step.Wait
             return if (nodes[row].clickable) Step.Tap(row, Touch.PAIR) else Step.Wait
         }
         // The page of Wireless debugging has these words as its title, and there they are no row.
@@ -76,6 +80,7 @@ internal object PairingPage {
             val control = nodes.indices.firstOrNull { nodes[it].checkable && within(nodes, it, row) }
             val on = debugging ?: control?.let { nodes[it].checked }
             return when {
+                pageFirst && need == Need.CODE -> Step.Tap(row, Touch.OPEN_DEBUGGING)
                 on == false && control != null -> Step.Tap(tappable(nodes, control, below = row) ?: row, Touch.SWITCH)
                 on == false || need == Need.CODE -> Step.Tap(row, Touch.OPEN_DEBUGGING)
                 else -> Step.Wait
@@ -115,6 +120,15 @@ internal object PairingPage {
     private fun tappable(nodes: List<PageNode>, control: Int, below: Int? = null): Int? =
         parents(nodes, control).takeWhile { it != below }.firstOrNull { nodes[it].clickable }
 
+    /** The switch at the head of the page of Wireless debugging. Some manufacturers write only "On" or "Off" beside it. */
+    private fun mainSwitch(nodes: List<PageNode>, labels: PageLabels): Int? {
+        val named = nodes.indices.firstOrNull { nodes[it].text?.let(PageLabels::plain) in labels.useDebugging }
+        if (named != null) return switchNear(nodes, named)
+        val title = nodes.indices.any { node -> clickable(nodes, node) == null &&
+            listOfNotNull(nodes[node].text, nodes[node].description).any { PageLabels.plain(it) in labels.debugging } }
+        return if (title) nodes.indices.singleOrNull { nodes[it].checkable } else null
+    }
+
     private fun switchNear(nodes: List<PageNode>, label: Int): Int? = parents(nodes, label).take(5).firstNotNullOfOrNull { up ->
         nodes.indices.firstOrNull { nodes[it].checkable && within(nodes, it, up) }
     }
@@ -153,6 +167,8 @@ internal class PairingPace {
         val count = touches.getOrPut(touch) { Count() }
         if (now - count.at < pauseMs(touch)) return false
         if (count.times >= most(touch)) { exhausted = true; return false }
+        // Android asks anew after either of them, and the answer gets its whole time.
+        if (touch == PairingPage.Touch.SWITCH || touch == PairingPage.Touch.ASK_AGAIN) shutSeen = Long.MIN_VALUE / 2
         count.times++; count.at = now; movedAt = now; exhausted = false
         return true
     }

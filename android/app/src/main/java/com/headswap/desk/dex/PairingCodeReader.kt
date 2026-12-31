@@ -158,7 +158,7 @@ class PairingCodeReader : AccessibilityService() {
         val root = rootInActiveWindow?.takeIf { it.packageName == settingsApp }
         val elements = ArrayList<AccessibilityNodeInfo>()
         val nodes = root?.let { flatten(it, elements) }.orEmpty()
-        when (val step = PairingPage.next(nodes, words(), need, WirelessDebugging.state(this))) {
+        when (val step = PairingPage.next(nodes, words(), need, WirelessDebugging.state(this), pageFirst = Build.VERSION.SDK_INT >= 37)) {
             PairingPage.Step.Wait -> if (need == PairingPage.Need.BUILD_NUMBER && !told && now - buildNumberSince > TELL_AFTER_MS) {
                 // Some manufacturers keep the row on a page of its own.
                 told = true
