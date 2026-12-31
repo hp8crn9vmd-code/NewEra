@@ -140,7 +140,6 @@ internal class ReserveGauge(context: Context, private val left: () -> Long, priv
             at += space
         }
 
-        say(canvas, "DRIVE RESERVE", x, base - capital - 15 * density, NewEraPalette.textSecondary, room * 0.86f)
         say(canvas, "TIME REMAINING", x, base + 13 * density + WORD_SP * scaled * 0.75f, NewEraPalette.textSecondary, room * 0.86f)
         say(canvas, state.words, x, y + footing(width), state.color, room * 0.9f)
     }
@@ -154,7 +153,7 @@ internal class ReserveGauge(context: Context, private val left: () -> Long, priv
     }
 
     private companion object {
-        const val WIDTH_DP = 276
+        const val WIDTH_DP = 236
         /** How far the arc reaches below the middle, in degrees. */
         const val BELOW = 27f
         const val TICKS = 60

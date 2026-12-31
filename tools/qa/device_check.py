@@ -439,6 +439,10 @@ def probes(args, out):
         shell("logcat -c", check=False)
         passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages") else 100)
         results[name] = passed and results.get(name, True)
+        if name == "phone-pages":
+            for page in ("home", "settings-search"):
+                name_png = f"phone-{page}.png"
+                adb("pull", f"/sdcard/Android/data/{PACKAGE}/files/{name_png}", out / name_png, check=False)
         log = shell("logcat -d -t 3000", check=False)
         (out / f"{name}.txt").write_text(text + "\n\n" + log)
         if "banner=none" in text:

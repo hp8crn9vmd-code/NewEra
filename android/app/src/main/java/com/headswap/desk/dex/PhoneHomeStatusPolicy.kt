@@ -27,7 +27,7 @@ internal object PhoneHomeStatusPolicy {
         mode: CarLifeConnectionMode, automatic: Boolean): View = when {
         action == Action.DISCONNECT -> View(Kind.CONNECTED, "Connected", message?.detail.orEmpty())
         // Older than any failure of a connection: trying again could not help.
-        action == Action.ADD_TIME -> View(Kind.TIME, "The Drive Reserve is empty", "Recharge it above to connect.")
+        action == Action.ADD_TIME -> View(Kind.TIME, "The Drive Reserve is empty", "Recharge it below to connect.")
         failed && !stopped -> of(Kind.PROBLEM, message) ?: View(Kind.PROBLEM, "Couldn't connect", "Tap Connect to try again.")
         action == Action.CANCEL -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Connecting…", "")
         action == Action.ACTIVATING || action == Action.CANCEL_ACTIVATION -> of(Kind.WORKING, message) ?: View(Kind.WORKING, "Activating…", "")

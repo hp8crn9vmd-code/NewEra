@@ -139,6 +139,7 @@ open class DexSetupActivity : Activity() {
     private var restoringDebugMode = false
     private var phoneStatusSeen = ""
     private var connectionButtonState = DesktopConnectionButtonPolicy.State.IDLE
+    private lateinit var phoneScreenControls: LinearLayout
     private lateinit var phoneScreenButton: Button
     private lateinit var phoneScreenHint: TextView
     private lateinit var phoneCurtainButton: Button
@@ -218,7 +219,7 @@ open class DexSetupActivity : Activity() {
     private var reservePanel: ReservePanel? = null
     private var reservePage: ReservePage? = null
     private lateinit var homePage: ScrollView
-    private lateinit var settingsPage: ScrollView
+    private lateinit var settingsFrame: LinearLayout
     private lateinit var settingsNavigator: DesktopSettingsNavigator
     private lateinit var activationAccessRow: DesktopSetupViews.PermissionRow
     private lateinit var appPermissionList: LinearLayout
@@ -428,7 +429,7 @@ open class DexSetupActivity : Activity() {
     }
 
     /** Settings widgets are only re-read while a settings page (or the activation wizard) is on screen. */
-    private val settingsShown: Boolean get() = ::settingsPage.isInitialized && settingsPage.visibility == View.VISIBLE
+    private val settingsShown: Boolean get() = ::settingsFrame.isInitialized && settingsFrame.visibility == View.VISIBLE
 
     /**
      * Fast polling only while something is changing (connecting, activating, a dialog pending).
@@ -622,10 +623,9 @@ open class DexSetupActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        val settingsOpen = settingsPage.visibility == View.VISIBLE
-        outState.putBoolean("settings_open", settingsOpen)
+        outState.putBoolean("settings_open", settingsShown)
         settingsNavigator.save(outState)
-        outState.putInt("page_scroll", if (settingsOpen) settingsPage.scrollY else homePage.scrollY)
+        outState.putInt("page_scroll", homePage.scrollY)
         outState.putBoolean("manual_adb_open", manualAdbOpen)
         outState.putBoolean("setup_requested", setupRequested)
         super.onSaveInstanceState(outState)
@@ -659,23 +659,30 @@ open class DexSetupActivity : Activity() {
             defaultFocusHighlightEnabled = false // Android would shade the whole page after a key press.
             content.isFocusableInTouchMode = true
             addView(ui.readableWidth(content))
-            frame.addView(this, FrameLayout.LayoutParams(-1, -1))
         }
         val home = ui.page()
         val settings = ui.page()
         homePage = page(home)
-        settingsPage = page(settings)
+        frame.addView(homePage, FrameLayout.LayoutParams(-1, -1))
+        val settingsHeader = ui.column().apply { setPadding(dp(16), dp(8), dp(16), dp(4)) }
+        val settingsScroll = page(settings)
+        settingsFrame = ui.column().apply {
+            visibility = View.GONE
+            addView(ui.readableWidth(settingsHeader), LinearLayout.LayoutParams(-1, -2))
+            addView(settingsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        frame.addView(settingsFrame, FrameLayout.LayoutParams(-1, -1))
         setContentView(frame)
         buildHome(home)
 
-        settingsNavigator = DesktopSettingsNavigator(ui, settingsPage, settings) {
+        settingsNavigator = DesktopSettingsNavigator(ui, settingsHeader, settingsScroll, settings) {
             if (wizardStep) returnToCarScreens() else if (intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) finish() else openSettings(false)
         }
         settingsNavigator.section("Setup")
-        val activation = settingsNavigator.subpage("activation", "Activation", "", R.drawable.ic_power)
+        val activation = settingsNavigator.subpage("activation", "Activation", "", R.drawable.ic_power, "pairing code wireless debugging shizuku setup")
         buildPermissionSettings()
         settingsNavigator.section("In the car")
-        yourCarPage = YourCarPage(this, ui, settingsNavigator.subpage("your-car", "Your car", "", R.drawable.ic_car),
+        yourCarPage = YourCarPage(this, ui, settingsNavigator.subpage("your-car", "Your car", "", R.drawable.ic_car, "vehicle steering wheel buttons head unit"),
             clusterPrefs) { renderAccessControls() }
         buildConnectionSettings()
         buildCarScreenSettings()
@@ -798,22 +805,17 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildHome(home: LinearLayout) {
-        // The Drive Reserve carries the name of NewEra, so the page needs no title of its own.
-        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, home,
-            parked = {
-                homePage.visibility == View.VISIBLE && !setupRemaining && !CarLifeState.running && !DexState.running && !BridgeService.alive &&
-                    !PhonePairingService.active && !phoneLaunchCommitted && !monitorBridge
-            },
-            connected = { CarLifeState.running || DexState.running || BridgeService.alive },
-            timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() },
-            explain = { openPage("reserve") })
-        settingsButton = ui.iconButton(reservePanel?.head ?: ui.brandHeader(home, "NewEra"), R.drawable.ic_settings, "Settings") {
-            RestrictedSettings.hideNotice(this) // Its list says what is missing, so the dot has done its work.
+        val header = ui.brandHeader(home, "NewEra")
+        if (!wizardStep) ui.iconButton(header, R.drawable.ic_help, "Help") {
+            openSettings(true)
+            settingsNavigator.openEntry("maintenance")
+        }
+        settingsButton = ui.iconButton(header, R.drawable.ic_settings, "Settings") {
+            RestrictedSettings.hideNotice(this)
             openSettings(true)
         }
 
-        // How to connect is chosen once, so it is in Settings.
-        val connection = ui.section(home)
+        val connection = ui.connectionPanel(home)
         homeStatus = ui.status(connection)
         connectButton = ui.button(connection, "Connect", DesktopSetupViews.Emphasis.PRIMARY) {
             // Honor the action the user saw, even if USB disconnected since the last refresh.
@@ -831,11 +833,13 @@ open class DexSetupActivity : Activity() {
             }
         }
         statusLogButton = ui.button(connection, "Send log", DesktopSetupViews.Emphasis.QUIET) { LogShare.shareLog(this) }.apply { visibility = View.GONE }
-        phoneScreenButton = ui.button(connection, "Turn off phone screen") { togglePhoneScreen() }
-        phoneCurtainButton = ui.button(connection, "Dim phone screen") {
+        phoneScreenControls = ui.section(home)
+        ui.text(phoneScreenControls, "Phone screen", 16f, true).isAccessibilityHeading = true
+        phoneScreenButton = ui.button(phoneScreenControls, "Turn off phone screen") { togglePhoneScreen() }
+        phoneCurtainButton = ui.button(phoneScreenControls, "Dim phone screen") {
             if (PhoneCurtain.current?.show(true) != true) phoneIdle.showNow(manualCurtain = true)
         }
-        phoneScreenHint = ui.text(connection, "", 13f)
+        phoneScreenHint = ui.text(phoneScreenControls, "", 13f)
 
         // One line, and only while there is something to do that no button above does.
         notices = ui.card(home)
@@ -848,12 +852,20 @@ open class DexSetupActivity : Activity() {
         }
         updateNotice.summary("See what's new and install it")
 
+        if (!wizardStep && DriveReserve.counted) reservePanel = ReservePanel(this, ui, home,
+            parked = {
+                homePage.visibility == View.VISIBLE && !setupRemaining && !CarLifeState.running && !DexState.running && !BridgeService.alive &&
+                    !PhonePairingService.active && !phoneLaunchCommitted && !monitorBridge
+            },
+            connected = { CarLifeState.running || DexState.running || BridgeService.alive },
+            timeAdded = { if (visible && !stopped && prefs.autoConnectUsb && homeAction == PhoneHomeActionPolicy.Action.ADD_TIME) beginConnect(explicit = false) else requestRender() },
+            explain = { openPage("reserve") })
         reservePanel?.attachBanner(homePage)
     }
 
     /** How the phone and the car find each other. */
     private fun buildConnectionSettings() {
-        val page = settingsNavigator.subpage("connection", "Connection", "", R.drawable.ic_plug)
+        val page = settingsNavigator.subpage("connection", "Connection", "", R.drawable.ic_plug, "usb cable wifi wireless pairing carlife carlink")
         connectionCard = ui.card(page)
         val options = connectionCard.rows
         connectionModeChoice = ui.choice(options, "Connect with", R.drawable.ic_car) {
@@ -882,7 +894,7 @@ open class DexSetupActivity : Activity() {
 
     /** Chosen once and then rarely again, so it has a page of its own and no place on the home page. */
     private fun buildCarScreenSettings() {
-        val page = settingsNavigator.subpage("car-screen", "Car screen", "", R.drawable.ic_screen)
+        val page = settingsNavigator.subpage("car-screen", "Car screen", "", R.drawable.ic_screen, "desktop launcher dex layout apps")
         desktopChoice = ui.carScreen(ui.section(page)) {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, ui, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }
@@ -912,9 +924,9 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildAppSettings() {
-        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock)) { renderAccessControls() }
-        updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh)) { renderAccessControls() }
-        helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_heart),
+        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock, "drive time hours recharge video ads privacy")) { renderAccessControls() }
+        updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh, "version apk install download release")) { renderAccessControls() }
+        helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_heart, "diagnostics logs troubleshooting answers"),
             fix = ::fix, open = ::openPage, setup = {
                 prefs.initialSetupInProgress = false
                 setupResumeScheduled = false
@@ -979,7 +991,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildDisplaySettings() {
-        val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_video)
+        val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_video, "display resolution bitrate density quality video")
         videoCard = ui.card(page)
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {
@@ -1034,7 +1046,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildOutputSettings() {
-        val audio = settingsNavigator.subpage("audio", "Sound", "", R.drawable.ic_equalizer)
+        val audio = settingsNavigator.subpage("audio", "Sound", "", R.drawable.ic_equalizer, "audio volume equalizer speaker delay media")
         audioCard = ui.card(audio)
         usbAudioChoice = ui.toggle(audioCard.rows, "Play in the car", prefs.usbPlaybackAudio) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked() && prefs.useDelegated) {
@@ -1051,7 +1063,7 @@ open class DexSetupActivity : Activity() {
         renderVoiceSearch()
 
 
-        val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device)
+        val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device, "brightness idle timeout sleep dim curtain")
         phoneScreenCard = ui.card(phone)
         panelControlChoice = ui.toggle(phoneScreenCard.rows, "Turn off while connected", prefs.desktopPanelControl,
             "Saves the battery. Double-tap the phone to wake it") { checked ->
@@ -1088,7 +1100,7 @@ open class DexSetupActivity : Activity() {
             RestrictedSettings.request(this, RestrictedSettings.Access.OVERLAY)
         }
 
-        val hud = settingsNavigator.subpage("cluster", "Instrument cluster", "", R.drawable.ic_gauge)
+        val hud = settingsNavigator.subpage("cluster", "Instrument cluster", "", R.drawable.ic_gauge, "hud navigation directions street speedometer")
         clusterPage = ClusterPage(this, ui, hud, clusterPrefs, ::hasNotificationAccess, notificationSettings = {
             openNotificationSettings(Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS), Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS,
                 "Open app notification settings on the phone and allow notifications for your navigation app.")
@@ -1140,7 +1152,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildPermissionSettings() {
-        val page = settingsNavigator.subpage("permissions", "Permissions", "", R.drawable.ic_shield)
+        val page = settingsNavigator.subpage("permissions", "Permissions", "", R.drawable.ic_shield, "notifications battery overlay microphone calls access")
         allowEverything = ui.card(page)
         allowEverythingRow = ui.action(allowEverything.rows, "Allow everything", icon = R.drawable.ic_shield) { grantSheet.ask(missingGrants) }
         appPermissionList = ui.group(page)
@@ -1170,7 +1182,7 @@ open class DexSetupActivity : Activity() {
     private fun lookAnew() { notificationAccess.forget(); onWifi.forget(); usbPreferred.forget() }
 
     private fun renderSettingsOverview() {
-        if (!::settingsNavigator.isInitialized || settingsPage.visibility != View.VISIBLE) return
+        if (!::settingsNavigator.isInitialized || !settingsShown) return
         settingsNavigator.summary("cluster", clusterPage.render())
         val listener = hasNotificationAccess()
         val battery = DesktopOnboardingActivity.batteryExempt(this)
@@ -1207,9 +1219,9 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun openSettings(open: Boolean) {
-        if (open && settingsPage.visibility != View.VISIBLE) settingsNavigator.open(null)
+        if (open && !settingsShown) settingsNavigator.reset()
         homePage.visibility = if (open) View.GONE else View.VISIBLE
-        settingsPage.visibility = if (open) View.VISIBLE else View.GONE
+        settingsFrame.visibility = if (open) View.VISIBLE else View.GONE
         reservePanel?.refresh()
         setTitle(if (open) "Settings" else "NewEra")
         // Settings widgets are skipped while hidden; bring them up to date before they are seen.
@@ -1218,7 +1230,7 @@ open class DexSetupActivity : Activity() {
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
-        if (settingsPage.visibility == View.VISIBLE) settingsNavigator.back() else super.onBackPressed()
+        if (settingsShown) settingsNavigator.back() else super.onBackPressed()
     }
 
     private fun field(parent: LinearLayout, label: String, initial: String, id: Int, secret: Boolean = false,
@@ -2259,7 +2271,7 @@ open class DexSetupActivity : Activity() {
         val fill = when (homeAction) {
             PhoneHomeActionPolicy.Action.DISCONNECT -> NewEraPalette.dangerFill
             PhoneHomeActionPolicy.Action.CANCEL, PhoneHomeActionPolicy.Action.CANCEL_ACTIVATION -> NewEraPalette.surfaceRaised
-            else -> NewEraPalette.accent
+            else -> DesktopSetupViews.CONNECTION_ACCENT
         }
         if (connectFill != fill) {
             connectFill = fill
@@ -2322,6 +2334,9 @@ open class DexSetupActivity : Activity() {
         if (phoneScreenButton.isEnabled != enabled) phoneScreenButton.isEnabled = enabled
         phoneScreenHint.updateText(DexState.phoneScreenError.orEmpty())
         if (phoneScreenHint.text.isEmpty()) phoneScreenHint.visibility = View.GONE
+        val controls = if (phoneCurtainButton.visibility == View.VISIBLE || phoneScreenButton.visibility == View.VISIBLE ||
+            phoneScreenHint.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+        if (phoneScreenControls.visibility != controls) phoneScreenControls.visibility = controls
     }
 
     private fun togglePhoneScreen() {
