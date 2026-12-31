@@ -1,0 +1,262 @@
+package com.headswap.desk.dex
+
+import android.app.Activity
+import android.app.ActivityOptions
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.display.DisplayManager
+import android.hardware.input.InputManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.Display
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import com.headswap.desk.AppLog
+
+/** What the power button means while the car shows NewEra on a phone that puts both screens to sleep together. */
+internal class PhoneSleepPolicy {
+    enum class Action { NONE, COVER, SHOW_PHONE, GIVE_UP }
+    private val sleeps = ArrayDeque<Long>()
+    private var quietUntil = Long.MIN_VALUE
+
+    /** The phone went to sleep. [covered]: it was black already, so the button asks for the phone and not for the dark. */
+    fun slept(now: Long, covered: Boolean): Action {
+        if (now < quietUntil) return Action.NONE
+        while (sleeps.isNotEmpty() && now - sleeps.first() > WINDOW_MS) sleeps.removeFirst()
+        sleeps.addLast(now)
+        if (sleeps.size > LIMIT) {
+            // Something else, such as a closed cover, sends the phone to sleep again and again. It wins.
+            sleeps.clear()
+            quietUntil = now + QUIET_MS
+            return Action.GIVE_UP
+        }
+        return if (covered) Action.SHOW_PHONE else Action.COVER
+    }
+
+    companion object {
+        private const val LIMIT = 6
+        private const val WINDOW_MS = 12_000L
+        private const val QUIET_MS = 60_000L
+        /** How long after the phone the car display may still be on its way to sleep. */
+        const val SETTLE_MS = 600L
+
+        /**
+         * [confirmed]: what the flags and the group of the car display say. What it does counts more: a firmware can
+         * promise a display of its own and put it to sleep all the same.
+         */
+        fun shared(confirmed: Boolean?, seenAsleep: Boolean): Boolean = seenAsleep || confirmed == false
+
+        fun asleep(phoneAsleepForMs: Long, carDisplayStates: Collection<Int>): Boolean =
+            phoneAsleepForMs >= SETTLE_MS && carDisplayStates.any { it != Display.STATE_ON && it != Display.STATE_UNKNOWN && it != Display.STATE_VR }
+    }
+}
+
+/**
+ * Some phones, above all older ones and many of Samsung, put the car display into the power group of the phone: when the
+ * phone is locked or its screen times out, the car goes dark as well. On those phones NewEra keeps the phone awake behind
+ * a black page of its own. The phone is locked like always, and the power button or a double tap brings its screen back.
+ * On all others this only watches. One car session owns it. Main thread only.
+ */
+internal class PhoneSleepKeeper(
+    context: Context,
+    private val sessionReady: () -> Boolean,
+    private val carDisplays: () -> Set<Int> = { (DelegatedInputGateway.ownedDisplayIds() + DexState.displayId).filter { it > 0 }.toSet() },
+    private val confirmed: () -> Boolean? = { DexState.independentPhoneLock },
+    private val report: (Boolean) -> Unit = { DexPrefs(context).carSleepsWithPhone = it },
+) {
+    private val context = context.applicationContext
+    private val main = Handler(Looper.getMainLooper())
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val displays = context.getSystemService(DisplayManager::class.java)
+    private val policy = PhoneSleepPolicy()
+    /** Without it the phone's own timeout would darken the car. Dim, so that a phone nobody looks at saves its battery. */
+    @Suppress("DEPRECATION")
+    private val hold = power.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "NewEra:CarScreen").apply { setReferenceCounted(false) }
+    @Suppress("DEPRECATION")
+    private val waker = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "NewEra:WakePhone")
+        .apply { setReferenceCounted(false) }
+    private var active = false
+    private var registered = false
+    private var seenAsleep = false
+    private var asleepSince: Long? = null
+    private var answered = false
+    private var reported: Boolean? = null
+    private var renewAt = 0L
+    private val tick = Runnable { look() }
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!active) return
+            if (intent?.action == Intent.ACTION_USER_PRESENT) PhoneSleepCover.unlocked()
+            look()
+        }
+    }
+    private val changes = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) { if (active) look() }
+    }
+
+    fun start() {
+        if (active) return
+        active = true
+        registered = runCatching {
+            context.registerReceiver(receiver, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
+            }, Context.RECEIVER_NOT_EXPORTED)
+        }.isSuccess
+        displays.registerDisplayListener(changes, main)
+        look()
+    }
+
+    fun stop() {
+        if (!active) return
+        active = false
+        main.removeCallbacks(tick)
+        displays.unregisterDisplayListener(changes)
+        if (registered) runCatching { context.unregisterReceiver(receiver) }
+        registered = false
+        if (hold.isHeld) hold.release()
+        if (waker.isHeld) waker.release()
+        PhoneSleepCover.close()
+    }
+
+    private fun look() {
+        main.removeCallbacks(tick)
+        if (!active) return
+        val now = SystemClock.uptimeMillis()
+        val awake = power.isInteractive
+        if (awake) { asleepSince = null; answered = false } else if (asleepSince == null) asleepSince = now
+        val ready = sessionReady()
+        val ids = carDisplays()
+        if (ready && !seenAsleep && asleepSince != null &&
+            PhoneSleepPolicy.asleep(now - checkNotNull(asleepSince), ids.mapNotNull { displays.getDisplay(it)?.state })) {
+            seenAsleep = true
+            AppLog.i("PHONE SLEEP: the car display sleeps with the phone; ${phoneDisplayStatus(context)}", false)
+        }
+        val shared = ready && ids.isNotEmpty() && PhoneSleepPolicy.shared(confirmed(), seenAsleep)
+        if (ready && ids.isNotEmpty() && reported != shared && (shared || confirmed() == true)) {
+            reported = shared
+            runCatching { report(shared) }
+        }
+        if (!shared) { if (hold.isHeld) hold.release(); renewAt = 0L }
+        else if (now >= renewAt) { hold.acquire(HOLD_MS); renewAt = now + HOLD_MS / 3 }
+        if (!ready) PhoneSleepCover.close()
+        else if (shared && !awake && !answered) {
+            answered = true
+            answer(policy.slept(now, PhoneSleepCover.shown))
+        }
+        main.postDelayed(tick, if (shared) SHARED_TICK_MS else if (!awake && !seenAsleep) PhoneSleepPolicy.SETTLE_MS / 2 else IDLE_TICK_MS)
+    }
+
+    private fun answer(action: PhoneSleepPolicy.Action) {
+        AppLog.i("PHONE SLEEP: $action; ${phoneDisplayStatus(context)}", false)
+        when (action) {
+            PhoneSleepPolicy.Action.COVER -> { PhoneSleepCover.show(context); wake() }
+            PhoneSleepPolicy.Action.SHOW_PHONE -> { PhoneSleepCover.close(); wake() }
+            PhoneSleepPolicy.Action.GIVE_UP -> PhoneSleepCover.close()
+            PhoneSleepPolicy.Action.NONE -> Unit
+        }
+    }
+
+    /** With the access of the activation like the button on the phone; otherwise, or if that did nothing, with a wake lock. */
+    private fun wake() {
+        val pressed = runCatching {
+            val input = context.getSystemService(InputManager::class.java)
+            val inject = InputManager::class.java.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+            val at = SystemClock.uptimeMillis()
+            listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).all { action ->
+                inject.invoke(input, KeyEvent(at, at, action, KeyEvent.KEYCODE_WAKEUP, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                    KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD), 0) == true
+            }
+        }.getOrDefault(false)
+        main.postDelayed({
+            if (active && !power.isInteractive) {
+                runCatching { waker.acquire(3_000) }
+                AppLog.i("PHONE SLEEP: woken with a wake lock; key=$pressed", false)
+            }
+        }, if (pressed) 400 else 0)
+    }
+
+    private companion object {
+        const val SHARED_TICK_MS = 200L
+        const val IDLE_TICK_MS = 1_500L
+        /** Renewed with every look. A dead process or a stuck page cannot keep the phone awake for long. */
+        const val HOLD_MS = 10_000L
+    }
+}
+
+/** The black page that lies over the lock screen, or over any app, while the car needs the phone to be awake. */
+internal object PhoneSleepCover {
+    private var page: PhoneSleepCoverActivity? = null
+    private var wanted = false
+    private var since = 0L
+    /** A finger that still rests on a power button with a fingerprint reader unlocks the phone at once. */
+    private const val SETTLE_MS = 2_500L
+
+    val shown: Boolean get() = wanted
+
+    fun show(context: Context) {
+        wanted = true
+        since = SystemClock.uptimeMillis()
+        if (page != null) return
+        runCatching {
+            context.startActivity(Intent(context, PhoneSleepCoverActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+                ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle())
+        }.onFailure { AppLog.e("PHONE SLEEP: black page", it) }
+    }
+
+    fun close() {
+        wanted = false
+        page?.let { page = null; if (!it.isFinishing) it.finishAndRemoveTask() }
+    }
+
+    fun unlocked() { if (wanted && SystemClock.uptimeMillis() - since > SETTLE_MS) close() }
+
+    fun opened(activity: PhoneSleepCoverActivity): Boolean {
+        if (wanted) page = activity
+        return wanted
+    }
+    /** Something else came to the front, such as a call. */
+    fun left(activity: PhoneSleepCoverActivity) { if (page === activity) close() }
+}
+
+class PhoneSleepCoverActivity : Activity() {
+    @Suppress("DEPRECATION") // FLAG_FULLSCREEN: in force with the first frame, unlike the insets controller
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        if (!PhoneSleepCover.opened(this)) { finishAndRemoveTask(); return }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.attributes = window.attributes.apply {
+            screenBrightness = 0f
+            buttonBrightness = 0f
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        setContentView(PhoneCurtainView(this, "The car screen is on. Double-tap to turn on the phone.", "Turn on the phone") { PhoneSleepCover.close() })
+        window.insetsController?.apply {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsets.Type.systemBars())
+        }
+    }
+
+    override fun onStop() {
+        // The power button stops this page as well; then the next press decides.
+        if (getSystemService(PowerManager::class.java).isInteractive && !isChangingConfigurations) PhoneSleepCover.left(this)
+        super.onStop()
+    }
+
+    override fun onDestroy() { PhoneSleepCover.left(this); super.onDestroy() }
+}

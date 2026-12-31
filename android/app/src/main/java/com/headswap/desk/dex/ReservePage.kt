@@ -30,7 +30,7 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         }
         ui.navigation(card.rows, "Privacy", "What the ad service receives", R.drawable.ic_shield) {
             Sheet.Builder(activity).setTitle("Privacy").setMessage(ReservePanel.WHAT_IS_SENT)
-                .setPositiveButton("Privacy policy") { _, _ -> ReservePanel.openPolicy(activity) }.setNegativeButton("Close", null).show()
+                .setPositiveButton("Privacy policies") { _, _ -> ReservePanel.choosePolicy(activity) }.setNegativeButton("Close", null).show()
         }
     }
 
@@ -42,7 +42,7 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
             DriveReserve.owed(activity).let { if (it > 0) "${ReservePolicy.text(it)} in advance come off your next videos." else "Recharge it on the home page." })
         val allowed = PhoneAds.allowed(activity)
         if (shown != allowed) { shown = allowed; ads.control.isChecked = allowed }
-        card.footer(if (allowed) ReserveOfferPolicy.state(PhoneAds.video) else "")
+        card.footer(if (allowed) ReserveOfferPolicy.state(PhoneAds.video, PhoneAds.banner) else "")
         return text
     }
 }

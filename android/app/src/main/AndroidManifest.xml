@@ -109,6 +109,12 @@
             <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
         </provider>
 
+        <activity android:name=".dex.PhoneSleepCoverActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonesleep"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:resizeableActivity="false" android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
         <activity android:name=".dex.PhonePanelWakeActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonepanel"
             android:resizeableActivity="false" android:hardwareAccelerated="true"

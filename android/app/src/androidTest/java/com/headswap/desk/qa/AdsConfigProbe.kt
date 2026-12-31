@@ -2,87 +2,88 @@ package com.headswap.desk.qa
 
 import android.app.Activity
 import android.app.Instrumentation
-import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import androidx.startup.AppInitializer
 import com.headswap.desk.reserve.PhoneAds
 import com.unity3d.mediation.LevelPlay
+import com.unity3d.mediation.LevelPlayAdError
+import com.unity3d.mediation.LevelPlayAdInfo
+import com.unity3d.mediation.LevelPlayAdSize
 import com.unity3d.mediation.LevelPlayConfiguration
 import com.unity3d.mediation.LevelPlayInitError
 import com.unity3d.mediation.LevelPlayInitListener
 import com.unity3d.mediation.LevelPlayInitRequest
+import com.unity3d.mediation.banner.LevelPlayBannerAdView
+import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
 import com.unity3d.services.core.configuration.AdsSdkInitializer
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Which networks the dashboard of LevelPlay holds for NewEra, and whether their adapters are part of the app. A network
- * without its adapter never shows an ad, and nothing on the phone says so. It starts the service only and asks for no ad,
- * so nothing is counted. Names alone are printed: the log of the check is public. Run by hand, not with the others.
+ * Which networks the account of NewEra asks for a banner, and what each of them answers, in the words of LevelPlay's own
+ * debug log. A network whose adapter is not part of the app never shows an ad, and nothing on the phone says so. One
+ * banner is asked for and never put on a page. Run by hand, not with the others, and on one version of Android only.
  */
 object AdsConfigProbe {
+    private val telling = Regex("(?i)adapter|network|provider|waterfall|instance|auction|inmobi|adster|unityads|ironsource|error|fail")
+    private val tags = Regex("(?i)ironsource|levelplay|mediation|unityads|inmobi|adster|IntegrationHelper")
+
     @JvmStatic fun run(probe: Instrumentation) {
         val result = Bundle()
         try {
             check(Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish") { "Only for a disposable emulator" }
+            if (Build.VERSION.SDK_INT != 35) {
+                result.putString("ads-config", "NOT_RUN: Android 15 only")
+                probe.finish(Activity.RESULT_OK, result)
+                return
+            }
             val app = probe.targetContext.applicationContext
-            val answered = CountDownLatch(1)
-            var answer = "no answer"
+            val started = CountDownLatch(1)
+            var start = "no answer"
             probe.runOnMainSync {
                 AppInitializer.getInstance(app).initializeComponent(AdsSdkInitializer::class.java)
+                LevelPlay.setAdaptersDebug(true)
                 LevelPlay.init(app, LevelPlayInitRequest.Builder(PhoneAds.APP_KEY).build(), object : LevelPlayInitListener {
-                    override fun onInitSuccess(configuration: LevelPlayConfiguration) { answer = "started"; answered.countDown() }
-                    override fun onInitFailed(error: LevelPlayInitError) { answer = "${error.errorCode} ${error.errorMessage}"; answered.countDown() }
+                    override fun onInitSuccess(configuration: LevelPlayConfiguration) { start = "started"; started.countDown() }
+                    override fun onInitFailed(error: LevelPlayInitError) { start = "${error.errorCode} ${error.errorMessage}"; started.countDown() }
                 })
             }
-            answered.await(60, TimeUnit.SECONDS)
-            check(answer == "started") { answer }
-            Thread.sleep(3_000)
-            val kept = app.getSharedPreferences("Mediation_Shared_Preferences", Context.MODE_PRIVATE).getString("last_response", null)
-            checkNotNull(kept) { "LevelPlay kept no answer" }
-            val response = JSONObject(kept).let { it.optString("response").takeIf(String::isNotEmpty)?.let(::JSONObject) ?: it }
-            val names = response.optJSONObject("providerSettings")?.keys()?.asSequence()?.toList().orEmpty()
-            result.putString("networks", names.joinToString(" ") { "$it:${if (adapter(it, response)) "adapter" else "NO-ADAPTER"}" }.ifEmpty { "none; the answer has ${paths(response)}" })
-            result.putString("banner", "the ad unit is ${if (PhoneAds.BANNER in kept) "known" else "UNKNOWN"}; ${units(response, PhoneAds.BANNER)}")
-            result.putString("video", "the ad unit is ${if (PhoneAds.REWARDED in kept) "known" else "UNKNOWN"}; ${units(response, PhoneAds.REWARDED)}")
-            result.putString("layout", paths(response))
+            started.await(60, TimeUnit.SECONDS)
+            result.putString("start", start)
+            // LevelPlay's own look at the adapters in the app and their versions.
+            probe.runOnMainSync { LevelPlay.validateIntegration(app) }
+            if (start == "started") result.putString("banner", banner(probe))
+            Thread.sleep(2_000)
+            log().forEachIndexed { index, line -> result.putString("log%03d".format(index), line) }
         } catch (failure: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(failure))
         }
         probe.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
     }
 
-    /** As LevelPlay looks for it: com.ironsource.adapters.<network>.<Network>Adapter. */
-    private fun adapter(name: String, response: JSONObject): Boolean {
-        val type = response.optJSONObject("providerSettings")?.optJSONObject(name)?.optString("providerDefaultInstance").orEmpty().ifEmpty { name }
-        return listOf(name, type).distinct().any { runCatching { Class.forName("com.ironsource.adapters.${it.lowercase()}.${it}Adapter") }.isSuccess }
-    }
-
-    /** Every list of networks that stands beside [unit], with the way to it. */
-    private fun units(root: JSONObject, unit: String): String {
-        val found = mutableListOf<String>()
-        fun walk(value: Any?, path: String) {
-            when (value) {
-                is JSONObject -> for (key in value.keys()) {
-                    if (key == "providerOrder" || key == "waterfall") found += "$path.$key=${value.opt(key)}".take(200)
-                    walk(value.opt(key), if (key == unit) "$path.<this unit>" else "$path.$key")
-                }
-                is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i), "$path[]")
+    private fun banner(probe: Instrumentation): String {
+        val answered = CountDownLatch(1)
+        var answer = "no answer"
+        var view: LevelPlayBannerAdView? = null
+        probe.runOnMainSync {
+            view = LevelPlayBannerAdView(probe.targetContext, PhoneAds.BANNER, LevelPlayBannerAdView.Config.Builder().setAdSize(LevelPlayAdSize.BANNER).build()).apply {
+                setBannerListener(object : LevelPlayBannerAdViewListener {
+                    override fun onAdLoaded(adInfo: LevelPlayAdInfo) { answer = "came from ${adInfo.adNetwork}"; answered.countDown() }
+                    override fun onAdLoadFailed(error: LevelPlayAdError) { answer = "none: ${error.getErrorCode()} ${error.getErrorMessage()}"; answered.countDown() }
+                })
+                loadAd()
             }
         }
-        walk(root, "")
-        return found.filter { "<this unit>" in it || "anner" in it && unit == PhoneAds.BANNER || "eward" in it && unit == PhoneAds.REWARDED }.distinct().joinToString(" ").take(900)
+        answered.await(60, TimeUnit.SECONDS)
+        probe.runOnMainSync { view?.destroy() }
+        return answer
     }
 
-    /** The names of the fields three levels down, without a value. */
-    private fun paths(root: JSONObject): String = root.keys().asSequence().joinToString(" ") { key ->
-        val inner = root.optJSONObject(key) ?: return@joinToString key
-        "$key{" + inner.keys().asSequence().joinToString(" ") { name ->
-            val more = inner.optJSONObject(name)
-            if (more == null || key == "providerSettings") name else "$name(" + more.keys().asSequence().joinToString(",") + ")"
-        } + "}"
-    }.take(1_400)
+    /** Without addresses and long identifiers: the log of the check is public. */
+    private fun log(): List<String> = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "tag", "--pid=${Process.myPid()}")).inputStream
+        .bufferedReader().readLines().filter { tags.containsMatchIn(it.substringBefore(':')) && telling.containsMatchIn(it) }
+        .map { line -> line.replace(Regex("https?://\\S+"), "…").replace(Regex("[0-9A-Fa-f-]{20,}|[0-9A-Za-z+/=_-]{40,}"), "…").replace("error=", "error:").take(420) }
+        .distinct().takeLast(160)
 }

@@ -52,7 +52,7 @@ internal object DisplayIsolationProbe {
                         if (independent) {
                             check(manager.getDisplay(0).state == Display.STATE_OFF) { "Physical screen must sleep" }
                             check(manager.getDisplay(actual.displayId).state == Display.STATE_ON) { "Independent display slept" }
-                        } else result.putString("capability", "Framework did not isolate the display; no global lock override applied")
+                        } else error("Android ${Build.VERSION.SDK_INT} did not isolate the car display: group=$group flags=0x${actual.flags.toString(16)}")
                     } finally { holds.close(); display.release() }
                 }
             } finally { holds.close() }

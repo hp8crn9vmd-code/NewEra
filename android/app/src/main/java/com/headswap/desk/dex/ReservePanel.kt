@@ -162,6 +162,7 @@ internal class ReservePanel(
         showBanner(false)
         slot.removeAllViews()
         old.destroy()
+        PhoneAds.bannerGone()
     }
 
     private fun loadBanner() {
@@ -183,7 +184,7 @@ internal class ReservePanel(
                     if (banner === view && !bannerLoaded) {
                         bannerLoaded = true
                         bannerFailures = 0
-                        PhoneAds.bannerReady()
+                        PhoneAds.bannerReady(adInfo.adNetwork)
                         if (free()) showBanner(true) else view.pauseAutoRefresh()
                     }
                 }
@@ -208,12 +209,13 @@ internal class ReservePanel(
 
     private fun noBanner(code: Int?, message: String) {
         bannerAgainAt = SystemClock.elapsedRealtime() + BannerPolicy.again(++bannerFailures)
-        PhoneAds.bannerFailed(code, message)
+        PhoneAds.bannerFailed(host, code, message)
         dropBanner()
     }
 
     companion object {
-        private const val POLICY = "https://unity.com/legal/privacy-policy"
+        private const val UNITY = "https://unity.com/legal/privacy-policy"
+        private const val INMOBI = "https://www.inmobi.com/privacy-policy"
 
         fun askForAds(host: Activity, answered: () -> Unit) {
             Sheet.Builder(host).setTitle("Ads on this phone")
@@ -221,14 +223,20 @@ internal class ReservePanel(
                     "Without ads no hours are added. You can turn them off at any time under Settings, Drive Reserve. The hours you have stay.")
                 .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); answered() }
                 .setNegativeButton("Not now", null)
-                .setNeutralButton("Privacy policy") { _, _ -> openPolicy(host) }.show()
+                .setNeutralButton("Privacy policies") { _, _ -> choosePolicy(host) }.show()
         }
 
-        const val WHAT_IS_SENT = "The ads come from Unity LevelPlay and its partners. They receive technical data such as the model of the phone, its advertising ID " +
+        const val WHAT_IS_SENT = "The ads come from Unity LevelPlay and its networks ironSource, Unity Ads and InMobi. They receive technical data such as the model of the phone, its advertising ID " +
             "and its network address. NewEra tells them not to use your interests."
 
-        fun openPolicy(host: Activity) {
-            runCatching { host.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(POLICY))) }
+        fun choosePolicy(host: Activity) {
+            Sheet.Builder(host).setTitle("Privacy policies").setMessage("ironSource and Unity Ads belong to Unity.")
+                .setPositiveButton("Unity") { _, _ -> open(host, UNITY) }.setNeutralButton("InMobi") { _, _ -> open(host, INMOBI) }
+                .setNegativeButton("Close", null).show()
+        }
+
+        private fun open(host: Activity, page: String) {
+            runCatching { host.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page))) }
         }
     }
 }

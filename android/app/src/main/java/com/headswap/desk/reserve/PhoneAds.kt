@@ -41,6 +41,9 @@ internal object PhoneAds {
     /** The service answered: a banner may be asked for. */
     var ready = false
         private set
+    /** Where the banner of the home page stands, for the page of the Drive Reserve. */
+    var banner = Banner.IDLE
+        private set
     private var ad: LevelPlayRewardedAd? = null
     private var since = 0L
     private var attempt = 0
@@ -53,6 +56,7 @@ internal object PhoneAds {
         attempt++
         ad = null
         video = Video.IDLE
+        banner = Banner.IDLE
     }
 
     /** Called again and again while the home page is in front. [wanted]: there is room for another video. */
@@ -102,7 +106,7 @@ internal object PhoneAds {
             item.setListener(object : LevelPlayRewardedAdListener {
                 private var paid = false
                 override fun onAdLoaded(adInfo: LevelPlayAdInfo) = onMain {
-                    if (mine == attempt && ad === item) { video = Video.READY; AppLog.i("ads: video ready", ui = false) }
+                    if (mine == attempt && ad === item) { video = Video.READY; AppLog.i("ads: video ready · ${adInfo.adNetwork}", ui = false) }
                 }
                 override fun onAdLoadFailed(error: LevelPlayAdError) = onMain { if (mine == attempt) failed(app, "video", error.getErrorCode(), error.getErrorMessage()) }
                 override fun onAdDisplayed(adInfo: LevelPlayAdInfo) = Unit
@@ -151,9 +155,14 @@ internal object PhoneAds {
         note(stage, code, message)
     }
 
-    fun bannerFailed(code: Int?, message: String) = note("banner", code, message)
-    fun bannerAsked() = AppLog.i("ads: banner asked for", ui = false)
-    fun bannerReady() = AppLog.i("ads: banner ready", ui = false)
+    fun bannerFailed(c: Context, code: Int?, message: String) {
+        banner = if (ReserveOfferPolicy.missing(code, online(c)) == Video.OFFLINE) Banner.OFFLINE else Banner.NONE
+        note("banner", code, message)
+    }
+    fun bannerAsked() { banner = Banner.LOADING; AppLog.i("ads: banner asked for", ui = false) }
+    fun bannerReady(network: String) { banner = Banner.READY; AppLog.i("ads: banner ready · $network", ui = false) }
+    /** It was taken away because the page was left for long, or the car came in. That is no answer of the service. */
+    fun bannerGone() { if (banner == Banner.READY || banner == Banner.LOADING) banner = Banner.IDLE }
 
     /** The codes of the ad service stand in the log. On the page they would only look like a fault of NewEra. */
     private fun note(stage: String, code: Int?, message: String) = AppLog.i("ads: " +

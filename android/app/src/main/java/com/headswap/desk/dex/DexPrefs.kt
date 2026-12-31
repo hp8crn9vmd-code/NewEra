@@ -53,6 +53,10 @@ class DexPrefs(context: Context) {
     var desktopPanelControl: Boolean
         get() = prefs.getBoolean("desktop_panel_control", false)
         set(value) { prefs.edit().putBoolean("desktop_panel_control", value).apply() }
+    /** What the last connection showed: this phone puts the car display to sleep together with its own. null: not seen yet. */
+    var carSleepsWithPhone: Boolean?
+        get() = if (prefs.contains("car_sleeps_with_phone")) prefs.getBoolean("car_sleeps_with_phone", false) else null
+        set(value) { prefs.edit().apply { if (value == null) remove("car_sleeps_with_phone") else putBoolean("car_sleeps_with_phone", value) }.apply() }
     /** First activation offers USB playback. Changing the selection takes effect on the next activation. */
     var usbPlaybackAudio: Boolean
         get() = prefs.getBoolean("desktop_usb_playback_audio", true)

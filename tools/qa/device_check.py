@@ -21,7 +21,7 @@ START = f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity"
 RELEASES = "https://github.com/hp8crn9vmd-code/NewEra/releases/download"
 RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
-PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "display-isolation", "wireless-opt-out", "media-artwork",
+PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
           "activation-flow", "settings", "phone-pages", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.

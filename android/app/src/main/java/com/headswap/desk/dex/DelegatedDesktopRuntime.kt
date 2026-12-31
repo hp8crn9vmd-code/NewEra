@@ -45,14 +45,16 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
     // lock isolation must still permit normal projection with the previously supported flags.
     @SuppressLint("WrongConstant")
     private fun create(name: String, surface: Surface, width: Int, height: Int, density: Int, flags: Int): VirtualDisplay {
-        val isolation = DesktopModePolicy.VIRTUAL_DISPLAY_OWN_DISPLAY_GROUP or DesktopModePolicy.VIRTUAL_DISPLAY_ALWAYS_UNLOCKED
-        return checkNotNull(try {
-            displays.createVirtualDisplay(name, width, height, density, surface, flags)
-        } catch (denied: SecurityException) {
-            if (flags and isolation == 0) throw denied
-            com.headswap.desk.AppLog.i("DESKTOP LOCK: isolation rejected by framework, creating normal display", false)
-            displays.createVirtualDisplay(name, width, height, density, surface, flags and isolation.inv())
-        }) { "Android rejected the trusted virtual display" }
+        var refused: SecurityException? = null
+        for (attempt in DesktopModePolicy.isolationAttempts(flags)) {
+            try {
+                return checkNotNull(displays.createVirtualDisplay(name, width, height, density, surface, attempt)) { "Android rejected the trusted virtual display" }
+            } catch (denied: SecurityException) {
+                refused = denied
+                com.headswap.desk.AppLog.i("DESKTOP LOCK: display flags 0x${attempt.toString(16)} refused by Android", false)
+            }
+        }
+        throw checkNotNull(refused)
     }
 
     override fun inject(event: InputEvent, id: Int, actionButton: Int) {
