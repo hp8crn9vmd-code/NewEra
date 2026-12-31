@@ -53,6 +53,15 @@ internal object ReserveOfferPolicy {
             Banner.OFFLINE -> "The phone is offline. A banner needs the internet."
         }
 
+    /** Why no ad comes, and what can be done about it, in the order in which it helps. */
+    fun why(video: Video, banner: Banner, personal: Boolean): String = state(video, banner) + "\n\n" + when {
+        video == Video.OFFLINE || banner == Banner.OFFLINE -> "Ads come once the phone is online again."
+        banner == Banner.READY && video == Video.READY -> "Everything works."
+        banner != Banner.NONE && video != Video.NONE -> "The networks are asked while the home page is open."
+        personal -> "NewEra asked every network. Whether one has an ad depends on the country, the phone and the hour."
+        else -> "NewEra asked every network. Several answer only for people who allow personal ads."
+    }
+
     /** Codes of the LevelPlay SDK that speak of the connection and not of the ads. */
     fun missing(code: Int?, online: Boolean) = if (!online || code == NO_INTERNET) Video.OFFLINE else Video.NONE
     private const val NO_INTERNET = 520

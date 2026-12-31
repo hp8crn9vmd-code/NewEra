@@ -726,6 +726,7 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
     }
 
     class Toggle(val row: LinearLayout, val control: Switch, private val label: String, private val detail: TextView) {
+        fun visible(show: Boolean) { (if (show) View.VISIBLE else View.GONE).let { if (row.visibility != it) row.visibility = it } }
         fun setEnabled(enabled: Boolean) {
             control.isEnabled = enabled
             row.isEnabled = enabled

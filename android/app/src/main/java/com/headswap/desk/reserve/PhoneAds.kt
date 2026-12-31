@@ -32,6 +32,8 @@ internal object PhoneAds {
     const val REWARDED = "iepszj5a0kz9t9n2"
     const val APP_KEY = "2afec8cc5"
     private const val PREFS = "phone_ads"
+    private const val PERSONAL = "personal"
+    private const val TEST_PAGE = "test_page"
     private const val ANSWER_MS = 45_000L
     private const val AGAIN_MS = 120_000L
 
@@ -48,16 +50,57 @@ internal object PhoneAds {
     private var since = 0L
     private var attempt = 0
     private var shownAt = 0L
+    /** The service was started so that its test page can open. */
+    private var testable = false
 
-    fun allowed(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("allowed", false)
+    fun allowed(c: Context) = prefs(c).getBoolean("allowed", false)
     fun allow(c: Context, on: Boolean) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("allowed", on).apply()
+        prefs(c).edit().putBoolean("allowed", on).apply()
         AppLog.i("ads: ${if (on) "allowed" else "turned off"}", ui = false)
         attempt++
         ad = null
         video = Video.IDLE
         banner = Banner.IDLE
     }
+
+    /**
+     * The networks may use the interests of the person. Off until the person says so. Without it many networks have nothing
+     * to show, so it is the first thing to look at when no ad comes.
+     */
+    fun personal(c: Context) = prefs(c).getBoolean(PERSONAL, false)
+    fun personal(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(PERSONAL, on).apply()
+        AppLog.i("ads: personal ${if (on) "allowed" else "not allowed"}", ui = false)
+        // The ads that wait were chosen under the other answer.
+        if (ready) runCatching { tellNetworks(on) }
+        attempt++
+        ad = null
+        video = Video.IDLE
+        banner = Banner.IDLE
+    }
+
+    private fun tellNetworks(personal: Boolean) {
+        LevelPlayPrivacySettings.setGDPRConsent(personal)
+        LevelPlayPrivacySettings.setCCPA(!personal) // "Do not sell" is the opposite of the consent.
+    }
+
+    enum class TestPage { OPENED, NEXT_START, NOT_YET }
+
+    /**
+     * LevelPlay's own page with every network of this app and a test ad from each, for the person who runs the ads. The
+     * service has to know before its start that the page will be used, so the first tap may only prepare the next start.
+     */
+    fun openTestPage(host: Activity): TestPage {
+        if (testable && ready) {
+            prefs(host).edit().remove(TEST_PAGE).apply()
+            LevelPlay.launchTestSuite(host.applicationContext)
+            return TestPage.OPENED
+        }
+        prefs(host).edit().putBoolean(TEST_PAGE, true).apply()
+        return if (testable) TestPage.NOT_YET else TestPage.NEXT_START
+    }
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Called again and again while the home page is in front. [wanted]: there is room for another video. */
     fun tick(c: Context, wanted: Boolean) {
@@ -84,9 +127,8 @@ internal object PhoneAds {
         val mine = waiting()
         try {
             AppInitializer.getInstance(app).initializeComponent(AdsSdkInitializer::class.java)
-            // NewEra asks nobody for permission to use their interests, so the answer to that question is no.
-            LevelPlayPrivacySettings.setGDPRConsent(false)
-            LevelPlayPrivacySettings.setCCPA(true)
+            tellNetworks(personal(app))
+            if (prefs(app).getBoolean(TEST_PAGE, false)) { LevelPlay.setMetaData("is_test_suite", "enable"); testable = true }
             LevelPlay.init(app, LevelPlayInitRequest.Builder(APP_KEY).build(), object : LevelPlayInitListener {
                 override fun onInitSuccess(configuration: LevelPlayConfiguration) = onMain {
                     AppLog.i("ads: started", ui = false)
