@@ -529,7 +529,7 @@ def activated():
     return "".join(said[-1]) if said else ""
 
 
-def by_itself(args, screen, step, until, places):
+def by_itself(args, screen, step, until, places, what_android_did):
     """From the one answer on, the person enters the screen lock and allows the network. Everything else is NewEra's."""
     step("Allow leads to Accessibility", screen.tap("^Allow$", wait=10, package=PACKAGE) and until(lambda: "ettings" in front(), 15) is not None, front())
     time.sleep(2)
@@ -553,11 +553,11 @@ def by_itself(args, screen, step, until, places):
             print(f"    {time.time() - started:.0f} s: {page}", flush=True)
             screen.count += 1
             screen.shoot("by-itself")
-        if re.search("ConfirmLock|ConfirmDeviceCredential", page):
+        # A person answers what they see: the window is there a moment after its activity. Keys that come before it go nowhere.
+        if re.search("ConfirmLock|ConfirmDeviceCredential", page) and until(lambda: "Confirm" in focused(), 10) is not None:
             locks += 1
             shell("input text 1234; input keyevent KEYCODE_ENTER")
             time.sleep(2)
-        # A person answers what they see: the window is there a moment after its activity.
         elif "WifiDebugging" in page and all(places) and until(lambda: "WifiDebugging" in focused(), 10) is not None:
             questions += 1
             time.sleep(1)
@@ -574,6 +574,7 @@ def by_itself(args, screen, step, until, places):
     print(f"    from the service to an activated NewEra: {took:.0f} s, the screen lock {locks} times, the network {questions} times")
     if not step("NewEra read the code, entered it and is active", end == "ready", end or "no end"):
         screen.show("where-it-stopped")
+        what_android_did()
         return
     step("The screen lock and the network stay with the person", locks and questions, f"{locks} and {questions}")
     step("Nobody was asked to do NewEra's part", not said, str(said))
@@ -648,8 +649,8 @@ def activation(args, out):
 
     def what_android_did():
         """Who closed a question or a page: only Android's own log knows."""
-        text = shell("logcat -d -v time NewEra:I ActivityTaskManager:I GrantPermissionsActivity:V PermissionController:V ActivityManager:I Activity:W *:S", check=False)
-        lines = [line for line in text.splitlines() if re.search(r"ermission|com\.newera|NewEra|died|Killing", line)]
+        text = shell("logcat -d -v time NewEra:I ActivityTaskManager:I GrantPermissionsActivity:V PermissionController:V ActivityManager:I Activity:W InputDispatcher:W *:S", check=False)
+        lines = [line for line in text.splitlines() if re.search(r"ermission|com\.newera|NewEra|died|Killing|ANR|not respond|android\.settings", line)]
         print("what Android did:\n" + "\n".join("    " + line[:240] for line in lines[-60:]))
 
     print("the system:", *(f"{name}={shell('getprop ' + name)}" for name in ("ro.build.type", "ro.adb.secure", "service.adb.tcp.port", "persist.adb.tcp.port")))
@@ -689,7 +690,7 @@ def activation(args, out):
         return 0 if all(steps) and len(steps) >= steps_expected else 1
 
     if args.automatic:
-        by_itself(args, screen, step, until, places)
+        by_itself(args, screen, step, until, places, what_android_did)
         return end(17)
     # Whoever leaves Android's page without switching the service on types the code. That is the only way to it.
     screen.tap("^Allow$", wait=10, package=PACKAGE)
