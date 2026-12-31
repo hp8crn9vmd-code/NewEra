@@ -557,6 +557,7 @@ def by_itself(args, screen, step, until, places):
     if not step("NewEra read the code, entered it and is active", end == "ready", end or "no end"):
         screen.show("where-it-stopped")
         return
+    step("The screen lock and the network stay with the person", locks and questions, f"{locks} and {questions}")
     step("Nobody was asked to do NewEra's part", not said, str(said))
     took = until(lambda: all(rights().values()), 60)
     step("What was agreed to is allowed without another question", took is not None, f"after {took} s, {rights()}")
@@ -671,7 +672,7 @@ def activation(args, out):
 
     if args.automatic:
         by_itself(args, screen, step, until, places)
-        return end(16)
+        return end(17)
     screen.tap(r"^Type the code myself$")
     time.sleep(1)
     screen.show("developer-options-are-off")

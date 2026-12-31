@@ -61,7 +61,7 @@ internal object PairingStageText {
 
     fun text(stage: PairingStage, saved: Boolean, reads: Boolean = false): String = when {
         reads && stage == PairingStage.TURN_ON -> "If Android asks about this network, tick “Always allow on this network” and tap Allow."
-        reads && !(saved && stage == PairingStage.OPEN_CODE) -> "NewEra does this in Android's settings. Leave the phone alone for a moment."
+        reads && !(saved && stage == PairingStage.OPEN_CODE) -> "NewEra does this in Android's settings. Only allow the network if Android asks about it."
         saved && stage == PairingStage.TURN_ON -> "NewEra then goes on by itself, without a new code."
         saved && stage == PairingStage.OPEN_CODE -> "It was not removed. If this takes long, get a new code: ${stage.text}"
         else -> stage.text

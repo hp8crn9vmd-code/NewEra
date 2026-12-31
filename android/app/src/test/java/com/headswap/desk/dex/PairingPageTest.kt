@@ -104,6 +104,14 @@ class PairingPageTest {
         assertEquals(Step.Tap(on[on.indexOfFirst { it.text == "Pair device with pairing code" }].parent, Touch.PAIR), next(on, debugging = true))
     }
 
+    /** Android 17 says "Unavailable (Not allowed)" there and keeps its switch on. */
+    @Test fun aNetworkThatIsNotAllowedIsAskedAboutAgain() {
+        val shut = debuggingPage(true).map { if (it.text == "Pair device with pairing code") it.copy(enabled = false) else it }
+        assertEquals(Step.Tap(shut.indexOfFirst { it.id?.endsWith("main_switch_bar") == true }, Touch.ASK_AGAIN), next(shut, debugging = true))
+        assertEquals(Step.Wait, next(shut, Need.DEBUGGING, debugging = true))
+        assertEquals(Step.Wait, next(page { add(PageNode(row("x"), "Pair device with pairing code", enabled = false)) }, debugging = true))
+    }
+
     private fun window(code: String, address: String, ids: Boolean = true) = page {
         add(PageNode(root, "Pair with device", "com.android.settings:id/alertTitle"))
         add(PageNode(root, "Wi‑Fi pairing code", if (ids) "com.android.settings:id/pairing_code_label" else null))
@@ -179,6 +187,26 @@ class PairingPaceTest {
         assertFalse(pace.helpless(16_400))
         assertFalse(pace.mayTap(Touch.SWITCH, 24_400))
         assertTrue(pace.helpless(24_400))
+    }
+
+    @Test fun nothingOpensOverTheQuestionAboutTheNetwork() {
+        val pace = pace()
+        assertTrue(pace.mayTap(Touch.SWITCH, 1_000))
+        for (touch in listOf(Touch.OPEN_DEBUGGING, Touch.PAIR)) {
+            assertFalse(pace.mayTap(touch, 1_600))
+            assertTrue(pace.mayTap(touch, 1_000 + PairingPace.QUESTION_MS))
+        }
+    }
+
+    @Test fun onlyARowThatStaysOffLeadsToTheQuestionAgain() {
+        val pace = pace()
+        fun off(from: Long, to: Long) = (from..to step 500).map { pace.mayTap(Touch.ASK_AGAIN, it) }
+        assertFalse(off(20_000, 22_000).any { it }) // The port of Android opens a moment after "Allow".
+        assertFalse(off(40_000, 45_500).any { it })
+        assertTrue(pace.mayTap(Touch.ASK_AGAIN, 46_000))
+        assertTrue(off(60_000, 66_000).last())
+        assertFalse(off(80_000, 90_000).any { it })
+        assertTrue(pace.helpless(90_000))
     }
 
     @Test fun aRefusedCodeIsNotEnteredWithoutEnd() {

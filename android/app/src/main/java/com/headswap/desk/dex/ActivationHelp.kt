@@ -114,7 +114,7 @@ internal class GrantSheet(private val activity: Activity, private val ui: Deskto
         ui.text(content, "You connect to Wi-Fi and answer Android's questions. NewEra turns on Wireless debugging, reads the pairing code, " +
             "enters it and activates itself.", 15f)
         ui.text(content, "For this, Android asks you to turn on “NewEra automatic pairing” under Accessibility. It reads only Android's settings, " +
-            "only during an activation, and is turned off again after the pairing. If a new code is ever needed, NewEra turns it on again for that moment.", 14f)
+            "only during an activation, and is turned off again after the pairing. Android's warning about full control is the same for every such service. If a new code is ever needed, NewEra turns it on again for that moment.", 14f)
             .setPadding(0, ui.dp(8), 0, 0)
         if (missing.isNotEmpty()) {
             ui.text(content, "Once activated, NewEra allows itself:", 15f, true).setPadding(0, ui.dp(16), 0, 0)

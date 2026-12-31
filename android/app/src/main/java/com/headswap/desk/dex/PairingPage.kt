@@ -3,7 +3,7 @@ package com.headswap.desk.dex
 /** One element of a page of Android's settings, without Android itself, so that the decisions can be tested. */
 internal data class PageNode(val parent: Int, val text: String? = null, val id: String? = null, val description: String? = null,
     val clickable: Boolean = false, val checkable: Boolean = false, val checked: Boolean = false,
-    val scrollable: Boolean = false, val password: Boolean = false)
+    val scrollable: Boolean = false, val password: Boolean = false, val enabled: Boolean = true)
 
 /** What Android calls its own rows, in the language of the phone. */
 internal data class PageLabels(val buildNumber: Set<String>, val developerOptions: Set<String>, val debugging: Set<String>,
@@ -30,7 +30,8 @@ internal data class PageLabels(val buildNumber: Set<String>, val developerOption
 internal object PairingPage {
     /** [DEBUGGING]: a saved pairing only needs the switch. [CODE]: Android has to show a new code. */
     enum class Need { NOTHING, BUILD_NUMBER, DEBUGGING, CODE }
-    enum class Touch { BUILD_NUMBER, SWITCH, OPEN_DEBUGGING, PAIR, CLOSE_FAILURE, SCROLL }
+    /** [ASK_AGAIN] turns the switch off, so that Android asks about the network once more when it comes on. */
+    enum class Touch { BUILD_NUMBER, SWITCH, OPEN_DEBUGGING, PAIR, ASK_AGAIN, CLOSE_FAILURE, SCROLL }
     sealed interface Step {
         data object Wait : Step
         data class Tap(val node: Int, val touch: Touch) : Step
@@ -62,7 +63,11 @@ internal object PairingPage {
         }
         find(labels.pairWithCode)?.let { label ->
             if (need != Need.CODE) return Step.Wait
-            return clickable(nodes, label)?.let { Step.Tap(it, Touch.PAIR) } ?: Step.Wait
+            val row = clickable(nodes, label) ?: label
+            // Android 17 leaves the switch on while the network is not allowed, and only this row says so.
+            if (!nodes[label].enabled || !nodes[row].enabled) return find(labels.useDebugging)?.let { switchNear(nodes, it) }
+                ?.let { Step.Tap(tappable(nodes, it) ?: it, Touch.ASK_AGAIN) } ?: Step.Wait
+            return if (nodes[row].clickable) Step.Tap(row, Touch.PAIR) else Step.Wait
         }
         // The page of Wireless debugging has these words as its title, and there they are no row.
         for (label in nodes.indices) {
@@ -126,6 +131,8 @@ internal class PairingPace {
     private var attempt: String? = null
     private var movedAt = 0L
     private var exhausted = false
+    private var shutSince = 0L
+    private var shutSeen = Long.MIN_VALUE / 2
 
     @Synchronized fun begin(attempt: String, now: Long) {
         if (attempt == this.attempt) return
@@ -134,6 +141,15 @@ internal class PairingPace {
     }
 
     @Synchronized fun mayTap(touch: PairingPage.Touch, now: Long): Boolean {
+        // Android's question about the network comes a moment after the switch. Another page would open over it.
+        if (touch == PairingPage.Touch.OPEN_DEBUGGING || touch == PairingPage.Touch.PAIR)
+            touches[PairingPage.Touch.SWITCH]?.let { if (now - it.at < QUESTION_MS) return false }
+        if (touch == PairingPage.Touch.ASK_AGAIN) {
+            // The row is off for a moment after every "Allow" as well.
+            if (now - shutSeen > SHUT_GAP_MS) shutSince = now
+            shutSeen = now
+            if (now - shutSince < SHUT_MS) return false
+        }
         val count = touches.getOrPut(touch) { Count() }
         if (now - count.at < pauseMs(touch)) return false
         if (count.times >= most(touch)) { exhausted = true; return false }
@@ -164,8 +180,14 @@ internal class PairingPace {
         PairingPage.Touch.BUILD_NUMBER -> 16
         PairingPage.Touch.SCROLL -> 14
         PairingPage.Touch.SWITCH -> 3
+        PairingPage.Touch.ASK_AGAIN -> 2
         else -> 6
     }
 
-    companion object { const val PATIENCE_MS = 15_000L }
+    companion object {
+        const val PATIENCE_MS = 15_000L
+        const val QUESTION_MS = 2_500L
+        const val SHUT_MS = 6_000L
+        private const val SHUT_GAP_MS = 2_000L
+    }
 }

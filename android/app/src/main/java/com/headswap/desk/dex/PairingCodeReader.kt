@@ -192,7 +192,8 @@ class PairingCodeReader : AccessibilityService() {
             val index = nodes.size
             elements += element
             nodes += PageNode(parent, element.text?.toString(), element.viewIdResourceName, element.contentDescription?.toString(),
-                element.isClickable, element.isCheckable, element.isChecked, element.isScrollable, element.isPassword)
+                element.isClickable, element.isCheckable, element.isChecked, element.isScrollable, element.isPassword,
+                element.isEnabled)
             for (child in 0 until element.childCount) element.getChild(child)?.let { add(it, index) }
         }
         add(root, -1)
