@@ -105,8 +105,17 @@ jobs:
       target: google_apis_playstore
       command: activation --apk apks/release.apk
 
+  automatic:
+    needs: probe-apk
+    uses: ./.github/workflows/device-run.yml
+    with:
+      name: release-automatic-activation
+      api: '["33", "35", "37.0"]'
+      target: google_apis_playstore
+      command: activation --automatic --apk apks/release.apk
+
   apk:
-    needs: [probe-apk, projection, activation, phone]
+    needs: [probe-apk, projection, activation, automatic, phone]
     runs-on: ubuntu-latest
     permissions:
       contents: write
