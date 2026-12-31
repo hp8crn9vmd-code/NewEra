@@ -1103,7 +1103,7 @@ open class DexSetupActivity : Activity() {
         val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device, "brightness idle timeout sleep dim curtain lock locked dark black battery pin power button", "Turn off while connected")
         phoneSleep = ui.status(ui.section(phone))
         phoneLockCard = ui.card(phone)
-        ui.navigation(phoneLockCard.rows, "Keep apps running when you lock the phone", "One switch in Android's lock settings") { explainLaterLock() }
+        ui.navigation(phoneLockCard.rows, "Apps go on when locked", "One switch in Android's lock settings") { explainLaterLock() }
         phoneScreenCard = ui.card(phone)
         panelControlChoice = ui.toggle(phoneScreenCard.rows, "Turn off while connected", prefs.desktopPanelControl,
             "Saves the battery. Double-tap the phone to wake it") { checked ->

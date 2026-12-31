@@ -88,11 +88,10 @@ internal object PhoneSleepText {
     /** Only where Android's lock covers the car as well, and only where it asks for something. */
     fun appsWait(lock: CarLock?, secure: Boolean): Boolean = secure && (lock == CarLock.LOCKS || lock == CarLock.TOGETHER)
 
-    const val LATER = "With a PIN, Android covers the apps on the car screen as soon as you press the power button. One switch of Android changes that:\n\n" +
-        "1. Open the security settings of the phone.\n2. Tap the gear beside “Screen lock”. On Samsung: Lock screen → Secure lock settings.\n" +
+    const val LATER = "With a PIN, Android covers the apps on the car screen as soon as you press the power button. One switch changes that:\n\n" +
+        "1. Open the security settings.\n2. Tap the gear beside “Screen lock”. On Samsung: Lock screen → Secure lock settings.\n" +
         "3. Turn off “Power button instantly locks”. On Samsung: “Lock instantly with Side key”.\n\n" +
-        "Then the apps go on. While the car is connected, the phone is black but not locked: a double tap opens it without the PIN. " +
-        "After the drive it locks itself a few seconds after its screen goes off."
+        "While the car is connected the phone is then black, but not locked: a double tap opens it without the PIN. After the drive it locks itself again."
 }
 
 /**

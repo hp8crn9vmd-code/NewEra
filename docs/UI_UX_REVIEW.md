@@ -112,6 +112,8 @@ Every page was drawn again at the usual size and on a small phone with large tex
 | No ad came, and the page showed a code at best | A row that says why in words, the choice of personal ads, and the test page of the ad service |
 | Phone calls, answering them and the microphone were allowed one by one | They are in the one list that is agreed to before the activation, and come with it |
 | “End access” closed NewEra | The page stays and says that the access has ended |
+| On phones that darken both screens together, apps waited behind a lock with a PIN, and the page only said so | A row that leads to the one switch of Android that changes it, with what it costs |
+| On a small phone with large text a long explanation pushed the buttons of its sheet off the screen | The text scrolls, the buttons stay |
 
 ## NewEra Launcher
 

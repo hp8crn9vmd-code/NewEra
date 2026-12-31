@@ -149,6 +149,22 @@ public class SheetTest {
         }
     }
 
+    @Test public void aLongTextLeavesTheButtonsOnTheScreen() {
+        for (String screen : new String[]{"w400dp-h800dp-port-mdpi", "w320dp-h568dp-port-mdpi", "w640dp-h320dp-land-mdpi"}) for (float scale : new float[]{1f, 2f}) {
+            RuntimeEnvironment.setQualifiers("en-rUS-" + screen);
+            RuntimeEnvironment.setFontScale(scale);
+            activity = open();
+            int width = activity.getResources().getConfiguration().screenWidthDp, height = activity.getResources().getConfiguration().screenHeightDp;
+            Sheet sheet = new Sheet.Builder(activity).setTitle("Apps go on when you lock the phone").setMessage("One switch of Android changes that. ".repeat(40))
+                    .setNegativeButton("Not now", null).setPositiveButton("Open settings", null).show();
+            View root = lay(sheet, width, height);
+            for (int which : new int[]{DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE}) {
+                View button = sheet.getButton(which);
+                assertTrue(screen + " " + scale + ": " + bottom(button, root), bottom(button, root) <= height && bottom(button, root) - button.getHeight() >= 0);
+            }
+        }
+    }
+
     @Test public void onAWideScreenItIsACardAndOnAPhoneItReachesTheEdges() {
         Sheet phone = question();
         lay(phone, 400, 800);

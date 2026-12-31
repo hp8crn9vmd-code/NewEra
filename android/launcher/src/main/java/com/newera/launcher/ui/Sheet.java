@@ -9,6 +9,8 @@ import android.graphics.Insets;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.TextPaint;
+import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
@@ -148,15 +150,16 @@ public final class Sheet extends Dialog implements DialogInterface {
         if (body != null) {
             if (body.getParent() instanceof ViewGroup old) old.removeView(body);
             if (!(body instanceof AbsListView) && !(body instanceof ScrollView) && spec.scroll) {
-                ScrollView scroll = new ScrollView(context);
-                scroll.setDefaultFocusHighlightEnabled(false); // Android would shade the whole text after a key press.
-                scroll.setVerticalFadingEdgeEnabled(true);
-                scroll.setFadingEdgeLength(dp(16));
-                scroll.addView(body);
-                body = scroll;
+                body = scrolling(body);
             }
             // Gives way when the sheet is higher than the screen, or the keyboard needs the room.
             panel.addView(body, new LinearLayout.LayoutParams(-1, -2, 1f));
+        } else {
+            // A long text on a small phone with large letters scrolls. It must not push the buttons off the screen.
+            panel.removeView(message);
+            ScrollView scroll = scrolling(message);
+            scroll.setFocusable(false); // The knob of the car goes to the buttons.
+            panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
         }
         buttons(list);
 
@@ -174,6 +177,15 @@ public final class Sheet extends Dialog implements DialogInterface {
             return insets;
         });
         setContentView(ground);
+    }
+
+    private ScrollView scrolling(View body) {
+        ScrollView scroll = new ScrollView(getContext());
+        scroll.setDefaultFocusHighlightEnabled(false); // Android would shade the whole text after a key press.
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(16));
+        scroll.addView(body);
+        return scroll;
     }
 
     private void header(boolean close) {
@@ -318,8 +330,9 @@ public final class Sheet extends Dialog implements DialogInterface {
         boolean both = spec.positive != null && cancel;
         // Two long names do not fit beside each other on a phone.
         boolean beside = both && (wide || Math.max(spec.positive.length(), spec.negative.length()) <= 14
-                && getContext().getResources().getConfiguration().fontScale <= 1.3f);
+                && getContext().getResources().getConfiguration().fontScale <= 1.3f && fitsBeside(spec.positive) && fitsBeside(spec.negative));
         LinearLayout main = new LinearLayout(getContext());
+        main.setBaselineAligned(false);
         main.setOrientation(beside ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         stack.addView(main, new LinearLayout.LayoutParams(-1, -2));
         if (beside) {
@@ -330,6 +343,15 @@ public final class Sheet extends Dialog implements DialogInterface {
             if (cancel) button(main, BUTTON_NEGATIVE, spec.negative, spec.negativeClick, false, false);
         }
         if (spec.neutral != null) button(stack, BUTTON_NEUTRAL, spec.neutral, spec.neutralClick, false, false);
+    }
+
+    /** Whether the name of a button stays on one line in half the width of a phone. */
+    private boolean fitsBeside(CharSequence label) {
+        TextPaint paint = new TextPaint();
+        paint.setTypeface(Ui.font(getContext(), true));
+        paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16, getContext().getResources().getDisplayMetrics()));
+        int half = (dp(getContext().getResources().getConfiguration().screenWidthDp) - dp(2 * 24 + 12)) / 2;
+        return paint.measureText(label.toString()) <= half - dp(2 * 16);
     }
 
     private void button(LinearLayout parent, int which, CharSequence label, OnClickListener click, boolean beside, boolean main) {
