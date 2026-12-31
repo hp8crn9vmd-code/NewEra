@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.util.DisplayMetrics
 import com.headswap.desk.CarLifeState
+import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.desktop.AndroidDesktopActivity
 import com.headswap.desk.desktop.DesktopAppCatalog
 import com.headswap.desk.dex.*

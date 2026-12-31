@@ -82,7 +82,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
      */
     private fun finishAlone(code: Int, result: Bundle) {
         val type = Class.forName("android.app.ActivityThread")
-        type.getMethod("finishInstrumentation", Int::class.javaPrimitiveType, Bundle::class.java)
+        type.getDeclaredMethod("finishInstrumentation", Int::class.javaPrimitiveType, Bundle::class.java).apply { isAccessible = true }
             .invoke(type.getMethod("currentActivityThread").invoke(null), code, result)
     }
 
