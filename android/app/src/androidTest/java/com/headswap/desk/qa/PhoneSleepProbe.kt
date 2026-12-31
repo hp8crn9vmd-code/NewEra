@@ -184,24 +184,20 @@ internal object PhoneSleepProbe {
                     leave()
                     wake()
 
-                    // With a PIN the phone stays locked, and the page of NewEra goes on over it. Android 15 may put its lock screen over
-                    // the car as well, so the pictures are only told there. The car has to go on as soon as the phone is unlocked.
+                    // With a PIN the phone stays locked, and the page of NewEra goes on over it.
                     open(overLock = true)
                     ownsPin = true
                     shell(automation, "locksettings set-pin $PIN")
                     await("the PIN") { keyguard.isDeviceSecure }
                     keep(apart = false)
-                    val covered = Build.VERSION.SDK_INT == 35
-                    val locked = press { power.isInteractive && PhoneSleepCover.shown && keyguard.isDeviceLocked && (covered || bright()) }
+                    val locked = press { power.isInteractive && PhoneSleepCover.shown && keyguard.isDeviceLocked && bright() }
                     // The lock screen of Android gives up after ten seconds.
-                    val pictures = if (covered) watch(12) else { goesOn(12_000); emptyList() }
+                    goesOn(12_000)
                     check(power.isInteractive) { "The phone went to sleep" }
                     check(keyguard.isDeviceLocked) { "The phone has to stay locked" }
                     check(top(automation).contains("PhoneSleepCoverActivity")) { "The black page is not in front: ${top(automation)}" }
-                    result.putString("pin", if (covered) "the phone stays locked and black, pictures/brightest in each second: " +
-                        pictures.joinToString(" ") { "${it.first}/${it.second}" }
-                        else "the car is back after $locked ms, the phone stays locked and black")
-                    press { power.isInteractive && !PhoneSleepCover.shown && (covered || bright()) }
+                    result.putString("pin", "the car is back after $locked ms, the phone stays locked and black")
+                    press { power.isInteractive && !PhoneSleepCover.shown && bright() }
                     SystemClock.sleep(1_500)
                     check(power.isInteractive && keyguard.isDeviceLocked && !top(automation).contains("PhoneSleepCoverActivity")) { "The lock screen was expected: ${top(automation)}" }
                     unlock()
