@@ -95,7 +95,7 @@ internal object LiveDensityProbe {
                         val app = checkNotNull(entry(first))
                         onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("launchApp", DesktopAppCatalog.Entry::class.java, Boolean::class.javaPrimitiveType)
                             .apply { isAccessible = true }.invoke(first, app, false) }
-                        result.putString("app at 128", child(context, parent))
+                        result.putString("app at 128", child(context, parent, first))
                         check(EmbeddedSessionRegistry.takesDensity) { "The size of a running car screen cannot be changed" }
 
                         val started = SystemClock.elapsedRealtime()
@@ -105,7 +105,7 @@ internal object LiveDensityProbe {
                         check(answer.await(5, TimeUnit.SECONDS) && changed) { "Android did not take the new size" }
                         val second = page(200, "larger")
                         check(second !== first) { "The page was not built anew" }
-                        val open = child(context, parent)
+                        val open = child(context, parent, second)
                         result.putString("app at 200", open)
                         check(open.endsWith(" 200 dpi")) { "The app has another size: $open" }
                         await("the open app") { field(second, "openKey") == app.key }
@@ -133,7 +133,7 @@ internal object LiveDensityProbe {
                         }
                         val fourth = page(160, "while an app opens")
                         await("the app that was opening") { field(fourth, "openKey") == app.key }
-                        result.putString("app opened during the change", child(context, parent))
+                        result.putString("app opened during the change", child(context, parent, fourth))
                         result.putInt("pages", pages.size)
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
@@ -157,9 +157,9 @@ internal object LiveDensityProbe {
     }
 
     /** The display of the test app inside the car page, and its size. */
-    private fun child(context: Context, parent: Int): String {
+    private fun child(context: Context, parent: Int, page: Activity): String {
         var found = -1
-        await("the app on the car screen") {
+        await("the app on the car screen", { "car display $parent, ${page(page)}; tasks: ${tasks(context)}" }) {
             @Suppress("DEPRECATION")
             context.getSystemService(ActivityManager::class.java).getRunningTasks(100).any { task ->
                 val display = FrameworkTaskIdentityReader.read(task)?.displayId ?: -1
@@ -173,6 +173,20 @@ internal object LiveDensityProbe {
         return "${metrics.widthPixels} x ${metrics.heightPixels} ${metrics.densityDpi} dpi"
     }
 
+    /** What the page itself believes, for a failure. */
+    private fun page(page: Activity): String = "page destroyed=${page.isDestroyed}, " + listOf("openKey", "launching", "visible", "dashboard", "autoOpenPanel")
+        .joinToString { name -> "$name=${runCatching { fieldOrNull(page, name) }.getOrElse { it.javaClass.simpleName }}" } +
+        ", words=" + runCatching { words(page.window.decorView).take(12).toList() }.getOrDefault(emptyList())
+
+    private fun words(view: android.view.View): Sequence<String> = sequence {
+        if (view is android.widget.TextView && view.isShown && view.text.isNotBlank()) yield(view.text.toString().take(80))
+        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) yieldAll(words(view.getChildAt(i)))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun tasks(context: Context): String = context.getSystemService(ActivityManager::class.java).getRunningTasks(100).joinToString { task ->
+        "${task.topActivity?.flattenToShortString()} on ${FrameworkTaskIdentityReader.read(task)?.displayId}" }
+
     private fun onMain(test: Instrumentation, action: () -> Unit) {
         var failure: Throwable? = null
         test.runOnMainSync { failure = runCatching(action).exceptionOrNull() }
@@ -180,8 +194,8 @@ internal object LiveDensityProbe {
     }
     private fun field(owner: Any, name: String): Any? = fieldOrNull(owner, name)
     private fun fieldOrNull(owner: Any, name: String): Any? = AndroidDesktopActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(owner)
-    private fun await(what: String, condition: () -> Boolean) {
+    private fun await(what: String, state: () -> String = { "" }, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 12_000
-        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for $what" }; SystemClock.sleep(50) }
+        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for $what ${state()}" }; SystemClock.sleep(50) }
     }
 }

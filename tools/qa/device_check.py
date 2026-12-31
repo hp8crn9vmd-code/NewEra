@@ -463,7 +463,7 @@ def probes(args, out):
             print("\n".join("    " + line[:330] for line in told[-25:]))
         if not passed:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
-            told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwapVDM|System.err) *:", line)][-12:]
+            told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera", line)][-30:]
             print("\n".join("    " + line[:230] for line in crash + told))
     if not args.probe:
         shell("logcat -c", check=False)
