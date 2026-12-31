@@ -149,7 +149,8 @@ open class DexSetupActivity : Activity() {
     private lateinit var clusterPage: ClusterPage
     private lateinit var yourCarPage: YourCarPage
     private lateinit var updatesPage: UpdatesPage
-    private lateinit var helpPage: HelpPage
+    private lateinit var connectionCheckPage: ConnectionCheckPage
+    private var currentConnectionFailure: PhoneHomeStatusPolicy.Message? = null
     private val phoneIdle by lazy {
         PhoneScreenIdleController(this,
             isEnabled = { when (prefs.phoneIdleMode) {
@@ -926,8 +927,10 @@ open class DexSetupActivity : Activity() {
     private fun buildAppSettings() {
         if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock, "drive time hours recharge video ads privacy")) { renderAccessControls() }
         updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh, "version apk install download release")) { renderAccessControls() }
-        helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_heart, "diagnostics logs troubleshooting answers"),
-            fix = ::fix, open = ::openPage, setup = {
+        connectionCheckPage = ConnectionCheckPage(ui, settingsNavigator.subpage(ConnectionCheckPage.ID,
+            "Connection check", "Current issues and the last drive", R.drawable.ic_gauge, "diagnostics troubleshoot problems failure history"), ::fix)
+        HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Answers, setup and the log", R.drawable.ic_help, "support logs answers"),
+            open = ::openPage, setup = {
                 prefs.initialSetupInProgress = false
                 setupResumeScheduled = false
                 startActivity(Intent(this, DesktopOnboardingActivity::class.java))
@@ -942,6 +945,9 @@ open class DexSetupActivity : Activity() {
 
     private fun healthFacts() = HealthCheckPolicy.Facts(
         activated = DesktopAccess.activationSetupComplete(this),
+        activationNeedsWifi = prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI &&
+            activationBlocker() == ActivationStepsPolicy.Step.WIFI,
+        connectionFailure = currentConnectionFailure,
         noDriveTime = !DriveReserve.allowed(this),
         notifications = PhonePairingService.notificationBlock(this, needsCode = true) == null,
         usbDebuggingMissing = DesktopUsbDebugging.required(this) && DesktopUsbDebugging.state(this) == DesktopUsbDebuggingPolicy.State.DISABLED,
@@ -972,7 +978,8 @@ open class DexSetupActivity : Activity() {
 
     private fun fix(item: HealthCheckPolicy.Item) {
         when (item) {
-            HealthCheckPolicy.Item.ACTIVATION -> openPage("activation")
+            HealthCheckPolicy.Item.ACTIVATION, HealthCheckPolicy.Item.ACTIVATION_WIFI -> openPage("activation")
+            HealthCheckPolicy.Item.RETRY -> openPage("connection")
             HealthCheckPolicy.Item.DRIVE_TIME -> openSettings(false)
             HealthCheckPolicy.Item.NOTIFICATIONS -> openPage("permissions")
             HealthCheckPolicy.Item.USB_DEBUGGING ->
@@ -1999,6 +2006,7 @@ open class DexSetupActivity : Activity() {
         if (settingsShown) renderSettingsControls(desktop, enabled, activationInProgress)
         renderAutoConnect()
         renderConnectionControl()
+        if (settingsShown) connectionCheckPage.render { HealthCheckPolicy.check(healthFacts()) }
         if (settingsShown) renderPhoneActivationControls(activationReady, activationUi.recovery)
         renderPhoneScreenControl()
         renderSettingsOverview()
@@ -2081,7 +2089,6 @@ open class DexSetupActivity : Activity() {
         settingsNavigator.summary("updates", if (available != null) "Version ${available.version} is available" else "Version ${BuildConfig.VERSION_NAME}")
         updatesPage.render(accessLock())
         reservePage?.let { settingsNavigator.summary("reserve", it.render()) }
-        helpPage.render { HealthCheckPolicy.check(healthFacts()) }
     }
 
     private fun renderActivationPage(activationUi: DesktopActivationUiPolicy.Status, activationInProgress: Boolean) {
@@ -2291,9 +2298,12 @@ open class DexSetupActivity : Activity() {
             PhoneHomeStatusPolicy.Kind.TIME -> R.drawable.ic_clock to DesktopSetupViews.Tone.WARNING
             PhoneHomeStatusPolicy.Kind.NOTE, PhoneHomeStatusPolicy.Kind.READY -> R.drawable.ic_car to DesktopSetupViews.Tone.PROGRESS
         }.let { (icon, tone) -> homeStatus.show(icon, tone, shown.heading, shown.detail, shown.kind == PhoneHomeStatusPolicy.Kind.WORKING) }
+        currentConnectionFailure = if (shown.kind == PhoneHomeStatusPolicy.Kind.PROBLEM)
+            PhoneHomeStatusPolicy.Message(shown.heading, shown.detail) else null
         when (shown.kind) {
             PhoneHomeStatusPolicy.Kind.SETUP -> homeStatus.leadsTo("Activation") { openPage("activation") }
-            PhoneHomeStatusPolicy.Kind.PROBLEM, PhoneHomeStatusPolicy.Kind.NOTE, PhoneHomeStatusPolicy.Kind.READY ->
+            PhoneHomeStatusPolicy.Kind.PROBLEM -> homeStatus.leadsTo("Connection check") { openPage(ConnectionCheckPage.ID) }
+            PhoneHomeStatusPolicy.Kind.NOTE, PhoneHomeStatusPolicy.Kind.READY ->
                 homeStatus.leadsTo("Connection") { openPage("connection") }
             // While it waits for the person, the page with the steps and the place for the code is one tap away.
             PhoneHomeStatusPolicy.Kind.WORKING -> if (activationBusy) homeStatus.leadsTo("Activation") { openPage("activation") } else homeStatus.leadsTo("", null)

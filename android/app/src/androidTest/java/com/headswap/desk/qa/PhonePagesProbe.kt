@@ -74,6 +74,11 @@ internal object PhonePagesProbe {
             capture(test, ui, "home")
             onUi(test) { root.row("Help").performClick() }
             check("Common questions" in read(test) { root.words() }) { "Home Help did not open troubleshooting" }
+            onUi(test) { root.row("Connection check").performClick() }
+            await("the connection check results", 5_000) { "Phone diagnostics" in read(test) { root.words() } }
+            capture(test, ui, "connection-check")
+            onUi(test) { root.row("Back").performClick() }
+            check("Common questions" in read(test) { root.words() }) { "Back from Connection check lost Help" }
             onUi(test) { root.row("Back").performClick() }
             check("Car connection" in read(test) { root.words() }) { "Back from Home Help must return home" }
             onUi(test) { root.row("Settings").performClick() }
@@ -112,6 +117,15 @@ internal object PhonePagesProbe {
             await("Wi-Fi to be off", 15_000) { !WirelessDebugging.onWifi(context) }
             await("the home page to ask for Wi-Fi", 5_000) { read(test) { root.words() }.let { "Activation needs Wi-Fi" in it && "Connect to Wi-Fi" in it } }
             result.putString("homeWithoutWifi", "says what is missing")
+            onUi(test) { root.row("Help").performClick(); root.row("Connection check").performClick() }
+            await("a specific Wi-Fi issue in the connection check", 5_000) {
+                read(test) { "Activation needs Wi-Fi" in root.words() && "NewEra isn't activated" !in root.words() }
+            }
+            onUi(test) { root.row("Activation needs Wi-Fi").performClick() }
+            check("Activation" in read(test) { root.words() }) { "The Wi-Fi issue did not open Activation" }
+            onUi(test) { repeat(3) { root.row("Back").performClick() } }
+            check("Car connection" in read(test) { root.words() }) { "Could not return to the home screen" }
+            result.putString("connectionCheck", "opened from Help, showed the offline activation blocker and opened Activation")
 
             test.runOnMainSync { check(PhonePairingService.start(context, allowWithoutNotification = true) != null) }
             val began = SystemClock.elapsedRealtime()
