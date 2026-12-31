@@ -21,8 +21,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 119
-        versionName = "0.0.63"
+        versionCode = 120
+        versionName = "0.0.64"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         // Devices with Android 13 or later: ARM, and x86_64 for tablets with it and the emulator of Android Studio.

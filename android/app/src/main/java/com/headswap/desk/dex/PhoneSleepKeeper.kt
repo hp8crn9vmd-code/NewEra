@@ -317,7 +317,9 @@ internal object PhoneSleepCover {
     }
 
     fun unlocked() {
-        if (unlocking) unlocking = false
+        // Android did not open the black page: whoever unlocks the phone wants to see it.
+        if (page == null) close()
+        else if (unlocking) unlocking = false
         else if (wanted && SystemClock.uptimeMillis() - since > SETTLE_MS) close()
     }
 

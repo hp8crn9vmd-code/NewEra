@@ -138,7 +138,9 @@ NewEra installs over the previous version. After an update NewEra activates itse
 - **Diagnostics.** To contact support, open **Settings → Help → Send log** and send the ZIP report. New logs are named `HeadSwapDesk-YYYYMMDD-HHMMSS.log` and include the activation result. If an app did not open on the car screen, the log also holds its name and the reason. Older `headswap-*.log` files are also available.
 - To migrate from versions before 0.2.10, end access in the old app, install the new package, set it up, and disable the old copy once everything works.
 
-**HONOR ABR-LX1.** On this model, cutting panel power may also blank the head unit screen. **Dim screen** is selected by default. If you explicitly choose either method, your choice is kept.
+**The car screen and the lock of the phone.** Lock the phone or let its screen time out: the car goes on. On most phones the car screen has a display of its own that knows no lock. Some phones darken both screens together. NewEra sees that in the picture itself, brings it back and keeps the phone awake behind a black page while the car is connected; a double tap or the power button shows the phone again. **Settings → Phone screen** says which kind yours is. On a phone that also covers the car screen with its lock screen, the apps there wait until you unlock a phone with a PIN. Android's **Extend Unlock** with the Bluetooth of your car avoids that.
+
+**HONOR ABR-LX1.** On this model, cutting panel power may also blank the head unit screen. **Dim screen** is selected by default. If you explicitly choose either method, your choice is kept. On any phone, NewEra changes to **Dim screen** when it sees that switching the screen off took the picture away from the car.
 
 ## Map scaling
 

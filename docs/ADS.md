@@ -60,7 +60,9 @@ A network shows ads in NewEra only when three things are there: its adapter is p
 | InMobi | `inmobi-adapter`, since 0.0.64 | Until 0.0.63 it had no adapter, so activating it in the dashboard changed nothing |
 | Adster | no | Its adapter is built on Google's ad package, which ends the app at its start without the AdMob or Ad Manager **App ID** of the account in the manifest. That ID comes from Adster |
 
-To add a network: the adapter and its SDK in `android/app/build.gradle.kts`, its privacy policy in `ReservePanel.choosePolicy`, and a look at what its packages add to the merged manifest. `device_check.py probes --probe ads-config` on Android 15 then says which networks the account has for this app, whether their adapters are found, and what comes when a banner is asked for.
+On 2026-12-31 the settings that LevelPlay sent to the app held instances of **Unity Ads and ironSource only**: one banner and one video of each. InMobi and Adster were not among them, although both had been added to the account. So they still need an instance for `NewEra_Banner` and `NewEra_Rewarded` in the dashboard, under the app itself. The two others answered a request for a banner with 509, no ad.
+
+To add a network: the adapter and its SDK in `android/app/build.gradle.kts`, its privacy policy in `ReservePanel.choosePolicy`, and a look at what its packages add to the merged manifest. `device_check.py probes --probe ads-config` on Android 15 then says whether the adapters are found, what comes when a banner is asked for, and, with the debug build, for which networks and kinds of ads the account has instances for this app.
 
 InMobi brings the picture loader Picasso. Its provider starts with the app and only remembers the app's context: it opens no connection and reads nothing, and InMobi needs it for its ads. So the first rule above still holds.
 

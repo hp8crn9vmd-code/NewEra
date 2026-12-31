@@ -54,6 +54,8 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - A timer runs only while it has work (`WhilePending`), and timers with the same period share one wake-up.
 - A cause is named on the help page only when several connections show it (`ConnectionDiagnosis`). A single break says nothing.
 - An activation says what it waits for, has an end for each wait, and its Cancel works until NewEra restarts for it (`PhonePairingService.cancellable`). Without Wi-Fi it says so at once: the switch of Wireless debugging may stay on without any.
+- The car display always asks Android for a power group of its own and for never being locked (`DesktopModePolicy.isolationAttempts`). What Android says of it is not believed blindly: while the phone is locked, `PhoneSleepKeeper` looks at the picture that goes to the car (`CarPicture`, `GlRelay.look`).
+- A dark picture alone wakes no phone for long: the cause is proven only when the picture comes back at once (`PictureTrial`). What was learned holds for one build of Android.
 - A dimmed row says why (`AccessLockPolicy`). Waiting for a cable dims nothing.
 - The shell reads and writes the files of an activation in its own process (`ShellFiles`). Android's `content` command is only the way out where that fails: it starts a runtime for every file.
 - Android's own names of permissions and apps are in the language of the phone. The pages of NewEra are English, so they use `PermissionWords` and `EnglishLabels`.
@@ -71,6 +73,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | Touch answers late, or the picture jerks | `dynamic fps` in the log: `backlog` is the head unit, `encoder` the phone. `videoWaitMs` in `DESKTOP AV` |
 | Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve` |
 | Blocks or a black screen on one car only | `HeadUnitVideoLimits`, the flags `hu…` in `AaBridge` |
+| The car goes dark when the phone is locked | `PhoneSleepKeeper`, the lines `DESKTOP LOCK` and `PHONE SLEEP` in the log. `device_check.py probes --probe car-lock-facts` shows what each version of Android does |
 | No sound after a call or the radio | `huPausedAa` and `onCarlifeMusicControl` in `AaBridge` |
 | Sound before or after the picture | `ReceiverAudioCalibration`, `VideoHold`, the lines `DESKTOP AV` and `the pictures wait` in the log |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
