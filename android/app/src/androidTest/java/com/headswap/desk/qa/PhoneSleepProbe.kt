@@ -86,6 +86,30 @@ internal object PhoneSleepProbe {
                     val came = car().first - before.first
                     check(came > forMs / 1_000 * 2) { "The picture of the car stands still: $came in $forMs ms" }
                 }
+                fun state() = "phone awake=${power.isInteractive}, black page=${PhoneSleepCover.shown}, lock screen=${keyguard.isKeyguardLocked}, " +
+                    "locked=${keyguard.isDeviceLocked}, brightest=${car().second}"
+                /** How many pictures came in each second, and their brightest spot. The clock of a lock screen is white as well, but it stands still. */
+                fun watch(seconds: Int): List<Pair<Long, Int>> {
+                    var before = car().first
+                    return List(seconds) {
+                        SystemClock.sleep(1_000)
+                        val (frames, brightest) = car()
+                        (frames - before to brightest).also { before = frames }
+                    }
+                }
+                /** Like a person: opens the page for the PIN and enters it. */
+                fun unlock() {
+                    repeat(3) {
+                        shell(automation, "wm dismiss-keyguard")
+                        SystemClock.sleep(1_500)
+                        // The keys belong to the phone, whichever screen was touched last.
+                        shell(automation, "input -d 0 text $PIN")
+                        shell(automation, "input -d 0 keyevent KEYCODE_ENTER")
+                        val until = SystemClock.elapsedRealtime() + 3_000
+                        while (SystemClock.elapsedRealtime() < until) { if (!keyguard.isKeyguardLocked) return; SystemClock.sleep(50) }
+                    }
+                    error("The PIN did not unlock the phone: ${state()}; ${top(automation)}")
+                }
                 fun open(overLock: Boolean) {
                     val before = car().first
                     shell(automation, "am start --display $id --ez overLock $overLock -n ${context.packageName}.test/${VirtualDeviceLockFixture::class.java.name}")
@@ -119,8 +143,7 @@ internal object PhoneSleepProbe {
                         if (!until()) since = null else if (since == null) since = now
                         // The lock of Android may come a second after the button.
                         if (since != null && now - since > 2_000) return since - at
-                        check(now - at < 15_000) { "It did not come back: phone awake=${power.isInteractive}, black page=${PhoneSleepCover.shown}, " +
-                            "lock screen=${keyguard.isKeyguardLocked}, locked=${keyguard.isDeviceLocked}, brightest=${car().second}" }
+                        check(now - at < 15_000) { "It did not come back: ${state()}" }
                     }
                 }
                 try {
@@ -161,8 +184,8 @@ internal object PhoneSleepProbe {
                     leave()
                     wake()
 
-                    // With a PIN the phone stays locked. The page of NewEra goes on over it, except on Android 15, which puts its
-                    // lock screen over the car as well. There the car goes on as soon as the phone is unlocked.
+                    // With a PIN the phone stays locked, and the page of NewEra goes on over it. Android 15 may put its lock screen over
+                    // the car as well, so the pictures are only told there. The car has to go on as soon as the phone is unlocked.
                     open(overLock = true)
                     ownsPin = true
                     shell(automation, "locksettings set-pin $PIN")
@@ -171,20 +194,23 @@ internal object PhoneSleepProbe {
                     val covered = Build.VERSION.SDK_INT == 35
                     val locked = press { power.isInteractive && PhoneSleepCover.shown && keyguard.isDeviceLocked && (covered || bright()) }
                     // The lock screen of Android gives up after ten seconds.
-                    if (covered) SystemClock.sleep(12_000) else goesOn(12_000)
+                    val pictures = if (covered) watch(12) else { goesOn(12_000); emptyList() }
                     check(power.isInteractive) { "The phone went to sleep" }
                     check(keyguard.isDeviceLocked) { "The phone has to stay locked" }
                     check(top(automation).contains("PhoneSleepCoverActivity")) { "The black page is not in front: ${top(automation)}" }
-                    result.putString("pin", if (covered) "the phone stays locked and black, brightest spot of the car ${car().second}"
+                    result.putString("pin", if (covered) "the phone stays locked and black, pictures/brightest in each second: " +
+                        pictures.joinToString(" ") { "${it.first}/${it.second}" }
                         else "the car is back after $locked ms, the phone stays locked and black")
                     press { power.isInteractive && !PhoneSleepCover.shown && (covered || bright()) }
                     SystemClock.sleep(1_500)
                     check(power.isInteractive && keyguard.isDeviceLocked && !top(automation).contains("PhoneSleepCoverActivity")) { "The lock screen was expected: ${top(automation)}" }
+                    unlock()
+                    val open = SystemClock.elapsedRealtime()
+                    while (watch(1).single().let { it.first < 3 || it.second <= 100 })
+                        check(SystemClock.elapsedRealtime() - open < 10_000) { "The car stays dark after unlocking: ${state()}; ${top(automation)}" }
+                    goesOn(2_000)
                     shell(automation, "locksettings clear --old $PIN")
                     ownsPin = false
-                    shell(automation, "wm dismiss-keyguard")
-                    await("the unlocked phone") { !keyguard.isKeyguardLocked && bright() }
-                    goesOn(2_000)
                     result.putString("second", "the next press shows the lock screen, and the car goes on after it")
 
                     // After the drive the button does what it always did.
