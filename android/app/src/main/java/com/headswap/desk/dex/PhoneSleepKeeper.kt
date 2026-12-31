@@ -397,5 +397,6 @@ class PhoneSleepCoverActivity : Activity() {
         super.onStop()
     }
 
-    override fun onDestroy() { PhoneSleepCover.left(this); super.onDestroy() }
+    /** Android may still start this page again. The next one takes its place then ([PhoneSleepCover.opened]). */
+    override fun onDestroy() { if (!isChangingConfigurations) PhoneSleepCover.left(this); super.onDestroy() }
 }

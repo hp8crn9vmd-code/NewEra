@@ -111,14 +111,17 @@
             <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
         </provider>
 
+        <!-- Pages name every change of the phone that does not alter them. Otherwise Android starts them again, and assetsPaths
+             comes with every other wallpaper, which many phones change each time they are locked. KeepsItsPageTest looks after it. -->
         <activity android:name=".dex.PhoneSleepCoverActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonesleep"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:resizeableActivity="false" android:launchMode="singleTask"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
         <activity android:name=".dex.PhonePanelWakeActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="${applicationId}.phonepanel"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:resizeableActivity="false" android:hardwareAccelerated="true"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
@@ -127,7 +130,7 @@
             android:theme="@style/Theme.Headswap.Dex"
             android:exported="true"
             android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen"
             android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -143,7 +146,7 @@
 
         <activity android:name=".MainActivity" android:exported="false" />
         <activity android:name=".dex.DesktopWizardActivationActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen" />
         <activity android:name=".dex.DesktopOnboardingActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".link.car.WirelessSetupActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <!-- Reads the pairing code from Android's own page during an activation. The person switches it on; it switches itself off. -->
@@ -169,12 +172,12 @@
             android:resizeableActivity="true"
             android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.drivedeck.fullscreen"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen"
             android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".desktop.NotificationFullscreenActivity" android:exported="false"
             android:excludeFromRecents="true" android:resizeableActivity="true" android:launchMode="singleTop"
             android:taskAffinity="${applicationId}.notification.fullscreen"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen"
             android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".dex.DpiCorrectionActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".dex.EqualizerActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
@@ -208,7 +211,7 @@
             android:resizeableActivity="true"
             android:excludeFromRecents="true"
             android:taskAffinity="${applicationId}.desktop"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen"
             android:theme="@style/Theme.Headswap.Dex" />
 
         <provider
