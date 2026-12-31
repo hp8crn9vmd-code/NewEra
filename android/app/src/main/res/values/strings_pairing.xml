@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown by Android on its Accessibility page. -->
+<resources>
+    <string name="pairing_reader_label" translatable="false">NewEra automatic pairing</string>
+    <string name="pairing_reader_summary" translatable="false">Reads the pairing code while NewEra is being activated</string>
+    <string name="pairing_reader_description" translatable="false">During an activation that you start, NewEra turns on Developer options and Wireless debugging in Android\'s settings, opens the window with the pairing code, reads the code and enters it.\n\nIt looks at Android\'s settings only, never at another app, and does nothing while no activation runs. The code is not stored and does not leave the phone. After the pairing NewEra turns this off again.</string>
+</resources>

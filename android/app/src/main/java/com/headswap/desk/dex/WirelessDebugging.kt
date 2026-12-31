@@ -115,7 +115,7 @@ internal object ActivationStepsPolicy {
     }
     enum class State { DONE, NOW, LATER }
     data class Facts(val developerOptions: Boolean, val wifi: Boolean, val debugging: Boolean, val paired: Boolean,
-        val switchesItself: Boolean = false)
+        val switchesItself: Boolean = false, val readsCode: Boolean = false)
 
     fun done(step: Step, facts: Facts): Boolean = when (step) {
         Step.DEVELOPER_OPTIONS -> facts.developerOptions || facts.debugging
@@ -139,10 +139,14 @@ internal object ActivationStepsPolicy {
         Step.WIFI -> if (state == State.DONE) "Connected" else "Any network will do, also one without internet"
         Step.WIRELESS_DEBUGGING -> when {
             facts.debugging -> "On"
-            state == State.DONE -> "NewEra turns it on"
+            state == State.DONE || facts.readsCode -> "NewEra turns it on"
             else -> "One switch in Developer options"
         }
-        Step.CODE -> if (state == State.DONE) "Entered. It is not needed again" else "6 digits from Android, typed once"
+        Step.CODE -> when {
+            state == State.DONE -> "Entered. It is not needed again"
+            facts.readsCode -> "NewEra reads it from Android and enters it"
+            else -> "6 digits from Android, typed once"
+        }
     }
 
     /** Mobile data is on and everything looks connected, so the reason is said and not only the step. */

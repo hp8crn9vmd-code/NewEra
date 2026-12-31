@@ -24,6 +24,29 @@ class InitialSetupStatusPolicyTest {
         paired: Boolean = true, setup: Boolean = true, automatic: Boolean = true) =
         AutoReactivationPolicy.eligible(automatic, wifi, paired, setup, ready, running, key, "boot7-v63")
 
+    @Test fun wifiIsAskedForOnceAndOnlyWhereNothingElseIsMissing() {
+        fun asks(port: Boolean = false, wifi: Boolean = false, may: Boolean = true, open: Boolean = false, asked: Boolean = false) =
+            AutoReactivationPolicy.asksForWifi(port, wifi, may, open, asked)
+        assertTrue(asks())
+        assertFalse(asks(port = true))
+        assertFalse(asks(wifi = true))
+        assertFalse(asks(may = false))
+        assertFalse(asks(open = true))
+        assertFalse(asks(asked = true))
+    }
+
+    @Test fun aNewCodeIsFetchedOnlyWhereNewEraMaySwitchItsReaderOn() {
+        fun gets(needed: Boolean = true, paired: Boolean = false, reads: Boolean = true, permitted: Boolean = true, wifi: Boolean = true, ready: Boolean = false) =
+            AutoReactivationPolicy.getsNewCode(needed, paired, reads, permitted, wifi, ready)
+        assertTrue(gets())
+        assertFalse(gets(needed = false))
+        assertFalse(gets(paired = true))
+        assertFalse(gets(reads = false))
+        assertFalse(gets(permitted = false))
+        assertFalse(gets(wifi = false))
+        assertFalse(gets(ready = true))
+    }
+
     @Test fun reactivatesOnceAfterRebootOrUpdate() {
         assertTrue(auto())
         assertFalse(auto(key = "boot7-v63"))

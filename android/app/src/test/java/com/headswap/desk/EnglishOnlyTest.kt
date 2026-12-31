@@ -7,7 +7,8 @@ import java.io.File
 /**
  * The repository is in English only. Text in another script is allowed only where it is data the app has to recognise:
  * directions and street names as Russian navigators write them, labels inside the DriveDeck APK, and for the voice
- * search the names of search bars and message boxes and what a driver says to open an app.
+ * search the names of search bars and message boxes and what a driver says to open an app. The rows of Android's
+ * settings that lead to the pairing code are recognised by their names on an Arabic phone too.
  */
 class EnglishOnlyTest {
     private val root: File = generateSequence(File(System.getProperty("user.dir")!!).absoluteFile) { it.parentFile }
@@ -16,6 +17,7 @@ class EnglishOnlyTest {
     private val allowed = setOf(
         "android/app/src/main/java/com/headswap/desk/NavigationStreetNames.kt",
         "android/app/src/main/java/com/headswap/desk/cluster/NavigationHint.kt",
+        "android/app/src/main/java/com/headswap/desk/dex/PairingPage.kt",
         "android/app/src/main/java/com/headswap/desk/voice/FieldWords.kt",
         "android/app/src/main/java/com/headswap/desk/voice/SpokenApp.kt",
         "android/app/src/test/java/com/headswap/desk/HondaClusterRoadTest.kt",
@@ -28,6 +30,7 @@ class EnglishOnlyTest {
         "android/app/src/test/java/com/headswap/desk/cluster/NavigationHintTest.kt",
         "android/app/src/test/java/com/headswap/desk/cluster/ShellManeuverSampleTest.kt",
         "android/app/src/test/java/com/headswap/desk/cluster/YandexNextRoadTest.kt",
+        "android/app/src/test/java/com/headswap/desk/dex/PairingPageTest.kt",
         "android/app/src/test/java/com/headswap/desk/dex/ShellGuidanceWireTest.kt",
         "android/app/src/test/java/com/headswap/desk/voice/FieldFinderTest.kt",
         "android/app/src/test/java/com/headswap/desk/voice/SpokenAppTest.kt",

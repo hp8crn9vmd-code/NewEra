@@ -22,6 +22,14 @@ internal object AutoReactivationPolicy {
     fun reachable(localPort: Boolean, onWifi: Boolean, debuggingOn: Boolean, mayTurnOn: Boolean): Boolean =
         localPort || onWifi && (debuggingOn || mayTurnOn)
 
+    /** Wi-Fi is then all that is missing, and only the person can join a network. [open]: NewEra's own page already says it. */
+    fun asksForWifi(localPort: Boolean, onWifi: Boolean, mayTurnOn: Boolean, open: Boolean, asked: Boolean): Boolean =
+        mayTurnOn && !localPort && !onWifi && !open && !asked
+
+    /** Opening NewEra is then enough for a new code. Only where NewEra may switch its reader on: otherwise pages would open unasked. */
+    fun getsNewCode(needed: Boolean, paired: Boolean, reads: Boolean, permitted: Boolean, onWifi: Boolean, accessReady: Boolean): Boolean =
+        needed && !paired && reads && permitted && onWifi && !accessReady
+
     /** When NewEra opens. [reachable]: nothing has to be turned on by hand first. */
     fun eligible(automatic: Boolean, useWifiActivation: Boolean, pairedBefore: Boolean, setupCompleted: Boolean,
         accessReady: Boolean, busy: Boolean, lastAttemptKey: String?, currentKey: String): Boolean =

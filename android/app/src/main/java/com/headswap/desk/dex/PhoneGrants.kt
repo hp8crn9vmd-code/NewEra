@@ -63,6 +63,9 @@ internal object PhoneGrantPolicy {
         }
     }
 
+    /** What the person has agreed to before the first activation and what is still missing after it. */
+    fun agreed(missing: List<Grant>, names: Set<String>): List<Grant> = missing.filter { it.name in names }
+
     /** Asking on its own is only worth it for what this phone needs. In the list everything is offered. */
     fun worthAsking(missing: List<Grant>, usbDebuggingRequired: Boolean): Boolean =
         missing.any { it != Grant.USB_DEBUGGING || usbDebuggingRequired }

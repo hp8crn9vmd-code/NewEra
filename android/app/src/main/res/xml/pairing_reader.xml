@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reads Android's settings only, and no other app. PairingCodeReader does nothing while no activation runs. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/pairing_reader_description"
+    android:notificationTimeout="100"
+    android:packageNames="com.android.settings"
+    android:summary="@string/pairing_reader_summary" />
