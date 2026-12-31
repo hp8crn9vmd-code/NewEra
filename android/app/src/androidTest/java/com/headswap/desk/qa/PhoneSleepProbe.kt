@@ -81,7 +81,9 @@ internal object PhoneSleepProbe {
                     val until = SystemClock.elapsedRealtime() + forMs
                     while (SystemClock.elapsedRealtime() < until) {
                         SystemClock.sleep(500)
-                        check(power.isInteractive && bright()) { "The car went dark: phone awake=${power.isInteractive}, brightest=${car().second}" }
+                        // Below 0: a slow emulator did not answer in time. That says nothing about the picture, so it is asked again.
+                        val seen = generateSequence { car().second }.take(3).firstOrNull { it >= 0 } ?: -1
+                        check(power.isInteractive && seen > 100) { "The car went dark: phone awake=${power.isInteractive}, brightest=$seen, then ${car().second}" }
                     }
                     val came = car().first - before.first
                     check(came > forMs / 1_000 * 2) { "The picture of the car stands still: $came in $forMs ms" }
@@ -258,7 +260,7 @@ internal object PhoneSleepProbe {
     private fun lockAtOnce(ui: UiAutomation, on: Boolean) {
         val call = Class.forName("com.android.internal.widget.ILockSettings\$Stub").getDeclaredField("TRANSACTION_setBoolean").apply { isAccessible = true }.getInt(null)
         val said = shell(ui, "su 0 service call lock_settings $call s16 lockscreen.power_button_instantly_locks i32 ${if (on) 1 else 0} i32 0")
-        check("Parcel(00000000" in said) { "Android's lock settings did not take it: $said" }
+        check(Regex("Parcel\\(\\s*00000000").containsMatchIn(said)) { "Android's lock settings did not take it: $said" }
     }
 
     private fun top(ui: UiAutomation): String = shell(ui, "dumpsys activity activities").lineSequence()

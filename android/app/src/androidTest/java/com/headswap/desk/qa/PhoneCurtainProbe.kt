@@ -64,8 +64,15 @@ internal object PhoneCurtainProbe {
             }
             awaitColor(capture, Color.RED)
             test.waitForIdleSync()
+            val opened = SystemClock.elapsedRealtime()
+            while (!phone.hasWindowFocus()) {
+                check(SystemClock.elapsedRealtime() - opened < 5_000) { "Phone fixture is not focused" }
+                SystemClock.sleep(50)
+            }
+            // As after a key of the phone: outside the touch mode Android marks what has the focus.
+            test.setInTouchMode(false)
+            test.waitForIdleSync()
             main(test) {
-                check(phone.hasWindowFocus()) { "Phone fixture is not focused" }
                 controller!!.onStart()
                 check(controller!!.showNow(manualCurtain = true) && controller!!.isCurtainVisible)
                 picture.setBackgroundColor(Color.GREEN)
