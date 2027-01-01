@@ -1513,7 +1513,7 @@ open class DexSetupActivity : Activity() {
     private fun finishActivationForBackendChange() {
         if (accessChoiceLocked() || !DelegatedDesktopAccess.ownsActivation) return
         if (DelegatedDesktopAccess.requestStop()) {
-            prefs.autoReactivationKey = Reactivation.occasion(this) // Ended on purpose: opening NewEra must not undo it.
+            Reactivation.endedOnPurpose(applicationContext)
             endingComputerAccess = true
             cancelContinuation()
             val recovery = if (IndependentRecoveryAccess.hasManagedState(this))
@@ -2374,14 +2374,14 @@ open class DexSetupActivity : Activity() {
     }
 
     /** A restart, an update or a loss ends the activation. Opening NewEra brings it back if nothing has to be turned on by hand. */
-    private fun maybeAutoReactivate() {
+    private fun maybeAutoReactivate(car: Boolean = false) {
         if (wizardStep || !visible) return
         if (phoneLaunchCommitted || endingComputerAccess || activationStopPending || workerBusy.get() || permissionAction != null) return
         if (!hasNetworkPermission()) return
         // Android dropped the saved pairing. NewEra gets the next code as it got the first one.
         if (AutoReactivationPolicy.getsNewCode(prefs.newCodeNeeded, prefs.hasPaired, AutomaticPairing.reads(this), WirelessDebugging.permitted(this),
                 onWifi(), DelegatedDesktopAccess.isReady(this)) && canStartPhoneActivation()) beginPhoneActivation()
-        else Reactivation.begin(applicationContext, foreground = true)
+        else Reactivation.begin(applicationContext, foreground = true, car = car)
     }
 
     /** An update never competes with a car session, so it is offered only while nothing runs. */
@@ -2919,6 +2919,7 @@ open class DexSetupActivity : Activity() {
 
     private fun usbAttached() {
         if (phoneLaunchCommitted || PhonePairingService.active || WirelessPrefs(this).mode == CarLifeConnectionMode.WIFI) return
+        if (prefs.useDelegated && !DelegatedDesktopAccess.isReady(this)) main.post { if (!isFinishing) maybeAutoReactivate(car = true) }
         Actions.observeUsbConnection(this)
         if (stopped) return
         pinDeclined = false

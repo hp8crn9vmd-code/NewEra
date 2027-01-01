@@ -1741,6 +1741,8 @@ class BridgeService : Service() {
         stopClusterSources()
         cancelDesktopRecovery()
         alive = false
+        // The car came before NewEra was active, or the access ended on the way. Now there is time for it.
+        com.headswap.desk.dex.Reactivation.afterCar(applicationContext)
         Actions.clearManualConnectionRequest()
         autoMode = false
         cancelAutoOff()

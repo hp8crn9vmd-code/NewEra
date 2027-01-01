@@ -263,6 +263,10 @@ class DexPrefs(context: Context) {
     var autoReactivationKey: String?
         get() = prefs.getString("auto_reactivation_key", null)
         set(value) { prefs.edit().putString("auto_reactivation_key", value).apply() }
+    /** The same restart or update, and how often it has failed since. */
+    var reactivationFailures: String?
+        get() = prefs.getString("reactivation_failures", null)
+        set(value) { prefs.edit().putString("reactivation_failures", value).apply() }
     var initialSetupCompleted: Boolean
         get() = prefs.getBoolean("initial_setup_completed", false)
         set(value) { prefs.edit().putBoolean("initial_setup_completed", value).apply() }

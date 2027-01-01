@@ -252,6 +252,7 @@ class PhonePairingService : Service() {
             PairingContinuationStore.clear(this)
             worker to arrayOf(pairingRequest, coordinator)
         }
+        if (unattended) Reactivation.cancelled(applicationContext)
         cancelledWorker?.interrupt()
         closeOffMain(*requests)
         return true
@@ -805,12 +806,17 @@ class PhonePairingService : Service() {
         // Where NewEra may not turn the reader on again, it stays for the next try, and does nothing until then.
         if (failure == null && !cancelled || WirelessDebugging.permitted(this)) AutomaticPairing.finished(this)
         val waitsForWifi = unattended && failure != null && !cancelled && Reactivation.wifiWasMissing(this)
-        if (failure != null && !cancelled && !waitsForWifi) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
-            // Somebody who has just typed the code still looks at Android's page.
-            alert = !unattended && !inFront())
         if (waitsForWifi) Reactivation.waitForWifi(applicationContext)
-        else if (unattended && failure != null && !cancelled) Reactivation.failed(applicationContext)
-        if (failure == null && !cancelled) { AutomaticPairing.byHand = false; WirelessDebugging.stayActivated(applicationContext) }
+        else if (failure != null && !cancelled && (!unattended || Reactivation.failed(applicationContext, watched = inFront())))
+            notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
+                // Somebody who has just typed the code still looks at Android's page.
+                alert = !unattended && !inFront())
+        if (failure == null && !cancelled) {
+            AutomaticPairing.byHand = false
+            WirelessDebugging.stayActivated(applicationContext)
+            Reactivation.succeeded(applicationContext)
+            notifications.cancel(RESULT_ID) // What an earlier attempt said is no longer true.
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -919,7 +925,7 @@ class PhonePairingService : Service() {
                     receipt.phase == PhoneActivationStatus.Phase.READY, receipt.activationBinding,
                     receipt.startedElapsedMs, expectedStarted, DesktopActivationCoordinator.isReady(context))) {
                 completedReceiptStarted = receipt.startedElapsedMs
-                DexPrefs(context).autoReactivationKey = null // It worked, so a later loss may start it again.
+                Reactivation.succeeded(context.applicationContext)
             }
         }
 
@@ -992,16 +998,6 @@ class PhonePairingService : Service() {
                 .setLargeIcon(BrandArtwork.bitmap(context.resources)).setContentTitle("NewEra")
                 .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(openApp(context)).setAutoCancel(true).build())
-        }
-        /** Called by the page, only when access is actually confirmed. */
-        fun onAccessReady(context: Context) {
-            PairingContinuationStore.clear(context)
-            WifiReminder.cancel(context)
-            val manager = context.getSystemService(NotificationManager::class.java)
-            if (manager.activeNotifications.none { it.id in setOf(PROGRESS_ID, CODE_ID) }) return
-            manager.cancel(PROGRESS_ID)
-            manager.cancel(CODE_ID)
-            // Success is visible in the app; an extra "access active" notification is only noise.
         }
     }
 }
