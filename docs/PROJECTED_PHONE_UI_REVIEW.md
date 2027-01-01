@@ -21,6 +21,7 @@ Since 0.0.66 the phone of the car screen is an app of its own. The order of its 
 | --- | --- |
 | It was a keypad and nothing else: no names, no recent calls, no favorites | Five pages, one bar: Favorites, Recents, Contacts, Keypad, Voicemail |
 | The keypad took half of the screen all the time | It is shown on its own page only. All others use the whole width |
+| A digit was typed when the finger left the key, and a touch that broke off lost it | It is typed when the finger lands. Held, 0 is the plus |
 | A number had to be known by heart | Search by a part of a name or number, in Arabic and Latin letters. The keypad finds names by the letters on its keys, and 0501… also finds +966 501… |
 | Missed calls could not be found among the others | **All** and **Missed** above the list, and a filter for incoming, outgoing and unknown callers. Calls of one person in a row are one line |
 | A wrong or old call stayed for ever | **Edit** deletes one call or all of them, after a question |
