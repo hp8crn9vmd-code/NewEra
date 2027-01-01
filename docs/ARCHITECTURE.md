@@ -70,6 +70,20 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - The person's choice comes before the settings known for the head unit, and those before what the head unit asks for. Where it asks for nothing, the size it asked for last time counts (`AaPrefs.screens`), then 1280 × 720. The shape of the screen is kept, also when the phone cannot encode its exact size (`DesktopGeometryPolicy.easier`).
 - Nothing about a head unit is guessed. A rule for one head unit needs a log of that head unit: [HEAD-UNITS.md](HEAD-UNITS.md).
 
+## What a lock does to the car display
+
+Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to 17, debug and release build. "Page": one that asks to be shown over the lock, as NewEra's does. "App": any other.
+
+| Kind of display | Phone locked without a PIN | Phone locked with a PIN |
+|---|---|---|
+| Group of its own, never locked: what NewEra asks for, on Android 17 through `VdmHostCore` | page and apps go on | page and apps go on |
+| Group of the phone, public: what is left where a firmware refuses the first one. `PhoneSleepKeeper` keeps the phone awake | page and apps go on | apps wait. Up to Android 15 SystemUI covers the page with a clock, from 16 on it goes on |
+| Group of the phone, private | page and apps go on, also while the phone sleeps | page goes on, apps wait |
+
+- The third kind is not used, although it spares the clock: Android refuses windows of an app that has no page on a private display, and a keyboard is such an app. That comes from the sources of Android 13 (`WindowManagerService.addWindow`, `hasAccess`), not from a test.
+- Once the clock lies over the car nothing takes it away but the PIN: not the page opened again, not another size of the display, not sleep and waking up (`phone-sleep-pin`).
+- Brightness proves nothing here. The clock is bright too.
+
 ## Where to look
 
 | What a person sees | Where |
