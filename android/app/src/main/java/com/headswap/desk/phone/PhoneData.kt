@@ -23,7 +23,9 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Contacts and recent calls for the car screen. They are read from Android's own lists, stay in the memory of the phone
@@ -32,7 +34,8 @@ import java.util.concurrent.Executors
 internal class PhoneData(context: Context, private val changed: () -> Unit) {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "newera-phone").apply { isDaemon = true } }
+    /** A row that is still drawn while the car page ends may ask for its picture. Nobody answers then, and nothing breaks. */
+    private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, LinkedBlockingQueue(), { Thread(it, "newera-phone").apply { isDaemon = true } }, ThreadPoolExecutor.DiscardPolicy())
     private val photos = LruCache<String, Bitmap>(60)
     private val asked = HashSet<String>()
     private val written = HashMap<String, String>()
