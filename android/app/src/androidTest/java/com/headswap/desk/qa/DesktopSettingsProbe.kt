@@ -232,6 +232,7 @@ internal object DesktopSettingsProbe {
             }
             test.waitForIdleSync()
             checkDpiPage(test, root, prefs)
+            checkLivePicture(test, root, prefs)
             onUi(test) {
                 root.navigation("Back").performClick()
                 root.navigation("Sound").performClick()
@@ -338,6 +339,60 @@ internal object DesktopSettingsProbe {
             prefs.initialSetupStep = oldStep
             prefs.initialSetupReviewed = oldReviewed
         }
+    }
+
+    /** While the car shows a picture, another size reaches the connection at once, and goes back unless it is kept. */
+    private fun checkLivePicture(test: Instrumentation, root: View, prefs: DexPrefs) {
+        val sizes = java.util.concurrent.CopyOnWriteArrayList<com.headswap.desk.aa.DesktopResolution>()
+        val bitrate = prefs.desktopBitrateMbps
+        var quality = 0
+        val connection = object : com.headswap.desk.link.LivePicture.Target {
+            override val takesSize = true
+            override fun takeSize(selection: com.headswap.desk.aa.DesktopVideoSelection) { sizes += selection.resolution }
+            override fun takeQuality(bps: Int) { quality = bps }
+        }
+        val sheets = { android.view.inspector.WindowInspector.getGlobalWindowViews() }
+        fun press(words: String) { sheets().last().nodes().first { it is Button && it.isShown && it.text.toString() == words }.performClick() }
+        /** The options of a row say their name first. */
+        fun choose(row: String, option: String) {
+            check(root.navigation(row).isEnabled) { "$row cannot be changed while the car is connected" }
+            root.navigation(row).performClick()
+            sheets().last().nodes().first { it.contentDescription?.startsWith(option) == true }.performClick()
+        }
+        val wide = com.headswap.desk.aa.DesktopResolution.R1600_900
+        val automatic = com.headswap.desk.aa.DesktopResolution.AUTO
+        try {
+            com.headswap.desk.CarLifeState.videoMode = com.headswap.desk.aa.NativeDesktopGeometry(1920, 720)
+            com.headswap.desk.CarLifeState.running = true
+            com.headswap.desk.link.LivePicture.attach(connection)
+            onUi(test) {
+                DexSetupActivity::class.java.getDeclaredMethod("renderAccessControls").apply { isAccessible = true }.invoke(root.activity())
+                choose("Resolution", wide.title)
+                check(prefs.desktopResolution == wide && sizes == listOf(wide)) { "Not at once: ${prefs.desktopResolution}, $sizes" }
+                check(com.headswap.desk.link.LivePicture.onTrial) { "A size that nobody has seen is kept" }
+                press("Change back")
+                check(prefs.desktopResolution == automatic && sizes == listOf(wide, automatic)) { "Not back: ${prefs.desktopResolution}, $sizes" }
+            }
+            test.waitForIdleSync()
+            onUi(test) { choose("Resolution", wide.title); press("Yes, keep it") }
+            check(prefs.desktopResolution == wide && !com.headswap.desk.link.LivePicture.onTrial)
+            test.waitForIdleSync()
+            onUi(test) { choose("Video quality", com.headswap.desk.aa.PictureQuality.SMOOTH.title) }
+            check(quality == prefs.desktopBitrateMbps * 1_000_000 && prefs.desktopBitrateMbps != bitrate) { "The quality did not change at once: $quality" }
+        } finally {
+            com.headswap.desk.link.LivePicture.detach(connection)
+            com.headswap.desk.CarLifeState.running = false
+            com.headswap.desk.CarLifeState.videoMode = null
+            prefs.desktopResolution = automatic
+            prefs.desktopBitrateMbps = bitrate
+            onUi(test) { DexSetupActivity::class.java.getDeclaredMethod("renderAccessControls").apply { isAccessible = true }.invoke(root.activity()) }
+        }
+    }
+
+    private fun View.activity(): Activity {
+        var context = (this as ViewGroup).getChildAt(0).context
+        while (context !is Activity) context = (context as android.content.ContextWrapper).baseContext
+        return context
     }
 
     private fun checkDpiPage(test: Instrumentation, root: View, prefs: DexPrefs) {

@@ -10,19 +10,22 @@ The catalog shares NewEra Launcher’s black backdrop, smoked-glass tiles and cy
 
 Groups from below, where the hand rests, with a fine line between them:
 
-1. **Where to go: Home and Back.** Back goes one step back in the open app, and from the app page to the app that was left open.
+1. **Where to go: Home, Back and Close.** Back goes one step back in the open app, and from its first page to the list of apps, never to another app. Close is red while an app is open and has a plate of its own.
 2. **What to say: the microphone.** See [Voice search](NEWERA_LAUNCHER.md#voice-search).
-3. **The phone,** and the music while something plays. The phone is there only while no phone app stands in the dock or in the grid.
-4. **Close,** in red, only while an app is open: the farthest from Home and Back, with more room before it. Above it are the apps of the dock.
+3. **The phone,** and the music while something plays. The phone is there only while no phone app stands in the dock.
+4. **The apps:** the pinned ones, then the open ones, on the app page too, then suggestions. The app in front is always among those that are seen.
 
-No button moves: without Back, Home takes both places.
+No button moves or vanishes: one that has nothing to do is dim. Up to 0.0.66 Close stood at the far end, where drivers did not find it, and Back was there only now and then, so the hand had to look for both.
+
+**Screen and size** opens when the app in front is held in the dock. See [Sizes on the car screen](NEWERA_LAUNCHER.md#sizes-on-the-car-screen).
 
 Considered and rejected:
 
 | Order | Why not |
 |---|---|
 | Home, microphone, close, Back | The one button that ends something stands between two that are used all the time |
-| Home, microphone, phone, Back, close | Home and Back belong together, but two places lie between them, and Close is right beside Back |
+| Home, microphone, phone, Back, close | Home and Back belong together, but two places lie between them |
+| Close at the far end, only while an app is open (until 0.0.66) | Safe from a wrong touch, but far from the driver and hard to find |
 | Back that closes the app when held | Back is pressed all the time. Two meanings on one button confuse, and a finger that rests too long would end the navigation |
 
 ## Findings and decisions
@@ -55,7 +58,7 @@ What the review was measured against:
 | Nothing showed which app is open, or whether a tap was received | A bar marks the open app, or Home on the app page. The tapped app stays lit while it opens |
 | An app could be left, but not closed (changed after 0.0.44) | A red cross in the dock closes the app in front, like swiping it away from the recent apps of the phone, and shows the app page. The other open apps stay open. If Android does not close it, a line says so |
 | An app that did not come left a black window without a word (changed after 0.0.45) | The app page stays with “Opening …” until the app is there. If the first way of starting it fails, NewEra tries a second one, and only then says so. The rules are the same as in NewEra Launcher, see [Opening apps](NEWERA_LAUNCHER.md#opening-apps) |
-| Back stood dimmed on the app page, where it has nothing to do | Back is there only while it has something to do: in an app, and on the app page while an app was left open |
+| Back stood dimmed on the app page, where it has nothing to do (changed back after 0.0.66) | Back was there only while it had something to do. A bar whose buttons come and go has to be read each time, so it is dim again and keeps its place |
 | Errors and "Opening" moved the page or covered the map's instructions at the top | One message at the bottom, over the page |
 | The dock menu had small rows and could not be used with the head unit's knob | A sheet with 72 dp rows that the knob can operate |
 

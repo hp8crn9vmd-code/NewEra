@@ -72,6 +72,8 @@ To add a network: the adapter and its SDK in `android/app/build.gradle.kts`, its
 
 InMobi brings the picture loader Picasso. Its provider starts with the app and only remembers the app's context: it opens no connection and reads nothing, and InMobi needs it for its ads. So the first rule above still holds.
 
+While the page of a banner loads on the phone, Android's browser component asks Google Play services for fonts. Android ties the two together for that time: if Google Play services is updated or restarted in just these seconds, Android may end NewEra too. That happened once in a check on Android 13. Banners load only on the phone page and never while the car is connected, so no drive can be cut off by it.
+
 ## The banner of Adsterra
 
 While LevelPlay has no banner, one of [Adsterra](https://adsterra.com/) takes its place at the bottom of the home page. It is a fallback and never stands beside the other one: as soon as LevelPlay has a banner again, Adsterra's is taken away. The code is `Adsterra.kt`, `WebBanner.kt` and `ReservePanel.loadSpare`.

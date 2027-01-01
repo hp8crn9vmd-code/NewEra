@@ -29,9 +29,15 @@ internal class CarScreen private constructor(private val prefs: DexPrefs, privat
             encoded.getOrPut(width.toLong() shl 32 or height.toLong()) { DesktopEncoderSupport.encodes(width, height) }
 
         fun of(prefs: DexPrefs, aa: AaPrefs): CarScreen {
+            val seen = aa.lastHeadUnit?.let { aa.screens.of(it.channel) }
+            CarLifeState.videoMode?.takeIf { CarLifeState.running }?.let { return CarScreen(prefs, it, seen, true) }
+            return chosen(prefs, aa)
+        }
+
+        /** What the settings ask for, also while the car still shows something else. */
+        fun chosen(prefs: DexPrefs, aa: AaPrefs): CarScreen {
             val channel = aa.lastHeadUnit?.channel
             val seen = aa.lastHeadUnit?.let { aa.screens.of(channel) }
-            CarLifeState.videoMode?.takeIf { CarLifeState.running }?.let { return CarScreen(prefs, it, seen, true) }
             val car = aa.cars.of(channel).inUse(channel)?.settings?.picture
             return CarScreen(prefs, prefs.desktopVideoSelection().resolve(seen?.width ?: 0, seen?.height ?: 0, car, seen, ::encodes), seen, false)
         }

@@ -6,8 +6,8 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 
 ## What it shows
 
-- **Home:** up to six cards, one app on each. The map is at the top left with the phone below it, where a driver on the left reaches them first. Only cards with an app are shown, and they share the whole page: three apps get three large cards. A small dot marks an app that is open.
-- **Bar:** where to go (Home, Back), what to say (the microphone), and the apps (the phone, then the open apps that the page does not show). At the other end stand the cross that closes the open app, and the clock where there is room. This is the only clock.
+- **Home:** nine places of the same size, one app on each. The map is at the top left with the phone below it, where a driver on the left reaches them first. A card never moves or changes its size when another app comes or goes. A free place shows a thin outline with a plus: a tap on it chooses the app. A small dot marks an app that is open.
+- **Bar:** where to go (Home, Back, and the red cross that closes the open app), what to say (the microphone), and the apps (the phone, then all open apps, on every page). At the other end stand **More** and the clock where there is room. This is the only clock.
 - **Apps:** every app NewEra can open, on whole rows that fill the page.
 
 Nothing opens by itself when the car connects. The driver sees Home.
@@ -19,30 +19,33 @@ Nothing opens by itself when the car connects. The driver sees Home.
 | Button | On Home | On the page with the apps | In an app |
 |---|---|---|---|
 | First button | Opens the apps | Goes Home | Goes Home, the app stays open |
-| Back | Returns to the app that was left open | The same; ends a search first | One step back in the app |
+| Back | Dim: there is nothing to go back to | Goes Home; ends a search first | One step back in the app. On its first page it goes Home, and never to another app |
+| Red cross | Dim | Dim | Closes the app |
 | Microphone | Opens an app by its name | The same; held down, the keyboard for the search | Writes into the app's search or conversation. “Open …” changes to another app |
-| Phone | Only without a phone card | NewEra Phone | NewEra Phone |
-| Red cross | Not there | Not there | Closes the app |
+| Phone | NewEra Phone | NewEra Phone | NewEra Phone |
+| App in the bar | Opens it | Opens it | Opens it. Held down, the app in front shows **Screen and size** |
 
-A fine line stands between the groups. No button moves: where there is nothing to go back to, the first button takes the place of Back too.
+A fine line stands between the groups. No button ever moves or vanishes: one that has nothing to do is dim. So the hand finds Home, Back and Close without a look.
 
-**Closing an app** has a button of its own, only while an app is open. It is red and stands at the other end of the bar, so that a finger that looks for Back or Home cannot end the map. It closes the app and goes Home. Closing is what happens when you swipe an app away from the recent apps of the phone: its page ends and it leaves the bar, but its messages and calls still arrive. The other open apps stay open.
+**Closing an app** has a button of its own beside Back, on the side of the driver. It is red only while an app is open, and it has a plate of its own, so that it is not taken for Back. It closes the app and goes Home. Closing is what happens when you swipe an app away from the recent apps of the phone: its page ends and it leaves the bar, but its messages and calls still arrive. The other open apps stay open.
 
-![An open app: Home, Back, microphone, phone, the open apps, and the cross at the other end](ui/launcher-app.png)
+![An open app: Home, Back, the red cross, microphone, phone, the open apps, and More at the other end](ui/launcher-app.png)
 
 **The open apps stay in the bar** in the order in which they were opened, and the one in front is marked. Open the phone, then another app, then all apps: a tap on the phone in the bar goes back to it, normally at the page where it was left. The bar holds eight apps; the one not used for the longest time makes room. Hold an icon to take it off the bar without closing the app. A new connection to the car starts with an empty bar.
 
-**To put an app on Home,** hold it on the page with the apps and choose **Add to Home**. If all six cards are taken, the launcher asks which app it should replace. To take it off, hold it on Home or in the list and choose **Remove from Home**. An app never has two cards.
+**Screen and size** stands behind **More** and behind the app in front when it is held. It gives the open app the whole screen without the bar, and changes the size of that app, of the bar and of everything. Each tap is seen at once, because the sheet stands at the side. See [Sizes on the car screen](#sizes-on-the-car-screen).
+
+**To put an app on Home,** tap a free place, or hold the app on the page with the apps and choose **Add to Home**. If all nine places are taken, the launcher asks which app it should replace. To take it off, hold it on Home or in the list and choose **Remove from Home**. An app never has two cards.
 
 The map starts with Android's default. The Phone card and the phone button open [NewEra Phone](PROJECTED_PHONE_UI_REVIEW.md#newera-phone), or the phone app of your phone if you chose it under **Settings → Phone calls → Phone app in the car**. To put a different app on the card, choose it on the phone under **Settings → Car screen → Arrange this screen**. The apps that stood in the dock up to 0.0.42 move to Home.
 
 NewEra Phone shows favorites, recent calls, contacts, a keypad and the voicemail, and takes and ends calls whichever phone app you chose. The voice of a call reaches the car over Bluetooth only: tap **Calls in the car** on the home page of NewEra, or **Turn on** on the phone page in the car, and pair the car once with **Phone calls** switched on. See the [review and hardware checks](PROJECTED_PHONE_UI_REVIEW.md).
 
-The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the six cards, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
+The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the nine cards, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
 
 ## How it looks
 
-- **Smoked-glass cards on pure black.** A soft reflection and a fine bevel give each card depth. The reflection takes a very light tint from the icon of the app (`IconLight`). The large cards align their icon and title to the leading edge. Short cards put the title beside the icon when there is room.
+- **Smoked-glass cards on pure black.** A soft reflection and a fine bevel give each card depth. The icon of the app lights its card: its strongest color falls from the corner of the icon over the glass and the edge, and its second color comes back from the opposite corner (`IconLight`). The light stays dark enough for white text. Gray icons leave the glass neutral.
 - **Consistent app icons.** An app that only supplies a bare symbol gets a plate behind it (`UniformIcon`).
 - **Cyan identifies selection and focus.** The app in front is marked in the dock, and the keyboard or rotary knob draws a clear outline around its target.
 - **A separate glass dock.** The layout reserves space for navigation on narrow displays and includes the clock when it fits.
@@ -99,9 +102,19 @@ When the open app ends by itself, for example with Back on its first page, the l
 
 The cross uses `CAP_CLOSE_APP`. NewEra ends the task in front on the launcher's own display, together with other tasks of the same app there, with Android's `removeTask`. It never touches the screen of the phone, another display or another user, and it closes nothing if it cannot read every open task (`AppClosePolicy`). The launcher hears the name of the app only if it opened that app itself. If Android refuses, the app stays in the bar and a line says that it could not be closed.
 
-## Size on the car screen
+## Sizes on the car screen
 
-Head units often have a low density: at 1280 × 720 and 128 DPI, the default of NewEra, 48 dp are only 38 pixels. The launcher draws itself larger there (`InterfaceScale`), up to the limit of 96 dp that the host sets for the dock. The bar is 72 dp high, 64 dp on screens lower than 440 dp. The open app is not affected.
+All of these change the car screen at once, from the phone (**Settings → Picture**) and, but for the last, in the car too (**More → Screen and size**):
+
+| Setting | What it does |
+|---|---|
+| Interface size (DPI) | Text and buttons of everything, apps and bar alike |
+| App scaling | One app alone |
+| Bar size | The bar with its buttons and symbols, from 80 to 130 %. The app gets or gives the room |
+| Full screen | The open app without the bar. A tab at the left edge brings the bar back. From Android 15 on, a film that hides the bars of the system does this by itself (**Full-screen apps**) |
+| Resolution | The picture itself. The phone asks whether the car shows it; without an answer the last size comes back after 15 seconds |
+
+Head units often have a low density: at 1280 × 720 and 128 DPI, the default of NewEra, 48 dp are only 38 pixels. The launcher draws itself larger there (`InterfaceScale`). How much larger follows from the pixels of the screen alone, so the chosen DPI changes the bar as much as the apps. A page lower than 380 dp would have no room for its buttons, so there the factor ends. The bar is 72 dp high, 64 dp on screens lower than 440 dp, and never higher than 128 dp of the display or a fifth of it.
 
 ## Data on the phone
 

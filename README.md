@@ -50,7 +50,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 | Car screen | What appears on the head unit | What to install on the phone |
 | --- | --- | --- |
 | **Android Desktop** | All apps in a grid, and a dock with your apps, music, Back, voice search and Home on the left | NewEra |
-| **NewEra Launcher** | Up to six cards that fill the page: the map, the phone and apps of your choice. A bar at the bottom shows the open apps and the clock and stays below the open app | NewEra |
+| **NewEra Launcher** | Nine cards of one size: the map, the phone and apps of your choice. A bar at the bottom has Home, Back and Close, the open apps and the clock, and stays below the open app | NewEra |
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 

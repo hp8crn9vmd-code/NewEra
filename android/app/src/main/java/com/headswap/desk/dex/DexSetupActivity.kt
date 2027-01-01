@@ -1531,7 +1531,7 @@ open class DexSetupActivity : Activity() {
         change(own)
         if (!CarLifeState.running || !LivePicture.takesSize) return
         val shown = CarLifeState.videoMode ?: return
-        val next = CarScreen.of(own, clusterPrefs)
+        val next = CarScreen.chosen(own, clusterPrefs)
         LivePicture.size(own.desktopVideoSelection())
         if (next.width == shown.outW && next.height == shown.outH) return
         LivePicture.tryOut {
@@ -2429,7 +2429,7 @@ open class DexSetupActivity : Activity() {
         dpiAppsButton.summary(prefs.appScales.size.let { if (it == 0) "A size of its own for single apps" else if (it == 1) "1 app" else "$it apps" })
         videoCard.footer(if (!enabled && desktop && pictureChangeable()) "The car is connected: each change shows there at once."
             else if (!enabled && resizable) "These change in the car at once. This head unit chooses the resolution itself."
-            else note.ifEmpty { if (desktop) "Changes apply from the next connection."
+            else note.ifEmpty { if (desktop) "While the car is connected, each change shows there at once."
             else "Samsung DeX over Wi-Fi debugging has a fixed size. With Shizuku you can choose it." })
 
         applyingAccessChoice = true
