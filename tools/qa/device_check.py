@@ -22,7 +22,7 @@ START = f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity"
 RELEASES = "https://github.com/hp8crn9vmd-code/NewEra/releases/download"
 RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
-PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
+PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "live-picture", "app-shapes", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
           "activation-flow", "settings", "phone-pages", "car-phone", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.
@@ -345,7 +345,7 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "car-phone", "ads-config", "car-lock-facts", "live-density", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "car-phone", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -543,7 +543,7 @@ def probes(args, out):
         if name == "car-phone":
             hang_up()
         modem = emulated_modem() if name == "car-phone" else None
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-phone", "car-lock-facts", "app-shapes") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-phone", "car-lock-facts", "app-shapes", "live-picture") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
         if modem:
             modem.set()
             for picture in shell(f"ls /sdcard/Android/data/{PACKAGE}/files/", check=False).split():

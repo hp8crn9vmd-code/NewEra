@@ -244,6 +244,30 @@ public class LauncherTapTest {
         assertTrue(host.opened.isEmpty());
     }
 
+    /** NewEra sends the size that the person chooses on the phone or in the sheet of the car screen. */
+    @Test public void theBarTakesItsNewSizeAtOnceAndKeepsEveryButton() {
+        settle();
+        DockBar bar = shown(DockBar.class).get(0);
+        int height = bar.getHeight(), button = start().getWidth(), screen = launcher.getWindow().getDecorView().getHeight();
+        List<String> buttons = buttonsOfTheBar();
+        for (int percent : new int[]{130, 80, 100}) {
+            RuntimeEnvironment.getApplication().sendBroadcast(new Intent(LauncherActivity.ACTION_PHONE)
+                    .putExtra(LauncherActivity.EXTRA_BAR, percent).setPackage(launcher.getPackageName()));
+            settle();
+            assertEquals(percent + " %", height * percent / 100f, bar.getHeight(), 2);
+            assertEquals("Its buttons too", button * percent / 100f, start().getWidth(), 2);
+            assertEquals(buttons, buttonsOfTheBar());
+            int[] at = new int[2];
+            bar.getLocationInWindow(at);
+            assertEquals("At the edge of the screen", screen, at[1] + bar.getHeight());
+            for (AppCard card : cards()) {
+                int[] place = new int[2];
+                card.getLocationInWindow(place);
+                assertTrue("No card under the bar", place[1] + card.getHeight() <= at[1]);
+            }
+        }
+    }
+
     /** However many apps stand on Home, a card has the same size and stays where it is. */
     @Test public void cardsNeverMoveOrChangeTheirSize() {
         String[] free = {"Chrome", "Files", "Gallery", "Clock", "Music", "Calendar", "Camera"};
@@ -546,9 +570,12 @@ public class LauncherTapTest {
     }
 
     @Test public void homeOffersTheAppsAndThePhone() {
-        List<String> buttons = find(shown(DockBar.class).get(0), View.class).stream().filter(view -> view.isShown() && view.isClickable() && view.isEnabled())
+        assertEquals("Behind More are the sizes, on every host", List.of("Apps", "Phone", "More"), buttonsOfTheBar());
+    }
+
+    private List<String> buttonsOfTheBar() {
+        return find(shown(DockBar.class).get(0), View.class).stream().filter(view -> view.isShown() && view.isClickable() && view.isEnabled())
                 .map(view -> String.valueOf(view.getContentDescription())).toList();
-        assertEquals("Behind More are the sizes, on every host", List.of("Apps", "Phone", "More"), buttons);
     }
 
     private void assertStart(String description) { assertEquals(description, String.valueOf(start().getContentDescription())); }

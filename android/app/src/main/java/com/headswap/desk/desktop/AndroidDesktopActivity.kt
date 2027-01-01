@@ -662,6 +662,18 @@ class AndroidDesktopActivity : Activity() {
         }
         homeButton.open = menu.visibility == View.VISIBLE && !carPhone.isOpen
         phoneButton.open = carPhone.isOpen
+        if (revealed != openKey) { revealed = openKey; rail.post(::revealOpenApp) }
+    }
+
+    private var revealed: String? = null
+
+    /** A short bar holds more apps than it shows. The one in front is always among those that are seen. */
+    private fun revealOpenApp() {
+        val at = dockEntries.indexOfFirst { it.key == openKey }
+        if (at < 0) return
+        val row = rail.getChildAt(at - rail.firstVisiblePosition)
+        if (row == null || row.top < 0 || row.bottom > rail.height)
+            rail.setSelectionFromTop(at, (rail.height - railGeometry().itemHeight).coerceAtLeast(0) / 2)
     }
 
     /**
@@ -761,7 +773,7 @@ class AndroidDesktopActivity : Activity() {
                 dockEntries.getOrNull(position)?.let { showPinMenu(row, it) }
                 true
             }
-            addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB -> if (b - t != oldB - oldT) main.post { refreshDock() } }
+            addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB -> if (b - t != oldB - oldT) main.post { refreshDock(); revealOpenApp() } }
         }
         railDrag = DesktopRailDrag(layout, rail, ::dropOnRail, ::showPinMenu)
         railClock = object : TextClock(this) {

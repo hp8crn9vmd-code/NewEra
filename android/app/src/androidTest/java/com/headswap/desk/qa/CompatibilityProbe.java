@@ -54,6 +54,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("car-lock-facts".equals(probe)) { CarLockFactsProbe.run(this); return; }
         if ("live-density".equals(probe)) { LiveDensityProbe.run(this); return; }
         if ("app-shapes".equals(probe)) { AppShapesProbe.run(this); return; }
+        if ("live-picture".equals(probe)) { LivePictureProbe.run(this); return; }
         if ("density".equals(probe)) { ProjectionDensityProbe.run(this); return; }
         if ("panel".equals(probe)) { PanelProbe.run(this, panelToken); return; }
         if ("panel-reconnect".equals(probe)) { PanelReconnectProbe.run(this, panelToken); return; }
