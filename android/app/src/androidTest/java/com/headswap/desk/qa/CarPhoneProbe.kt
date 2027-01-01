@@ -194,9 +194,9 @@ internal object CarPhoneProbe {
                         press("Muted")
                         await("the microphone", 8_000, { "${board().sound}" }) { board().sound?.muted == false }
                         press("Hold")
-                        await("the call on hold", 10_000, { "${board()}" }) { board().front?.state == CarCall.State.HELD }
+                        await("the call on hold", 10_000, { "${board()} car=$parent ${scene()}" }) { board().front?.state == CarCall.State.HELD }
                         press("Resume")
-                        await("the call again", 10_000, { "${board()}" }) { board().front?.state == CarCall.State.ACTIVE }
+                        await("the call again", 10_000, { "${board()} car=$parent ${scene()}" }) { board().front?.state == CarCall.State.ACTIVE }
                         press("Keypad"); press("5")
                         picture("6-keys")
                         press("End call")
