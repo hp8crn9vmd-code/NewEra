@@ -19,7 +19,7 @@ import com.newera.launcher.core.Palette;
 
 import java.util.function.Consumer;
 
-/** The search above the apps. It takes no space until the driver asks for it, and the keyboard appears only on request. */
+/** The search above the apps and above the contacts. It takes no space until the driver asks for it, and the keyboard appears only on request. */
 public final class CatalogBar extends LinearLayout {
     private final ImageButton clear;
     private final EditText editor;
@@ -94,6 +94,9 @@ public final class CatalogBar extends LinearLayout {
     }
 
     public void onSearchChanged(Runnable listener) { searchChanged = listener; }
+
+    /** What to type here, where it is not the name of an app. */
+    public void setHint(CharSequence hint) { editor.setHint(hint); }
 
     public boolean isSearching() { return getVisibility() == VISIBLE; }
     public boolean isEditing() { return editor.hasFocus(); }

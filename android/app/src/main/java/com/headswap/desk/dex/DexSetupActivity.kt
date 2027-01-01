@@ -41,6 +41,10 @@ import com.headswap.desk.aa.InterfaceSize
 import com.headswap.desk.aa.PictureQuality
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.OldData
+import com.headswap.desk.phone.CarCallService
+import com.headswap.desk.phone.CarPhone
+import com.headswap.desk.phone.HandsFree
+import com.headswap.desk.phone.PhoneChoice
 import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.component.DesktopComponentEntry
 import com.headswap.desk.component.DesktopComponents
@@ -86,7 +90,16 @@ open class DexSetupActivity : Activity() {
     private var notificationsAskedAgain = false
     private val grantSheet by lazy { GrantSheet(this, ui) { refreshGrants(); renderAccessControls() } }
     private lateinit var voiceRow: DesktopSetupViews.Row
+    /** On the home page: whether a call is heard in the car. One tap leads to what is missing. */
+    private lateinit var carCalls: DesktopSetupViews.Card
+    private lateinit var carCallsRow: DesktopSetupViews.Row
+    private lateinit var callsStatus: DesktopSetupViews.Status
+    private lateinit var callsBluetoothRow: DesktopSetupViews.Row
+    private lateinit var phoneAppRow: DesktopSetupViews.Row
     private lateinit var callsRow: DesktopSetupViews.Row
+    private lateinit var phoneListsRow: DesktopSetupViews.Row
+    private lateinit var callsCard: DesktopSetupViews.Card
+    private var stopWatchingBluetooth: (() -> Unit)? = null
     /** Read when the page is entered and after a change: Android has to be asked for each of them. */
     private var missingGrants: List<PhoneGrantPolicy.Grant> = emptyList()
     private var grantsWerePossible = false
@@ -288,11 +301,14 @@ open class DexSetupActivity : Activity() {
         const val EXTRA_COMPUTER_ACTIVATION = "com.headswap.desk.COMPUTER_ACTIVATION"
         const val EXTRA_SHOW_PERMISSIONS = "com.headswap.desk.SHOW_PERMISSIONS"
         const val EXTRA_RETURN_TO_SETUP = "com.headswap.desk.RETURN_TO_SETUP"
+        /** From the phone page of the car screen: allow calls, contacts and recent calls. */
+        const val EXTRA_ALLOW_PHONE = "com.headswap.desk.ALLOW_PHONE"
         private const val REQUEST_NETWORK = 2
         private const val REQUEST_PAIRING_NOTIFICATIONS = 21
         private const val ASK_AGAIN_MS = 700L
         private const val REQUEST_PHONE_CALLS = 22
         private const val REQUEST_MICROPHONE = 23
+        private const val REQUEST_BLUETOOTH = 24
         private const val REQUEST_SHIZUKU = 1005
         private const val DISCOVERY_TIMEOUT_MS = 12_000L
         // Survives Activity recreation: returning to the app cannot start a second ADB worker.
@@ -501,7 +517,7 @@ open class DexSetupActivity : Activity() {
         completeInitialSetupIfReady()
         launchInitialSetup = savedInstanceState == null && prefs.initialSetupAutoPending &&
             !prefs.initialSetupCompleted && !intent.getBooleanExtra(EXTRA_SHOW_ACTIVATION, false) &&
-            !intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false) &&
+            !intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false) && !intent.getBooleanExtra(EXTRA_ALLOW_PHONE, false) &&
             !intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)
         prefs.enabled = true
         setupRequested = savedInstanceState?.getBoolean("setup_requested") == true || intent.getBooleanExtra(EXTRA_SHOW_ACTIVATION, false)
@@ -511,6 +527,7 @@ open class DexSetupActivity : Activity() {
         settingsNavigator.restore(savedInstanceState)
         if (savedInstanceState == null) {
             if (intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false)) openPermissionSettings()
+            else if (intent.getBooleanExtra(EXTRA_ALLOW_PHONE, false)) homePage.post { allowPhone() }
             else if (setupRequested) openActivationSetup()
         }
         if (savedInstanceState != null && homePage.visibility == View.VISIBLE) {
@@ -540,6 +557,7 @@ open class DexSetupActivity : Activity() {
             openActivationSetup()
         }
         if (intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false)) openPermissionSettings()
+        if (intent.getBooleanExtra(EXTRA_ALLOW_PHONE, false)) allowPhone()
         if (intent.getBooleanExtra(EXTRA_COMPUTER_ACTIVATION, false)) showComputerActivationHelp()
         if (intent.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED && visible) usbAttached()
     }
@@ -605,11 +623,14 @@ open class DexSetupActivity : Activity() {
         phoneIdle.onStart()
         reservePanel?.resume()
         renderAutoConnect()
+        if (stopWatchingBluetooth == null) stopWatchingBluetooth = HandsFree.watch(this) { renderCarCalls() }
     }
 
 
 
     override fun onPause() {
+        stopWatchingBluetooth?.invoke()
+        stopWatchingBluetooth = null
         reservePanel?.pause()
         phoneIdle.onStop()
         super.onPause()
@@ -694,6 +715,7 @@ open class DexSetupActivity : Activity() {
         buildCarScreenSettings()
         buildDisplaySettings()
         buildOutputSettings()
+        buildCallSettings()
         settingsNavigator.section("App")
         buildAppSettings()
 
@@ -868,6 +890,10 @@ open class DexSetupActivity : Activity() {
             openPage("updates")
         }
         updateNotice.summary("See what's new and install it")
+
+        // Calls reach the car over Bluetooth only, whatever carries the picture. So its switch stands here, in sight.
+        carCalls = ui.card(home)
+        carCallsRow = ui.navigation(carCalls.rows, "Calls in the car", icon = R.drawable.ic_bluetooth) { connectCalls(explain = true) }
 
         reservePanel?.attachBanner(homePage)
     }
@@ -1083,7 +1109,7 @@ open class DexSetupActivity : Activity() {
 
     private fun buildOutputSettings() {
         val audio = settingsNavigator.subpage("audio", "Sound", "", R.drawable.ic_equalizer, "audio volume speaker delay media microphone language bass",
-            "Play in the car", "Resume music", "Equalizer", "Sound and picture in sync", "Phone call permissions", "Voice search")
+            "Play in the car", "Resume music", "Equalizer", "Sound and picture in sync", "Voice search")
         audioCard = ui.card(audio)
         usbAudioChoice = ui.toggle(audioCard.rows, "Play in the car", prefs.usbPlaybackAudio) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked() && prefs.useDelegated) {
@@ -1095,7 +1121,6 @@ open class DexSetupActivity : Activity() {
             "Continues what was playing once the car is connected") { prefs.autoMusicPlayback = it }
         equalizerRow = ui.navigation(audioCard.rows, "Equalizer") { startActivity(Intent(this, EqualizerActivity::class.java)) }
         audioSyncRow = ui.choice(audioCard.rows, "Sound and picture in sync") { showReceiverAudioTiming() }
-        callsRow = ui.navigation(audioCard.rows, "Phone call permissions") { requestCarPhonePermissions() }
         voiceRow = ui.choice(audioCard.rows, "Voice search") { chooseVoiceLanguage() }
         renderVoiceSearch()
 
@@ -1146,6 +1171,94 @@ open class DexSetupActivity : Activity() {
             openNotificationSettings(Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS), Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS,
                 "Open app notification settings on the phone and allow notifications for your navigation app.")
         }) { renderAccessControls() }
+    }
+
+    private fun buildCallSettings() {
+        val page = settingsNavigator.subpage("calls", "Phone calls", "", R.drawable.phone_answer,
+            "bluetooth hands-free handsfree speaker microphone dialer contacts recent missed favorites call log dial answer end phone app default names",
+            "Bluetooth", "Phone app in the car", "Phone call permissions", "Contacts and recent calls")
+        callsStatus = ui.status(ui.section(page))
+        callsCard = ui.card(page)
+        callsBluetoothRow = ui.navigation(callsCard.rows, "Bluetooth", icon = R.drawable.ic_bluetooth) { connectCalls(explain = false) }
+        phoneAppRow = ui.choice(callsCard.rows, "Phone app in the car", R.drawable.phone_answer) { choosePhoneApp() }
+        val access = ui.card(page)
+        callsRow = ui.navigation(access.rows, "Phone call permissions") { requestCarPhonePermissions(PhoneChoice.calls) }
+        phoneListsRow = ui.navigation(access.rows, "Contacts and recent calls") { requestCarPhonePermissions(PhoneChoice.lists) }
+        access.footer("Names, numbers and recent calls stay on this phone. NewEra reads them only to show them on the car screen.")
+    }
+
+    private fun renderCarCalls() {
+        if (!::callsRow.isInitialized || !::carCallsRow.isInitialized) return
+        val state = HandsFree.status(this)
+        carCalls.visible(!wizardStep && !setupRemaining && state.state != HandsFree.State.NONE)
+        carCallsRow.summary(when (state.state) {
+            HandsFree.State.OFF -> "Bluetooth is off. Tap to turn it on"
+            HandsFree.State.ALONE -> "Your car is not connected. Tap to choose it under Bluetooth"
+            else -> if (state.name.isEmpty()) "Connected over Bluetooth" else "Connected to ${state.name}"
+        })
+        if (!settingsShown) return
+        when (state.state) {
+            HandsFree.State.NONE -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "No Bluetooth", "This phone cannot bring calls to the car.")
+            HandsFree.State.OFF -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Calls stay on the phone",
+                "The voice of a call reaches the car over Bluetooth only, also while NewEra is connected with the cable.")
+            HandsFree.State.ALONE -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Your car is not connected for calls",
+                "Pair it once under Bluetooth and turn on “Phone calls” there. After that it connects by itself.")
+            HandsFree.State.CONNECTED -> callsStatus.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "Calls use the car",
+                "You hear and speak through ${state.name.ifEmpty { "the car" }}.")
+        }
+        callsBluetoothRow.visible(state.state != HandsFree.State.NONE)
+        callsBluetoothRow.summary(if (state.state == HandsFree.State.OFF) "Off. Tap to turn it on" else "Choose your car")
+        val own = PhoneChoice.ownApp(this)
+        phoneAppRow.summary(if (prefs.ownPhoneApp && own != null) own else "NewEra Phone")
+        callsRow.summary(when (PhoneChoice.allowed(this, PhoneChoice.calls)) {
+            PhoneChoice.calls.size -> if (CarCallService.allowed(this)) "Allowed" else "Allowed. Mute, hold and keypad follow with the next activation"
+            0 -> "Not allowed yet. Calls stay on the phone"
+            else -> "Allowed in part. Tap to allow the rest"
+        })
+        phoneListsRow.summary(when (PhoneChoice.allowed(this, PhoneChoice.lists)) {
+            PhoneChoice.lists.size -> "Allowed"
+            0 -> "Not allowed yet. The car shows numbers without names"
+            else -> "Allowed in part. Tap to allow the rest"
+        })
+        settingsNavigator.summary("calls", when (state.state) {
+            HandsFree.State.OFF -> "Bluetooth is off"
+            HandsFree.State.CONNECTED -> if (state.name.isEmpty()) "Through the car" else "Through ${state.name}"
+            HandsFree.State.ALONE -> "Car not connected over Bluetooth"
+            HandsFree.State.NONE -> "On the phone"
+        })
+    }
+
+    /** What is missing for calls in the car, in one tap. Android itself asks before it turns Bluetooth on. */
+    private fun connectCalls(explain: Boolean) {
+        when (HandsFree.status(this).state) {
+            HandsFree.State.OFF -> if (!HandsFree.mayAsk(this)) requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH)
+                else if (@Suppress("DEPRECATION") runCatching { startActivityForResult(HandsFree.turnOn(), REQUEST_BLUETOOTH) }.isFailure) openBluetoothSettings()
+            HandsFree.State.ALONE -> openBluetoothSettings()
+            else -> if (explain) openPage("calls") else openBluetoothSettings()
+        }
+    }
+
+    private fun openBluetoothSettings() {
+        if (runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }.isFailure) runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+
+    private fun choosePhoneApp() {
+        val own = PhoneChoice.ownApp(this)
+        val options = listOfNotNull(DesktopSetupViews.Option("NewEra Phone", "Recent calls, favorites, contacts and keypad, made for the car"),
+            own?.let { DesktopSetupViews.Option(it, "The phone app of this phone. It opens in the car like any other app") })
+        ui.choose("Phone app in the car", options, if (prefs.ownPhoneApp && own != null) 1 else 0,
+            "Your phone keeps its own phone app. This choice is only about the car screen.") { index ->
+            prefs.ownPhoneApp = index == 1
+            sendBroadcast(Intent(CarPhone.CHOICE_CHANGED).setPackage(packageName))
+            renderCarCalls()
+        }
+    }
+
+    /** From the phone page of the car screen. */
+    private fun allowPhone() {
+        intent.removeExtra(EXTRA_ALLOW_PHONE)
+        openPage("calls")
+        requestCarPhonePermissions(PhoneChoice.calls + PhoneChoice.lists)
     }
 
     private fun explainLaterLock() {
@@ -2242,12 +2355,7 @@ open class DexSetupActivity : Activity() {
         audioSyncRow.summary(ReceiverAudioCalibration.selected(this)?.ms.let {
             when { it == null -> "Automatic"; it > 0 -> "Sound $it ms later"; it < 0 -> "Picture ${-it} ms later"; else -> "Not corrected" }
         })
-        val calls = com.headswap.desk.desktop.DesktopPhone.permissions
-        callsRow.summary(when (calls.count { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
-            calls.size -> "Allowed. Calls can be answered and dialed on the car screen"
-            0 -> "Not allowed yet. Calls stay on the phone"
-            else -> "Allowed in part. Tap to allow the rest"
-        })
+        renderCarCalls()
         audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing in the car changes with the next activation." else "" })
 
         PhoneSleepText.of(prefs.carLock).let { phoneSleep.show(R.drawable.ic_screen, DesktopSetupViews.Tone.PROGRESS, it.title, it.detail) }
@@ -2908,22 +3016,17 @@ open class DexSetupActivity : Activity() {
         }
     }
 
-    private fun requestCarPhonePermissions() {
-        val missing = com.headswap.desk.desktop.DesktopPhone.permissions.filter {
-            checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
-        val sheet = Sheet.Builder(this).setTitle("Phone calls in the car")
-            .setMessage("Allow NewEra to show incoming calls, dial, answer and end calls. Pair your car in Android Bluetooth settings and turn on Phone calls to use the car's speakers and microphone.")
-            .setNegativeButton("Close", null)
-        if (missing.isNotEmpty()) {
-            sheet.setPositiveButton("Allow") { _, _ -> requestPermissions(missing.toTypedArray(), REQUEST_PHONE_CALLS) }
-                .setNeutralButton("App settings") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
-                }
-        } else {
-            sheet.setPositiveButton("Bluetooth settings") { _, _ -> startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-        }
-        sheet.show()
+    /** Says first what for. Android asks afterwards, once for each group. */
+    private fun requestCarPhonePermissions(wanted: Array<String>) {
+        val missing = wanted.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) { PermissionAnswer.openSettings(this); return }
+        val calls = missing.any { it in PhoneChoice.calls }
+        val lists = missing.any { it in PhoneChoice.lists }
+        Sheet.Builder(this).setTitle(if (calls) "Phone calls in the car" else "Contacts and recent calls")
+            .setMessage(listOfNotNull("Phone: NewEra shows a call on the car screen, answers and ends it, and calls the number you choose there.".takeIf { calls },
+                "Contacts and call log: the car shows names, favorites and recent calls. They stay on this phone.".takeIf { lists }).joinToString("\n\n"))
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Allow") { _, _ -> requestPermissions(missing.toTypedArray(), REQUEST_PHONE_CALLS) }.show()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -2935,7 +3038,18 @@ open class DexSetupActivity : Activity() {
             return
         }
         if (requestCode == REQUEST_PHONE_CALLS) {
-            sendBroadcast(Intent(com.headswap.desk.desktop.DesktopPhone.PERMISSIONS_CHANGED).setPackage(packageName))
+            sendBroadcast(Intent(CarPhone.PERMISSIONS_CHANGED).setPackage(packageName))
+            refreshGrants()
+            renderCarCalls()
+            // Android stops asking after two refusals, and its own page is the only way left.
+            if (!PermissionAnswer.interrupted(grantResults) && permissions.any {
+                    checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED } && permissions.none {
+                    checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED || shouldShowRequestPermissionRationale(it) })
+                PermissionAnswer.openSettings(this)
+            return
+        }
+        if (requestCode == REQUEST_BLUETOOTH) {
+            if (HandsFree.mayAsk(this)) connectCalls(explain = false) else if (!PermissionAnswer.interrupted(grantResults)) openBluetoothSettings()
             return
         }
         if (requestCode == REQUEST_SETTINGS_NOTIFICATIONS) {

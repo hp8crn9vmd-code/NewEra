@@ -49,6 +49,10 @@ class DexPrefs(context: Context) {
     var voiceLanguage: String
         get() = prefs.getString("voice_language", null).orEmpty()
         set(value) { prefs.edit().putString("voice_language", value).apply() }
+    /** The car opens the phone app of the phone instead of NewEra Phone. Calls themselves show the same way with both. */
+    var ownPhoneApp: Boolean
+        get() = prefs.getBoolean("own_phone_app", false)
+        set(value) { prefs.edit().putBoolean("own_phone_app", value).apply() }
     /** Panel control is opt-in. An explicit choice is kept across updates. */
     var desktopPanelControl: Boolean
         get() = prefs.getBoolean("desktop_panel_control", false)
@@ -281,7 +285,7 @@ class DexPrefs(context: Context) {
             "desktop_resolution", "desktop_custom_size", "desktop_scale", "desktop_density", "shizuku_density", "density",
             "desktop_bitrate_mbps", "desktop_fps", "app_scales", "dpi_correction_packages", "compact_map_symbols",
             "desktop_panel_control", "phone_screen_mode", "phone_idle_mode", "phone_idle_timer_enabled", "phone_idle_timeout",
-            "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "hu_notifications_enabled")
+            "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "own_phone_app", "hu_notifications_enabled")
     }
 }
 

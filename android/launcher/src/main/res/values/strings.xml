@@ -80,6 +80,7 @@
 
     <!-- Home: up to six cards -->
     <string name="nl_phone">Phone</string>
+    <string name="nl_phone_choose">Choose the phone app</string>
     <string name="nl_phone_not_ready">Phone controls are available when the car screen is ready</string>
     <string name="nl_home_empty">Hold an app in the app list to add it to Home</string>
     <string name="nl_card_options">options</string>

@@ -339,6 +339,14 @@ public final class DockBar extends LinearLayout {
     }
 
     public void showPhone(boolean show) { Ui.visible(phone, show); showLines(); }
+
+    /** The phone lies above everything else, like an app. */
+    public void setPhoneInFront(boolean front) {
+        if (phone.isSelected() == front) return;
+        phone.setSelected(front);
+        phone.setForeground(front ? new FrontMark(getContext()) : Ui.focusRing(getContext(), Ui.RADIUS_DP));
+        phone.setStateDescription(front ? getContext().getString(R.string.nl_dock_in_front) : null);
+    }
     public void showVoice(boolean show) { Ui.visible(voice, show); showLines(); }
 
     /** Marks the app that covers the launcher; null while the launcher itself is in front. */

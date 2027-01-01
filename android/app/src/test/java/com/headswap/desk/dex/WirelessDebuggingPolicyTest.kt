@@ -125,11 +125,22 @@ class WirelessDebuggingPolicyTest {
 
     /** Calls need three permissions, and each one alone is no help: a call that is shown has to be answered as well. */
     @Test fun callsAreAllowedAsOne() {
-        assertEquals(listOf("READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS"),
-            PhoneGrantPolicy.commands(Grant.CALLS, 10_123).map { it.substringAfterLast('.') })
+        val commands = PhoneGrantPolicy.commands(Grant.CALLS, 10_123)
+        assertEquals(listOf("READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS"), commands.dropLast(1).map { it.substringAfterLast('.') })
+        assertEquals("mute, hold and the keypad", "cmd appops set --user 0 com.newera.app MANAGE_ONGOING_CALLS allow", commands.last())
         val missing = listOf(Grant.CALLS, Grant.NOTIFICATIONS, Grant.MICROPHONE)
         assertTrue("nobody has agreed yet", PhoneGrantPolicy.withActivation(missing, emptySet()).isEmpty())
         assertEquals(missing, PhoneGrantPolicy.withActivation(missing, missing.map { it.name }.toSet()))
+    }
+
+    /** Names and recent calls are more private than a call itself, so they are a question of their own. */
+    @Test fun contactsAreNotPartOfTheCalls() {
+        val lists = PhoneGrantPolicy.commands(Grant.PHONE_LISTS, 10_123).map { it.substringAfterLast('.') }
+        assertTrue(lists.containsAll(listOf("READ_CONTACTS", "READ_CALL_LOG")))
+        assertTrue(PhoneGrantPolicy.commands(Grant.CALLS, 10_123).none { "CONTACTS" in it || "CALL_LOG" in it })
+        assertTrue("nothing is written or deleted", Grant.entries.flatMap { PhoneGrantPolicy.commands(it, 10_123) }.none { "WRITE_C" in it })
+        assertEquals("who has agreed to calls has not agreed to names", listOf(Grant.CALLS),
+            PhoneGrantPolicy.withActivation(listOf(Grant.CALLS, Grant.PHONE_LISTS), setOf("CALLS")))
     }
 
     @Test fun whatIsAllowedIsSaidBefore() {
