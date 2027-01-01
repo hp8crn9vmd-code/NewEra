@@ -1,6 +1,6 @@
 # Ads and the Drive Reserve
 
-Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the phone only. The code is in `android/app/src/main/java/com/headswap/desk/reserve` and `dex/ReservePanel.kt`.
+Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the phone only. One card leads to a page of the ad network Adsterra, see [Support NewEra](#support-newera). The code is in `android/app/src/main/java/com/headswap/desk/reserve` and `dex/ReservePanel.kt`.
 
 ## Rules
 
@@ -57,18 +57,33 @@ A network shows ads in NewEra only when three things are there: its adapter is p
 | --- | --- | --- |
 | ironSource Ads | part of the LevelPlay SDK | |
 | Unity Ads | `unityads-adapter` | |
-| InMobi | `inmobi-adapter`, since 0.0.64 | Until 0.0.63 it had no adapter, so activating it in the dashboard changed nothing |
+| InMobi | `inmobi-adapter`, since 0.0.64 | Runs as a bidder: its placements need **Audience Bidding** with the partner **Unity LevelPlay** |
 | Adster | no | Its adapter is built on Google's ad package, which ends the app at its start without the AdMob or Ad Manager **App ID** of the account in the manifest. That ID comes from Adster |
 
-On 2026-12-31 the settings that LevelPlay sent to the app held instances of **Unity Ads and ironSource only**. InMobi and Adster were not among them, although both had been added to the account. So they still need an instance for `NewEra_Banner` and `NewEra_Rewarded` in the dashboard, under the app itself: **Manage networks → the network → NewEra → an instance for each ad unit**, switched on.
+On 2026-12-31 the settings that LevelPlay sent to the app held instances of **Unity Ads and ironSource only**. InMobi and Adster were not among them, although both had been added to the account: a network also needs an instance for each kind of ad under **Setup → Instances → NewEra → the network**, switched on and in the mediation group.
+
+On 2027-01-01 the owner added the two instances of **InMobi**, and the check of the same hour found them in the app: one for the banner, one for the video, the adapter verified and the SDK of InMobi started. No ad came from InMobi yet. Its dashboard still shows the app as *Pending Review*, without a link to the app, and the payment profile is empty.
 
 The same day a **banner from Unity Ads came and was seen on the home page** (`ads-config`, Android 15, 840 × 131). The eleven other requests of that check were answered with 509. So the app key, the ad units, the adapters and the page are right, and what is missing is ads: more networks with an instance, an app that is approved and live in a store, and people who allow personal ads.
 
-Adster is a custom network in LevelPlay. Its package `com.adstertech:customadapter-ironsource` brings Google Mobile Ads, Meta Audience Network and Amazon Publisher Services along, which would collect data as well and more than double the ad code. It is left out until its App ID and placement IDs are known and the project owner agrees to those companies.
+Adster (adster.tech) is a custom network in LevelPlay and has nothing to do with Adsterra (adsterra.com). Its package `com.adstertech:customadapter-ironsource` brings Google Mobile Ads, Meta Audience Network and Amazon Publisher Services along, which would collect data as well and more than double the ad code. It is left out until its App ID and placement IDs are known and the project owner agrees to those companies.
 
 To add a network: the adapter and its SDK in `android/app/build.gradle.kts`, its privacy policy in `ReservePanel.choosePolicy`, and a look at what its packages add to the merged manifest. `device_check.py probes --probe ads-config` on Android 15 then says whether the adapters are found, what comes when a banner is asked for, and, with the debug build, for which networks and kinds of ads the account has instances for this app.
 
 InMobi brings the picture loader Picasso. Its provider starts with the app and only remembers the app's context: it opens no connection and reads nothing, and InMobi needs it for its ads. So the first rule above still holds.
+
+## Support NewEra
+
+The last card of the home page, and a row under **Settings → Drive Reserve → Ads**. It opens the Smartlink of [Adsterra](https://adsterra.com/) in the browser of the phone. The code is `SupportLink.kt`, the question before it `ReservePanel.askForSupport`.
+
+- Adsterra has no package for apps. Its codes for banners are licensed for the publisher's website, so they are not in NewEra. A Smartlink is what the network itself [describes for apps](https://adsterra.com/blog/how-to-make-money-from-apps/).
+- The page opens only after a tap and a second one on **Open the ad**, never by itself. The card says that it is an ad, and the question says who chooses the page, that it does not belong to NewEra, and that updates of NewEra never come from there.
+- It is offered only to people who allowed ads, and not while a car is connected or being connected.
+- Nothing is given for the visit, no hours either: ad networks refuse visits that somebody is rewarded for.
+- NewEra adds nothing to the address. Until the tap Adsterra receives nothing at all.
+- The link is of the kind *Mainstream*, with adult ads switched off in the dashboard. Both must stay so. NewEra does not choose the pages and cannot check them.
+- No test opens the link, because a visit from a test would be a false one. `phone-pages` catches the request before a browser gets it.
+- Adsterra changes the domains of its links from time to time. A new one is a new release.
 
 ## When no ads come
 

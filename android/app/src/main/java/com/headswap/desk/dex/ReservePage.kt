@@ -10,15 +10,19 @@ import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReserveOfferPolicy
 import com.headswap.desk.reserve.ReservePolicy
+import com.headswap.desk.reserve.SupportLink
 import com.newera.launcher.ui.Sheet
 
 /** The rules of the Drive Reserve, and the ads that pay for it. */
-internal class ReservePage(private val activity: Activity, private val ui: DesktopSetupViews, page: LinearLayout, private val changed: () -> Unit) {
+internal class ReservePage(private val activity: Activity, private val ui: DesktopSetupViews, page: LinearLayout,
+    /** The car is involved, so nothing leads into a browser. */
+    private val connected: () -> Boolean, private val changed: () -> Unit) {
     private val status = ui.status(ui.section(page))
     private val ads: DesktopSetupViews.Toggle
     private val card: DesktopSetupViews.Card
     private val personal: DesktopSetupViews.Toggle
     private val why: DesktopSetupViews.Row
+    private val support: DesktopSetupViews.Row
     private var shown = PhoneAds.allowed(activity)
     private var shownPersonal = PhoneAds.personal(activity)
 
@@ -38,6 +42,9 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
             if (on != PhoneAds.personal(activity)) { PhoneAds.personal(activity, on); shownPersonal = on; changed() }
         }
         why = ui.navigation(card.rows, "Why is there no ad?", "", R.drawable.ic_info) { explain() }
+        support = ui.navigation(card.rows, ReservePanel.SUPPORT, ReservePanel.SUPPORT_DETAIL, R.drawable.ic_heart) {
+            if (!connected()) ReservePanel.askForSupport(activity) { !connected() }
+        }
         ui.navigation(card.rows, "Privacy", "What the ad service receives", R.drawable.ic_shield) {
             Sheet.Builder(activity).setTitle("Privacy").setMessage(ReservePanel.whatIsSent(PhoneAds.personal(activity)))
                 .setPositiveButton("Privacy policies") { _, _ -> ReservePanel.choosePolicy(activity) }.setNegativeButton("Close", null).show()
@@ -96,6 +103,7 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         if (shownPersonal != own) { shownPersonal = own; personal.control.isChecked = own }
         personal.visible(allowed)
         why.visible(allowed)
+        support.visible(SupportLink.offered(allowed, connected()))
         card.footer(if (allowed) ReserveOfferPolicy.state(PhoneAds.video, PhoneAds.banner) else "")
         return text
     }

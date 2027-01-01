@@ -113,7 +113,7 @@ If the connection drops earlier and the log shows a USB read or write error, che
 
 ## Drive Reserve
 
-A connection needs time in the **Drive Reserve**. The dial on the home page shows how much is left; a tap on it opens the rules. Tap **Recharge Reserve +6H**, allow ads once and watch a video while parked. You can have up to 30 hours. Without the internet or a video, NewEra lends 2 hours when less than 2 are left; the next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. Ads can be turned off under **Settings → Drive Reserve**; the hours you have stay.
+A connection needs time in the **Drive Reserve**. The dial on the home page shows how much is left; a tap on it opens the rules. Tap **Recharge Reserve +6H**, allow ads once and watch a video while parked. You can have up to 30 hours. Without the internet or a video, NewEra lends 2 hours when less than 2 are left; the next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. Ads can be turned off under **Settings → Drive Reserve**; the hours you have stay. Who allowed ads also finds **Support NewEra** at the end of the home page: it opens a page of an advertiser in the browser and adds no hours.
 
 ## Settings and updates
 

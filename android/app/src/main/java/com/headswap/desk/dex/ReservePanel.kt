@@ -16,6 +16,7 @@ import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReserveOfferPolicy
 import com.headswap.desk.reserve.ReserveOfferPolicy.Act
 import com.headswap.desk.reserve.ReservePolicy
+import com.headswap.desk.reserve.SupportLink
 import com.headswap.desk.ui.InterfaceDesign
 import com.newera.launcher.ui.Sheet
 import com.unity3d.mediation.LevelPlayAdError
@@ -49,6 +50,7 @@ internal class ReservePanel(
     val head: LinearLayout
     private val slot = FrameLayout(host).apply { visibility = View.GONE; setPadding(0, ui.dp(8), 0, 0) }
     private var page: View? = null
+    private var support: DesktopSetupViews.Card? = null
     private var active = false
     private var resumedAt = 0L
     private var wasAllowed: Boolean? = null
@@ -81,6 +83,14 @@ internal class ReservePanel(
     fun attachBanner(page: View) {
         this.page = page
         (page.parent as FrameLayout).addView(slot, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+    }
+
+    /** The last card of the home page. */
+    fun attachSupport(home: LinearLayout) {
+        support = ui.card(home).also { card ->
+            ui.navigation(card.rows, SUPPORT, SUPPORT_DETAIL, R.drawable.ic_heart) { if (free()) askForSupport(host) { free() } }
+            card.visible(false)
+        }
     }
 
     /** The page ends where the banner begins, so nothing is covered. */
@@ -117,6 +127,7 @@ internal class ReservePanel(
             wasAllowed = allowed
         }
         show(place, parked())
+        support?.visible(SupportLink.offered(PhoneAds.allowed(host), !parked()))
         if (shown != offer) { shown = offer; say(offer) }
         when {
             connected() || !PhoneAds.allowed(host) -> dropBanner()
@@ -216,6 +227,8 @@ internal class ReservePanel(
     companion object {
         private const val UNITY = "https://unity.com/legal/privacy-policy"
         private const val INMOBI = "https://www.inmobi.com/privacy-policy"
+        const val SUPPORT = "Support NewEra"
+        const val SUPPORT_DETAIL = "Ad · opens an advertiser's page in your browser"
 
         fun askForAds(host: Activity, answered: () -> Unit) {
             Sheet.Builder(host).setTitle("Ads on this phone")
@@ -229,8 +242,22 @@ internal class ReservePanel(
         const val WHAT_IS_SENT = "The ads come from Unity LevelPlay and its networks ironSource, Unity Ads and InMobi. They receive technical data such as the model of the phone, its advertising ID " +
             "and its network address."
 
-        fun whatIsSent(personal: Boolean) = "$WHAT_IS_SENT " + if (personal) "You allowed them to use your interests for the choice of ads."
-            else "NewEra tells them not to use your interests."
+        fun whatIsSent(personal: Boolean) = "$WHAT_IS_SENT " + (if (personal) "You allowed them to use your interests for the choice of ads."
+            else "NewEra tells them not to use your interests.") +
+            "\n\n“$SUPPORT” opens a page of the ad network Adsterra in your browser, and only when you tap it."
+
+        /** Said before every visit, because NewEra does not know where it leads. [still]: no car came in the meantime. */
+        fun askForSupport(host: Activity, still: () -> Boolean) = Sheet.Builder(host).setTitle(SUPPORT)
+            .setMessage("This opens one page of an advertiser in your browser. The ad network Adsterra chooses the page and pays NewEra for the visit. No hours are added.\n\n" +
+                "The page does not belong to NewEra. Install nothing because it asks for it: updates of NewEra come only from the app itself.\n\n" +
+                "Like every website it learns your network address and the kind of your phone and browser.")
+            .setPositiveButton("Open the ad") { _, _ -> if (still() && !SupportLink.open(host)) noBrowser(host) }
+            .setNegativeButton("Not now", null)
+            .setNeutralButton("Privacy policy") { _, _ -> open(host, SupportLink.PRIVACY) }.show()
+
+        private fun noBrowser(host: Activity) {
+            Sheet.Builder(host).setTitle("No browser").setMessage("No browser on this phone could open the page. Thank you for the wish to help.").setPositiveButton("Close", null).show()
+        }
 
         /** Its own question: ads come without it too, only less often. */
         private fun askForPersonalAds(host: Activity, answered: () -> Unit) {
@@ -242,7 +269,7 @@ internal class ReservePanel(
         }
 
         fun choosePolicy(host: Activity) {
-            Sheet.Builder(host).setTitle("Privacy policies").setMessage("ironSource and Unity Ads belong to Unity.")
+            Sheet.Builder(host).setTitle("Privacy policies").setMessage("ironSource and Unity Ads belong to Unity. The policy of Adsterra is under “$SUPPORT”.")
                 .setPositiveButton("Unity") { _, _ -> open(host, UNITY) }.setNeutralButton("InMobi") { _, _ -> open(host, INMOBI) }
                 .setNegativeButton("Close", null).show()
         }

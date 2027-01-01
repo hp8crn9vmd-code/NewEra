@@ -5,7 +5,9 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
@@ -91,6 +93,7 @@ internal object PhonePagesProbe {
             }
             check(seen.isEmpty()) { "Words in the language of the phone: $seen" }
             result.putString("language", "nine pages stay English on an Arabic phone")
+            result.putString("support", support(test, ui, checkNotNull(page)))
             onUi(test) { root.row("Back").performClick() }
             result.putString("idleHome", mainThread { SystemClock.sleep(8_000) })
 
@@ -144,6 +147,29 @@ internal object PhonePagesProbe {
             }
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    /**
+     * "Support NewEra" asks first and opens the page only on "Open the ad". Nothing is really opened here, because a visit
+     * from a test would be a false one: the monitor takes the request before a browser does.
+     */
+    private fun support(test: Instrumentation, ui: UiAutomation, page: Activity): String {
+        val browser = IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_BROWSABLE); addDataScheme("https") }
+        val monitor = test.addMonitor(browser, Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null), true)
+        try {
+            fun answer(button: Int, still: Boolean, opened: Int) {
+                val sheet = read(test) { ReservePanel.askForSupport(page) { still } }
+                capture(test, ui, "support")
+                check(monitor.hits == 0) { "A page opened before the answer" }
+                onUi(test) { checkNotNull(sheet.getButton(button)).performClick() }
+                await("the question to close", 5_000, { "it is still there" }) { !read(test) { sheet.isShowing } }
+                check(monitor.hits == opened) { "${monitor.hits} pages opened instead of $opened" }
+            }
+            answer(DialogInterface.BUTTON_NEGATIVE, still = true, opened = 0)
+            answer(DialogInterface.BUTTON_POSITIVE, still = false, opened = 0)
+            answer(DialogInterface.BUTTON_POSITIVE, still = true, opened = 1)
+        } finally { test.removeMonitor(monitor) }
+        return "asks first, opens nothing on Not now or with the car, opens one page on Open the ad"
     }
 
     private fun capture(test: Instrumentation, ui: UiAutomation, name: String) {
