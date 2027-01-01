@@ -77,7 +77,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Kind of display | Phone locked without a PIN | Phone locked with a PIN |
 |---|---|---|
 | Group of its own, never locked: what NewEra asks for, on Android 17 through `VdmHostCore` | page and apps go on | page and apps go on |
-| Group of the phone, public: what is left where a firmware refuses the first one. `PhoneSleepKeeper` keeps the phone awake | page and apps go on | apps wait. Up to Android 15 SystemUI covers the page with a clock, from 16 on it goes on |
+| Group of the phone, public: what is left where a firmware refuses the first one. `PhoneSleepKeeper` keeps the phone awake | page and apps go on | apps wait. SystemUI lays its clock over the page: up to Android 15 nothing else is seen, from 16 on the page goes on behind it |
 | Group of the phone, private | page and apps go on, also while the phone sleeps | page goes on, apps wait |
 
 - The third kind is not used, although it spares the clock: Android refuses windows of an app that has no page on a private display, and a keyboard is such an app. That comes from the sources of Android 13 (`WindowManagerService.addWindow`, `hasAccess`), not from a test.
@@ -95,7 +95,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | The open app on the car closes by itself for a moment | The page was started again. `live-density` writes what had changed before each start (`Births`). See `KeepsItsPageTest` |
 | NewEra vanishes during the activation | `ACTIVATION without a new start` and `stays=` in the log |
 | Blocks or a black screen on one car only | `HeadUnitVideoLimits`, the flags `hu…` in `AaBridge` |
-| The car goes dark when the phone is locked | `PhoneSleepKeeper`, the lines `DESKTOP LOCK` and `PHONE SLEEP` in the log. `device_check.py probes --probe car-lock-facts` shows what each version of Android does. On a car display that shares the group of a phone locked with a PIN apps wait until it is unlocked. Up to Android 15 SystemUI also lays its clock over the page of NewEra, from 16 on the page goes on (`phone-sleep`, result `pin`; `phone-sleep-kinds` compares kinds of displays) |
+| The car goes dark when the phone is locked | `PhoneSleepKeeper`, the lines `DESKTOP LOCK` and `PHONE SLEEP` in the log. `device_check.py probes --probe car-lock-facts` shows what each version of Android does. On a car display that shares the group of a phone locked with a PIN apps wait until it is unlocked. SystemUI also lays its clock over the page of NewEra (`phone-sleep`, result `pin`; `phone-sleep-kinds` compares kinds of displays) |
 | No sound after a call or the radio | `huPausedAa` and `onCarlifeMusicControl` in `AaBridge` |
 | Sound before or after the picture | `ReceiverAudioCalibration`, `VideoHold`, the lines `DESKTOP AV` and `the pictures wait` in the log |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |

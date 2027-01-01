@@ -87,11 +87,8 @@ internal object PhoneSleepProbe {
                     got.await(2, TimeUnit.SECONDS)
                     return answer
                 }
-                /** The car gets the test app itself: its green ground and its blue sign. The clock of a lock screen is bright as well. */
-                fun app(): Boolean {
-                    val (red, green, blue) = Triple(Color.red(ground.get()), Color.green(ground.get()), Color.blue(ground.get()))
-                    return red < 40 && green in 75..185 && blue < 75 && Color.red(sign.get()) < 60 && Color.green(sign.get()) > 200 && Color.blue(sign.get()) > 200
-                }
+                /** The car gets the test app itself: its green ground and its blue sign. The clock of a lock screen is bright as well, and it may lie over a part. */
+                fun app(): Boolean = map.get().let { seen -> seen.count { it == 'g' } > 350 && seen.count { it == 'c' } > 10 }
                 fun colours() = "app=${app()} ground=#%06x sign=#%06x over it=${foreign(map.get())}".format(ground.get() and 0xffffff, sign.get() and 0xffffff)
                 fun bright() = car().second > 100 && app()
                 /** It is bright and new pictures come. */
@@ -279,8 +276,8 @@ internal object PhoneSleepProbe {
                                 tried("display size") { display.resize(640, 362, 128); display.resize(640, 360, 128) }
                                 tried("asleep and awake") { shell(automation, "input keyevent KEYCODE_SLEEP"); SystemClock.sleep(500); shell(automation, "input keyevent KEYCODE_WAKEUP") }
                             }
+                            if (foreign(worst) > 0) told.insert(0, " | MAP $worst")
                             result.putString("round %02d".format(round), "${if (dark == null) "bright" else "DARK after $dark ms"} black page=${PhoneSleepCover.shown} lock=${keyguard.isKeyguardLocked}$told")
-                            if (foreign(worst) > 0) told.append(" | MAP $worst")
                             leave()
                             shell(automation, "input keyevent KEYCODE_WAKEUP")
                             unlock()
@@ -331,10 +328,10 @@ internal object PhoneSleepProbe {
                     leave()
                     wake()
 
-                    // With a PIN the phone stays locked. From Android 16 on the page of NewEra goes on over it, before that the
-                    // car shows the clock of Android's lock ([PhoneSleepText]). It must not be dark, and the page comes back.
+                    // With a PIN the phone stays locked, and the car shows what the settings say of it ([PhoneSleepText]): up to
+                    // Android 15 only the clock of Android's lock, from 16 on the page with the clock over a part of it.
                     val clock = "only the clock" in PhoneSleepText.of(CarLock.LOCKS).detail
-                    fun lit() = if (clock) car().second > CarPicture.BLACK && !app() else bright() && foreign(map.get()) == 0
+                    fun lit() = if (clock) car().second > CarPicture.BLACK && !app() else bright() && foreign(map.get()) < 60
                     open(overLock = true)
                     ownsPin = true
                     shell(automation, "locksettings set-pin $PIN")
@@ -349,7 +346,7 @@ internal object PhoneSleepProbe {
                     check(power.isInteractive) { "The phone went to sleep" }
                     check(keyguard.isDeviceLocked) { "The phone has to stay locked" }
                     check(top(automation).contains("PhoneSleepCoverActivity")) { "The black page is not in front: ${top(automation)}" }
-                    result.putString("pin", "the car shows ${if (clock) "the clock of the lock" else "the page"} after $locked ms, the phone stays locked and black")
+                    result.putString("pin", "the car shows ${if (clock) "the clock of the lock" else "the page, the clock over ${foreign(map.get())} of 288 parts"} after $locked ms, the phone stays locked and black")
                     press { power.isInteractive && !PhoneSleepCover.shown && lit() }
                     SystemClock.sleep(1_500)
                     check(power.isInteractive && keyguard.isDeviceLocked && !top(automation).contains("PhoneSleepCoverActivity")) { "The lock screen was expected: ${top(automation)}" }
