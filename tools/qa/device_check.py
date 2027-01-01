@@ -353,6 +353,32 @@ def instrument(name, seconds=100, **options):
     return passed, text
 
 
+EMULATOR_MEMORY = []
+
+
+def watch_emulator():
+    """Notes every five seconds how much memory of this computer the emulator holds."""
+    def note():
+        while True:
+            said = subprocess.run(["ps", "-eo", "rss,args"], capture_output=True).stdout.decode(errors="replace")
+            EMULATOR_MEMORY.append(sum(int(line.split()[0]) for line in said.splitlines() if "qemu-system" in line) // 1024)
+            time.sleep(5)
+    threading.Thread(target=note, daemon=True).start()
+
+
+def emulator_ended():
+    """A probe without an answer may have lost its whole phone. Then this computer knows why, and Android does not."""
+    if adb("get-state", check=False) == "device":
+        return
+    print("    The emulator itself has ended, so no probe after this one can run.")
+    print(f"    Its memory in MB, every five seconds: {EMULATOR_MEMORY[-40:]}")
+    for command in (["free", "-m"], ["sudo", "-n", "dmesg", "--ctime"], ["find", "/tmp/android-runner", "-name", "*.dmp", "-size", "+0"]):
+        said = subprocess.run(command, capture_output=True, timeout=20).stdout.decode(errors="replace").splitlines()
+        if "dmesg" in command:
+            said = [line for line in said if re.search(r"(?i)oom|out of memory|killed|segfault|trap|qemu", line)]
+        print("\n".join("    " + line[:230] for line in said[-12:]), flush=True)
+
+
 def tap_build_number():
     """The last row of About phone, once that page was opened at it."""
     width, height = map(int, re.search(r"(\d+)x(\d+)", shell("wm size")).groups())
@@ -519,6 +545,7 @@ def probes(args, out):
     time.sleep(2)
     adb("wait-for-device")
     results = {}
+    watch_emulator()
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
@@ -547,8 +574,8 @@ def probes(args, out):
         if "banner=none" in text:
             told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]
             print("\n".join("    " + line[:330] for line in told[-25:]))
-        if not passed and "emulator" not in adb("devices", check=False).split("attached")[-1]:
-            print("    The emulator itself has ended. This says nothing about NewEra, and nothing after it can be checked.", flush=True)
+        if not passed:
+            emulator_ended()
         if not passed:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|Keyguard\w*|SystemUI\w*|MediaRouter\w*|WindowManager) *:", line)][-40:]
