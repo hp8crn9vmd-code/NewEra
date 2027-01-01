@@ -168,13 +168,29 @@ internal object PhoneAppProbe {
                         result.putString("app", "$dialer opens, stays in the dock while it is open, and closes")
 
                         // Somebody calls while the list of apps is in front, and the call is taken with the button of the car or the phone.
+                        var lost = 0
                         fun take(where: String) {
                             modem("call:$CALLER")
                             await("the phone to ring", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_RINGTONE || telecom.isInCall }
                             val ringing = stays("ringing, $where", 3_000)
                             step("before the answer mode=${audio.mode} inCall=${telecom.isInCall}")
+                            shell(automation, "logcat -b radio -c")
                             shell(automation, "input keyevent KEYCODE_CALL")
-                            await("the call", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_IN_CALL }
+                            await("the call", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_IN_CALL || !telecom.isInCall }
+                            SystemClock.sleep(300)
+                            if (!telecom.isInCall) {
+                                // The modem of the emulator drops a call now and then as it is taken, also without NewEra ("modem-alone").
+                                // Only its own loss is a reason to call again. An end that this phone has asked for stays a failure.
+                                val asked = shell(automation, "logcat -d -b radio -v brief")
+                                check("ANSWER" in asked && "HANGUP" !in asked && "UDUB" !in asked) { "The phone ended the call, $where ${call()}" }
+                                check(++lost <= 2) { "The modem lost $lost calls, $where ${call()}" }
+                                step("the modem lost the call")
+                                modem("cancel:$CALLER")
+                                await("silence after the lost call", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_NORMAL }
+                                SystemClock.sleep(1_500)
+                                return take(where)
+                            }
+                            check(audio.mode == android.media.AudioManager.MODE_IN_CALL) { "The call has no sound, $where ${call()}" }
                             val talking = stays("a call, $where", 7_000)
                             picture("2-call-${where.replace(' ', '-')}")
                             shell(automation, "input keyevent KEYCODE_ENDCALL")
@@ -190,6 +206,7 @@ internal object PhoneAppProbe {
                         openPhone()
                         automation.dropShellPermissionIdentity()
                         take("phone app open")
+                        result.putString("calls lost by the modem of the emulator", "$lost")
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
                         service.stop(); EmbeddedSessionRegistry.producerStopped(owner)
