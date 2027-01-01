@@ -1517,7 +1517,9 @@ class AndroidDesktopActivity : Activity() {
         override fun run() {
             if (!visible || isDestroyed) return
             main.postDelayed(this, FullscreenRoom.POLL_MS)
-            if (menu.visibility == View.VISIBLE || dashboard && !targetVisible || !DexPrefs(this@AndroidDesktopActivity).fullscreenApps) return
+            // Turned off, Android is not asked about the page in front at all.
+            if (!DexPrefs(this@AndroidDesktopActivity).fullscreenApps) { if (room.never()) giveRoom(); return }
+            if (menu.visibility == View.VISIBLE || dashboard && !targetVisible) return
             pane.look { front ->
                 if (visible && ownsDisplay() && room.look(front?.fullscreen, SystemClock.elapsedRealtime())) giveRoom()
             }

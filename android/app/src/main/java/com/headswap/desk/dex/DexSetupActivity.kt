@@ -1062,7 +1062,7 @@ open class DexSetupActivity : Activity() {
 
     private fun buildDisplaySettings() {
         val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_video, "display bitrate density dpi text frames",
-            "Resolution", "Interface size (DPI)", "Bar size", "App scaling", "Full-screen apps", "Video quality")
+            "Resolution", "Interface size (DPI)", "Bar size", "App scaling", "Full-screen apps", "Moving background", "Video quality")
         videoCard = ui.card(page)
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {

@@ -122,3 +122,17 @@ The two switches of the sections above, "Stay activated" and "Read the pairing c
 - **One more try.** An attempt in the background that failed is made once more when NewEra is opened, and only then is a tap needed.
 
 Covered by `InitialSetupStatusPolicyTest`, `PhonePairingPromptPolicyTest` and `WirelessDebuggingPolicyTest`, and by both ways of `device_check.py activation`.
+
+## Wi-Fi only for an activation (0.0.68)
+
+The owner's rule: the first activation, a restart of the phone and an update of NewEra may ask for Wi-Fi. A drive never does.
+
+What an activation needs to stay alive was read from the sources of Android and then tried on emulators (`without_wifi` in `device_check.py`): it is an instrumentation of NewEra's own process with the rights of the shell. It stays when Wi-Fi goes, when debugging ends and starts anew, and when NewEra is swept out of the recent apps.
+
+- **Android 13 to 16** need nothing more.
+- **Android 17** draws the car screen with a display host, a process of debugging itself. Every change of the cable starts debugging anew and ends the host; the activation stays. `VdmHostKeeper` gets the host back after 3, 15 and 60 seconds and after 5 minutes, and waits while a car or an activation is busy. It turns nothing on for that: it uses the local port that the person allowed, or wireless debugging that is on anyway.
+- **One question** (`DriveWithoutWifi`), once after an activation on Android 17: may debugging be reached without a network, until the phone restarts? It says what that means for the security of the phone. "Not now" is respected; the row **Settings → Activation → Drive without Wi-Fi** stays. Before, this choice was there, but hidden, and a phone without it said "isn't activated" after each drive.
+- **The state of the phone** tells the two apart (`PhoneHomeStatusPolicy`). A host that is about to return leaves the page at "Ready to connect". Without a way to debugging it says that the car screen needs Wi-Fi, and not that NewEra has to be activated.
+- **An activation that failed** is tried again after 45 seconds, 4 and 15 minutes, at the end of a drive and when the cable of the car is plugged in. The person is told with the second failure, and the message goes away when it works.
+
+Covered by `VdmHostKeeperPolicyTest`, `DesktopActivationSetupPolicyTest`, `HealthCheckPolicyTest` and both ways of `device_check.py activation`. A real cable with a real car on Android 17 has not been tried.

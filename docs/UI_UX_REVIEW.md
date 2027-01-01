@@ -33,7 +33,7 @@ The launcher, the phone app and Android Desktop share one look, onyx and platinu
 
 ![Home, settings and permissions](ui/phone.png)
 
-![Instrument cluster, updates and help](ui/phone-pages.png)
+![Picture, calls and Bluetooth, and the instrument cluster](ui/phone-pages.png)
 
 **Strengths, kept and extended:** one main button per screen, a calm palette with checked contrast, targets of at least 48 dp, and a setup in three clear steps.
 
@@ -153,7 +153,7 @@ Changed in 0.0.67, after drivers said that the cards jump, that Close is far awa
 
 ## Android Desktop
 
-![App page](ui/android-desktop.png)
+![The desktop with six apps](ui/android-desktop.png)
 
 **Strengths, kept:** large icons and names, whole rows only, no title above the apps, one clock, music in the dock. Details: [Android Desktop UI / UX review](ANDROID_DESKTOP_UI_UX.md).
 
@@ -162,6 +162,29 @@ Changed in 0.0.67, after drivers said that the cards jump, that Close is far awa
 | Suggested apps in the dock repeated apps of the page beside it | They appear only while an app is open, where they save a step |
 | An app could be left, but not closed | A red cross above the other buttons, only while an app is open, as in the launcher |
 | Gradients and blue tones of its own | The flat surfaces, colors, font and symbols of the launcher. The menu of the dock is a sheet that the knob can operate |
+
+Changed in 0.0.68, on both pages of the car screen:
+
+| Strength | Made stronger |
+|---|---|
+| Home, Back and Close never move | The whole dock stays. Nothing but the driver's own **Full screen** takes it away, and turning **Full-screen apps** off brings it back at once |
+| The open apps stand in the dock | Their buttons are kept when an app comes or goes. Before, all of them were built anew and blinked |
+| The microphone writes into the open app | It finds the field in three ways, in both panes of an app, and knows sentences such as “play … on …”, “take me to …” and “send” |
+| One look for everything | The glass of the dock and of the six places reflects what moves behind it. Names keep a contrast of more than 7:1 above the lights (`DotDriftTest`) |
+| Nine places of one size on Home | Unchanged, but any app can be carried to any of them, from Home or from the list |
+
+| Weakness | Change |
+|---|---|
+| Outlines with a plus for free places, buttons for lists, and holes between the apps | Home shows apps only. They close up until the person puts one beside a free place, as on a phone (`HomeOrder`) |
+| Android Desktop opened with the list of all apps, so there was no calm page to come back to | An empty desktop with white dots that drift in no order. Apps come by voice, from the list, or from up to six places |
+| To move an app, a menu had “Move up” and “Move down” | Hold it and carry it |
+| “This app has no text field” was also said when Android had told nothing about the app | Two sentences for two things: it has none, or it could not be read |
+| With a busy keyboard the words could come twice | Each key waits until the app has dealt with the one before, and the length of a search is checked |
+| A film took the dock away | It stays |
+| After a drive the phone said “Activate”, although on Android 17 only the car screen was missing | NewEra gets it back by itself and says “Ready to connect”. If it cannot, it names what is missing, and asks once for **Drive without Wi-Fi** |
+| The message about a failed activation stayed after it had worked | It goes away, and NewEra tries again by itself before it says anything |
+
+What the moving dots cost: at most 15 pictures in a second, each with few changes. None while an app covers the desktop, while the phone is hot or saves power, or with **Moving background** off.
 
 ## Where a rule was not followed to the letter
 

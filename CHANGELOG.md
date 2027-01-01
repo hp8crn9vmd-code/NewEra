@@ -4,6 +4,7 @@ The notes of a version open with a tap on its number. The app shows them too, un
 
 | Version | In short |
 | --- | --- |
+| [0.0.68](docs/release-notes/0.0.68.md) | Wi-Fi only for an activation · The dock never goes away · A new desktop, and apps carried to their place |
 | [0.0.67](docs/release-notes/0.0.67.md) | The car screen is filled, whatever its shape · Every app fills its window · Full screen |
 | [0.0.66](docs/release-notes/0.0.66.md) | NewEra Phone · Find anybody · Recent calls as you know them |
 | [0.0.65](docs/release-notes/0.0.65.md) | NewEra stays on the screen while it is activated · A new wallpaper no longer disturbs the drive · Interface size (DPI) changes at once |
