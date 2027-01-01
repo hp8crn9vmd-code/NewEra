@@ -65,6 +65,8 @@ internal class CarPhone(
     private val bottom get() = maxOf(barHeight, if (editing) keyboardHeight else 0)
     private var board = CallBoard.EMPTY
     private var placedAt = NEVER
+    /** When the page of a call went away only because something lay above the car page, such as Android's question about Bluetooth. */
+    private var leftCallAt = NEVER
     private var placed = ""
     var dialog: Sheet? = null
         private set
@@ -83,6 +85,7 @@ internal class CarPhone(
         running = true
         if (stopWatching == null) stopWatching = HandsFree.watch(activity) { if (running) { render(); page?.refreshHandsFree() } }
         desk.start()
+        if (board.front != null && cameBack()) openCallPage()
         // The start of the car screen has enough to do. A call needs the names at once.
         main.removeCallbacks(readLists)
         if (board.idle && !pageOpen) main.postDelayed(readLists, 1_500) else readLists.run()
@@ -101,9 +104,11 @@ internal class CarPhone(
         stopWatching?.invoke()
         stopWatching = null
         board = CallBoard.EMPTY
-        if (callOpen) { callOpen = false; ending = false }
+        if (callOpen) { if (!ending) leftCallAt = SystemClock.elapsedRealtime(); callOpen = false; ending = false }
         render()
     }
+
+    private fun cameBack() = (SystemClock.elapsedRealtime() - leftCallAt < AWAY_MS).also { leftCallAt = NEVER }
 
     /** The person has allowed something on the phone. */
     fun allowed() {
@@ -194,7 +199,7 @@ internal class CarPhone(
             main.removeCallbacks(unanswered)
             ending = false
             // What was called here opens by itself. Everything else leaves the map alone.
-            if (before.front == null && SystemClock.elapsedRealtime() - placedAt < CALL_STARTS_MS || next.front?.id != before.front?.id && callOpen) openCallPage()
+            if (before.front == null && (SystemClock.elapsedRealtime() - placedAt < CALL_STARTS_MS || cameBack()) || next.front?.id != before.front?.id && callOpen) openCallPage()
             if (before.front == null) { placedAt = NEVER; page?.clearDigits() }
         } else if (before.front != null) {
             dialog?.dismiss()
@@ -439,6 +444,7 @@ internal class CarPhone(
         const val REQUEST_BLUETOOTH = 4107
         /** Longer ago than any call takes to start, also right after the phone itself has started. */
         private const val NEVER = -1_000_000L
+        private const val AWAY_MS = 60_000L
         private const val CALL_STARTS_MS = 9_000L
         private const val ENDED_MS = 1_500L
     }

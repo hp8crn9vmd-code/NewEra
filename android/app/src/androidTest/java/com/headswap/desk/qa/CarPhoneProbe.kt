@@ -1,0 +1,313 @@
+package com.headswap.desk.qa
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.media.ImageReader
+import android.os.Binder
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import com.headswap.desk.CarLifeState
+import com.headswap.desk.component.DesktopComponents
+import com.headswap.desk.desktop.AndroidDesktopActivity
+import com.headswap.desk.dex.*
+import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.headswap.desk.phone.*
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * NewEra Phone on the real car page, with calls of the emulator. Every button is pressed by a touch at its place, so one
+ * that lies under something else does not count. tools/qa/device_check.py saves the contacts beforehand and makes the calls.
+ */
+internal object CarPhoneProbe {
+    private const val SARA = "+966501234567" // Saved as 050 123 4567.
+    private const val STRANGER = "0112223344"
+    private const val WIDTH = 1280
+    private const val HEIGHT = 720
+
+    @JvmStatic fun run(test: Instrumentation) {
+        val result = Bundle()
+        val steps = StringBuilder()
+        val begun = SystemClock.elapsedRealtime()
+        fun step(what: String) { steps.append(SystemClock.elapsedRealtime() - begun).append(' ').append(what).append("; ") }
+        var ui: UiAutomation? = null
+        var vdm: AutoCloseable? = null
+        val context = test.targetContext
+        val name = context.packageName
+        val ownBefore = DexPrefs(context).ownPhoneApp
+        try {
+            check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
+            val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            ui = automation
+            for (permission in PhoneChoice.calls + PhoneChoice.lists + "android.permission.BLUETOOTH_CONNECT") shell(automation, "pm grant $name $permission")
+            shell(automation, "cmd appops set $name MANAGE_ONGOING_CALLS allow")
+            check(CarCallService.allowed(context)) { "Android does not let NewEra see the calls" }
+            DexPrefs(context).ownPhoneApp = false
+            automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
+                DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION, "android.permission.DUMP")
+            DesktopComponents.clear(context)
+            val lease = DelegatedDesktopAccess.begin {}
+            vdm = VdmProbeHost.start(test, automation)
+            val gateway = DelegatedInputGateway(context)
+            val token = Binder(); gateway.beginGeneration(1, token, true)
+            val owner = Any()
+            val calls = Executors.newSingleThreadExecutor()
+            val ready = CountDownLatch(1)
+            var remote: IDexUserService? = null
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, binder: IBinder) { remote = IDexUserService.Stub.asInterface(binder); ready.countDown() }
+                override fun onServiceDisconnected(name: ComponentName) { remote = null }
+            }
+            var bound = false
+            val monitor = object : Instrumentation.ActivityMonitor(AndroidDesktopActivity::class.java.name, null, false) {
+                override fun onStartActivity(intent: Intent) = null
+            }
+            test.addMonitor(monitor)
+            val images = HandlerThread("qa-phone-images").apply { start() }
+            try {
+                val intent = Intent(context, DelegatedDesktopService::class.java)
+                    .setAction(DelegatedDesktopService.BIND_ACTION_PREFIX + "car-phone-" + SystemClock.uptimeMillis())
+                    .putExtras(Bundle().apply { putBinder(DelegatedInputGateway.EXTRA_BINDER, gateway) })
+                bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+                check(bound && ready.await(8, TimeUnit.SECONDS)) { "No desktop service" }
+                val service = checkNotNull(remote)
+                ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 3).use { pixels ->
+                    val last = arrayOfNulls<Bitmap>(1)
+                    var wanted: CountDownLatch? = null
+                    val handler = Handler(images.looper)
+                    pixels.setOnImageAvailableListener({ reader ->
+                        reader.acquireLatestImage()?.use { image ->
+                            val plane = image.planes[0]
+                            val wide = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, HEIGHT, Bitmap.Config.ARGB_8888)
+                            wide.copyPixelsFromBuffer(plane.buffer)
+                            last[0] = Bitmap.createBitmap(wide, 0, 0, WIDTH, HEIGHT)
+                            wanted?.countDown()
+                        }
+                    }, handler)
+                    try {
+                        val parent = service.startDesktopSized(pixels.surface, token, WIDTH, HEIGHT, 160, DesktopModePolicy.ANDROID_DESKTOP)
+                        EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, 160)
+                        DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
+                        fun page(): AndroidDesktopActivity = monitor.lastActivity as? AndroidDesktopActivity ?: error("No car page")
+                        await("the car page") { (monitor.lastActivity as? AndroidDesktopActivity)?.let { it.hasWindowFocus() || it.window.decorView.isShown } == true }
+                        await("the apps", 25_000) { (field(page(), "entries") as List<*>).isNotEmpty() }
+                        fun phone() = (field(page(), "carPhone\$delegate") as Lazy<*>).value as CarPhone
+                        fun board() = CarPhone::class.java.getDeclaredField("board").apply { isAccessible = true }.get(phone()) as CallBoard
+
+                        fun picture(what: String) {
+                            test.waitForIdleSync()
+                            SystemClock.sleep(700)
+                            val folder = checkNotNull(context.getExternalFilesDir(null))
+                            last[0]?.let { shot -> File(folder, "car-phone-$what.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                        }
+                        fun nodes() = read(test) { all(phone().view).filter { it.isShown }.toList() }
+                        fun words() = read(test) { all(phone().view).filter { it.isShown }.mapNotNull { (it as? TextView)?.text?.toString()?.takeIf(String::isNotBlank) }.toList() }
+                        fun named(label: String): View? = nodes().let { shown ->
+                            shown.firstOrNull { it.contentDescription?.toString() == label } ?: shown.firstOrNull { (it as? TextView)?.text?.toString() == label }
+                                ?: shown.firstOrNull { it.contentDescription?.toString()?.startsWith(label) == true }
+                        }
+                        fun press(label: String) {
+                            await("\"$label\" on the car screen", 10_000, { words().toString() }) { named(label) != null }
+                            SystemClock.sleep(250)
+                            val view = checkNotNull(named(label)) { "\"$label\" went away: ${words()}" }
+                            val place = IntArray(2); view.getLocationInWindow(place)
+                            val x = place[0] + view.width / 2f; val y = place[1] + view.height / 2f
+                            val root = page().window.decorView
+                            val down = SystemClock.uptimeMillis()
+                            fun touch(action: Int) = onMain(test) { MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).let { root.dispatchTouchEvent(it); it.recycle() } }
+                            touch(MotionEvent.ACTION_DOWN); SystemClock.sleep(60); touch(MotionEvent.ACTION_UP)
+                            step("pressed $label")
+                        }
+                        /** The modem of the emulator is reached from outside only. */
+                        fun modem(command: String) {
+                            shell(automation, "settings put global newera_gsm $command")
+                            await("the modem to take $command", 15_000) { shell(automation, "settings get global newera_gsm").trim() == "null" }
+                            step("modem $command")
+                        }
+                        fun open() = onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("openPhone").apply { isAccessible = true }.invoke(page()) }
+
+                        // Nothing of the phone lies above the map while nobody uses it.
+                        check(words().isEmpty()) { "Shown without a reason: ${words()}" }
+                        open()
+                        await("the page of the phone", 10_000) { phone().isOpen && named("Contacts") != null }
+                        press("Contacts")
+                        await("the contacts", 15_000, { words().toString() }) { words().let { "Sara Ahmad" in it && "\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u062a\u064a\u0628\u064a" in it } }
+                        picture("1-contacts")
+                        press("Favorites")
+                        await("the favorites", 8_000, { words().toString() }) { words().let { "Sara Ahmad" in it && "\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u062a\u064a\u0628\u064a" !in it } }
+                        result.putString("lists", "names and favorites of the phone")
+                        for (key in "727") press(key.toString())
+                        await("Sara by the keys", 8_000, { words().toString() }) { "Sara Ahmad" in words() }
+                        picture("2-typed")
+                        onMain(test) { phone().back() }
+                        onMain(test) { phone().close() }
+                        check(!phone().isOpen)
+                        onMain(test) { check(phone().command("call sara")) { "\"Call Sara\" was not understood" } }
+                        await("Sara by her name", 8_000, { words().toString() }) { "Sara Ahmad" in words() }
+                        result.putString("found", "by keys and by voice")
+                        context.sendBroadcast(Intent(com.newera.launcher.LauncherActivity.ACTION_PHONE_STEP).setPackage(name)
+                            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_STEP, com.newera.launcher.LauncherActivity.PHONE_CLOSE))
+                        SystemClock.sleep(600)
+                        result.putString("closed by the launcher", "${!phone().isOpen}")
+                        onMain(test) { phone().close() }
+
+                        // Somebody calls while the map is in front.
+                        modem("call:$SARA")
+                        await("the incoming call", 15_000, { "${words()} $steps" }) { named("Answer") != null }
+                        check("Sara Ahmad" in words()) { "The caller has no name: ${words()}" }
+                        picture("3-ringing")
+                        press("Answer")
+                        await("the call", 15_000, { "${board()} ${words()}" }) { board().front?.state == CarCall.State.ACTIVE }
+                        check(board().full) { "Android did not give NewEra the call itself: ${board()}" }
+                        check(!phone().isOpen) { "The page covered the map" }
+                        picture("4-strip")
+                        press("Call with Sara Ahmad")
+                        await("the page of the call", 8_000) { phone().isOpen && named("Keypad") != null }
+                        picture("5-call")
+                        press("Mute")
+                        await("silence", 8_000, { "${board().sound}" }) { board().sound?.muted == true }
+                        press("Muted")
+                        await("the microphone", 8_000, { "${board().sound}" }) { board().sound?.muted == false }
+                        press("Hold")
+                        await("the call on hold", 10_000, { "${board()}" }) { board().front?.state == CarCall.State.HELD }
+                        press("Resume")
+                        await("the call again", 10_000) { board().front?.state == CarCall.State.ACTIVE }
+                        press("Keypad"); press("5")
+                        picture("6-keys")
+                        press("End call")
+                        await("the end", 15_000, { "${board()}" }) { board().idle }
+                        await("the map again", 8_000) { !phone().isOpen }
+                        result.putString("incoming", "name, answer, mute, hold, keypad, end")
+
+                        // Nobody answers.
+                        modem("call:$STRANGER")
+                        await("the second call", 15_000, { words().toString() }) { named("Decline") != null }
+                        modem("cancel:$STRANGER")
+                        await("the end of ringing", 15_000, { words().toString() }) { named("Decline") == null }
+                        open()
+                        press("Recents")
+                        await("the calls", 15_000, { nodes().mapNotNull { it.contentDescription }.toString() }) {
+                            val rows = nodes().mapNotNull { it.contentDescription?.toString() }
+                            rows.any { it.startsWith("Sara Ahmad") } && rows.any { it.filter(Char::isDigit).startsWith(STRANGER) || it.filter(Char::isDigit).startsWith("966" + STRANGER.drop(1)) }
+                        }
+                        check(words().any { it == "Missed (1)" || it.matches(Regex("Missed \\([1-9]\\d*\\)")) }) { "No missed call: ${words()}" }
+                        picture("7-recents")
+                        result.putString("recents", "with names and the missed call")
+
+                        // Calling from the car.
+                        for (key in "0501234567") press(key.toString())
+                        press("Call")
+                        await("the call from the car", 20_000, { "${board()} ${words()} $steps" }) { board().front?.outgoing == true }
+                        await("its page", 8_000) { phone().isOpen && named("End call") != null }
+                        check("Sara Ahmad" in words()) { "Whom? ${words()}" }
+                        picture("8-calling")
+                        press("End call")
+                        await("the end of it", 15_000, { "${board()}" }) { board().idle }
+                        result.putString("outgoing", "called, shown, ended")
+                        SystemClock.sleep(2_500)
+                        onMain(test) { phone().close() }
+
+                        // Without the operation there is less to do, and a call can be taken all the same.
+                        automation.dropShellPermissionIdentity()
+                        shell(automation, "cmd appops set $name MANAGE_ONGOING_CALLS default")
+                        modem("call:$SARA")
+                        await("the call without the service", 20_000, { "${board()} ${words()}" }) { named("Answer") != null }
+                        result.putString("without the service", "${board().full} ${words()}")
+                        press("Answer")
+                        await("the call without the service to be taken", 15_000, { "${board()}" }) { board().front != null }
+                        press("End call")
+                        await("the end without the service", 15_000, { "${board()}" }) { board().idle }
+                        shell(automation, "cmd appops set $name MANAGE_ONGOING_CALLS allow")
+
+                        // Bluetooth is in sight, and one tap brings Android's own question.
+                        shell(automation, "cmd bluetooth_manager disable")
+                        open()
+                        await("the word about Bluetooth", 20_000, { "${HandsFree.status(context)} ${words()}" }) { named("Turn on") != null }
+                        picture("9-bluetooth")
+                        press("Turn on")
+                        var asked = ""
+                        await("the question about Bluetooth", 12_000, { shell(automation, "dumpsys activity activities").lines().filter { "topResumedActivity" in it || "ResumedActivity" in it }.joinToString() }) {
+                            asked = shell(automation, "dumpsys activity activities").lines().firstOrNull { "ResumedActivity" in it && "RequestPermission" in it }.orEmpty().trim()
+                            asked.isNotEmpty()
+                        }
+                        picture("10-question")
+                        result.putString("bluetooth question", asked)
+                        shell(automation, "input -d $parent keyevent KEYCODE_BACK")
+                        SystemClock.sleep(800)
+                        shell(automation, "cmd bluetooth_manager enable")
+                        await("Bluetooth", 20_000, { "${HandsFree.status(context)} ${words()}" }) { HandsFree.status(context).state != HandsFree.State.OFF && named("Turn on") == null }
+                        result.putString("bluetooth after", "${HandsFree.status(context).state} ${phone().isOpen}")
+                        onMain(test) { phone().close() }
+
+                        // The person wants the phone's own app instead.
+                        val own = PhoneChoice.ownPackage(context)
+                        DexPrefs(context).ownPhoneApp = true
+                        open()
+                        await("the phone's own app", 12_000, { "$own openKey=${field(page(), "openKey")}" }) { own != null && "${field(page(), "openKey")}".contains(own) }
+                        check(!phone().isOpen)
+                        picture("11-own-app")
+                        result.putString("own app", "$own (${PhoneChoice.ownApp(context)})")
+                    } finally {
+                        EmbeddedSessionRegistry.deactivate(owner)
+                        service.stop(); EmbeddedSessionRegistry.producerStopped(owner)
+                        pixels.setOnImageAvailableListener(null, null)
+                    }
+                }
+            } finally {
+                test.removeMonitor(monitor)
+                if (bound) context.unbindService(connection)
+                calls.shutdownNow(); gateway.deactivate(); DelegatedDesktopAccess.end(lease)
+                DexState.displayId = -1; DexState.running = false; CarLifeState.running = false
+                images.quitSafely(); images.join(2000)
+            }
+        } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
+        finally {
+            result.putString("steps", steps.toString())
+            DexPrefs(context).ownPhoneApp = ownBefore
+            ui?.let { runCatching { shell(it, "cmd bluetooth_manager enable"); shell(it, "settings put global newera_gsm cancel:$SARA") } }
+            runCatching { vdm?.close() }
+            ui?.dropShellPermissionIdentity()
+        }
+        test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun all(view: View): Sequence<View> = sequence {
+        yield(view)
+        if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(all(view.getChildAt(i)))
+    }
+    private fun field(owner: Any, name: String): Any? = AndroidDesktopActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(owner)
+    private fun shell(ui: UiAutomation, command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes().toString(Charsets.UTF_8) }
+    private fun onMain(test: Instrumentation, action: () -> Unit) {
+        var failure: Throwable? = null
+        test.runOnMainSync { failure = runCatching(action).exceptionOrNull() }
+        failure?.let { throw it }
+    }
+    private fun <T> read(test: Instrumentation, action: () -> T): T {
+        var value: Result<T>? = null
+        test.runOnMainSync { value = runCatching(action) }
+        return checkNotNull(value).getOrThrow()
+    }
+    private fun await(what: String, millis: Long = 12_000, state: () -> String = { "" }, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + millis
+        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for $what ${state()}" }; SystemClock.sleep(100) }
+    }
+}
