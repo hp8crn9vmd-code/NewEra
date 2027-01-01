@@ -634,7 +634,9 @@ internal class PhonePage(private val activity: Activity, private val look: Phone
             // Without a number there is nothing to open. The times of all rows still stand below each other.
             info.visibility = if (more != null) View.VISIBLE else if (at.isNotEmpty() && !bare) View.INVISIBLE else View.GONE
             if (more == null) info.setOnClickListener(null) else info.setOnClickListener { details(more) }
-            contentDescription = listOf(name, second, at).filter { it.isNotEmpty() }.joinToString(", ")
+            // The red of a missed call is not heard.
+            val missed = if (alarm && name != MISSED && second != MISSED) MISSED else ""
+            contentDescription = listOf(name, missed, second, at).filter { it.isNotEmpty() }.joinToString(", ")
         }
     }
 
@@ -691,7 +693,7 @@ internal class PhonePage(private val activity: Activity, private val look: Phone
         val kind = when (call.kind) {
             PastCall.Kind.INCOMING -> "Incoming"
             PastCall.Kind.OUTGOING -> if (call.seconds > 0) "Outgoing" else "No answer"
-            PastCall.Kind.MISSED -> "Missed"
+            PastCall.Kind.MISSED -> MISSED
             PastCall.Kind.DECLINED -> "Declined"
             PastCall.Kind.VOICEMAIL -> "Voicemail"
         }
@@ -707,6 +709,7 @@ internal class PhonePage(private val activity: Activity, private val look: Phone
     private companion object {
         /** The height of a line in the head of the page. */
         const val BAR = 56
+        const val MISSED = "Missed"
         const val MOST_WIDE = 1100
         const val MOST_DIGITS = 32
         const val MOST_FOUND = 40

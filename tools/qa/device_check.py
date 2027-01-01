@@ -454,8 +454,10 @@ def emulated_modem():
                 wish = shell("settings get global newera_gsm", check=False)
                 match = re.fullmatch(r"(call|cancel|accept):(\+?\d+)", wish)
                 if match:
+                    # A call that the emulator still holds cannot ring a second time.
+                    held = " ".join(adb("emu", "gsm", "list", check=False).split()).removesuffix("OK").strip()
                     said = adb("emu", "gsm", *match.groups(), check=False)
-                    print(f"    modem: {match.group(1)} {said}")
+                    print(f"    modem: {match.group(1)} {said}" + (f", it held: {held}" if held else ""))
                     shell("settings delete global newera_gsm", check=False)
             except subprocess.TimeoutExpired:
                 pass

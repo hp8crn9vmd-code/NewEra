@@ -25,6 +25,7 @@ import android.widget.TextView
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.desktop.AndroidDesktopActivity
+import com.headswap.desk.desktop.DesktopAppCatalog
 import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.phone.*
@@ -178,6 +179,8 @@ internal object CarPhoneProbe {
                         result.putString("found", "by keys and by voice")
                         onMain(test) { phone().close() }
 
+                        /** What was shown for a call is gone with it. */
+                        fun mapAgain(what: String) = await(what, 8_000, { "${words()} ${board()}" }) { !phone().isOpen && words().isEmpty() }
                         /** What Android asked the modem for since the last look away, and whether a call is left. */
                         fun radio() = shell(automation, "logcat -d -b radio -v brief -t 3000")
                         val telecom = context.getSystemService(android.telecom.TelecomManager::class.java)
@@ -191,7 +194,9 @@ internal object CarPhoneProbe {
                         fun afterLoss() {
                             step("the modem lost the call")
                             check(++lost < 6) { "The modem of the emulator lost $lost calls" }
-                            await("the map after the lost call", 8_000) { !phone().isOpen && named("Answer") == null }
+                            // The emulator itself still holds the call, and the same number cannot ring again before it is gone.
+                            modem("cancel:$SARA")
+                            mapAgain("the map after the lost call")
                             SystemClock.sleep(2_500)
                         }
                         fun pressAndListen(label: String) { shell(automation, "logcat -b radio -c"); press(label) }
@@ -232,7 +237,7 @@ internal object CarPhoneProbe {
                         picture("6-keys")
                         press("End call")
                         await("the end", 15_000, { "${board()}" }) { board().idle }
-                        await("the map again", 8_000) { !phone().isOpen }
+                        mapAgain("the map again")
                         // An end that Android asks for is seen in the log of the radio. Without that lostByModem would prove nothing.
                         check("HANGUP" in radio()) { "The log of the radio does not show the end of a call" }
                         result.putString("incoming", "name, answer, mute, hold, keypad, end")
@@ -251,16 +256,18 @@ internal object CarPhoneProbe {
                         fun rows() = nodes().mapNotNull { it.contentDescription?.toString() }.filter { it.any(Char::isDigit) || "Sara" in it }
                         picture("7-recents")
                         press("Missed")
-                        await("the missed call alone", 8_000, { rows().toString() }) { rows().let { all -> all.any { STRANGER.drop(1) in it.filter(Char::isDigit) } && all.none { "Sara" in it } } }
+                        // Sara was answered just now. She may be here with calls that the emulator lost earlier, and then as missed ones.
+                        fun stranger(row: String) = STRANGER.drop(1) in row.filter(Char::isDigit)
+                        await("the missed calls alone", 8_000, { rows().toString() }) { rows().let { all -> all.any(::stranger) && all.all { "Missed" in it } } }
                         result.putString("recents", "with names, and the missed call alone")
                         // Edit takes it out of the list of the phone, after a question.
                         press("Edit")
                         await("the sign beside the call", 8_000, { "${rows()} ${context.checkSelfPermission("android.permission.WRITE_CALL_LOG")}" }) { rows().any { it.startsWith("Delete ") } }
-                        press(rows().first { it.startsWith("Delete ") })
+                        press(rows().first { it.startsWith("Delete ") && stranger(it) })
                         await("the question before deleting", 8_000) { phone().dialog?.isShowing == true }
                         check(calls(context, STRANGER) == 1) { "Deleted without an answer" }
                         onMain(test) { checkNotNull(phone().dialog).getButton(-1).performClick() }
-                        await("the call to be gone", 10_000, { "${calls(context, STRANGER)} ${rows()}" }) { calls(context, STRANGER) == 0 && rows().isEmpty() }
+                        await("the call to be gone", 10_000, { "${calls(context, STRANGER)} ${rows()}" }) { calls(context, STRANGER) == 0 && rows().none(::stranger) }
                         check(calls(context, "") > 0) { "The other calls are gone too" }
                         result.putString("edit", "deletes one call after a question")
                         press("Voicemail")
@@ -280,6 +287,7 @@ internal object CarPhoneProbe {
                         result.putString("outgoing", "called, shown, ended")
                         SystemClock.sleep(2_500)
                         onMain(test) { phone().close() }
+                        mapAgain("the map after a call from the car")
 
                         // Without the operation there is less to do, and a call can be taken all the same.
                         automation.dropShellPermissionIdentity()
@@ -295,6 +303,7 @@ internal object CarPhoneProbe {
                         }
                         press("End call")
                         await("the end without the service", 15_000, { "${board()}" }) { board().idle }
+                        mapAgain("the map after a call without the service")
                         shell(automation, "cmd appops set $name MANAGE_ONGOING_CALLS allow")
 
                         // Bluetooth is in sight, and one tap brings Android's own question.
@@ -322,7 +331,13 @@ internal object CarPhoneProbe {
                         val own = PhoneChoice.ownPackage(context)
                         DexPrefs(context).ownPhoneApp = true
                         open()
-                        await("the phone's own app", 12_000, { "$own openKey=${field(page(), "openKey")} car=$parent ${scene()}" }) { own != null && "${field(page(), "openKey")}".contains(own) }
+                        await("the phone's own app", 12_000, {
+                            val listed = (field(page(), "entries") as List<*>).let { all -> "${all.size}/${all.count { (it as DesktopAppCatalog.Entry).packageName == own }}" }
+                            val pane = checkNotNull(field(page(), "pane"))
+                            fun inside(name: String) = pane.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(pane)
+                            "$own openKey=${field(page(), "openKey")} launching=${field(page(), "launching")} listed=$listed newera=${phone().isOpen} " +
+                                "window=${inside("current") != null} wanted=${inside("wanted")} view=${inside("view")} car=$parent ${scene()}"
+                        }) { own != null && "${field(page(), "openKey")}".contains(own) }
                         check(!phone().isOpen)
                         picture("11-own-app")
                         result.putString("own app", "$own (${PhoneChoice.ownApp(context)})")

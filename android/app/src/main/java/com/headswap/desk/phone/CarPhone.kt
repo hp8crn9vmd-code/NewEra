@@ -55,9 +55,14 @@ internal class CarPhone(
     /** What belongs to a call. Made when the first one comes. */
     private inner class Parts {
         private val mine = look
-        val callPage by lazy { CallPage(activity, mine, data, this@CarPhone, arabic()).also { it.shown(false); view.addView(it, 0, fill()) } }
+        private val lazyPage = lazy { CallPage(activity, mine, data, this@CarPhone, arabic()).also { it.shown(false); view.addView(it, 0, fill()) } }
+        val callPage by lazyPage
         val card by lazy { IncomingCard(activity, mine, data, this@CarPhone).also { it.shown(false); view.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) } }
-        val strip by lazy { CallStrip(activity, mine, this@CarPhone).also { it.shown(false); view.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT)) } }
+        private val lazyStrip = lazy { CallStrip(activity, mine, this@CarPhone).also { it.shown(false); view.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT)) } }
+        val strip by lazyStrip
+        /** What was made for a call has to go again after it. */
+        val hasPage get() = lazyPage.isInitialized()
+        val hasStrip get() = lazyStrip.isInitialized()
         /** Somebody calls while a list is open: the list steps back, and the card alone is read. */
         val shade by lazy { View(activity).apply { setBackgroundColor(0x8c000000.toInt()); shown(false) }.also { view.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
     }
@@ -259,7 +264,7 @@ internal class CarPhone(
         val edge = look.dp(12)
         val stripShown = front != null && !callOpen
         if (stripShown) strip.show(board)
-        if (stripShown || page != null) strip.apply {
+        if (stripShown || page != null || parts.hasStrip) strip.apply {
             shown(stripShown)
             (layoutParams as FrameLayout.LayoutParams).let { if (it.topMargin != edge || it.rightMargin != edge) { it.topMargin = edge; it.rightMargin = edge; layoutParams = it } }
         }
@@ -268,7 +273,7 @@ internal class CarPhone(
             inset(it, top = if (stripShown) look.dp(68) + edge else 0)
         }
         if (callOpen) { if (front != null) callPage.show(board, HandsFree.status(activity)); inset(callPage, 0) }
-        if (callOpen || front != null) callPage.shown(callOpen)
+        if (callOpen || front != null || parts.hasPage) callPage.shown(callOpen)
         if (ringing != null) {
             val over = pageOpen && !callOpen
             if (over || shade.visibility == View.VISIBLE) { inset(shade, 0); if (over && shade.visibility != View.VISIBLE) { shade.shown(true); shade.bringToFront(); card.bringToFront() } else shade.shown(over) }
