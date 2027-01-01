@@ -55,6 +55,8 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             finally { now.automation.adoptShellPermissionIdentity(*now.always.toTypedArray()) }
         }
         @Synchronized internal fun grants(now: Grants?) { grants = now }
+        /** Whether [lending] gives more than the process has. */
+        internal val lends: Boolean @Synchronized get() = grants != null
     }
     internal class Grants(val automation: UiAutomation, val always: List<String>)
 

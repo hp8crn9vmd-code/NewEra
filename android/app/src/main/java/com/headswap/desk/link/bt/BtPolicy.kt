@@ -16,10 +16,13 @@ object BtKind {
     private const val HANDS_FREE = 0x0408
     private const val CAR_AUDIO = 0x0420
     private val PERSONAL = setOf(0x0404, 0x0410, 0x0414, 0x0418, 0x041c, 0x0428)
+    private val WORN = setOf(0x0404, 0x0418)
 
     fun isCar(deviceClass: Int) = deviceClass == CAR_AUDIO || deviceClass == HANDS_FREE
     /** Headphones, a speaker, a watch, a hearing aid. */
     fun isPersonal(deviceClass: Int) = deviceClass in PERSONAL || (deviceClass and MAJOR) in setOf(WEARABLE, TOY, HEALTH, PERIPHERAL)
+    /** Headphones or a headset: somebody wears them and hears through them. */
+    fun isWorn(deviceClass: Int) = deviceClass in WORN
 }
 
 /** Pure logic of the `carlife` listeners, without android.*: checked by JVM tests. */

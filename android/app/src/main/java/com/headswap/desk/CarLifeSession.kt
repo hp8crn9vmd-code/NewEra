@@ -55,6 +55,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import com.headswap.desk.link.CarTransport
 import com.headswap.desk.link.DataPacket
 import com.headswap.desk.link.TransportCaps
+import com.headswap.desk.link.bt.CarReachState
 import com.headswap.desk.link.diag.WLog
 
 /** Session settings captured at start. */
@@ -619,8 +620,9 @@ class CarLifeSession(
                 // Baidu BtDeviceManager :436-457: without HFP with the HU and BLUETOOTH_AUTO_CONNECT - status=0 with
                 // the HU address. Other HUs get no reply, as before (they work without one)
                 val addr = PbReader.parse(m.body)?.let { PbReader.str(it, 1) }
+                CarReachState.told(addr)
                 if (bridge.huMobisNx4c && !addr.isNullOrEmpty()) {
-                    AppLog.i("== BT_START_IDENTIFY_REQ $addr: Mobis CCNC, answering BT_IDENTIFY_RESULT_IND status=0")
+                    AppLog.i("== BT_START_IDENTIFY_REQ ${WLog.maskMac(addr)}: Mobis CCNC, answering BT_IDENTIFY_RESULT_IND status=0")
                     sendCmd(Msg.BT_IDENTIFY_RESULT_IND, Msgs.btIdentifyResult(0, addr))
                 }
             }
@@ -725,6 +727,8 @@ class CarLifeSession(
                     }
                 }
             }
+            // The head unit says under which address its Bluetooth is found. It gets no answer, as before.
+            Msg.HU_BT_PAIR_INFO -> CarReachState.told(PbReader.parse(m.body)?.let { PbReader.str(it, 1) })
             Msg.BT_HFP_CONNECTION -> {
                 // field 1: 2 = phone connected to the HU over BT, 0 = disconnected; after connecting AA starts autoplay
                 // itself
