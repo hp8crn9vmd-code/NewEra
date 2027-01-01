@@ -610,6 +610,10 @@ def probes(args, out):
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|Keyguard\w*|SystemUI\w*|MediaRouter\w*|WindowManager) *:", line)][-40:]
             print("\n".join("    " + line[:230] for line in crash + told))
+        if not passed and name == "vdm-ime":
+            # Who asked for the keyboard, who refused it, and where the touch went.
+            heard = re.compile(r" (ImeTracker|InputMethod\w*|IMMS\w*|InputDispatcher|InputManager\w*|InsetsController|PowerManagerService|NewEra|LatinIME\w*|GoogleInputMethod\w*) *:")
+            print("\n".join("    " + line[:300] for line in [line for line in log.splitlines() if heard.search(line)][-140:]))
         if not passed and name == "phone-app":
             # Only Android's own words say whether the call rang, was answered or had ended. The number is made up.
             heard = re.compile(r"(?i) (Telecom\w*|AS\.\w+|MediaFocusControl|TelephonyConnection\w*|GsmCdma\w+|InCallController|PhoneWindowManager) *:")

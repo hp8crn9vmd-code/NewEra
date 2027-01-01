@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -17,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 public final class VdmImeFixture extends Activity {
     private EditText field;
     private boolean ime;
+    private int touches;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setTitle("HeadSwap QA IME");
@@ -42,12 +44,18 @@ public final class VdmImeFixture extends Activity {
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus); if (field != null) record();
     }
+    /** Whether a touch came here at all tells a lost touch from a keyboard that stayed away. */
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) { touches++; record(); }
+        return super.dispatchTouchEvent(event);
+    }
     private void record() {
         if (field == null || getDisplay() == null) return;
         int[] point = new int[2]; field.getLocationOnScreen(point);
         String value = "display=" + getDisplay().getDisplayId() + " ime=" + ime +
             " text=" + field.getText() + " x=" + (point[0]+Math.max(1,field.getWidth()/2)) +
-            " y=" + (point[1]+Math.max(1,field.getHeight()/2)) + " width=" + field.getWidth();
+            " y=" + (point[1]+Math.max(1,field.getHeight()/2)) + " width=" + field.getWidth() +
+            " touches=" + touches + " focus=" + hasWindowFocus() + "/" + field.hasFocus();
         try (FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "vdm-ime.txt"))) {
             out.write(value.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) { throw new RuntimeException(e); }
