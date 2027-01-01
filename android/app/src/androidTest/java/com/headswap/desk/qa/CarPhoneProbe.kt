@@ -42,6 +42,7 @@ internal object CarPhoneProbe {
     private const val STRANGER = "0112223344"
     private const val WIDTH = 1280
     private const val HEIGHT = 720
+    private val WORTH = Regex("SWITCH_WAITING|HANGUP|LAST_CALL_FAIL|DISCONNECTED|ON_HOLD|onHold|holdCall|unholdCall|CarCall|PHONE call|AndroidRuntime", RegexOption.IGNORE_CASE)
 
     @JvmStatic fun run(test: Instrumentation) {
         val result = Bundle()
@@ -191,7 +192,7 @@ internal object CarPhoneProbe {
                         press("Hold")
                         await("the call on hold", 10_000, { "${board()}" }) { board().front?.state == CarCall.State.HELD }
                         press("Resume")
-                        await("the call again", 10_000) { board().front?.state == CarCall.State.ACTIVE }
+                        await("the call again", 10_000, { "${board()}" }) { board().front?.state == CarCall.State.ACTIVE }
                         press("Keypad"); press("5")
                         picture("6-keys")
                         press("End call")
@@ -217,6 +218,7 @@ internal object CarPhoneProbe {
                         result.putString("recents", "with names, and the missed call alone")
                         // Edit takes it out of the list of the phone, after a question.
                         press("Edit")
+                        await("the sign beside the call", 8_000, { "${rows()} ${context.checkSelfPermission("android.permission.WRITE_CALL_LOG")}" }) { rows().any { it.startsWith("Delete ") } }
                         press(rows().first { it.startsWith("Delete ") })
                         await("the question before deleting", 8_000) { phone().dialog?.isShowing == true }
                         check(calls(context, STRANGER) == 1) { "Deleted without an answer" }
@@ -298,6 +300,11 @@ internal object CarPhoneProbe {
         } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
         finally {
             result.putString("steps", steps.toString())
+            // Who ended or refused something: the modem of the emulator, Android or NewEra. The numbers here belong to nobody.
+            if (result.containsKey("error")) ui?.let { runCatching {
+                result.putString("phone log", (shell(it, "logcat -d -b radio,main,system -v time -t 6000").lines()
+                    .filter { line -> WORTH.containsMatchIn(line) }.map { line -> line.take(190) }.takeLast(34)).joinToString(" | "))
+            } }
             DexPrefs(context).ownPhoneApp = ownBefore
             ui?.let { runCatching { shell(it, "cmd bluetooth_manager enable"); shell(it, "settings put global newera_gsm cancel:$SARA") } }
             runCatching { vdm?.close() }

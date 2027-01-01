@@ -27,6 +27,8 @@ internal class CallDesk(context: Context, private val changed: (CallBoard) -> Un
     private var state = CallStateSource.IDLE
     private var stateAt = 0L
     private var number = ""
+    /** The caller of the running call, as Android's broadcast names them. It can come before the state changes, or after it. */
+    private var heard = ""
     private var outgoing = false
     var board = CallBoard.EMPTY
         private set
@@ -36,8 +38,12 @@ internal class CallDesk(context: Context, private val changed: (CallBoard) -> Un
     private val numbers = object : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         override fun onReceive(context: Context, intent: Intent) {
-            val heard = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER) ?: return
-            if (heard.isNotEmpty() && heard != number) { number = heard; refresh() }
+            // The end of a call is told with its number too. The next caller must not get it.
+            if (intent.getStringExtra(TelephonyManager.EXTRA_STATE) == TelephonyManager.EXTRA_STATE_IDLE) { heard = ""; return }
+            val told = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).orEmpty()
+            if (told.isEmpty() || told == heard) return
+            heard = told
+            if (state != CallStateSource.IDLE && told != number) { number = told; refresh() }
         }
     }
 
@@ -46,9 +52,12 @@ internal class CallDesk(context: Context, private val changed: (CallBoard) -> Un
         if (!observing) {
             observing = simple.start { next ->
                 if (state != next) {
-                    if (state == CallStateSource.IDLE) { stateAt = SystemClock.elapsedRealtime(); if (next == CallStateSource.RINGING) { outgoing = false; number = "" } }
+                    if (state == CallStateSource.IDLE) {
+                        stateAt = SystemClock.elapsedRealtime()
+                        if (next == CallStateSource.RINGING) { outgoing = false; number = heard } else if (number.isEmpty()) number = heard
+                    }
                     state = next
-                    if (next == CallStateSource.IDLE) { number = ""; outgoing = false }
+                    if (next == CallStateSource.IDLE) { number = ""; heard = ""; outgoing = false }
                     refresh()
                 }
             }
@@ -64,6 +73,7 @@ internal class CallDesk(context: Context, private val changed: (CallBoard) -> Un
         observing = false
         state = CallStateSource.IDLE
         number = ""
+        heard = ""
         board = CallBoard.EMPTY
     }
 
@@ -73,11 +83,12 @@ internal class CallDesk(context: Context, private val changed: (CallBoard) -> Un
     private fun refresh() {
         main.removeCallbacks(refresh)
         val known = CarCallService.board()
+        val wait = patience(CarCallService.allowed(app), app.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED,
+            number.isNotEmpty(), SystemClock.elapsedRealtime() - stateAt)
         val next = when {
             known != null && !known.idle -> known
             state == CallStateSource.IDLE -> CallBoard.EMPTY
-            // The better source needs a moment. Without this wait a call would show without its name first.
-            CarCallService.allowed(app) && SystemClock.elapsedRealtime() - stateAt < WAIT_MS -> { main.postDelayed(refresh, WAIT_MS); CallBoard.EMPTY }
+            wait > 0 -> { main.postDelayed(refresh, wait); CallBoard.EMPTY }
             else -> CallBoard(listOf(CarCall(SIMPLE, if (state == CallStateSource.RINGING) CarCall.State.RINGING else CarCall.State.ACTIVE, number, outgoing = outgoing)))
         }
         if (next == board) return
@@ -98,9 +109,18 @@ internal class CallDesk(context: Context, private val changed: (CallBoard) -> Un
         @Suppress("DEPRECATION") simple(telecom)
     }.getOrDefault(false)
 
-    private companion object {
+    internal companion object {
         /** The one call of the simple source. */
-        const val SIMPLE = 0
-        const val WAIT_MS = 1_200L
+        private const val SIMPLE = 0
+
+        /**
+         * How long a call that has just begun may still wait for more than "Phone call". The service needs a moment, on a busy
+         * phone a long one, and without it the number comes on its own. A caller without a name is worth more patience than one
+         * who could be shown already; after that the call is shown with what is known.
+         */
+        fun patience(service: Boolean, log: Boolean, named: Boolean, since: Long): Long {
+            val most = when { service -> if (named) 1_200L else 2_500L; log && !named -> 500L; else -> 0L }
+            return (most - since).coerceAtLeast(0)
+        }
     }
 }
