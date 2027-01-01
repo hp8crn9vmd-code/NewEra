@@ -170,6 +170,13 @@ class DesktopVideoSelection(val resolution: DesktopResolution, val densityOverri
         selected = next
         return next
     }
+    /** Only text and buttons get another size: the picture stays where the [last] choice has led it. false: another picture. */
+    @Synchronized fun continues(last: DesktopVideoSelection): Boolean {
+        if (resolution != last.resolution || resolution == DesktopResolution.CUSTOM && (customWidth != last.customWidth || customHeight != last.customHeight)) return false
+        selected = last.selected
+        asked = last.asked
+        return true
+    }
     // The legacy ADB path uses the AA R720 geometry, whose AA preset density is not our desktop AUTO scale.
     fun densityFor(mode: VideoGeometry): Int = if (densityOverride != 0) densityOverride
         else (DesktopGeometryPolicy.density(mode.outW, mode.outH) * size.percent / 100.0).roundToInt()

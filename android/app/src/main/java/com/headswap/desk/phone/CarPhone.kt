@@ -92,6 +92,8 @@ internal class CarPhone(
         private set
 
     val isOpen get() = pageOpen || callOpen
+    /** The person has opened it and not closed it since. The bar keeps it until then, as it keeps every open app. */
+    var stays = false
     val editing get() = pageOpen && !callOpen && page?.editing == true
     /** The knob and the keys of the car belong to the phone. */
     val takesHardware get() = running && (isOpen || board.ringing != null) && !editing
@@ -186,13 +188,21 @@ internal class CarPhone(
         if (!pageOpen) shown.reset()
         callOpen = false
         pageOpen = true
+        stays = true
         shown.refreshHandsFree()
         render()
         changed()
         return shown
     }
 
+    /** Off the screen and off the bar. */
     fun close() {
+        stays = false
+        if (isOpen) leave() else changed()
+    }
+
+    /** Something else takes the screen. */
+    fun leave() {
         if (!isOpen) return
         page?.dismissInput()
         pageOpen = false
@@ -207,7 +217,7 @@ internal class CarPhone(
         when {
             dialog?.isShowing == true -> dialog?.onBackPressed()
             callOpen -> if (!callPage.back()) { callOpen = false; ending = false; render(); changed() }
-            pageOpen -> if (page?.back() != true) close()
+            pageOpen -> if (page?.back() != true) leave()
         }
     }
 

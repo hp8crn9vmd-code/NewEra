@@ -18,13 +18,22 @@ class DesktopPinsTest {
         val pins = open()
         assertEquals(emptyList<DesktopAppCatalog.Entry>(), pins.entries(emptyList()))
         assertNull(saved)
-        assertEquals(listOf(maps, music, phone, dialer), pins.entries(catalog))
+        assertEquals(listOf(maps, music), pins.entries(catalog))
         for (entry in pins.entries(catalog)) assertTrue(pins.remove(catalog, entry.key))
 
         val reopened = open()
         assertEquals(emptyList<DesktopAppCatalog.Entry>(), reopened.entries(catalog + app("example.new")))
         assertTrue(reopened.pin(catalog, extra.key))
         assertEquals(listOf(extra), open().entries(catalog))
+    }
+
+    @Test fun thePlaceThatNewEraGaveThePhoneIsFreeAgainButOthersStay() {
+        val before = listOf(maps, phone, extra, dialer).joinToString("\n") { it.key }
+        assertEquals(listOf(maps, extra).joinToString("\n") { it.key }, DesktopPins.withoutSeededPhone(before))
+        assertEquals("An empty dock stays empty", "", DesktopPins.withoutSeededPhone(phone.key))
+        saved = DesktopPins.withoutSeededPhone(before)
+        assertTrue("The person can put it there", open().pin(catalog, phone.key))
+        assertEquals(listOf(maps, extra, phone), open().entries(catalog))
     }
 
     @Test fun unfamiliarAppsAreNeverAutomaticallyPinned() {
@@ -42,21 +51,21 @@ class DesktopPinsTest {
         assertFalse(pins.pin(all, extra.key))
         assertTrue(pins.pin(all, second.key, 0))
         assertTrue(pins.pin(all, second.key, 3))
-        assertEquals(listOf(maps, extra, music, second, phone, dialer), open().entries(all))
+        assertEquals(listOf(maps, extra, music, second), open().entries(all))
         assertFalse(pins.pin(all, second.key, 3))
         assertFalse(pins.pin(all, "not.installed/not.installed.Main", 0))
         assertTrue(pins.remove(all, extra.key))
-        assertEquals(listOf(maps, music, second, phone, dialer), open().entries(all))
+        assertEquals(listOf(maps, music, second), open().entries(all))
     }
 
     @Test fun unavailableActivityNeverAppearsAsALaunchTargetAndUsesNoVisibleDropSlot() {
         val pins = open()
-        assertEquals(listOf(maps, music, phone, dialer), pins.entries(catalog))
+        assertEquals(listOf(maps, music), pins.entries(catalog))
         val available = catalog - music
-        assertEquals(listOf(maps, phone, dialer), pins.entries(available))
+        assertEquals(listOf(maps), pins.entries(available))
         assertTrue(pins.pin(available, extra.key, 1))
-        assertEquals(listOf(maps, extra, phone, dialer), pins.entries(available))
+        assertEquals(listOf(maps, extra), pins.entries(available))
         // A temporary package update does not erase its pin or create another one.
-        assertEquals(listOf(maps, music, extra, phone, dialer), open().entries(catalog))
+        assertEquals(listOf(maps, music, extra), open().entries(catalog))
     }
 }

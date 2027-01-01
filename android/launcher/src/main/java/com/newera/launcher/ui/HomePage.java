@@ -65,8 +65,8 @@ public final class HomePage extends ViewGroup {
     }
 
     /** Marks the cards of the apps that run in the car. */
-    public void showOpen(Predicate<ComponentName> open) {
-        for (AppCard card : cards) card.setOpen(card.app() != null && open.test(card.app().component));
+    public void showOpen(Predicate<ComponentName> open, boolean projectedPhone) {
+        for (AppCard card : cards) card.setOpen(card.isPhone() ? projectedPhone : card.app() != null && open.test(card.app().component));
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

@@ -584,8 +584,77 @@ public class LauncherTapTest {
         assertFalse(cross().isEnabled());
     }
 
-    @Test public void homeOffersTheAppsAndThePhone() {
-        assertEquals("Behind More are the sizes, on every host", List.of("Apps", "Phone", "More"), buttonsOfTheBar());
+    @Test public void homeOffersTheAppsAndMore() {
+        assertEquals("Behind More are the sizes, on every host", List.of("Apps", "More"), buttonsOfTheBar());
+    }
+
+    /** The phone is in the bar like every other app: while it is open, in the order of opening, marked when it is in front. */
+    @Test public void thePhoneIsInTheBarOnlyWhileItIsOpen() {
+        assertOpens("Chrome", tile("Chrome"));
+        launcher.home();
+        phoneSays(true, true);
+        assertEquals(List.of("Chrome", "Phone"), bar());
+        assertTrue(inBar("Phone").isSelected());
+        assertTrue("It can be closed like an app", cross().isEnabled());
+        assertOpens("Radio", tile("Radio"));
+        assertEquals("Another app covers it: it is left, not closed", "leave", lastPhoneStep());
+        phoneSays(false, true);
+        assertEquals(List.of("Chrome", "Phone", "Radio"), bar());
+        assertFalse(inBar("Phone").isSelected());
+        touch(inBar("Phone"), 80, 0);
+        assertTrue(broadcasts(LauncherActivity.ACTION_OPEN_PHONE).size() == 1);
+        phoneSays(true, true);
+        touch(cross(), 80, 0);
+        assertEquals("close", lastPhoneStep());
+        assertEquals(List.of("Chrome", "Radio"), bar());
+        phoneSays(false, false);
+        assertEquals(List.of("Chrome", "Radio"), bar());
+    }
+
+    /** The page of a call that came by itself goes with the call. */
+    @Test public void aCallLeavesNothingInTheBar() {
+        phoneSays(true, false);
+        assertEquals(List.of("Phone"), bar());
+        phoneSays(false, false);
+        assertEquals(List.of(), bar());
+    }
+
+    @Test public void holdingTakesThePhoneOffTheBar() {
+        phoneSays(false, true);
+        touch(inBar("Phone"), 900, 0);
+        assertEquals("close", lastPhoneStep());
+        assertEquals(List.of(), bar());
+    }
+
+    /** Nobody may be without a way to the phone: its card is taken and no phone app stands in the list. */
+    @Test public void withoutACardAndAnAppThePhoneStaysInTheBar() {
+        org.robolectric.Shadows.shadowOf(launcher.getSystemService(android.telecom.TelecomManager.class)).setDefaultDialerPackage("phone.without.an.icon");
+        controller.pause().stop().destroy();
+        show(controller(), null);
+        assertEquals("The card leads to it", List.of(), bar());
+        prefs.setCard(HomePage.PHONE, key("Chrome"));
+        settle();
+        assertEquals(List.of("Phone"), bar());
+        phoneSays(true, true);
+        touch(cross(), 80, 0);
+        assertEquals(List.of("Phone"), bar());
+    }
+
+    private void phoneSays(boolean open, boolean stays) {
+        RuntimeEnvironment.getApplication().sendBroadcast(new Intent(LauncherActivity.ACTION_PHONE).putExtra(LauncherActivity.EXTRA_OPEN, open)
+                .putExtra(LauncherActivity.EXTRA_STAYS, stays).setPackage(launcher.getPackageName()));
+        settle();
+    }
+
+    private static List<Intent> broadcasts(String action) {
+        return org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).getBroadcastIntents().stream().filter(intent -> action.equals(intent.getAction())).toList();
+    }
+
+    /** Asking for the state moves nothing. */
+    private static String lastPhoneStep() {
+        List<String> steps = broadcasts(LauncherActivity.ACTION_PHONE_STEP).stream().map(intent -> intent.getStringExtra(LauncherActivity.EXTRA_STEP))
+                .filter(step -> !LauncherActivity.PHONE_STATE.equals(step)).toList();
+        return steps.isEmpty() ? null : steps.get(steps.size() - 1);
     }
 
     private List<String> buttonsOfTheBar() {

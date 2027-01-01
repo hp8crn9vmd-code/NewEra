@@ -765,6 +765,7 @@ class CarLifeSession(
 
     /** The person's choice of a size. They can change it during the connection. */
     private var picture = cfg.desktopVideo
+    /** What the head unit asked for when the present size was chosen. A question that changed nothing is not in it. */
     private var askedWidth = 0
     private var askedHeight = 0
 
@@ -785,8 +786,6 @@ class CarLifeSession(
         val rh = f?.let { PbReader.int(it, 2) } ?: 0
         val rf = f?.let { PbReader.int(it, 3) } ?: 0
         requested = "${rw}x$rh fps=$rf"
-        askedWidth = rw
-        askedHeight = rh
         AppLog.i("== HU REQUESTS RESOLUTION: ${rw}x$rh fps=$rf")
         reportHeadUnit(null)
         com.headswap.desk.aa.HeadUnitScreen.of(rw, rh, rf)?.let { onScreen(headUnitChannel, it) }
@@ -798,6 +797,8 @@ class CarLifeSession(
             sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(pendingW, pendingH, pendingFps))
             return
         }
+        askedWidth = rw
+        askedHeight = rh
         resolveDesktopGeometry(rw, rh)
         // the size is set by the video mode (default 1280x720 fps 30: the Honda HU accepts and shows it whole, verified
         // in the car)
@@ -843,6 +844,8 @@ class CarLifeSession(
         if (followed >= MAX_FOLLOWED) return false
         val next = selection.follow(width, height, encodes) ?: return false
         followed++
+        askedWidth = width
+        askedHeight = height
         changeSize(selection, next, "the HU asked for another shape than ${pendingW}x$pendingH")
         return true
     }
@@ -852,7 +855,9 @@ class CarLifeSession(
     /** Another size from the settings on the phone, during the connection. */
     override fun takeSize(selection: DesktopVideoSelection) = later {
         synchronized(this) {
-            if (!takesSize) return@synchronized
+            val last = picture
+            if (!takesSize || last == null) return@synchronized
+            if (selection.continues(last)) { picture = selection; return@synchronized }
             val next = selection.resolve(askedWidth, askedHeight, bridge.car?.settings?.picture, cfg.screens.of(headUnitChannel), encodes)
             picture = selection
             if (next.outW != pendingW || next.outH != pendingH) changeSize(selection, next, "chosen by the person instead of ${pendingW}x$pendingH")

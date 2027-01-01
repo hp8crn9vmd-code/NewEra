@@ -5,11 +5,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class PictureTrialTest {
+class SizeTrialTest {
     private var now = 1_000L
     private val waiting = ArrayList<Pair<Long, Runnable>>()
     private val back = ArrayList<String>()
-    private val trial = PictureTrial({ now }, { after, work -> waiting += now + after to work }, { work -> waiting.removeAll { it.second === work } })
+    private val trial = SizeTrial({ now }, { after, work -> waiting += now + after to work }, { work -> waiting.removeAll { it.second === work } })
     private fun pass(ms: Long) {
         now += ms
         waiting.filter { it.first <= now }.also(waiting::removeAll).forEach { it.second.run() }

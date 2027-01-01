@@ -20,7 +20,7 @@ object LivePicture {
 
     @Volatile private var target: Target? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
-    private val trial by lazy { PictureTrial(SystemClock::elapsedRealtime, { after, work -> main.postDelayed(work, after) }, main::removeCallbacks) }
+    private val trial by lazy { SizeTrial(SystemClock::elapsedRealtime, { after, work -> main.postDelayed(work, after) }, main::removeCallbacks) }
 
     fun attach(next: Target) { target = next }
     /** A connection that broke during the trial may have broken on the new size. The next one begins with the last. */
@@ -44,7 +44,7 @@ object LivePicture {
 }
 
 /** One new size of the picture until the person has seen it. */
-internal class PictureTrial(private val now: () -> Long, private val later: (Long, Runnable) -> Unit, private val cancel: (Runnable) -> Unit) {
+internal class SizeTrial(private val now: () -> Long, private val later: (Long, Runnable) -> Unit, private val cancel: (Runnable) -> Unit) {
     private var undo: (() -> Unit)? = null
     private var endsAt = 0L
     private val end = Runnable { revert() }

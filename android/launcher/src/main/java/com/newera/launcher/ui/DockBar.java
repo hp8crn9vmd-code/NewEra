@@ -34,7 +34,7 @@ import java.util.List;
  * to all apps, and from everywhere else to Home; its picture is the place it leads to. Back goes one step back. The
  * cross on its red plate closes the app in front. Where Back or the cross have nothing to do, they are dimmed.
  * <li>What to say: the microphone.
- * <li>Apps: the phone, then every open app, on every page, until it is closed.
+ * <li>Apps: every open one, the phone among them, on every page, until it is closed.
  * </ol>
  * The only clock of the launcher is the last.
  */
@@ -55,7 +55,6 @@ public final class DockBar extends LinearLayout {
         void voice();
         /** The microphone is held: the keyboard instead of the voice, for the search among the apps. */
         void typeSearch();
-        void phone();
         void open(AppEntry app);
         void holdOpenApp(AppEntry app);
         /** The whole screen for the app in front, and the sizes. */
@@ -71,7 +70,7 @@ public final class DockBar extends LinearLayout {
     private static final int IDLE_ALPHA = 76;
 
     public final ImageButton start, back, voice, close;
-    private final ImageButton search, split, more, phone;
+    private final ImageButton search, split, more;
     /** Before the microphone and before the apps. */
     private View[] lines = {};
     private final LinearLayout openApps, clock;
@@ -115,7 +114,6 @@ public final class DockBar extends LinearLayout {
         verticalScroll.setVerticalFadingEdgeEnabled(true);
         verticalScroll.setFadingEdgeLength(dp(28));
 
-        phone = control(R.drawable.nl_phone, R.string.nl_phone, v -> actions.phone());
         search = control(R.drawable.nl_search, R.string.nl_apps_search, v -> actions.searchApps());
         back = control(R.drawable.nl_back, R.string.nl_dock_back, v -> actions.back());
         close = control(R.drawable.nl_close, R.string.nl_dock_close, CROSS_DP, v -> actions.closeApp());
@@ -174,7 +172,6 @@ public final class DockBar extends LinearLayout {
         addView(voice, cell());
         addView(search, cell()); // Only where nobody can listen: then it stands in the place of the microphone.
         addView(lines[1]);
-        addView(phone, cell());
         showLines();
         if (vertical) {
             verticalScroll.addView(openApps, new FrameLayout.LayoutParams(-1, -2));
@@ -202,6 +199,7 @@ public final class DockBar extends LinearLayout {
     private void showLines() {
         if (lines.length == 0) return;
         Ui.visible(lines[0], voice.getVisibility() == VISIBLE || search.getVisibility() == VISIBLE);
+        Ui.visible(lines[1], !shown.isEmpty());
     }
 
     private void paintGround() {
@@ -214,7 +212,7 @@ public final class DockBar extends LinearLayout {
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         if (!vertical) {
-            View[] fixedControls = {start, back, close, voice, search, phone, split, more};
+            View[] fixedControls = {start, back, close, voice, search, split, more};
             int visible = 0;
             for (View control : fixedControls) if (control.getVisibility() != GONE) visible++;
             int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
@@ -345,7 +343,10 @@ public final class DockBar extends LinearLayout {
             Ui.asButton(button, null);
             button.setOnClickListener(v -> actions.open(entry));
             button.setOnLongClickListener(v -> { actions.holdOpenApp(entry); return true; });
-            icons.into(button, entry.component);
+            if (isPhone(entry)) {
+                button.setImageResource(R.drawable.nl_phone);
+                button.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.palette().text()));
+            } else icons.into(button, entry.component);
             openApps.addView(button, cell());
         }
         showLines();
@@ -360,13 +361,13 @@ public final class DockBar extends LinearLayout {
         return true;
     }
 
-    /** NewEra Phone, or the phone app of the phone, covers the launcher. */
-    public void setPhoneInFront(boolean front) {
-        if (phone.isSelected() == front) return;
-        phone.setSelected(front);
-        phone.setForeground(front ? new FrontMark(getContext()) : Ui.focusRing(getContext(), Ui.RADIUS_DP));
-        phone.setStateDescription(front ? getContext().getString(R.string.nl_dock_in_front) : null);
+    /** NewEra Phone among the open apps. It is a page of NewEra and no app of Android, so only its symbol is known. */
+    public static AppEntry phone(Context context) {
+        return new AppEntry(new ComponentName(context.getPackageName(), PHONE), context.getString(R.string.nl_phone));
     }
+    public static boolean isPhone(AppEntry app) { return PHONE.equals(app.component.getClassName()); }
+    private static final String PHONE = "newera.phone";
+
     public void showVoice(boolean show) { Ui.visible(voice, show); showLines(); }
 
     /** Marks the app that covers the launcher; null while the launcher itself is in front. */

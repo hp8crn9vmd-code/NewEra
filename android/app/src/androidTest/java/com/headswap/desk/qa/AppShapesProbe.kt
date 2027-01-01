@@ -88,7 +88,7 @@ internal object AppShapesProbe {
         fun open(name: String) = onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("launchApp", DesktopAppCatalog.Entry::class.java, Boolean::class.javaPrimitiveType)
             .apply { isAccessible = true }.invoke(page(), checkNotNull(entry(name)), false) }
         private fun said(name: String) = shell("logcat -d -s QaShape:I -v raw").lines().lastOrNull { it.startsWith("$name ") }.orEmpty()
-        private fun end() { shell("am force-stop $TEST"); SystemClock.sleep(700); seen.set(Rect()) }
+        private fun end() { shell("am force-stop $TEST"); SystemClock.sleep(700) }
         private fun window() = Rect().also { at -> onMain(test) { (field(page(), "appsWindow") as View).getGlobalVisibleRect(at) } }
         private fun tab() = field(page(), "roomTab") as View
         private fun bar() = (field(page(), "sidebar") as View).visibility == View.VISIBLE
@@ -103,13 +103,23 @@ internal object AppShapesProbe {
             return SystemClock.elapsedRealtime() - start
         }
 
-        /** The app fills its window, and goes on doing so. */
-        fun fills(shape: String) {
+        /**
+         * The app is there, fills its window and goes on doing so. The last picture of the app before it can still be seen for
+         * a moment, in the same color: so the new one has to have spoken, and its picture to have stood for a while.
+         */
+        private fun appears(shape: String): Long {
             shell("logcat -c")
             open(shape)
-            val took = wait("$shape fills its window", more = { said(shape) }) { near(seen.get(), window()) }
-            SystemClock.sleep(700)
-            check(near(seen.get(), window())) { "$name: $shape does not stay: ${seen.get()} in ${window()}. ${said(shape)}" }
+            var since = 0L
+            return wait("$shape fills its window and stays", more = { said(shape) }) {
+                val now = SystemClock.elapsedRealtime()
+                if (!near(seen.get(), window())) since = 0L else if (since == 0L) since = now
+                since != 0L && now - since > 1_000 && said(shape).isNotEmpty()
+            } - 1_000
+        }
+
+        fun fills(shape: String) {
+            val took = appears(shape)
             check(bar()) { "$name: $shape has taken the bar from the driver" }
             result.putString("$name $shape", "fills ${seen.get().toShortString()} after $took ms; ${said(shape)}")
             end()
@@ -117,8 +127,7 @@ internal object AppShapesProbe {
 
         /** From Android 15 on, Android tells that a page has hidden the bars. Before, nothing happens by itself. */
         fun film() {
-            open("Film")
-            wait("the list of films fills its window") { near(seen.get(), window()) }
+            appears("Film")
             check(bar() && tab().visibility != View.VISIBLE) { "The list of films has no bar" }
             if (Build.VERSION.SDK_INT >= 35) {
                 wait("the film has the whole screen") { !bar() && tab().isShown && near(seen.get(), display) }
@@ -132,8 +141,7 @@ internal object AppShapesProbe {
 
         /** The way for every Android: chosen on the car screen, and back with the tab at the edge. */
         fun byHand() {
-            open("Free")
-            wait("the app fills its window") { near(seen.get(), window()) }
+            appears("Free")
             onMain(test) {
                 val room = checkNotNull(field(page(), "room"))
                 room.javaClass.getMethod("choose", Boolean::class.javaPrimitiveType, Long::class.javaPrimitiveType).invoke(room, true, SystemClock.elapsedRealtime())
@@ -164,8 +172,7 @@ internal object AppShapesProbe {
             fun density() = field(page(), "hostDensity") as Float
             fun soon(condition: () -> Boolean) = { runCatching(condition).getOrDefault(false) }
             try {
-                open("Free")
-                wait("the app fills its window") { near(seen.get(), window()) }
+                appears("Free")
                 val normal = width(); val dpi = density(); val first = page()
                 onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("showScreenSheet", String::class.java).apply { isAccessible = true }.invoke(first, null) }
                 tap("Bar larger")
@@ -187,9 +194,7 @@ internal object AppShapesProbe {
 
         /** An app that does nothing about Back leaves nothing in front of the list of apps. */
         fun back() {
-            open("Free")
-            wait("the app fills its window") { near(seen.get(), window()) }
-            SystemClock.sleep(500)
+            appears("Free")
             onMain(test) { @Suppress("DEPRECATION") page().onBackPressed() }
             result.putString("$name back on the first page", "the list of apps after ${wait("the list of apps", 4) { fieldOrNull(page(), "openKey") == null }} ms")
             end()

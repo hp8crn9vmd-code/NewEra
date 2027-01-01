@@ -153,7 +153,7 @@ internal object LivePictureProbe {
             test.runOnMainSync { LivePicture.revert() }
             result.putLong("ms until the last size is back", takes("1280x720"))
 
-            val quality = CarLifeSession::class.java.getDeclaredField("surfaceBitratePolicy").apply { isAccessible = true }.get(session) as BitratePolicy
+            val quality = (CarLifeSession::class.java.getDeclaredField("surfaceBitratePolicy\$delegate").apply { isAccessible = true }.get(session) as Lazy<*>).value as BitratePolicy
             for (mbps in listOf(3, 12)) {
                 LivePicture.quality(mbps)
                 await("$mbps Mbit/s", 3) { quality.current == mbps * 1_000_000 }

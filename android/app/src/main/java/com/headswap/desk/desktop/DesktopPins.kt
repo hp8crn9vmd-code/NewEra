@@ -11,7 +11,12 @@ internal class DesktopPins(
     private constructor(prefs: SharedPreferences) : this(
         { prefs.getString(KEY, null) },
         { value -> prefs.edit().putString(KEY, value).apply() },
-    )
+    ) {
+        if (prefs.getBoolean(PHONE_RELEASED, false)) return
+        val change = prefs.edit().putBoolean(PHONE_RELEASED, true)
+        prefs.getString(KEY, null)?.let { change.putString(KEY, withoutSeededPhone(it)) }
+        change.apply()
+    }
 
     constructor(context: Context) : this(context.getSharedPreferences("android_desktop_rail", Context.MODE_PRIVATE))
 
@@ -54,11 +59,16 @@ internal class DesktopPins(
 
     private fun save(keys: List<String>) = write(keys.joinToString("\n"))
 
-    private companion object {
-        const val KEY = "pinned_components"
-        val FIRST_PACKAGES = listOf(
-            "com.google.android.apps.maps", "com.google.android.apps.youtube.music",
-            "com.google.android.dialer", "com.android.dialer",
-        )
+    companion object {
+        private const val KEY = "pinned_components"
+        private const val PHONE_RELEASED = "phone_released"
+        private val FIRST_PACKAGES = listOf("com.google.android.apps.maps", "com.google.android.apps.youtube.music")
+
+        /**
+         * Up to 0.0.66 NewEra itself gave the phone a fixed place. The phone is in the dock while it is open now, so that
+         * place is free again, once. Whoever wants it fixed puts it there.
+         */
+        fun withoutSeededPhone(saved: String): String =
+            saved.lineSequence().filterNot { it.substringBefore('/') in setOf("com.google.android.dialer", "com.android.dialer") }.joinToString("\n")
     }
 }

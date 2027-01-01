@@ -153,8 +153,16 @@ internal object CarPhoneProbe {
 
                         // Nothing of the phone lies above the map while nobody uses it.
                         check(words().isEmpty()) { "Shown without a reason: ${words()}" }
+                        /** The phone stands in the dock while it is open, and only then. */
+                        fun inDock() = (field(page(), "dockEntries") as List<*>).any { (it as DesktopAppCatalog.Entry).packageName == PhoneChoice.ownPackage(context) }
+                        check(!inDock()) { "The phone stands in the dock although nobody opened it" }
                         open()
                         await("the page of the phone", 10_000) { phone().isOpen && named("Contacts") != null }
+                        await("the phone in the dock", 3_000) { inDock() }
+                        onMain(test) { phone().leave() }
+                        SystemClock.sleep(300)
+                        check(inDock()) { "The phone left the dock although it was only left" }
+                        open()
                         press("Contacts")
                         await("the contacts", 15_000, { words().toString() }) { words().let { "Sara Ahmad" in it && "\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u062a\u064a\u0628\u064a" in it } }
                         picture("1-contacts")
@@ -174,6 +182,7 @@ internal object CarPhoneProbe {
                         onMain(test) { phone().back() }
                         onMain(test) { phone().close() }
                         check(!phone().isOpen)
+                        await("the dock without the phone", 3_000) { !inDock() }
                         onMain(test) { check(phone().command("call sara")) { "\"Call Sara\" was not understood" } }
                         await("Sara by her name", 8_000, { words().toString() }) { "Sara Ahmad" in words() }
                         result.putString("found", "by keys and by voice")

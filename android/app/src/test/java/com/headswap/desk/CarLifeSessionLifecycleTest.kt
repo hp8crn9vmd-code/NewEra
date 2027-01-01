@@ -133,6 +133,37 @@ class CarLifeSessionLifecycleTest {
         assertFalse(session.takesSize)
     }
 
+    /** Text and buttons get another size. The head unit asked for a larger picture of the same shape in between. */
+    @Test fun anotherSizeOfTextLeavesThePictureAlone() {
+        val sent = java.util.concurrent.LinkedBlockingQueue<Pair<Int?, Int?>>()
+        val peer = object : Peer() {
+            override fun send(chan: Int, inner: ByteArray) {
+                val message = if (chan == Ch.CMD) Wire.parseCmd(inner) else null
+                if (message?.type == Msg.VIDEO_ENCODER_INIT_DONE) sent += PbReader.parse(message.body)!!.let { PbReader.int(it, 1) to PbReader.int(it, 2) }
+            }
+        }
+        val session = CarLifeSession(peer, SessionConfig(desktopVideo = DesktopVideoSelection(DesktopResolution.AUTO, 0)),
+            AaBridgeCore(log = { _, _ -> }), encodes = { _, _ -> true }, onClosed = {})
+        fun asks(width: Int, height: Int): Pair<Int?, Int?>? {
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.VIDEO_ENCODER_INIT, Msgs.videoEncoderInfo(width, height, 30)))
+            return sent.poll(5, TimeUnit.SECONDS)
+        }
+        try {
+            session.start()
+            session.hidePlaceholder()
+            assertEquals(1280 to 720, asks(1280, 720))
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.VIDEO_ENCODER_START, null))
+            assertEquals("It repeats its question", 1280 to 720, asks(1920, 1080))
+            session.takeSize(DesktopVideoSelection(DesktopResolution.AUTO, 160))
+            assertNull(sent.poll(300, TimeUnit.MILLISECONDS))
+            assertEquals("It is followed as before", 720 to 1280, asks(720, 1280))
+            session.takeSize(DesktopVideoSelection(DesktopResolution.R1600_900, 160))
+            assertEquals(1600 to 900, sent.poll(5, TimeUnit.SECONDS))
+            session.takeSize(DesktopVideoSelection(DesktopResolution.AUTO, 160))
+            assertEquals("Automatic is what it asked for last", 720 to 1280, sent.poll(5, TimeUnit.SECONDS))
+        } finally { session.close("test") }
+    }
+
     @Test fun aCableThatFailsDuringStartEndsTheSessionInsteadOfCrashing() {
         val peer = object : Peer() {
             override fun start(sink: (Int, ByteArray) -> Unit, onWritten: (Int, ByteArray) -> Unit, onClosed: (String) -> Unit) =

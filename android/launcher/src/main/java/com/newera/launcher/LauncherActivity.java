@@ -81,11 +81,11 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     public static final String ACTION_OPEN_PHONE = "com.newera.app.OPEN_PROJECTED_PHONE";
     /** The driver wants the whole screen for the app in front, or other sizes. NewEra answers with a page of its own. */
     public static final String ACTION_SCREEN = "com.newera.app.PROJECTED_SCREEN";
-    /** To the page of NewEra Phone, which NewEra draws above this launcher: one of the four steps. */
+    /** To the page of NewEra Phone, which NewEra draws above this launcher: one of these steps. Left, it stays in the bar; closed, it does not. */
     public static final String ACTION_PHONE_STEP = "com.newera.app.PROJECTED_PHONE_STEP", EXTRA_STEP = "step",
-            PHONE_BACK = "back", PHONE_CLOSE = "close", PHONE_CHOICE = "choice", PHONE_STATE = "state";
-    /** From NewEra: whether that page is open, and whether the person wants the phone app of the phone instead. */
-    public static final String ACTION_PHONE = "com.newera.app.LAUNCHER_PHONE", EXTRA_OPEN = "open", EXTRA_OWN_PHONE = "own_phone_app";
+            PHONE_BACK = "back", PHONE_LEAVE = "leave", PHONE_CLOSE = "close", PHONE_CHOICE = "choice", PHONE_STATE = "state";
+    /** From NewEra: whether that page is in front, whether it is open at all, and whether the person wants the phone app of the phone instead. */
+    public static final String ACTION_PHONE = "com.newera.app.LAUNCHER_PHONE", EXTRA_OPEN = "open", EXTRA_STAYS = "stays", EXTRA_OWN_PHONE = "own_phone_app";
     /** The size of the bar in percent. It comes with every start and with {@link #ACTION_PHONE}. */
     public static final String EXTRA_BAR = "bar_percent";
     /** What the driver said while no app was open: one of the apps, or words to search for. */
@@ -829,18 +829,25 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void refreshDock() {
         if (dock == null) return;
         dock.setOnHome(page == Page.HOME && !target && !phoneOpen);
-        AppEntry inFront = target && current != null ? catalog.find(current.flattenToString()) : null;
-        boolean dialerInFront = inFront != null && isDialer(inFront);
-        dock.setPhoneInFront(phoneOpen || dialerInFront);
         dock.showVoice(host.canVoiceSearch());
         dock.setSearching(drawer.searching());
-        // All of them, on every page. The phone has its own button, which is always there.
-        List<AppEntry> open = new ArrayList<>(catalog.resolve(openApps.items()));
-        open.removeIf(this::isDialer);
-        dock.setOpenApps(open);
+        AppEntry phone = DockBar.phone(this);
+        dock.setOpenApps(openInBar(phone));
         markOpenCards();
-        dock.setFrontApp(target && !phoneOpen && !dialerInFront ? current : null);
+        dock.setFrontApp(phoneOpen ? phone.component : target ? current : null);
         dock.show(DockPresentation.controls(target || phoneOpen, phoneOpen || host.canCloseApp(), page == Page.APPS, host.canSplit()));
+    }
+
+    /** All open apps, on every page. The phone is one of them, or the only way to it if neither Home nor the list leads there. */
+    private List<AppEntry> openInBar(AppEntry phone) {
+        List<AppEntry> open = new ArrayList<>();
+        for (String key : openApps.items()) {
+            AppEntry app = key.equals(phone.key) ? phone : catalog.find(key);
+            // NewEra Phone stands for the phone app, unless the person prefers that one.
+            if (app != null && (app == phone || ownPhone || !isDialer(app))) open.add(app);
+        }
+        if (appsLoaded && defaultDialerPackage != null && dialer() == null && !projectedPhoneCard() && !open.contains(phone)) open.add(0, phone);
+        return open;
     }
 
     private float density() { return getResources().getDisplayMetrics().density; }
@@ -862,7 +869,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         android.telecom.TelecomManager telecom = getSystemService(android.telecom.TelecomManager.class);
         defaultDialerPackage = telecom == null ? null : telecom.getDefaultDialerPackage();
         com.newera.launcher.settings.FirstChoices.apply(this, prefs, loaded);
-        openApps.removeIf(app -> catalog.find(app) == null);
+        String phone = DockBar.phone(this).key;
+        openApps.removeIf(app -> !app.equals(phone) && catalog.find(app) == null);
         drawer.setApps(catalog.entries());
         refreshCards();
         refreshDock();
@@ -895,7 +903,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     private void markOpenCards() {
-        home.showOpen(app -> openApps.items().contains(app.flattenToString()));
+        home.showOpen(app -> openApps.items().contains(app.flattenToString()), openApps.items().contains(DockBar.phone(this).key));
     }
 
     private void updateClock() {
@@ -938,7 +946,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     /** Ends the app that the driver sees. Home shows at once; the app leaves the bar when Android has ended it. */
     @Override public void closeApp() {
         // What was there before is still behind it.
-        if (phoneOpen) { leavePhone(); return; }
+        if (phoneOpen) { closePhone(); return; }
         if (!target || !host.canCloseApp()) return;
         final int run = session;
         final AppEntry shown = current == null ? null : catalog.find(current.flattenToString());
@@ -990,6 +998,13 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void leavePhone() {
         if (!phoneOpen) return;
         phoneOpen = false;
+        phoneStep(PHONE_LEAVE);
+        refreshDock();
+    }
+
+    private void closePhone() {
+        phoneOpen = false;
+        openApps.closed(DockBar.phone(this).key);
         phoneStep(PHONE_CLOSE);
         refreshDock();
     }
@@ -998,6 +1013,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         @Override public void onReceive(Context context, Intent intent) {
             if (!started) return;
             phoneOpen = intent.getBooleanExtra(EXTRA_OPEN, false);
+            String phone = DockBar.phone(context).key;
+            if (phoneOpen || intent.getBooleanExtra(EXTRA_STAYS, false)) openApps.opened(phone); else openApps.closed(phone);
             boolean own = intent.getBooleanExtra(EXTRA_OWN_PHONE, false);
             if (own != ownPhone) { ownPhone = own; refreshCards(); }
             setBar(intent.getIntExtra(EXTRA_BAR, barPercent));
@@ -1018,7 +1035,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     private int edgeDockPx(int axis) { return DashboardGeometry.clampDock(Ui.dp(this, AdaptiveWorkspace.DEFAULT_DOCK_DP * barPercent / 100f), axis, hostDensity); }
 
-    @Override public void phone() {
+    private void phone() {
         AppEntry own = ownPhone ? dialer() : null;
         if (own != null) { open(own); return; }
         if (!started || !ready) {
@@ -1146,7 +1163,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override public void open(AppEntry app) {
-        if (usesProjectedPhone(app)) { phone(); return; }
+        if (DockBar.isPhone(app) || usesProjectedPhone(app)) { phone(); return; }
         leavePhone();
         cancelWorkspaceRestoreByUser();
         if (splitRequested) launchSplitApp(ProfileContract.PANE_SECOND, app.component);
@@ -1577,9 +1594,11 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     /** Takes an app off the bar. The app itself goes on, for example with its music, until Android ends it. */
     @Override public void holdOpenApp(AppEntry app) {
-        if (target && app.component.equals(current)) { screenAndSize(); return; }
-        openApps.closed(app.key);
-        refreshDock();
+        if (DockBar.isPhone(app)) {
+            if (phoneOpen || !openApps.items().contains(app.key)) { phoneStep(PHONE_CHOICE); return; }
+            closePhone();
+        } else if (target && app.component.equals(current)) { screenAndSize(); return; }
+        else { openApps.closed(app.key); refreshDock(); }
         if (!target) toast(getString(R.string.nl_dock_removed, app.label));
     }
 

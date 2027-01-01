@@ -58,6 +58,8 @@ public final class AppCard extends ViewGroup {
         mark.setColor(Ui.palette().accent());
     }
 
+    boolean isPhone() { return bound && phone; }
+
     /** @param projectedPhone the calls of NewEra itself, which have no app icon */
     void bind(AppEntry next, boolean projectedPhone) {
         if (bound && phone == projectedPhone && (next == null ? app == null : app != null && next.key.equals(app.key) && next.label.equals(app.label))) return;
