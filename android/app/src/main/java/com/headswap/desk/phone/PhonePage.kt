@@ -243,9 +243,9 @@ internal class PhonePage(private val activity: Activity, private val look: Phone
         setOnLongClickListener { type(""); true }
     }
     private val guess = look.text(17f, color = look.colors.textMuted()).apply { gravity = Gravity.CENTER }
-    private val keypad = KeypadView(activity, look, arabic(), { type(digits + it) }) { sign ->
+    private val keypad = KeypadView(activity, look, arabic(), { type(digits + it) }) { sign, typed ->
         // Held, 0 is the plus of another country.
-        (sign == '0' && digits.isEmpty()).also { if (it) type("+") }
+        (sign == '0' && digits == if (typed) "0" else "").also { if (it) type("+") }
     }.apply { call = look.action(R.drawable.phone_answer, "Call", PhoneLook.ANSWER) { dial() } }
     private val displayBar = look.row().apply {
         addView(View(activity), LinearLayout.LayoutParams(look.dp(60), 1))

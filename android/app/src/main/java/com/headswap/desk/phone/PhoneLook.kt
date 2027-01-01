@@ -1,5 +1,6 @@
 package com.headswap.desk.phone
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -13,6 +14,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
@@ -231,8 +233,11 @@ internal class LetterBar(context: Context, private val look: PhoneLook, private 
     }
 }
 
-/** The twelve keys, and the green one for the call. The keys divide the room that there is. */
-internal class KeypadView(context: Context, private val look: PhoneLook, arabic: Boolean, private val press: (Char) -> Unit, private val hold: (Char) -> Boolean) : ViewGroup(context) {
+/**
+ * The twelve keys, and the green one for the call. The keys divide the room that there is. [hold] also hears whether the
+ * key was typed already when the finger landed.
+ */
+internal class KeypadView(context: Context, private val look: PhoneLook, arabic: Boolean, private val press: (Char) -> Unit, private val hold: (Char, Boolean) -> Boolean) : ViewGroup(context) {
     private val keys = KEYS.map { key(it, arabic) }
     /** A symbol with a word. Beside the keys the word stands below the symbol. */
     var call: LinearLayout? = null
@@ -242,6 +247,26 @@ internal class KeypadView(context: Context, private val look: PhoneLook, arabic:
 
     private inner class Key(val sign: Char, val letters: String) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.font(context, true) }
+        /** A finger types when it lands, as on every phone. Nothing that happens until it leaves can take a digit out of a number. */
+        private var byFinger = false
+
+        init {
+            // The knob, a keyboard and a screen reader press without a finger.
+            setOnClickListener { if (!byFinger) press(sign) }
+            setOnLongClickListener { hold(sign, byFinger) }
+        }
+
+        @SuppressLint("ClickableViewAccessibility") // The click stays what it is for everybody who has no finger on the key.
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val taken = super.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { byFinger = true; press(sign) }
+                // The click of this finger is in the queue by now.
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> post { byFinger = false }
+            }
+            return taken
+        }
+
         override fun onDraw(canvas: Canvas) {
             val low = height < look.dp(54)
             paint.color = look.colors.text()
@@ -267,8 +292,6 @@ internal class KeypadView(context: Context, private val look: PhoneLook, arabic:
         isFocusable = true
         contentDescription = when (sign) { '*' -> "Star"; '#' -> "Pound"; else -> sign.toString() }
         Ui.asButton(this, null)
-        setOnClickListener { press(sign) }
-        setOnLongClickListener { hold(sign) }
         this@KeypadView.addView(this)
     }
 

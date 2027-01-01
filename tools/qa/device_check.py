@@ -454,10 +454,8 @@ def emulated_modem():
                 wish = shell("settings get global newera_gsm", check=False)
                 match = re.fullmatch(r"(call|cancel|accept):(\+?\d+)", wish)
                 if match:
-                    # A call that the emulator still holds cannot ring a second time.
-                    held = " ".join(adb("emu", "gsm", "list", check=False).split()).removesuffix("OK").strip()
                     said = adb("emu", "gsm", *match.groups(), check=False)
-                    print(f"    modem: {match.group(1)} {said}" + (f", it held: {held}" if held else ""))
+                    print(f"    modem: {match.group(1)} {said}")
                     shell("settings delete global newera_gsm", check=False)
             except subprocess.TimeoutExpired:
                 pass
@@ -465,6 +463,17 @@ def emulated_modem():
 
     threading.Thread(target=serve, daemon=True).start()
     return done
+
+
+def hang_up():
+    """Ends what an earlier probe has left behind when it broke off. The emulator rings no number that it still holds."""
+    for number in ("+966501234567", "0112223344"):
+        adb("emu", "gsm", "cancel", number, check=False)
+    time.sleep(1)
+    # Without a call this key turns the screen off.
+    if re.search(r"mCallState=[12]", shell("dumpsys telephony.registry", check=False)):
+        shell("input keyevent KEYCODE_ENDCALL")
+        time.sleep(2)
 
 
 def modem_alone(tries=12):
@@ -528,6 +537,8 @@ def probes(args, out):
             results[name] = modem_alone()
             print(f"{'PASS' if results[name] else 'FAIL'}  {name}", flush=True)
             continue
+        if name == "car-phone":
+            hang_up()
         modem = emulated_modem() if name == "car-phone" else None
         passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-phone", "car-lock-facts") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
         if modem:

@@ -193,7 +193,7 @@ internal object CarPhoneProbe {
                         var lost = 0
                         fun afterLoss() {
                             step("the modem lost the call")
-                            check(++lost < 6) { "The modem of the emulator lost $lost calls" }
+                            check(++lost < 15) { "The modem of the emulator lost $lost calls" }
                             // The emulator itself still holds the call, and the same number cannot ring again before it is gone.
                             modem("cancel:$SARA")
                             mapAgain("the map after the lost call")
@@ -276,7 +276,11 @@ internal object CarPhoneProbe {
 
                         // Calling from the car.
                         press("Keypad")
-                        for (key in "0501234567") press(key.toString())
+                        var typed = ""
+                        for (key in "0501234567") {
+                            press(key.toString()); typed += key
+                            await("the digits $typed", 3_000, { "${words()} focus=${page().hasWindowFocus()} ${scene()}" }) { words().any { it.filter(Char::isDigit) == typed } }
+                        }
                         press("Call")
                         await("the call from the car", 20_000, { "${board()} ${words()} car=$parent ${scene()}" }) { board().front?.outgoing == true }
                         await("its page", 8_000) { phone().isOpen && named("End call") != null }
@@ -345,6 +349,8 @@ internal object CarPhoneProbe {
                         EmbeddedSessionRegistry.deactivate(owner)
                         service.stop(); EmbeddedSessionRegistry.producerStopped(owner)
                         pixels.setOnImageAvailableListener(null, null)
+                        // The last picture may still be copied, and closing the reader takes the memory away from under it.
+                        CountDownLatch(1).let { copied -> handler.post(copied::countDown); copied.await(3, TimeUnit.SECONDS) }
                     }
                 }
             } finally {

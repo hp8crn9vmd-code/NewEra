@@ -119,7 +119,7 @@ internal class CallPage(context: Context, private val look: PhoneLook, private v
     private val controls = Tiles(listOf(muteControl, keysControl, soundControl, holdControl, addControl, swapControl, mergeControl).map { it.view })
 
     private val typed = look.text(24f, strong = true).apply { gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; ellipsize = android.text.TextUtils.TruncateAt.START }
-    private val keys = KeypadView(context, look, arabic, { key -> board.front?.let { typed.append(key.toString()); act.tone(it, key) } }) { false }
+    private val keys = KeypadView(context, look, arabic, { key -> board.front?.let { typed.append(key.toString()); act.tone(it, key) } }) { _, _ -> false }
     private val keyPage = look.column().apply {
         addView(look.row().apply {
             addView(look.button(com.newera.launcher.R.drawable.nl_back, "Hide the keypad", 16) { keypad(false) }, LinearLayout.LayoutParams(look.dp(60), look.dp(56)))
