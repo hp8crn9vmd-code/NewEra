@@ -69,6 +69,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - Passwords, network names, keys and the list of apps never reach the log. Neither do names, numbers and calls: a failure while they are read is logged without its text.
 - Contacts and recent calls live in the memory of the phone while the car shows them, and nowhere else (`PhoneData.stop` forgets them). A call is deleted only after a question on the car screen.
 - NewEra is never the default phone app. It follows calls as an `InCallService` with the app op `MANAGE_ONGOING_CALLS`, which comes with the activation. Without it calls can still be answered and ended, but not muted, held or joined (`CallBoard.full`).
+- The call page of the phone's own app belongs on the phone. Android 17 opens it on the display that was touched last, which is the car's. If it covers the car page within 9 s after a call was placed or taken there, NewEra brings its page back once (`CarPhone.coveredByCall`), and the open app stays. An emergency number is left alone: Android wants it confirmed on that page.
 - The pages of the phone use the glass, the corners and the theme of the launcher (`PhoneLook`), and only its tab shows the keypad.
 - The name of a car is only shown after the person chose it, and only with the head unit it was chosen for.
 - The person's choice comes before the settings known for the head unit, and those before what the head unit asks for. Where it asks for nothing, the size it asked for last time counts (`AaPrefs.screens`), then 1280 × 720. The shape of the screen is kept, also when the phone cannot encode its exact size (`DesktopGeometryPolicy.easier`).
@@ -105,7 +106,8 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
 | NewEra does not get to the pairing code by itself | The lines `PHONE pairing reader` in the log, `PairingPage` (what it recognises), `PairingPace` (when it gives up) |
-| The phone in the car shows no names or calls | **Settings → Phone calls → Contacts and recent calls**; the lines `PHONE contacts` and `PHONE call log`. Mute and hold are missing: `MANAGE_ONGOING_CALLS`. `device_check.py probes --probe car-phone` places, takes and deletes real calls of the emulator |
+| The phone in the car shows no names or calls | **Settings → Phone calls → Contacts and recent calls**; the lines `PHONE contacts` and `PHONE call log`. Mute and hold are missing: `MANAGE_ONGOING_CALLS`. `device_check.py probes --probe car-phone` places, takes and deletes real calls of the emulator. Its modem loses some of them; `modem-alone` counts how many without NewEra |
+| The phone's own call page covers the car screen | `PHONE the call page of the phone lay on the car screen` in the log |
 | The activation waits, or takes long | The lines `PHONE activation` and `PHONE loopback` in the log, `PhonePairingService`, `ManualAccessLauncher` |
 | A cause on the help page | `ConnectionDiagnosis`; the records are in the preferences `connection_log` |
 | The car stays on the radio, or leaves it | `DesktopSilenceGate`, the lines `MEDIA INIT` and `MEDIA PAUSE` in the log |
