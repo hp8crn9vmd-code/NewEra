@@ -101,6 +101,37 @@ class PairingPageTest {
         assertEquals(Step.Tap(without.indexOfFirst(PageNode::scrollable), Touch.SCROLL), next(without))
     }
 
+    /** The frame around the list only folds the title when it is scrolled. */
+    @Test fun theListIsScrolledAndNotTheFrameAroundIt() {
+        val nodes = page {
+            val frame = add(PageNode(root, scrollable = true))
+            add(PageNode(frame, "Developer options"))
+            val rows = add(PageNode(frame, scrollable = true, id = "com.android.settings:id/recycler_view"))
+            add(PageNode(rows, "Force desktop mode"))
+        }
+        assertEquals(Step.Tap(nodes.indexOfLast(PageNode::scrollable), Touch.SCROLL), next(nodes))
+    }
+
+    /** Android 14 once opened this page at its very end, and the reader looked further down until it gave up. */
+    @Test fun aRowAboveIsFoundAsWellAsARowBelow() {
+        fun looks(start: Int, row: Int, pages: Int = 10): Int {
+            val search = RowSearch(); val pace = PairingPace(); var at = start; var now = 0L
+            pace.begin("one", now)
+            for (look in 0..100) {
+                if (at == row) return look
+                now += 700
+                if (!pace.mayTap(Touch.SCROLL, now)) return -1
+                search.look { back -> val to = if (back) at - 1 else at + 1; (to in 0 until pages).also { if (it) at = to } }
+            }
+            return -1
+        }
+        assertEquals(0, looks(start = 2, row = 2))
+        assertEquals(2, looks(start = 0, row = 2))
+        assertEquals(7, looks(start = 9, row = 2))
+        assertEquals("first to the end, then back", 14, looks(start = 4, row = 0))
+        assertEquals("a row that does not exist ends the search", -1, looks(start = 9, row = 99))
+    }
+
     @Test fun otherPagesAreLeftAlone() {
         assertEquals(Step.Wait, next(page { row("Network & internet"); row("Connected devices") }))
         assertEquals(Step.Wait, next(page { add(PageNode(root, "Apps")); rowWithSwitch("NewEra", false) }))

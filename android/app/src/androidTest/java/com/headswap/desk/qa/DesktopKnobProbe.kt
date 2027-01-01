@@ -87,7 +87,9 @@ internal object DesktopKnobProbe {
                 val service = checkNotNull(remote)
                 ImageReader.newInstance(640, 480, PixelFormat.RGBA_8888, 3).use { pixels ->
                     val drain = HandlerThread("qa-knob-images").apply { start() }
-                    val greenPixels = AtomicInteger()
+                    val ringPixels = AtomicInteger()
+                    val ring = com.newera.launcher.core.Palette.DARK.forProjection().accent()
+                    fun near(value: Int, wanted: Int) = kotlin.math.abs(value - (wanted and 255)) <= 3
                     val childPixels = AtomicInteger()
                     pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image ->
                         if (wirelessDashboard) delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, 1, SystemClock.elapsedRealtime())
@@ -100,10 +102,10 @@ internal object DesktopKnobProbe {
                                 val red = plane.buffer[index].toInt() and 255
                                 val green = plane.buffer[index + 1].toInt() and 255
                                 val blue = plane.buffer[index + 2].toInt() and 255
-                                if (red in 81..87 && green in 212..218 && blue in 144..150) count++
+                                if (near(red, ring shr 16) && near(green, ring shr 8) && near(blue, ring)) count++
                                 if (red in 4..10 && green in 88..94 && blue in 45..51) fixtureCount++
                             }
-                            greenPixels.set(count)
+                            ringPixels.set(count)
                             childPixels.set(fixtureCount)
                         }
                     } }, Handler(drain.looper))
@@ -121,32 +123,43 @@ internal object DesktopKnobProbe {
                             }
                             verifyWirelessDashboard(test, activity, service, parent, automation, delivery, result)
                         } else {
+                        fun selected(): String? = field(activity, "knobFocus").let { it as DesktopKnobFocus }.selected
+                        fun rotate(delta: Int) { onMain(test) { check(DesktopHardwareUi.rotate(parent, delta)) } }
+                        fun key(code: Int) { onMain(test) { check(DesktopHardwareUi.key(parent, code)) } }
+                        fun toHome() {
+                            rotate(1)
+                            repeat(64) { if (selected() != "home") rotate(1) }
+                            check(selected() == "home")
+                        }
+                        // The desktop is empty. Its dots move, and the last button of the bar leads to all apps.
+                        val dots = field(activity, "dots") as View
+                        await { dots.isShown && (field(activity, "entries") as List<*>).size >= 12 }
+                        onMain(test) { check(findGrid(activity.window.decorView)?.isShown == false) { "The apps stand on the desktop" } }
+                        toHome()
+                        key(23)
                         var grid: GridView? = null
                         await {
                             onMain(test) { grid = findGrid(activity.window.decorView) }
                             grid?.let { it.isShown && it.count >= 12 && it.childCount > 0 } == true
                         }
                         val catalog = checkNotNull(grid)
-                        fun selected(): String? = field(activity, "knobFocus").let { it as DesktopKnobFocus }.selected
-                        fun rotate(delta: Int) { onMain(test) { check(DesktopHardwareUi.rotate(parent, delta)) } }
-                        fun key(code: Int) { onMain(test) { check(DesktopHardwareUi.key(parent, code)) } }
-                        rotate(1)
                         val first = selected()
+                        check(first?.startsWith("app:") == true) { "The list does not begin with an app: $first" }
                         rotate(1)
                         check(first != selected()) { "One detent did not move to next app" }
                         val count = catalog.count
                         repeat(count - 2) { rotate(1) }
                         val last = selected()
                         check(last?.contains("KnobTarget11") == true) { "Catalog traversal skipped last entry: $last" }
-                        await { catalog.lastVisiblePosition == count - 1 && catalog.firstVisiblePosition > 0 }
+                        await("the list to follow the knob") { catalog.lastVisiblePosition == count - 1 && catalog.firstVisiblePosition > 0 }
                         onMain(test) { check(catalog.getChildAt(count - 1 - catalog.firstVisiblePosition).foreground != null) }
-                        await { greenPixels.get() > 5 }
-                        result.putInt("renderedFocusPixels", greenPixels.get())
+                        await("the ring around the chosen app") { ringPixels.get() > 5 }
+                        result.putInt("renderedFocusPixels", ringPixels.get())
                         result.putBoolean("semanticNextAndScroll", true)
                         service.injectTouchPoints(0, 0, intArrayOf(0), floatArrayOf(250f), floatArrayOf(10f))
                         service.injectTouchPoints(1, 0, intArrayOf(0), floatArrayOf(250f), floatArrayOf(10f))
                         await { !(field(activity, "knobFocus") as DesktopKnobFocus).visible }
-                        await { greenPixels.get() == 0 }
+                        await("the ring to go after a touch") { ringPixels.get() == 0 }
                         rotate(-1); check(selected() == last) { "First detent after touch must reveal, not move" }
                         rotate(-1); check(selected() != last); rotate(1); check(selected() == last)
                         result.putBoolean("touchHidesAndFirstDetentReveals", true)
@@ -202,7 +215,7 @@ internal object DesktopKnobProbe {
                             result.putBoolean("singleBackReachesDisplayedChildWithoutIme", true)
                         }
                         service.showDesktop()
-                        await { catalog.isShown }
+                        await { dots.isShown && !catalog.isShown }
                         if (!rawBack) {
                             onMain(test) { check(!actualBack.dispatch()) { "Old Back was redirected after Home" } }
                             result.putBoolean("staleHostBackRejectedAfterHome", true)
@@ -211,15 +224,18 @@ internal object DesktopKnobProbe {
                             await { activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0 }
                             result.putBoolean("catalogHomeReclaimsParentFocus", true)
                         }
-                        rotate(1)
-                        // Traverse from the retained last app to every rail/control, including Home.
-                        repeat(64) {
-                            if (selected() != "home") rotate(1)
-                        }
-                        check(selected() == "home")
+                        // Traverse every rail/control to the last one, in and out of the list. The button has just changed
+                        // its meaning, and a press that comes too soon was meant for the picture before.
+                        toHome()
+                        SystemClock.sleep(400)
                         key(23)
-                        check(catalog.isShown)
+                        await("the list after Home") { catalog.isShown }
+                        toHome()
+                        SystemClock.sleep(400)
+                        key(23)
+                        await { dots.isShown && !catalog.isShown }
                         result.putBoolean("sidebarHomeReachable", true)
+                        carryAnApp(test, activity, service, catalog, result)
                         }
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
@@ -248,6 +264,48 @@ internal object DesktopKnobProbe {
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    /** With a finger: from the list to the last place of the desktop, on to the first one, and off it again. */
+    private fun carryAnApp(test: Instrumentation, activity: Activity, service: IDexUserService, catalog: GridView, result: Bundle) {
+        val board = field(activity, "board") as ViewGroup
+        fun call(name: String) = onMain(test) { activity.javaClass.getDeclaredMethod(name).apply { isAccessible = true }.invoke(activity) }
+        fun centre(view: View): FloatArray { val at = IntArray(2); view.getLocationOnScreen(at); return floatArrayOf(at[0] + view.width / 2f, at[1] + view.height / 2f) }
+        fun send(action: Int, at: FloatArray) = service.injectTouchPoints(action, 0, intArrayOf(0), floatArrayOf(at[0]), floatArrayOf(at[1]))
+        // Read between two steps of the page, never in the middle of one: there the free places are gone and the name is still to come.
+        fun <T> seen(read: () -> T): T { var value: T? = null; onMain(test) { value = read() }; @Suppress("UNCHECKED_CAST") return value as T }
+        fun standing() = seen { (0 until board.childCount).filter { board.getChildAt(it).isShown } }
+        fun carry(from: FloatArray, to: () -> FloatArray, underWay: () -> Unit) {
+            send(0, from)
+            SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 350L)
+            send(2, floatArrayOf(from[0] + 40, from[1]))
+            await { board.isShown && standing().size == board.childCount }
+            underWay()
+            val end = to()
+            for (step in 1..6) { send(2, floatArrayOf(from[0] + (end[0] - from[0]) * step / 6, from[1] + (end[1] - from[1]) * step / 6)); SystemClock.sleep(30) }
+            send(1, end)
+        }
+        check(standing().isEmpty()) { "Something stands on the desktop" }
+        call("showApps")
+        await { catalog.isShown && catalog.childCount > 0 }
+        SystemClock.sleep(400)
+        val name = seen { catalog.getChildAt(0).contentDescription.toString() }
+        carry(centre(catalog.getChildAt(0)), { centre(board.getChildAt(5)) }) { check(!catalog.isShown) { "The list hides the desktop" } }
+        await { standing() == listOf(5) }
+        val put = seen { board.getChildAt(5).contentDescription?.toString() }
+        check(put == name) { "Another app was put there: $put instead of $name" }
+        carry(centre(board.getChildAt(5)), { centre(board.getChildAt(0)) }) {}
+        await { standing() == listOf(0) }
+        result.putBoolean("appsAreCarriedOverTheDesktop", true)
+        // Held without a movement there is a menu.
+        val at = centre(board.getChildAt(0))
+        send(0, at); SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 350L); send(1, at)
+        await { (fieldOrNull(activity, "pinMenu") as Sheet?)?.isShowing == true }
+        onMain(test) { (field(activity, "pinMenu") as Sheet).rows().first().performClick() }
+        await { standing().isEmpty() }
+        result.putBoolean("anAppLeavesTheDesktop", true)
+        // The end of a probe kills NewEra before Android has written this down, and the next one would find the app again.
+        check(activity.getSharedPreferences("android_desktop_rail", 0).edit().commit()) { "The desktop was not saved" }
     }
 
     private fun verifyWirelessDashboard(test: Instrumentation, activity: Activity, service: IDexUserService,
@@ -373,8 +431,8 @@ internal object DesktopKnobProbe {
         if (view is ViewGroup) for (i in 0 until view.childCount) findGrid(view.getChildAt(i))?.let { return it }
         return null
     }
-    private fun await(condition: () -> Boolean) {
+    private fun await(what: String = "catalog input", condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 10000
-        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for catalog input" }; SystemClock.sleep(40) }
+        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for $what" }; SystemClock.sleep(40) }
     }
 }

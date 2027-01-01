@@ -100,4 +100,70 @@ class PairingTunnelTest {
             }
         }
     }
+
+    /** Android answers before it reads the key, and the library leaves with the answer. The key has to arrive all the same. */
+    @Test fun whatTheLibrarySentLastArrivesAlthoughItHasLeft() = theKeyArrives(300_000, unread = 0)
+
+    /** An end with something unread is a reset. The key itself is 8 KB long and has left the library by then. */
+    @Test fun aLibraryThatLeavesSomethingUnreadLosesNothing() = theKeyArrives(8_300, unread = 32)
+
+    private fun theKeyArrives(length: Int, unread: Int) {
+        val key = ByteArray(length) { (it % 251).toByte() }
+        ServerSocket().use { target ->
+            target.receiveBufferSize = 4_096 // Most of the key has to wait on the way while nobody reads it.
+            target.bind(java.net.InetSocketAddress(loopback, 0), 1)
+            val executor = Executors.newFixedThreadPool(2)
+            val left = CountDownLatch(1)
+            val android = executor.submit<ByteArray> {
+                target.accept().use { socket ->
+                    socket.soTimeout = 3_000
+                    socket.getOutputStream().write(ByteArray(64) { 7 })
+                    check(left.await(3, TimeUnit.SECONDS))
+                    Thread.sleep(150)
+                    socket.getInputStream().readBytes()
+                }
+            }
+            try {
+                PairingTunnel("127.0.0.1", target.localPort, operationTimeoutMs = 8_000).use { tunnel ->
+                    Socket(loopback, tunnel.port).use { client ->
+                        client.soTimeout = 3_000
+                        client.sendBufferSize = key.size
+                        client.getOutputStream().write(key)
+                        DataInputStream(client.getInputStream()).readFully(ByteArray(64 - unread))
+                    }
+                    left.countDown()
+                    assertTrue(tunnel.delivered(4_000))
+                }
+                assertArrayEquals(key, android.get(4, TimeUnit.SECONDS))
+            } finally { executor.shutdownNow() }
+        }
+    }
+
+    @Test fun anAndroidThatNeverEndsDoesNotHoldTheActivation() {
+        ServerSocket(0, 1, loopback).use { target ->
+            PairingTunnel("127.0.0.1", target.localPort, operationTimeoutMs = 5_000).use { tunnel ->
+                Socket(loopback, tunnel.port).close()
+                target.accept().use { assertFalse(tunnel.delivered(200)) }
+            }
+            val cancelled = PairingTunnel("127.0.0.1", target.localPort, operationTimeoutMs = 5_000)
+            cancelled.close()
+            assertFalse("a cancelled pairing ends the wait at once", cancelled.delivered(5_000))
+        }
+    }
+
+    /** Android closes with the key in its hands and the library's goodbye unread: a reset, and the usual end of a good pairing. */
+    @Test fun aResetFromAndroidIsItsEndAndNoFailure() {
+        ServerSocket(0, 1, loopback).use { target ->
+            PairingTunnel("127.0.0.1", target.localPort, operationTimeoutMs = 5_000).use { tunnel ->
+                Socket(loopback, tunnel.port).use { client ->
+                    val android = target.accept()
+                    client.getOutputStream().write(ByteArray(8_300))
+                    DataInputStream(android.getInputStream()).readFully(ByteArray(8_200))
+                    android.close()
+                }
+                assertTrue(tunnel.delivered(3_000))
+                assertNull(tunnel.failure)
+            }
+        }
+    }
 }

@@ -80,8 +80,10 @@
     <string name="nl_off">Off</string>
 
     <!-- Home: nine cards of one size -->
-    <string name="nl_card_add_here">Add an app here</string>
-    <string name="nl_card_choose">Choose an app for this place</string>
+    <string name="nl_home_empty">Hold an app in the list of apps to put it here</string>
+    <string name="nl_card_free">Free place</string>
+    <string name="nl_card_move">Move to another place</string>
+    <string name="nl_card_moving">Tap the new place for %1$s</string>
     <string name="nl_card_options">options</string>
     <string name="nl_card_open">Open now</string>
     <string name="nl_card_add">Add to Home</string>

@@ -39,6 +39,7 @@ internal object ProtocolLogPolicy {
             }
             // HUD packets carry personal track, artist and road names. Log only their numeric state.
             if (cluster && definition.kind != Kind.INT) return@mapNotNull null
+            if (schema === Schemas.btPairInfo && field.wire == 2 && definition.name !in setOf("address", "uuid")) return@mapNotNull null
             val value = when {
                 field.wire == 0 && definition.kind == Kind.INT -> field.num.toInt().toString()
                 field.wire == 0 && definition.kind == Kind.BOOL -> (field.num != 0L).toString()
@@ -52,11 +53,15 @@ internal object ProtocolLogPolicy {
         }.joinToString(" ", "{", "}")
     }
 
+    private val MAC = Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+
     private fun safeString(bytes: ByteArray): String {
         val text = runCatching {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
         }.getOrNull()
+        // The address of a Bluetooth device is cut, as everywhere in the log.
+        if (text != null && MAC.matches(text)) return com.headswap.desk.link.diag.WLog.maskMac(text)
         if (text == null || text.any { it.isISOControl() }) return "<${bytes.size} bytes>"
         return "\"" + text.take(256).replace("\\", "\\\\").replace("\"", "\\\"") +
             (if (text.length > 256) "…" else "") + "\""

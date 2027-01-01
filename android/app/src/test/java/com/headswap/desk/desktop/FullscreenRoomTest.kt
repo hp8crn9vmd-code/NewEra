@@ -17,6 +17,20 @@ class FullscreenRoomTest {
     /** The list of films, for as long as it takes to choose one. */
     private fun list() = look(false, false, false, false, false)
 
+    @Test fun theBarIsBackAtOnceWhenThePersonTurnsThisOff() {
+        val room = FullscreenRoom()
+        assertFalse("there is nothing to take back", room.never())
+        var now = 0L
+        while (now <= 3_000) { room.look(false, now); now += FullscreenRoom.POLL_MS }
+        repeat(3) { room.look(true, now); now += FullscreenRoom.POLL_MS }
+        assertTrue(room.full)
+        assertTrue(room.never())
+        assertFalse(room.full)
+        room.choose(true, now)
+        assertFalse("the driver chose it", room.never())
+        assertTrue(room.full)
+    }
+
     @Test fun aFilmThatGoesToTheWholeScreenGetsIt() {
         assertFalse(list())
         assertFalse("One look may fall between two pages", look(true))

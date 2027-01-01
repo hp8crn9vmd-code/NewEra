@@ -36,15 +36,15 @@ class ViewDumpTest {
         |      android.widget.EditText{9 VFED..CL. ........ 0,0-900,60 #7f0a0009 app:id/search_bar}
         |""".trimMargin()
 
-    private fun find(text: String, task: Int = 12) = ViewDump.root(text, task)?.let { FieldFinder.find(it, 1000, 560) }
+    private fun find(text: String, task: Int = 12) = ViewDump.fields(text, task)
 
     @Test fun theAppInFrontIsReadAndNothingElse() {
         val text = page("com.example.SearchBar\$Input{4 V.E...... ........ 100,20-900,100 #7f0a0003 app:id/top}",
             "  a.b.c{5 VFED..CL. .F...... 10,10-700,70 #7f0a0004 app:id/search_input aid=1073741824}")
         assertEquals(listOf(ScreenField(Kind.SEARCH, 110, 30, 800, 90, focused = true)), find(text))
-        assertNull("Another task", ViewDump.root(text, 99))
-        assertNull(ViewDump.root("", 12))
-        assertNull("Android before 13 and other texts", ViewDump.root("Bad activity command, or no activities match: com.example", 12))
+        assertNull("Another task", ViewDump.fields(text, 99))
+        assertNull(ViewDump.fields("", 12))
+        assertNull("Android before 13 and other texts", ViewDump.fields("Bad activity command, or no activities match: com.example", 12))
     }
 
     @Test fun theFrameOfAndroid15IsAnOrdinaryView() {
@@ -78,5 +78,46 @@ class ViewDumpTest {
     /** A view may describe itself in its own words. What it holds has no place then. */
     @Test fun nothingIsGuessedBelowAnUnknownView() {
         assertEquals(emptyList<ScreenField>(), find(page("My own view", "  android.widget.EditText{4 VFED..CL. ........ 0,0-900,60 #7f0a0003 app:id/search_input}")))
+    }
+
+    private val list = """
+        |  ACTIVITY com.example/.List 4d5e6f pid=60 userId=0 uid=10203
+        |    Local Activity 1 State:
+        |      mResumed=true mStopped=false mFinished=false
+        |      mCurrentConfig={1.0 ?mcc?mnc winConfig={ mBounds=Rect(0, 0 - 400, 560) mAppBounds=Rect(0, 0 - 400, 560)}}
+        |    View Hierarchy:
+        |      DecorView@1[List]
+        |        android.widget.FrameLayout{2 V.E...... ........ 0,0-400,560 #1020002 android:id/content}
+        |          android.widget.ImageButton{3 VFED..C.. ........ 300,10-380,60 #7f0a0003 app:id/menu_search}
+        |""".trimMargin()
+    private val chat = """
+        |  ACTIVITY com.example/.Chat 7a8b9c pid=60 userId=0 uid=10203
+        |    Local Activity 2 State:
+        |      mResumed=true mStopped=false mFinished=false
+        |      mCurrentConfig={1.0 ?mcc?mnc winConfig={ mBounds=Rect(400, 0 - 1000, 560) mAppBounds=Rect(400, 0 - 1000, 560)}}
+        |    View Hierarchy:
+        |      DecorView@2[Chat]
+        |        android.widget.FrameLayout{4 V.E...... ........ 0,0-600,560 #1020002 android:id/content}
+        |          com.example.ChatInput{5 VFED..CL. ........ 60,490-460,550 #7f0a0004 app:id/entry}
+        |          android.widget.ImageButton{6 VFED..C.. ........ 500,490-590,550 #7f0a0005 app:id/send}
+        |""".trimMargin()
+    private val task = "TASK 10203:com.example id=12 userId=0 displayId=7(type=VIRTUAL)\n"
+
+    /** On a wide screen a messenger shows the list of chats and the open chat side by side, each an activity of its own. */
+    @Test fun twoPagesSideBySideAreBothRead() {
+        for (text in listOf(task + list + chat, task + chat + list)) {
+            val fields = find(text)!!
+            assertEquals(setOf(Kind.SEARCH_BUTTON, Kind.MESSAGE, Kind.SEND), fields.map { it.kind }.toSet())
+            val box = VoiceRoute.pick(fields)!!
+            assertEquals(Kind.MESSAGE, box.kind)
+            assertEquals("In the pixels of the display", listOf(460, 490, 860, 550), listOf(box.left, box.top, box.right, box.bottom))
+        }
+    }
+
+    /** The app was too slow to say everything. Its first page is complete, and the broken one is not guessed. */
+    @Test fun whatIsCompleteCountsWhenTheAnswerBreaksOff() {
+        val broken = task + list + chat.substringBefore("com.example.ChatInput")
+        assertEquals(listOf(Kind.SEARCH_BUTTON), ViewDump.fields(broken, 12, complete = false)?.map { it.kind })
+        assertNull(ViewDump.fields(task + list.substringBefore("android.widget.ImageButton"), 12, complete = false))
     }
 }

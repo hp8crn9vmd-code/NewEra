@@ -23,12 +23,13 @@ import com.headswap.desk.R
 internal object Reactivation {
     const val ACTION_WIFI = "com.headswap.desk.reactivation.WIFI"
     const val ACTION_REMIND = "com.headswap.desk.reactivation.REMIND"
+    const val ACTION_AGAIN = "com.headswap.desk.reactivation.AGAIN"
     /** After a restart most phones join a known network by themselves within this time. */
     private const val REMIND_AFTER_RESTART_MS = 20_000L
     /** An update comes while the phone is in use: what is not connected by now needs a hand. */
     private const val REMIND_AFTER_UPDATE_MS = 6_000L
-    /** The present attempt was started by an open page. */
-    @Volatile private var fromPage = false
+    /** Longer than any attempt with nobody there. It is the next try if Android ends NewEra in the middle of this one. */
+    private const val LOST_MS = 5 * 60_000L
 
     /** One restart, or one version of NewEra. */
     fun occasion(context: Context): String =
@@ -36,9 +37,10 @@ internal object Reactivation {
 
     /**
      * A screen or broadcast can start the same quiet attempt. Without Wi-Fi it waits for a network, and [remind] tells the
-     * person that nothing else is missing.
+     * person that nothing else is missing. [again]: an earlier attempt failed. [car]: a car was connected just now.
      */
-    @Synchronized fun begin(context: Context, foreground: Boolean = false, remind: Boolean = false, updated: Boolean = false) {
+    @Synchronized fun begin(context: Context, foreground: Boolean = false, remind: Boolean = false, updated: Boolean = false,
+        again: Boolean = false, car: Boolean = false) {
         val prefs = DexPrefs(context)
         WirelessDebugging.stayActivated(context)
         val key = occasion(context)
@@ -46,7 +48,8 @@ internal object Reactivation {
         if (!AutoReactivationPolicy.eligible(mayTurnOn || foreground,
                 prefs.useDelegated && prefs.activationMethod == ActivationMethod.WIFI, prefs.hasPaired, prefs.initialSetupCompleted,
                 DelegatedDesktopAccess.isReady(context), PhonePairingService.active || BridgeService.alive || DexState.running,
-                AutoReactivationPolicy.tried(prefs.autoReactivationKey, key, foreground))) {
+                AutoReactivationPolicy.tried(prefs.autoReactivationKey, key, foreground,
+                    again && AutoReactivationPolicy.mayTryAgain(AutoReactivationPolicy.failures(prefs.reactivationFailures, key)), car))) {
             disarm(context)
             return
         }
@@ -66,9 +69,10 @@ internal object Reactivation {
         disarm(context)
         try {
             if (PhonePairingService.startUnattended(context) != null) {
-                prefs.autoReactivationKey = key
-                fromPage = foreground
-                AppLog.i("PHONE reactivation submitted ($key)", false)
+                // On the page it is tried once. What was started with nobody there may be tried once more when NewEra is opened.
+                prefs.autoReactivationKey = if (foreground) key else AutoReactivationPolicy.openOnly(key)
+                if (!foreground) tryAgain(context, LOST_MS)
+                AppLog.i("PHONE reactivation submitted ($key${if (again) ", again" else ""})", false)
             }
         } catch (error: IllegalStateException) {
             AppLog.i("PHONE reactivation refused: ${error.javaClass.simpleName}", false)
@@ -91,41 +95,88 @@ internal object Reactivation {
         }.onFailure { AppLog.e("PHONE reactivation: waiting for Wi-Fi", it) }
     }
 
+    /** An activation never competes with a car. What had to wait for its end is done now. */
+    fun afterCar(context: Context) {
+        if (!DelegatedDesktopAccess.isReady(context)) begin(context, again = true)
+    }
+
+    /** The person tapped Cancel: nothing starts by itself until the next restart, update or car. */
+    @Synchronized fun cancelled(context: Context) {
+        DexPrefs(context).autoReactivationKey = occasion(context)
+        stopTrying(context)
+    }
+
     /** The network went away between the start of an attempt and its end. */
     fun wifiWasMissing(context: Context): Boolean = WirelessDebugging.mayTurnOn(context) && !WirelessDebugging.onWifi(context) &&
         IndependentRecoveryAccess.recoveryEndpoint(context) == null
 
-    /** It did not work while nobody was there. Opening NewEra is then enough for another try. */
-    fun failed(context: Context) {
-        if (!fromPage) DexPrefs(context).autoReactivationKey = AutoReactivationPolicy.openOnly(occasion(context))
+    /**
+     * It did not work. With nobody at the phone NewEra tries again by itself, a few times and with longer pauses, and
+     * opening NewEra is enough at any time. Returns true if the person has to hear of it.
+     */
+    @Synchronized fun failed(context: Context, watched: Boolean): Boolean {
+        if (watched) { stopTrying(context); return true }
+        val prefs = DexPrefs(context)
+        val key = occasion(context)
+        val failures = AutoReactivationPolicy.failures(prefs.reactivationFailures, key) + 1
+        prefs.reactivationFailures = "$key $failures"
+        prefs.autoReactivationKey = AutoReactivationPolicy.openOnly(key)
+        val next = AutoReactivationPolicy.nextTryMs(failures).takeIf { prefs.hasPaired }
+        if (next == null) stopTrying(context) else tryAgain(context, next)
+        AppLog.i("PHONE reactivation failed $failures times, next try in ${next?.div(1000)} s", false)
+        return AutoReactivationPolicy.saysFailure(failures, !prefs.hasPaired)
+    }
+
+    /** It worked, so a later loss may start it again. */
+    @Synchronized fun succeeded(context: Context) {
+        DexPrefs(context).apply { autoReactivationKey = null; reactivationFailures = null }
+        disarm(context)
+    }
+
+    /** The person ended the access. Opening NewEra must not undo that. */
+    @Synchronized fun endedOnPurpose(context: Context) {
+        DexPrefs(context).autoReactivationKey = AutoReactivationPolicy.ended(occasion(context))
+        disarm(context)
     }
 
     /** Such an attempt does not count: the next network starts it again. */
     @Synchronized fun waitForWifi(context: Context) {
         DexPrefs(context).apply { autoReactivationKey = null; wifiAskedKey = occasion(context) }
+        stopTrying(context)
         arm(context)
         WifiReminder.show(context)
     }
 
-    private fun reminder(context: Context, flags: Int): PendingIntent? = PendingIntent.getBroadcast(context, 75,
-        Intent(context, ReactivationReceiver::class.java).setAction(ACTION_REMIND), flags or PendingIntent.FLAG_IMMUTABLE)
+    private fun reminder(context: Context, flags: Int): PendingIntent? = alarm(context, 75, ACTION_REMIND, flags)
+    private fun nextTry(context: Context, flags: Int): PendingIntent? = alarm(context, 76, ACTION_AGAIN, flags)
+    private fun alarm(context: Context, code: Int, action: String, flags: Int): PendingIntent? = PendingIntent.getBroadcast(context, code,
+        Intent(context, ReactivationReceiver::class.java).setAction(action), flags or PendingIntent.FLAG_IMMUTABLE)
 
-    private fun remindLater(context: Context, delayMs: Long) {
+    private fun remindLater(context: Context, delayMs: Long) = wakeAfter(context, delayMs, ::reminder)
+    private fun tryAgain(context: Context, delayMs: Long) = wakeAfter(context, delayMs, ::nextTry)
+    private fun stopTrying(context: Context) = forget(context, ::nextTry)
+
+    private fun wakeAfter(context: Context, delayMs: Long, alarm: (Context, Int) -> PendingIntent?) {
         runCatching {
             val alarms = context.getSystemService(AlarmManager::class.java)
             val at = SystemClock.elapsedRealtime() + delayMs
-            val reminder = checkNotNull(reminder(context, PendingIntent.FLAG_UPDATE_CURRENT))
+            val due = checkNotNull(alarm(context, PendingIntent.FLAG_UPDATE_CURRENT))
             // Android moves an inexact alarm by up to three quarters of its time. An app that may run in the background gets the exact one.
-            if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, reminder)
-            else alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, reminder)
-        }.onFailure { AppLog.e("PHONE reactivation: Wi-Fi reminder", it) }
+            if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, due)
+            else alarms.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, due)
+        }.onFailure { AppLog.e("PHONE reactivation: alarm", it) }
     }
 
-    fun disarm(context: Context) {
-        reminder(context, PendingIntent.FLAG_NO_CREATE)?.let {
+    private fun forget(context: Context, alarm: (Context, Int) -> PendingIntent?) {
+        alarm(context, PendingIntent.FLAG_NO_CREATE)?.let {
             context.getSystemService(AlarmManager::class.java).cancel(it)
             it.cancel()
         }
+    }
+
+    fun disarm(context: Context) {
+        forget(context, ::reminder)
+        stopTrying(context)
         WifiReminder.cancel(context)
         val waiting = intent(context, PendingIntent.FLAG_NO_CREATE) ?: return
         runCatching { context.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(waiting) }
@@ -160,9 +211,9 @@ internal object WifiReminder {
 class ReactivationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
-                Reactivation.ACTION_WIFI, Reactivation.ACTION_REMIND)) return
+                Reactivation.ACTION_WIFI, Reactivation.ACTION_REMIND, Reactivation.ACTION_AGAIN)) return
         AppLog.init(context)
         Reactivation.begin(context.applicationContext, remind = intent.action == Reactivation.ACTION_REMIND,
-            updated = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED)
+            updated = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED, again = intent.action == Reactivation.ACTION_AGAIN)
     }
 }

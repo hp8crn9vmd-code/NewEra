@@ -4,9 +4,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * The seven cards of Home beside the map and the phone. A card keeps its place: taking one app away does not
- * move the others, so the driver finds them where they were. No app has two cards. Up to 0.0.66 there were four; they
- * are the first four here.
+ * The seven cards of Home beside the first two, as they are stored. What moves when an app comes or goes is decided by
+ * {@link HomeOrder}. No app has two cards. Up to 0.0.66 there were four; they are the first four here.
  */
 public final class HomeCards {
     public static final int SIZE = CardGrid.CARDS - 2;

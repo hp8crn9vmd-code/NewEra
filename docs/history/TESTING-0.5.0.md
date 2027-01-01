@@ -12,7 +12,7 @@ Preview build for Android 13+, build 40. HeadSwap installs over 0.4.1 and keeps 
 
 ## For developers
 
-Install `HeadSwap-Profile-Example.apk` for an example of a regular external profile. A separate HeadSwap music panel example uses the identifier `headswap-music-example`. Both examples can be built from the SDK ZIP without the host sources. The author's APK independently chooses the look, signature, catalog, buttons and contents of the profile. [SDK](../sdk/desktop-panel-v1/README.md) · [Example project](../examples/android-desktop-panel/README.md).
+Install `HeadSwap-Profile-Example.apk` for an example of a regular external profile. A separate HeadSwap music panel example uses the identifier `headswap-music-example`. Both examples can be built from the SDK ZIP without the host sources. The author's APK independently chooses the look, signature, catalog, buttons and contents of the profile. [SDK](../../sdk/desktop-panel-v1/README.md) · [Example project](../../examples/android-desktop-panel/README.md).
 
 For your own full-screen UI, declare the logical `DASHBOARD` and `PROFILE_CHROME` tags on the profile Activity. HeadSwap passes it a temporary session. The profile can show its menu over the map, exclude its dock from the map area, and request launching a chosen app. The microphone and voice channel are reserved separately in API v1.
 

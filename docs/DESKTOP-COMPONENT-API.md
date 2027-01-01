@@ -105,4 +105,4 @@ For the microphone and voice channel, the SDK separately reserves `CAP_MICROPHON
 - **Music panel.** Without the access checkbox, after the panel is minimized or the head unit is disconnected, reads return an empty result and player commands are rejected. A test module cannot use another window's ID or a stale Binder, or launch a protected Activity using the host's privileges.
 - Diagnostics show the package, API version, stage and the reason for falling back to the built-in desktop. Music, route and window contents never go into an exported report.
 
-[Working example for 0.4.1](../examples/component-activity/README.md) · [CarBridge pilot](CARBRIDGE-PILOT.md)
+[Working example for 0.4.1](../examples/component-activity/README.md) · [CarBridge pilot](history/CARBRIDGE-PILOT.md)

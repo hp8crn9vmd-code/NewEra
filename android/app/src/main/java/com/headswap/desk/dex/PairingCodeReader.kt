@@ -186,8 +186,8 @@ class PairingCodeReader : AccessibilityService() {
                     told = true
                     if (buildTaps.mayTap(step.touch, now)) element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 } else if (pace.mayTap(step.touch, now)) {
-                    val done = element.performAction(if (step.touch == PairingPage.Touch.SCROLL) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                        else AccessibilityNodeInfo.ACTION_CLICK)
+                    val done = if (step.touch == PairingPage.Touch.SCROLL) search.look { scroll(element, it) }
+                        else element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     AppLog.i("PHONE pairing reader: ${step.touch.name} done=$done", false)
                 }
             }
@@ -199,21 +199,6 @@ class PairingCodeReader : AccessibilityService() {
                 }
             }
         }
-    }
-
-    private fun flatten(root: AccessibilityNodeInfo, elements: MutableList<AccessibilityNodeInfo>): List<PageNode> {
-        val nodes = ArrayList<PageNode>()
-        fun add(element: AccessibilityNodeInfo, parent: Int) {
-            if (nodes.size >= MOST_NODES) return
-            val index = nodes.size
-            elements += element
-            nodes += PageNode(parent, element.text?.toString(), element.viewIdResourceName, element.contentDescription?.toString(),
-                element.isClickable, element.isCheckable, element.isChecked, element.isScrollable, element.isPassword,
-                element.isEnabled)
-            for (child in 0 until element.childCount) element.getChild(child)?.let { add(it, index) }
-        }
-        add(root, -1)
-        return nodes
     }
 
     /** The settings app names its own rows, so the reader works in every language of the phone. */
@@ -253,6 +238,7 @@ class PairingCodeReader : AccessibilityService() {
         private const val TELL_AFTER_MS = 4_000L
         private const val MOST_NODES = 600
         private val pace = PairingPace()
+        private val search = RowSearch()
         @Volatile private var buildTaps = PairingPace()
 
         @Volatile internal var current: PairingCodeReader? = null
@@ -266,6 +252,25 @@ class PairingCodeReader : AccessibilityService() {
         }
         /** The activation has reached its next stage. */
         internal fun moved() = pace.moved(SystemClock.elapsedRealtime())
+
+        internal fun scroll(list: AccessibilityNodeInfo, back: Boolean): Boolean = list.performAction(
+            if (back) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+
+        internal fun flatten(root: AccessibilityNodeInfo, elements: MutableList<AccessibilityNodeInfo>): List<PageNode> {
+            val nodes = ArrayList<PageNode>()
+            fun add(element: AccessibilityNodeInfo, parent: Int) {
+                if (nodes.size >= MOST_NODES) return
+                val index = nodes.size
+                elements += element
+                nodes += PageNode(parent, element.text?.toString(), element.viewIdResourceName, element.contentDescription?.toString(),
+                    element.isClickable, element.isCheckable, element.isChecked, element.isScrollable, element.isPassword,
+                    element.isEnabled)
+                for (child in 0 until element.childCount) element.getChild(child)?.let { add(it, index) }
+            }
+            add(root, -1)
+            return nodes
+        }
+
         internal fun beginBuildNumber() { buildTaps = PairingPace(); current?.look(0) }
     }
 }

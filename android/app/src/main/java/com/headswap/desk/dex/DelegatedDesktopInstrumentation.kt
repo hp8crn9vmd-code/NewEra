@@ -46,15 +46,25 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
 
         /**
          * Runs [work] with [more] than the activation holds, and gives it back at once. For what is needed for a moment
-         * only. Without a running activation [work] sees the permissions that the process has.
+         * only. Without a running activation [work] sees the permissions that the process has. Several may borrow at once:
+         * nobody waits for another, and each keeps what it needs until it is done.
          */
-        @Synchronized internal fun <T> lending(more: List<String>, work: () -> T): T {
-            val now = grants ?: return work()
-            now.automation.adoptShellPermissionIdentity(*(now.always + more).distinct().toTypedArray())
+        internal fun <T> lending(more: List<String>, work: () -> T): T {
+            val now = synchronized(this) { grants?.also { loans += more; try { it.adopt() } catch (e: Throwable) { loans.removeIf { one -> one === more }; throw e } } }
+                ?: return work()
             try { return work() }
-            finally { now.automation.adoptShellPermissionIdentity(*now.always.toTypedArray()) }
+            finally { synchronized(this) {
+                val at = loans.indexOfFirst { it === more }
+                if (at >= 0) loans.removeAt(at)
+                // After the end of the activation nothing may take the permissions again.
+                if (grants === now) now.adopt()
+            } }
         }
-        @Synchronized internal fun grants(now: Grants?) { grants = now }
+        private val loans = ArrayList<List<String>>()
+        private fun Grants.adopt() = automation.adoptShellPermissionIdentity(*(always + loans.flatten()).distinct().toTypedArray())
+        @Synchronized internal fun grants(now: Grants?) { grants = now; loans.clear() }
+        /** Whether [lending] gives more than the process has. */
+        internal val lends: Boolean @Synchronized get() = grants != null
     }
     internal class Grants(val automation: UiAutomation, val always: List<String>)
 

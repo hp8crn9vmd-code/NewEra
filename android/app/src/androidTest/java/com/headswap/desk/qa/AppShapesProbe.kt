@@ -66,7 +66,8 @@ internal object AppShapesProbe {
             session(test, 1280, 720, result, ::shell) { car ->
                 for (name in shapes) car.fills(name)
                 check(switched().isNotEmpty()) { "Android does not know the switch" }
-                car.film()
+                car.barStays()
+                try { car.film() } finally { DexPrefs(test.targetContext).fullscreenApps = false }
                 car.byHand()
                 car.back()
                 car.sizes()
@@ -128,8 +129,22 @@ internal object AppShapesProbe {
             end()
         }
 
-        /** From Android 16 on, Android tells that a page has hidden the bars. Before, nothing happens by itself. */
+        /** The bar never goes by itself, whatever the app does with the bars of the system. */
+        fun barStays() {
+            check(!DexPrefs(test.targetContext).fullscreenApps) { "The bar makes room without being asked to" }
+            appears("Film")
+            val end = SystemClock.elapsedRealtime() + 7_000
+            while (SystemClock.elapsedRealtime() < end) {
+                check(bar() && tab().visibility != View.VISIBLE) { "The film has taken the bar" }
+                SystemClock.sleep(60)
+            }
+            result.putString("$name film", "the bar stayed")
+            end()
+        }
+
+        /** With the switch on and from Android 16 on, where Android tells that a page has hidden the bars. */
         fun film() {
+            DexPrefs(test.targetContext).fullscreenApps = true
             appears("Film")
             check(bar() && tab().visibility != View.VISIBLE) { "The list of films has no bar" }
             if (Build.VERSION.SDK_INT >= 36) {
@@ -137,7 +152,7 @@ internal object AppShapesProbe {
                 val stayed = SystemClock.elapsedRealtime()
                 val took = wait("the bar comes back with the list", 12) { bar() && tab().visibility != View.VISIBLE && near(seen.get(), window()) }
                 check(SystemClock.elapsedRealtime() - stayed > 2_500) { "The bar came back during the film" }
-                result.putString("$name film", "the whole screen, and the bar again after $took ms")
+                result.putString("$name film with the switch on", "the whole screen, and the bar again after $took ms")
             }
             end()
         }

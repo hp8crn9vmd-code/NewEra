@@ -33,8 +33,34 @@ internal object AutoReactivationPolicy {
     /** The mark for: not in the background any more, but once more when NewEra is opened. */
     fun openOnly(key: String) = "$key-open"
 
-    /** Once per restart, update or loss: in the background, and where that failed, when NewEra is opened. */
-    fun tried(last: String?, key: String, open: Boolean): Boolean = last == key || !open && last == openOnly(key)
+    /** The mark for: ended on purpose. Only the button brings it back. */
+    fun ended(key: String) = "$key-ended"
+
+    /**
+     * Once per restart, update or loss: in the background, and where that failed, when NewEra is opened. [again]: the next
+     * of the few tries that follow by themselves. [car]: the car has just come, which is worth a try of its own.
+     */
+    fun tried(last: String?, key: String, open: Boolean, again: Boolean = false, car: Boolean = false): Boolean = when (last) {
+        ended(key) -> true
+        key -> !car
+        openOnly(key) -> !open && !again && !car
+        else -> false
+    }
+
+    /**
+     * A phone that has just started is busy, and its Wi-Fi comes and goes. What fails then mostly works a little later.
+     * null: NewEra has tried often enough and waits for the person.
+     */
+    fun nextTryMs(failures: Int): Long? = when (failures) { 1 -> 45_000L; 2 -> 4 * 60_000L; 3 -> 15 * 60_000L; else -> null }
+
+    /** Whatever gives the occasion for another try: an alarm, or the end of a drive. */
+    fun mayTryAgain(failures: Int): Boolean = failures == 0 || nextTryMs(failures) != null
+
+    /** Said once, and not for a failure that the next try mostly mends. [pairingLost]: no try can help. */
+    fun saysFailure(failures: Int, pairingLost: Boolean): Boolean = pairingLost || failures == 2
+
+    /** How often it has failed since this restart or update. */
+    fun failures(stored: String?, key: String): Int = stored?.takeIf { it.startsWith("$key ") }?.substringAfterLast(' ')?.toIntOrNull() ?: 0
 
     /** [reachable]: nothing has to be turned on by hand first. */
     fun eligible(automatic: Boolean, useWifiActivation: Boolean, pairedBefore: Boolean, setupCompleted: Boolean,

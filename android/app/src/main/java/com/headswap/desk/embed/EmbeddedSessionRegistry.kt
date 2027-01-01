@@ -498,12 +498,19 @@ internal object EmbeddedSessionRegistry {
     internal fun fields(handle: Int): List<com.headswap.desk.voice.ScreenField>? {
         val lease = active(Process.myUid(), handle)
         if (lease.packageName == null) return null
-        return com.headswap.desk.voice.ScreenField.decode(activeCall(lease) { it.childFields(lease.token) })
+        requireOpen(lease)
+        // Not among the calls that touches wait for: an app can take seconds to describe its page.
+        return com.headswap.desk.voice.ScreenField.decode(lease.parent.remote.childFields(lease.token))
     }
-    /** One of the [com.headswap.desk.dex.ChildEditKeys]. */
-    internal fun edit(handle: Int, key: Int) {
+    /** One of the [com.headswap.desk.dex.ChildEditKeys]. True when the app has dealt with it. Waits for it, so never on the main thread. */
+    internal fun edit(handle: Int, key: Int): Boolean {
         val lease = active(Process.myUid(), handle)
-        activeCall(lease) { it.injectChildEdit(lease.token, key) }
+        requireOpen(lease)
+        return lease.parent.remote.injectChildEdit(lease.token, key)
+    }
+    private fun requireOpen(lease: Lease) = synchronized(lock) {
+        check(parent === lease.parent && leases[lease.handle] === lease && lease.closing == null &&
+            lease.token.isBinderAlive) { "Embedded window already closed" }
     }
     /** Ends the app in front in this window. Its package, or null if nothing was closed. */
     fun closeApp(uid: Int, handle: Int): String? {
@@ -553,10 +560,7 @@ internal object EmbeddedSessionRegistry {
     }
 
     private fun <T> activeCall(lease: Lease, action: (IDexUserService) -> T): T = call(lease.parent) { remote ->
-        synchronized(lock) {
-            check(parent === lease.parent && leases[lease.handle] === lease && lease.closing == null &&
-                lease.token.isBinderAlive) { "Embedded window already closed" }
-        }
+        requireOpen(lease)
         action(remote)
     }
     private fun unlink(lease: Lease) {

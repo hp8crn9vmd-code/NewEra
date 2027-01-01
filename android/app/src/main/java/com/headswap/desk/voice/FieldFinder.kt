@@ -57,7 +57,8 @@ internal object FieldFinder {
             if (sized && area == null) continue
             val tappable = if (node.clickable && area != null && area.size * 100 <= screen.size * LARGEST_BUTTON_PERCENT) area else here.tappable
             if (area != null && node.enabled) {
-                if (writable(node)) kind(node)?.let { fields += ScreenField(it, area.left, area.top, area.right, area.bottom, node.focused) }
+                if (writable(node)) kind(node)?.let { fields += ScreenField(it, area.left, area.top, area.right, area.bottom, node.focused,
+                    if (it == Kind.SEARCH) node.text?.length ?: -1 else -1) }
                 else {
                     val target = tappable ?: area
                     val active = node.clickable || here.tappable != null
@@ -76,9 +77,19 @@ internal object FieldFinder {
         val known = if (send != null && single != null && fields.none { it.kind == Kind.MESSAGE } &&
             kotlin.math.abs(single.centerY - send.centerY) <= maxOf(single.bottom - single.top, send.bottom - send.top))
             fields.map { if (it === single) it.copy(kind = Kind.MESSAGE) else it } else fields
+        val talk = if (known.any { it.kind == Kind.MESSAGE }) known else known.map { if (it === lowest(known, screen)) it.copy(kind = Kind.MESSAGE) else it }
         // The clearest search button comes first, and of equal ones the highest on the screen.
         val search = buttons.sortedWith(compareByDescending<Found> { it.score }.thenBy { it.field.top }).map { it.field }.distinct().take(3)
-        return (known.sortedByDescending { it.focused }.take(ScreenField.MOST - 4) + search + listOfNotNull(send)).distinct()
+        return (talk.sortedByDescending { it.focused }.take(ScreenField.MOST - 4) + search + listOfNotNull(send)).distinct()
+    }
+
+    /** What several windows of one app offer. Where the driver writes comes first, and a place for words before a button. */
+    fun merge(pages: List<List<ScreenField>>): List<ScreenField> = pages.singleOrNull() ?: pages.flatten().distinct()
+        .sortedBy { when { it.writable && it.focused -> 0; it.writable -> 1; it.kind == Kind.SEND -> 2; else -> 3 } }.take(ScreenField.MOST)
+
+    /** One wide box without a name at the lower edge, and no other text field on the page: that is where people write to each other. */
+    private fun lowest(fields: List<ScreenField>, screen: Area) = fields.singleOrNull()?.takeIf {
+        it.kind == Kind.TEXT && it.centerY - screen.top > (screen.bottom - screen.top) * 3 / 4 && it.right - it.left >= (screen.right - screen.left) / 4
     }
 
     private fun found(kind: Kind, area: Area, score: Int) = Found(ScreenField(kind, area.left, area.top, area.right, area.bottom), score)
@@ -124,7 +135,8 @@ internal object FieldFinder {
         }
     }
 
-    private const val MAX_NODES = 6000
+    /** A long page in a browser. Looking at this many takes a small part of a second. */
+    private const val MAX_NODES = 20_000
     private const val MAX_DEPTH = 120
     private const val SMALLEST = 8
     private const val LARGEST_BUTTON_PERCENT = 35

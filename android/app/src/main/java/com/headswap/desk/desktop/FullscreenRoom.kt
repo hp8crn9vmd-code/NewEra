@@ -26,6 +26,13 @@ internal class FullscreenRoom {
         full = on; byHand = on; kept = !on; looks = 0; changedAt = now
     }
 
+    /** The person turned this off while a film had the screen: the bar is back at once. What the driver chose stays. */
+    fun never(): Boolean {
+        if (!full || byHand) return false
+        reset()
+        return true
+    }
+
     /**
      * One look at the page in front. [fullscreen]: it hides the bars of the system, null if Android does not tell.
      * @return whether [full] has changed

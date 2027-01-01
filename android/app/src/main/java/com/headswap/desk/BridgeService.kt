@@ -198,6 +198,9 @@ class BridgeService : Service() {
     /** The same for Bluetooth, which the car needs to find this phone. Main thread only. */
     private var bluetoothOffShown = false
     private val btHintTick = Runnable { checkBtHint() }
+    /** Bluetooth of the car was ended and begun anew in this wait, because it had not opened its wireless connection. */
+    private var btRenewed = false
+    private val carReach by lazy { com.headswap.desk.link.bt.CarReach(this) }
     private var wakeLock: PowerManager.WakeLock? = null
     private val wifiAwake by lazy { com.headswap.desk.link.WifiAwake(this) }
     private val audioDiag = AudioDiag()
@@ -588,8 +591,18 @@ class BridgeService : Service() {
         carSkipLogged = false
         btAcceptsThisWait = 0
         btHintShown = false
+        btRenewed = false
         main.removeCallbacks(btHintTick)
         main.postDelayed(btHintTick, BT_HINT_MS)
+        reachCar()
+    }
+
+    /**
+     * The Bluetooth of the car is connected while its screen is used, and while a chosen head unit is awaited over the air:
+     * it opens its wireless connection only to a phone that is connected.
+     */
+    private fun reachCar() {
+        if (!stopRequested && alive && (session != null || wifiBMode && CarProfile(this).isSet)) carReach.start() else carReach.stop()
     }
 
     private fun markCarSeen() {
@@ -835,6 +848,7 @@ class BridgeService : Service() {
             stopCarNet(CarNetEvent.AUTO_OFF, "auto-off")
             cancelLinkWait()
             WLog.ev(WLog.TRIGGER, "auto-off", "stopped" to true)
+            reachCar()
             failStart()
         } else {
             WLog.ev(WLog.TRIGGER, "auto-off", "stopped" to false)
@@ -1021,8 +1035,19 @@ class BridgeService : Service() {
                 mode = mode,
                 alreadyShown = btHintShown,
             )
-            if (show) showBtHint(carBt, mode)
+            if (show && !renewBluetooth()) showBtHint(carBt, mode)
         }
+    }
+
+    /** Once in a wait NewEra does by itself what the hint asks for, and only if that does not help the person is asked. */
+    private fun renewBluetooth(): Boolean {
+        val mac = CarProfile(this).btMac ?: return false
+        if (btRenewed) return false
+        btRenewed = com.headswap.desk.link.bt.CarReach.renew(this, mac) {
+            main.removeCallbacks(btHintTick)
+            if (wifiBMode && !stopRequested && session == null) main.postDelayed(btHintTick, BT_HINT_MS)
+        }
+        return btRenewed
     }
 
     /** Tapping opens Bluetooth settings. */
@@ -1069,6 +1094,7 @@ class BridgeService : Service() {
         CarLifeState.wireless = null
         btProbe.stop(reason)
         cancelLinkWait()
+        reachCar()
     }
 
     /** Opting out must cancel pending connections immediately without stopping an active USB link. */
@@ -1349,6 +1375,7 @@ class BridgeService : Service() {
             return
         }
         if (overCable(kind)) Actions.onUsbSessionStarted()
+        reachCar()
     }
 
     private fun startClusterSources(owner: CarLifeSession, config: SessionConfig, clusterTransport: Boolean, prefs: AaPrefs) {
@@ -1645,6 +1672,8 @@ class BridgeService : Service() {
             main.postDelayed(usbToAirTick, USB_TO_AIR_MS)
             WLog.ev(WLog.LINK, "usb-to-air-armed", "ms" to USB_TO_AIR_MS)
         }
+        com.headswap.desk.link.bt.CarReachState.forget()
+        reachCar()
         val h = host
         if (h == null) {
             if (((!wifiBMode && !usbToAirPending) || stopRequested) && usbHandoffFrom !== s) finish()
@@ -1712,6 +1741,8 @@ class BridgeService : Service() {
         stopClusterSources()
         cancelDesktopRecovery()
         alive = false
+        // The car came before NewEra was active, or the access ended on the way. Now there is time for it.
+        com.headswap.desk.dex.Reactivation.afterCar(applicationContext)
         Actions.clearManualConnectionRequest()
         autoMode = false
         cancelAutoOff()
@@ -1719,6 +1750,7 @@ class BridgeService : Service() {
         stopCarNet(CarNetEvent.DESTROY, "destroy")
         cancelLinkWait()
         btProbe.stop("service destroyed")
+        carReach.stop()
         powerDiagnostics?.stop()
         powerDiagnostics = null
         phoneIdleTimer?.stop()

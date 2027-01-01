@@ -11,6 +11,9 @@ internal class DesktopKnobFocus {
 
     fun touch() { visible = false }
 
+    /** To another page. Nothing appears while the driver uses a finger. */
+    fun go(id: String) { if (visible) selected = id }
+
     fun move(items: List<Item>, direction: Move): String? {
         if (items.isEmpty()) { selected = null; visible = false; return null }
         val index = items.indexOfFirst { it.id == selected }

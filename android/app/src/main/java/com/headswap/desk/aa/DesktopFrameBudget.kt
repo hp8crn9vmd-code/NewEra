@@ -14,7 +14,7 @@ internal object DesktopFrameBudget {
 /**
  * One capture clock internally; channel units were independently verified in Baidu CarLife 8.8.2:
  * Recorder.sendVideoData uses unix seconds, PCMPackageHead uses milliseconds truncated to u32.
- * See docs/MEDIA-PIPELINE-0.6.0.md. These wire fields do not provide HU presentation feedback.
+ * See docs/history/MEDIA-PIPELINE-0.6.0.md. These wire fields do not provide HU presentation feedback.
  */
 internal class DesktopMediaClock(private val epochMs: Long, private val originUs: Long) {
     fun wireVideoSeconds(presentationUs: Long?, nowUs: Long): Int =

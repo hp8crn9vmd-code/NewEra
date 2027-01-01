@@ -78,6 +78,8 @@ class PhonePairingService : Service() {
     @Volatile private var readPort: Int? = null
     /** Elapsed time of the last accepted pairing; a fresh pairing never asks for another code at once. */
     @Volatile private var pairedAt = -1L
+    /** How often the key of that pairing has been tried beside the question for a new code. */
+    private var lateKeyTries = 0
     /** Since when the saved pairing gets no answer. Trying it again in between does not begin the wait anew. */
     private var savedSilentSince = -1L
     /** Once per activation: Wireless debugging was on, nothing answered, and NewEra switched it off and on. */
@@ -252,6 +254,7 @@ class PhonePairingService : Service() {
             PairingContinuationStore.clear(this)
             worker to arrayOf(pairingRequest, coordinator)
         }
+        if (unattended) Reactivation.cancelled(applicationContext)
         cancelledWorker?.interrupt()
         closeOffMain(*requests)
         return true
@@ -293,7 +296,7 @@ class PhonePairingService : Service() {
                             request.ensureReady({ connection }, delayedScanFallback(), ::ensureDiscovery, { stage ->
                                 when (stage) {
                                     DesktopActivationCoordinator.Stage.CHECKING -> update("Checking saved access…", Phase.CHECKING)
-                                    DesktopActivationCoordinator.Stage.PREPARING_RECOVERY -> update("Preparing restoration without Wi-Fi…", Phase.PREPARING_RECOVERY)
+                                    DesktopActivationCoordinator.Stage.PREPARING_RECOVERY -> update("Setting up driving without Wi-Fi…", Phase.PREPARING_RECOVERY)
                                     DesktopActivationCoordinator.Stage.RECOVERING_DESKTOP -> update("Preparing desktop…", Phase.RECOVERING_DESKTOP)
                                     DesktopActivationCoordinator.Stage.DISPATCHED -> update(if (HiddenAccess.open) "Enabling access…" else "Enabling access. NewEra will now restart…", Phase.DISPATCHED)
                                 }
@@ -349,7 +352,8 @@ class PhonePairingService : Service() {
                             if (error.reason !in setOf(DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED))
                                 waitForSavedConnectionOrCode()
                             else if (PhonePairingPromptPolicy.keyStillBeingStored(sincePairing())) Thread.sleep(500)
-                            else pairWithNotification("Android no longer accepts the saved pairing.")
+                            else pairWithNotification(if (pairedAt < 0) "Android no longer accepts the saved pairing."
+                                else "Android has not kept this pairing.", reminded = lateKeyTries > 0)
                         error is DesktopPreparationException && error.canPair && !dispatched ->
                             waitForSavedConnectionOrCode()
                         else -> throw error
@@ -546,7 +550,8 @@ class PhonePairingService : Service() {
         throw DesktopPreparationException("Wireless debugging didn't appear. Turn it on and repeat activation; the saved pairing was not removed.")
     }
 
-    private fun pairWithNotification(initialProblem: String? = null, initialCode: String? = null) {
+    /** [reminded]: the question stands there already, and only the key of the last code was tried once more. */
+    private fun pairWithNotification(initialProblem: String? = null, initialCode: String? = null, reminded: Boolean = false) {
         if (unattended) {
             // The page then shows the code as the step that is left, and NewEra gets a new one when it is opened.
             DexPrefs(this).apply { hasPaired = false; newCodeNeeded = true }
@@ -555,13 +560,15 @@ class PhonePairingService : Service() {
         val deadline = SystemClock.elapsedRealtime() + CODE_TIMEOUT_MS
         var problem: String? = initialProblem
         var suppliedCode = initialCode
-        if (initialProblem != null) openPageForReader()
+        var ask = !reminded
+        if (initialProblem != null && ask) openPageForReader()
         while (true) {
             checkActive()
             if (SystemClock.elapsedRealtime() >= deadline) throw DesktopPreparationException("Code entry timed out. Repeat activation.")
             awaitWifi()
             if (suppliedCode == null) {
-                showCode(problem)
+                showCode(problem, again = problem != null && ask)
+                ask = true
                 val shownAt = SystemClock.elapsedRealtime()
                 while (suppliedCode == null && SystemClock.elapsedRealtime() < deadline) {
                     checkActive()
@@ -569,6 +576,12 @@ class PhonePairingService : Service() {
                     ensureDiscovery()
                     followStage()
                     suppliedCode = codeGate?.takeCode()
+                    // Not while Android shows its window: the search for the key would disturb the one for the window.
+                    if (suppliedCode == null && pairing == null && PhonePairingPromptPolicy.tryLateKey(sincePairing(), lateKeyTries)) {
+                        lateKeyTries++
+                        AppLog.i("PHONE pairing: the key of the last code is tried again, try $lateKeyTries", false)
+                        return
+                    }
                     if (suppliedCode == null) Thread.sleep(PhonePairingPromptPolicy.lookAgainMs(SystemClock.elapsedRealtime() - shownAt))
                 }
             }
@@ -593,6 +606,7 @@ class PhonePairingService : Service() {
                     } finally { pairingRequest = null }
                 }
                 pairedAt = SystemClock.elapsedRealtime()
+                lateKeyTries = 0
                 savedSilentSince = -1
                 DexPrefs(this).offerGrants = true
                 postAttempt { notifications.cancel(CODE_ID) }
@@ -805,12 +819,17 @@ class PhonePairingService : Service() {
         // Where NewEra may not turn the reader on again, it stays for the next try, and does nothing until then.
         if (failure == null && !cancelled || WirelessDebugging.permitted(this)) AutomaticPairing.finished(this)
         val waitsForWifi = unattended && failure != null && !cancelled && Reactivation.wifiWasMissing(this)
-        if (failure != null && !cancelled && !waitsForWifi) notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
-            // Somebody who has just typed the code still looks at Android's page.
-            alert = !unattended && !inFront())
         if (waitsForWifi) Reactivation.waitForWifi(applicationContext)
-        else if (unattended && failure != null && !cancelled) Reactivation.failed(applicationContext)
-        if (failure == null && !cancelled) { AutomaticPairing.byHand = false; WirelessDebugging.stayActivated(applicationContext) }
+        else if (failure != null && !cancelled && (!unattended || Reactivation.failed(applicationContext, watched = inFront())))
+            notifyResult(this, if (unattended) "NewEra is not active yet. $failure Tap to finish." else failure,
+                // Somebody who has just typed the code still looks at Android's page.
+                alert = !unattended && !inFront())
+        if (failure == null && !cancelled) {
+            AutomaticPairing.byHand = false
+            WirelessDebugging.stayActivated(applicationContext)
+            Reactivation.succeeded(applicationContext)
+            notifications.cancel(RESULT_ID) // What an earlier attempt said is no longer true.
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -919,7 +938,7 @@ class PhonePairingService : Service() {
                     receipt.phase == PhoneActivationStatus.Phase.READY, receipt.activationBinding,
                     receipt.startedElapsedMs, expectedStarted, DesktopActivationCoordinator.isReady(context))) {
                 completedReceiptStarted = receipt.startedElapsedMs
-                DexPrefs(context).autoReactivationKey = null // It worked, so a later loss may start it again.
+                Reactivation.succeeded(context.applicationContext)
             }
         }
 
@@ -992,16 +1011,6 @@ class PhonePairingService : Service() {
                 .setLargeIcon(BrandArtwork.bitmap(context.resources)).setContentTitle("NewEra")
                 .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(openApp(context)).setAutoCancel(true).build())
-        }
-        /** Called by the page, only when access is actually confirmed. */
-        fun onAccessReady(context: Context) {
-            PairingContinuationStore.clear(context)
-            WifiReminder.cancel(context)
-            val manager = context.getSystemService(NotificationManager::class.java)
-            if (manager.activeNotifications.none { it.id in setOf(PROGRESS_ID, CODE_ID) }) return
-            manager.cancel(PROGRESS_ID)
-            manager.cancel(CODE_ID)
-            // Success is visible in the app; an extra "access active" notification is only noise.
         }
     }
 }

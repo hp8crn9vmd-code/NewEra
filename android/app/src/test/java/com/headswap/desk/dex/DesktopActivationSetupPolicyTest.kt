@@ -1,5 +1,6 @@
 package com.headswap.desk.dex
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +19,16 @@ class DesktopActivationSetupPolicyTest {
     @Test fun stillRequiresALiveHostWhenAndroidNeedsOne() {
         assertFalse(ready(facts = readyHostWithPendingRecovery.copy(host = false)))
         assertTrue(ready(facts = readyHostWithPendingRecovery.copy(hostRequired = false, host = false)))
+    }
+
+    @Test fun aHostThatComesBackByItselfSendsNobodyToAnActivation() {
+        val between = readyHostWithPendingRecovery.copy(host = false, hostReturns = true)
+        assertTrue(ready(facts = between))
+        assertFalse(ready(facts = between.copy(grants = false)))
+        assertFalse(ready(facts = between, blocked = true))
+        // The drive itself still has to get it.
+        assertEquals(DesktopReadinessPolicy.Step.RECOVER_HOST, DesktopReadinessPolicy.next(
+            between.copy(modePending = false, recoveryNeedsVerification = false), needs, explicit = false))
     }
 
     @Test fun liveHostRequiresTheActualPermissions() {

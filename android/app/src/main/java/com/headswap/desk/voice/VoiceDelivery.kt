@@ -11,7 +11,8 @@ internal interface VoiceScreen {
     /** null if Android does not say what is on the screen. */
     fun fields(): List<ScreenField>?
     fun tap(field: ScreenField)
-    fun press(key: Key)
+    /** True when the app has dealt with the key. */
+    fun press(key: Key): Boolean
     /** False if the app has no such door. */
     fun open(door: Door, words: String): Boolean
     /** null: they are no longer needed, once the app has handled the keys it was given. */
@@ -34,8 +35,12 @@ internal object VoiceRoute {
     }
 }
 
-/** Brings spoken words into the open app, step by step, and looks at the screen again after each step. */
-internal class VoiceDelivery(private val screen: VoiceScreen) {
+/**
+ * Brings spoken words into the open app, step by step, and looks at the screen again after each step. [earlier] is what the
+ * screen showed while the driver spoke. It helps out if the app is too busy to answer now.
+ */
+internal class VoiceDelivery(private val screen: VoiceScreen, private val earlier: List<ScreenField>? = null,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
     enum class Result {
         /** The app searches for the words. */
         SEARCHED,
@@ -44,34 +49,56 @@ internal class VoiceDelivery(private val screen: VoiceScreen) {
         /** The words stand in another text field. */
         WRITTEN,
         /** The app shows no place for them. */
-        NO_PLACE
+        NO_PLACE,
+        /** The page has several text fields, and none of them is chosen. */
+        CHOOSE,
+        /** Android did not say what is on the screen, so nobody knows whether there is a place. */
+        UNREADABLE
+    }
+
+    private val until = clock() + LONGEST
+
+    /** An app that has just been started shows nothing for a moment. */
+    fun awaitPage(longestMs: Long) {
+        val end = clock() + longestMs
+        while (screen.fields().isNullOrEmpty() && clock() < end) screen.pause(PASTED)
     }
 
     fun deliver(words: String): Result {
-        var fields = screen.fields().orEmpty()
+        val read = screen.fields() ?: earlier
+        var fields = read.orEmpty()
         val first = VoiceRoute.pick(fields)
+        val subject = SpokenCommand.subject(words)
         if (first == null || first.kind == Kind.SEARCH && !first.focused || first.kind == Kind.SEARCH_BUTTON)
-            if (screen.open(VoiceScreen.Door.MAP, words)) return Result.SEARCHED
+            if (screen.open(VoiceScreen.Door.MAP, subject)) return Result.SEARCHED
         if (first == null || first.kind == Kind.SEARCH_BUTTON) {
-            if (screen.open(VoiceScreen.Door.SEARCH, words)) return Result.SEARCHED
+            if (screen.open(VoiceScreen.Door.SEARCH, subject)) return Result.SEARCHED
         }
         var searching = false
         val tapped = ArrayList<ScreenField>()
         var target = first
         repeat(MOST_STEPS) {
             val place = target ?: return@repeat
+            // The keyboard writes there already, and where it stands is not known.
+            if (place.placeless) return write(words, if (searching) Kind.SEARCH else place.kind)
             screen.tap(place)
             if (place.kind == Kind.SEARCH_BUTTON || place.kind == Kind.SEARCH) searching = true
             // A bar that opens a page of its own is another view afterwards.
             fields = settled(searching)
             val now = VoiceRoute.pick(if (searching) fields.filter { it.kind != Kind.MESSAGE || it.focused } else fields, tapped + place)
+            if (now != null && now.placeless) return write(words, if (searching) Kind.SEARCH else now.kind)
             if (now != null && now.writable && (now.focused || tapped.any(now::samePlace) || !searching && now.samePlace(place)))
                 return write(words, if (searching) Kind.SEARCH else now.kind)
             if (now == null && place.writable) return write(words, place.kind) // The screen became unreadable after the tap.
             tapped += place
             target = now
         }
-        return if (screen.open(VoiceScreen.Door.PLAY, words)) Result.SEARCHED else Result.NO_PLACE
+        return when {
+            screen.open(VoiceScreen.Door.PLAY, subject) -> Result.SEARCHED
+            read == null -> Result.UNREADABLE
+            fields.count { it.writable } > 1 -> Result.CHOOSE
+            else -> Result.NO_PLACE
+        }
     }
 
     /** The driver pressed Send in the panel of NewEra. */
@@ -87,20 +114,17 @@ internal class VoiceDelivery(private val screen: VoiceScreen) {
         for (wait in if (searching) OPENING else SHORT) {
             screen.pause(wait)
             fields = screen.fields().orEmpty()
-            if (fields.any { it.writable && it.focused }) break
+            if (fields.any { it.writable && it.focused } || clock() > until) break
         }
         return fields
     }
 
     private fun write(words: String, kind: Kind): Result {
-        screen.clipboard(words)
+        screen.clipboard(if (kind == Kind.SEARCH) SpokenCommand.subject(words) else words)
         try {
-            // A new search takes the place of the old one. A message goes on where it ended.
-            screen.press(if (kind == Kind.SEARCH) VoiceScreen.Key.SELECT_ALL else VoiceScreen.Key.END)
-            screen.press(VoiceScreen.Key.PASTE)
-            // Some apps take a moment to put the words into the field, and search for what it has by then.
-            screen.pause(PASTED)
-            if (kind == Kind.SEARCH) screen.press(VoiceScreen.Key.ENTER)
+            if (kind == Kind.SEARCH) search(SpokenCommand.subject(words).length)
+            // A message goes on where it ended.
+            else { press(VoiceScreen.Key.END); press(VoiceScreen.Key.PASTE) }
         } finally { screen.clipboard(null) }
         return when (kind) {
             Kind.SEARCH -> Result.SEARCHED
@@ -109,9 +133,38 @@ internal class VoiceDelivery(private val screen: VoiceScreen) {
         }
     }
 
+    private fun press(key: VoiceScreen.Key) = check(screen.press(key)) { "The app did not take the keys" }
+
+    /** A new search takes the place of the old one. */
+    private fun search(length: Int) {
+        press(VoiceScreen.Key.SELECT_ALL)
+        press(VoiceScreen.Key.PASTE)
+        if (!arrived(length)) {
+            // To write the same once more in place of all that stands there does no harm.
+            press(VoiceScreen.Key.SELECT_ALL)
+            press(VoiceScreen.Key.PASTE)
+            screen.pause(PASTED)
+        }
+        press(VoiceScreen.Key.ENTER)
+    }
+
+    /** Some apps take a moment to put the words into the field, and search for what it has by then. */
+    private fun arrived(length: Int): Boolean {
+        for (wait in ARRIVING) {
+            screen.pause(wait)
+            val seen = screen.fields()?.firstOrNull { it.writable && it.focused }?.length ?: -1
+            if (seen == length) return true
+            if (seen < 0) { screen.pause(PASTED - wait); return true } // The app does not tell.
+        }
+        return false
+    }
+
     private companion object {
         const val MOST_STEPS = 3
+        /** An app that is slow to describe itself is not asked again and again. */
+        const val LONGEST = 9_000L
         const val PASTED = 450L
+        val ARRIVING = longArrayOf(120, 250, 400)
         val OPENING = longArrayOf(300, 350, 500)
         val SHORT = longArrayOf(250)
     }

@@ -77,6 +77,14 @@ internal object PhonePairingPromptPolicy {
     /** Android confirms a code before it has stored the new key. Until then the key is refused, but no new code is needed. */
     fun keyStillBeingStored(sincePairingMs: Long): Boolean = sincePairingMs in 0 until 15_000L
 
+    /**
+     * A busy phone stores it later still, and sometimes not at all. So a new code is asked for, and beside that question
+     * the key of the last code is tried again, ever more rarely. Whoever is quicker ends the wait.
+     */
+    fun tryLateKey(sincePairingMs: Long, tries: Int): Boolean =
+        sincePairingMs != Long.MAX_VALUE && LATE_KEY_MS.getOrNull(tries)?.let { sincePairingMs >= it } == true
+    private val LATE_KEY_MS = listOf(20_000L, 30_000L, 45_000L, 65_000L, 90_000L, 120_000L)
+
     /** Delay before the optional code entry reappears while a saved/fresh pairing reconnects. */
     fun savedRetryGraceMs(sincePairingMs: Long): Long =
         if (sincePairingMs in 0 until FRESH_PAIRING_MS) 45_000L else 8_000L

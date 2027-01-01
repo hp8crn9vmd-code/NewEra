@@ -31,11 +31,11 @@ internal class CarScreenArt(val kind: Kind) : Drawable() {
             Kind.ANDROID_DESKTOP -> {
                 canvas.part(6f, 6f, 20f, 78f, InterfaceDesign.SURFACE, 5f)
                 for (i in 0..3) canvas.part(10f, 11f + i * 18f, 12f, 12f, APPS[i], 4f)
-                for (row in 0..1) for (column in 0..3) {
-                    val x = 38f + column * 29f
-                    val y = 13f + row * 36f
-                    canvas.part(x, y, 20f, 20f, APPS[(row * 4 + column + 2) % APPS.size], 7f)
-                    canvas.part(x + 2f, y + 24f, 16f, 3f, LINE, 1.5f)
+                // The dots of the desktop.
+                for (dot in 0 until DOTS.count) {
+                    val x = DOTS.x(dot, 0f); val y = DOTS.y(dot, 0f); val size = 1.4f + 3.6f * DOTS.size(dot)
+                    if (x in 4f..118f && y in 3f..76f) canvas.part(33f + x - size / 2, 6f + y - size / 2, size, size,
+                        (DOTS.light(dot, 0f).coerceIn(.25f, .95f) * 255).toInt() shl 24 or 0xffffff, size / 2)
                 }
             }
             Kind.LAUNCHER -> {
@@ -76,6 +76,7 @@ internal class CarScreenArt(val kind: Kind) : Drawable() {
     @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     private companion object {
+        val DOTS = com.headswap.desk.desktop.DotDrift(122f, 79f, 12f, 7)
         val FRAME = InterfaceDesign.OUTLINE
         val GROUND = InterfaceDesign.BACKGROUND
         val PANEL = InterfaceDesign.SURFACE_RAISED

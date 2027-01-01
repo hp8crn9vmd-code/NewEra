@@ -49,6 +49,7 @@ public final class FirstChoices {
                 break;
             }
         }
+        prefs.closeGaps();
     }
 
     /** Null when the phone has several map apps and the user has not told Android which one to prefer. */

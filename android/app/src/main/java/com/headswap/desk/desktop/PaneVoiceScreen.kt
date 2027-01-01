@@ -6,8 +6,10 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Process
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.MotionEvent
+import com.headswap.desk.AppLog
 import com.headswap.desk.dex.ChildEditKeys
 import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.embed.EmbeddedSessionRegistry
@@ -22,7 +24,20 @@ internal class PaneVoiceScreen(private val activity: Activity, private val packa
 
     private fun requireShown() = check(shown()) { "Another app was chosen" }
 
-    override fun fields(): List<ScreenField>? { requireShown(); return EmbeddedSessionRegistry.fields(handle) }
+    /** A page that is just changing is not described. A moment later it is, so a quick "no" is asked once more. */
+    override fun fields(): List<ScreenField>? {
+        val begin = SystemClock.elapsedRealtime()
+        for (turn in 1..2) {
+            requireShown()
+            val seen = EmbeddedSessionRegistry.fields(handle)
+            val took = SystemClock.elapsedRealtime() - begin
+            // Kinds only. What an app shows never reaches the log.
+            AppLog.i("VOICE reads the page: ${seen?.joinToString(",") { it.kind.name + if (it.focused) "*" else "" } ?: "no answer"} after $took ms", false)
+            if (seen != null || took > SOON_MS) return seen
+            pause(AGAIN_MS)
+        }
+        return null
+    }
 
     override fun tap(field: ScreenField) {
         requireShown()
@@ -31,9 +46,9 @@ internal class PaneVoiceScreen(private val activity: Activity, private val packa
         try { Thread.sleep(TAP_MS) } finally { EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, x, y) }
     }
 
-    override fun press(key: VoiceScreen.Key) {
+    override fun press(key: VoiceScreen.Key): Boolean {
         requireShown()
-        EmbeddedSessionRegistry.edit(handle, when (key) {
+        return EmbeddedSessionRegistry.edit(handle, when (key) {
             VoiceScreen.Key.SELECT_ALL -> ChildEditKeys.SELECT_ALL
             VoiceScreen.Key.END -> ChildEditKeys.END
             VoiceScreen.Key.PASTE -> ChildEditKeys.PASTE
@@ -62,5 +77,9 @@ internal class PaneVoiceScreen(private val activity: Activity, private val packa
 
     override fun pause(millis: Long) = Thread.sleep(millis)
 
-    private companion object { const val TAP_MS = 45L }
+    private companion object {
+        const val TAP_MS = 45L
+        const val SOON_MS = 1_500L
+        const val AGAIN_MS = 250L
+    }
 }

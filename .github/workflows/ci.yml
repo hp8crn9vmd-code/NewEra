@@ -8,10 +8,19 @@ on:
 permissions:
   contents: read
 
+# Only the newest state of a pull request is worth building. What is on main is always built.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
+  documents:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Links between the documents
+        run: python3 tools/qa/check_docs.py
   build:
-    # The dedicated RC workflow performs its own full verification and exactly one signed APK build.
-    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[NewEra 0.0.20 RC1]') && !contains(github.event.head_commit.message, '[NewEra 0.0.21]') && !contains(github.event.head_commit.message, '[NewEra 0.0.22]') && !contains(github.event.head_commit.message, '[NewEra 0.0.23]') && !contains(github.event.head_commit.message, '[NewEra 0.0.24]') && !contains(github.event.head_commit.message, '[NewEra 0.0.25]') && !contains(github.event.head_commit.message, '[NewEra 0.0.26]') && !contains(github.event.head_commit.message, '[NewEra 0.0.30 Release]'))
     runs-on: ubuntu-latest
     defaults:
       run:

@@ -51,7 +51,7 @@ class ShizukuConnectorInputTest {
                 contacts.put(Contacts(action, actionIndex, pointerIds.toList(), xs.toList(), ys.toList()))
             }
             override fun childFields(childToken: IBinder?): IntArray? = error("Unexpected reading of an app")
-            override fun injectChildEdit(childToken: IBinder?, key: Int) = error("Unexpected typing")
+            override fun injectChildEdit(childToken: IBinder?, key: Int): Boolean = error("Unexpected typing")
             override fun injectChildBack(childToken: IBinder?) = error("Unexpected child key")
             override fun readShizukuGuidance(displayId: Int): Array<String>? = error("Unexpected navigation query")
             override fun readShizukuGuidanceWithRoad(displayId: Int): Array<String>? = error("Unexpected navigation query")

@@ -74,7 +74,8 @@ public final class UniformIcon {
                 Shape shape = Shape.measure(size, (x, y) -> pixels[y * size + x] >>> 24);
                 if (shape.opaque() == 0) return source;
                 Rect content = new Rect(shape.left(), shape.top(), shape.right(), shape.bottom());
-                if (shape.complete()) canvas.drawBitmap(picture, content, new Rect(0, 0, size, size), new Paint(Paint.FILTER_BITMAP_FLAG));
+                // A full square gets the corners of the others. A round icon ends inside them and stays as it is.
+                if (shape.complete()) round(canvas, picture, content, size);
                 else {
                     Paint plate = new Paint(Paint.ANTI_ALIAS_FLAG);
                     plate.setColor(PLATE);

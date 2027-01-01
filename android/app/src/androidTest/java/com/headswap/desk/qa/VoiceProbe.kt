@@ -49,7 +49,7 @@ internal object VoiceProbe {
             fun step(what: String) { steps.append(SystemClock.elapsedRealtime() - begin).append(' ').append(what).append("; ") }
             val screen = object : VoiceScreen {
                 override fun fields() = EmbeddedSessionRegistry.fields(handle).also { all ->
-                    step("sees " + all?.map { "${it.kind}${if (it.focused) "*" else ""}@${it.centerX},${it.centerY}" })
+                    step("sees " + all?.map { "${it.kind}${if (it.focused) "*" else ""}${if (it.length < 0) "" else "(${it.length})"}@${it.centerX},${it.centerY}" })
                 }
                 override fun tap(field: ScreenField) {
                     step("taps ${field.kind}")
@@ -58,12 +58,12 @@ internal object VoiceProbe {
                     Thread.sleep(45)
                     EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, x, y)
                 }
-                override fun press(key: VoiceScreen.Key) = step("presses $key").also { EmbeddedSessionRegistry.edit(handle, when (key) {
+                override fun press(key: VoiceScreen.Key) = EmbeddedSessionRegistry.edit(handle, when (key) {
                     VoiceScreen.Key.SELECT_ALL -> ChildEditKeys.SELECT_ALL
                     VoiceScreen.Key.END -> ChildEditKeys.END
                     VoiceScreen.Key.PASTE -> ChildEditKeys.PASTE
                     VoiceScreen.Key.ENTER -> ChildEditKeys.ENTER
-                }) }
+                }).also { step("pressed $key: $it") }
                 override fun open(door: VoiceScreen.Door, words: String) = false
                 override fun clipboard(words: String?) =
                     if (words == null) VoiceClipboard.release(desktop) else VoiceClipboard.put(desktop, words)
@@ -102,6 +102,43 @@ internal object VoiceProbe {
                 try { await("clearing the clipboard", { "the words are still there" }) { !clip.hasPrimaryClip() } }
                 finally { automation.adoptShellPermissionIdentity(*always.toTypedArray()) }
                 result.putString("words", "searched, written, sent only on demand; password untouched")
+
+                // An assistant sees nothing here. The list of views does.
+                open("Quiet")
+                result.putString("quietPage", kinds())
+                said = VoiceDelivery(screen).deliver(WORDS)
+                await("message in a page without assistants", ::page) { shows("Quiet box=[$WORDS] done=[] password=[]") }
+                check(said == VoiceDelivery.Result.MESSAGE) { "quiet message: $said" }
+
+                // And here there are no views. The keyboard knows that there is a place for words.
+                open("Drawn")
+                EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_DOWN, WIDTH / 2f, HEIGHT / 2f)
+                EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, WIDTH / 2f, HEIGHT / 2f)
+                SystemClock.sleep(500)
+                result.putString("drawnPage", kinds())
+                result.putString("keyboard", shell(automation, "dumpsys input_method").lines().map(String::trim)
+                    .filter { Regex("urClient=|DisplayId|inputType=|packageName=|EditorInfo").containsMatchIn(it) }.take(24).joinToString(" | "))
+                said = VoiceDelivery(screen).deliver(WORDS)
+                await("words in a drawn page", ::page) { shows("Drawn box=[$WORDS] done=[$WORDS] password=[]") }
+                check(said == VoiceDelivery.Result.SEARCHED) { "drawn search: $said" }
+
+                // The keyboard is busy, as it is when it starts. The keys wait for it, and nothing is written twice or lost.
+                val keyboard = shell(automation, "settings get secure default_input_method").trim().substringBefore('/')
+                val slow = StringBuilder()
+                for (round in 1..3) {
+                    open("Search")
+                    val pid = shell(automation, "pidof $keyboard").trim()
+                    val stopped = pid.isNotEmpty() && "uid=0" in shell(automation, "su 0 id")
+                    if (stopped) shell(automation, "su 0 kill -STOP $pid")
+                    val wake = Thread { SystemClock.sleep(1_500L * round); if (stopped) shell(automation, "su 0 kill -CONT $pid") }.apply { start() }
+                    val from = SystemClock.elapsedRealtime()
+                    try { said = VoiceDelivery(screen).deliver(WORDS) } finally { wake.join() }
+                    slow.append("$stopped $said after ${SystemClock.elapsedRealtime() - from} ms; ")
+                    val seen = runCatching { await("search with a slow keyboard", ::page) { shows("Search box=[$WORDS] done=[$WORDS] password=[]") }; SystemClock.sleep(1_500); page() }
+                    slow.append(seen.getOrElse { it.message.orEmpty() }).append(" | ")
+                    result.putString("slowKeyboard", slow.toString())
+                    check(seen.isSuccess && shows("Search box=[$WORDS] done=[$WORDS] password=[]")) { "slow keyboard $round: $slow" }
+                }
 
                 // What the usual apps of this system show. For the record: they differ between systems.
                 shell(automation, "am set-debug-app --persistent com.android.chrome")

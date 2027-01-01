@@ -10,7 +10,10 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.headswap.desk.link.bt.CarBtState
 import com.headswap.desk.link.bt.CarCallPolicy
+import com.headswap.desk.dex.DelegatedDesktopInstrumentation
 import com.headswap.desk.link.bt.CarCalls
+import com.headswap.desk.link.bt.CarReach
+import com.headswap.desk.link.bt.CarReachState
 import com.headswap.desk.link.bt.CarlifeBtProbe
 
 /**
@@ -55,7 +58,8 @@ internal object BluetoothProbe {
                 val since = SystemClock.elapsedRealtime()
                 await("the listeners again", 15_000, { "${listeners()} $told" }) { listeners() == all }
                 result.putString("back $round", "after ${SystemClock.elapsedRealtime() - since} ms")
-                check(told.last()) { "Nobody was told that Bluetooth is on: $told" }
+                // A listener that Android had ended may be back before the word that Bluetooth is on.
+                await("the word that Bluetooth is on", 10_000, { "$told" }) { told.lastOrNull() == true }
                 await("the page again", 10_000, { "${calls.status}" }) { calls.status.state == CarCallPolicy.State.ALONE }
             }
 
@@ -82,10 +86,41 @@ internal object BluetoothProbe {
             await("the answer about a car", 5_000) { near[0] != null }
             check(near[0] == false) { "A car without a car" }
             onMain(test) { calls.stop() }
+            result.putString("the car is called", called(test, automation, adapter, ::switch))
             result.putString("bluetooth", "off and on twice, one listener ended, a wait that began without it; the page changed $changes times")
         } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
         finally { ui?.let { runCatching { shell(it, "cmd bluetooth_manager enable") } } }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    /**
+     * With the rights of the activation NewEra switches Bluetooth on and calls a device. There is none to answer here, so this
+     * shows that Android lets it do both, and that nobody is called who is not paired.
+     */
+    private fun called(test: Instrumentation, ui: UiAutomation, adapter: android.bluetooth.BluetoothAdapter, switch: (Boolean) -> Unit): String {
+        val context = test.targetContext
+        check(!CarReach.ready(context)) { "Ready without an activation" }
+        DelegatedDesktopInstrumentation.grants(DelegatedDesktopInstrumentation.Grants(ui, listOf("android.permission.INJECT_EVENTS")))
+        try {
+            check(CarReach.ready(context)) { "Not ready with an activation" }
+            switch(true)
+            val answers = listOf("connect" to CarReach.connect(context, "02:11:22:33:44:55"), "again" to CarReach.connect(context, "02:11:22:33:44:56"))
+            check(context.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") != android.content.pm.PackageManager.PERMISSION_GRANTED) { "The rights were not given back" }
+            switch(false)
+            val reach = CarReach(context)
+            onMain(test) { reach.start() }
+            await("Bluetooth that NewEra switches on", 20_000) { adapter.isEnabled }
+            SystemClock.sleep(9_000) // The first round: nothing is paired.
+            check(CarReachState.now == CarReachState.Now.IDLE) { "Called somebody: ${CarReachState.now}" }
+            switch(false) // By hand now.
+            SystemClock.sleep(1_500)
+            onMain(test) { reach.stop(); reach.start() }
+            SystemClock.sleep(6_000)
+            check(!adapter.isEnabled) { "Switched on again although it had been switched off by hand" }
+            switch(true)
+            onMain(test) { reach.stop() }
+            return "$answers, Bluetooth switched on by itself once, and left off when it was switched off by hand"
+        } finally { DelegatedDesktopInstrumentation.grants(null); ui.dropShellPermissionIdentity() }
     }
 
     private fun field(owner: Any, name: String): Any? = owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)

@@ -218,11 +218,13 @@ public final class DockBar extends LinearLayout {
             int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
             for (View line : lines) if (line.getVisibility() != GONE) room -= dp(LINE_DP);
             // On an upright screen the buttons move together, so that three open apps are in sight. If that is not
-            // enough, the clock makes room: the car has one too, but no other way back to those apps.
+            // enough, first the date and then the time make room: the car has them too, but no other way back to those apps.
             int places = visible + Math.min(APPS_IN_SIGHT, shown.size());
-            clock.measure(MeasureSpec.makeMeasureSpec(Math.max(0, room), MeasureSpec.AT_MOST), heightSpec);
-            int clockRoom = clock.getMeasuredWidth();
-            boolean showClock = room >= places * dp(56) + clockRoom;
+            int spare = room - places * dp(56);
+            Ui.visible(date, true);
+            int clockRoom = clockWidth(heightSpec);
+            if (clockRoom > spare) { Ui.visible(date, false); clockRoom = clockWidth(heightSpec); }
+            boolean showClock = clockRoom <= spare;
             Ui.visible(clock, showClock);
             if (showClock) room -= clockRoom;
             int size = Math.max(Ui.dp(getContext(), Ui.MIN_TOUCH_DP),
@@ -231,6 +233,11 @@ public final class DockBar extends LinearLayout {
             for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).getLayoutParams().width = size;
         }
         super.onMeasure(widthSpec, heightSpec);
+    }
+
+    private int clockWidth(int heightSpec) {
+        clock.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightSpec);
+        return clock.getMeasuredWidth();
     }
 
     private void start() {
@@ -330,33 +337,60 @@ public final class DockBar extends LinearLayout {
     /** The apps that are open, in the order in which they were opened. */
     public void setOpenApps(List<AppEntry> entries) {
         if (sameEntries(entries)) return;
+        // An app that stays keeps its button, and with it a finger that is down on it, and its picture.
+        java.util.Map<ComponentName, View> before = new java.util.HashMap<>();
+        for (int i = 0; i < shown.size(); i++) {
+            AppEntry old = shown.get(i);
+            if (entries.stream().anyMatch(app -> same(app, old))) before.put(old.component, openApps.getChildAt(i));
+        }
+        boolean first = shown.isEmpty();
         shown = List.copyOf(entries);
-        openApps.removeAllViews();
-        for (AppEntry entry : shown) {
-            ImageView button = new ImageView(getContext());
-            pad(button, APP_DP);
-            button.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            button.setBackground(Ui.dockControl(getContext()));
-            button.setFocusable(true);
-            button.setContentDescription(entry.label);
-            button.setTooltipText(entry.label);
-            Ui.asButton(button, null);
-            button.setOnClickListener(v -> actions.open(entry));
-            button.setOnLongClickListener(v -> { actions.holdOpenApp(entry); return true; });
-            icons.into(button, entry.component);
-            openApps.addView(button, cell());
+        for (int i = openApps.getChildCount() - 1; i >= 0; i--) if (!before.containsValue(openApps.getChildAt(i))) openApps.removeViewAt(i);
+        for (int i = 0; i < shown.size(); i++) {
+            View button = before.get(shown.get(i).component);
+            if (button == null) {
+                button = openApp(shown.get(i));
+                openApps.addView(button, i, cell());
+                if (!first) appear(button);
+            } else if (openApps.getChildAt(i) != button) {
+                openApps.removeView(button);
+                openApps.addView(button, i);
+            }
         }
         showLines();
         markFrontApp();
     }
 
+    private ImageView openApp(AppEntry entry) {
+        ImageView button = new ImageView(getContext());
+        pad(button, APP_DP);
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setBackground(Ui.dockControl(getContext()));
+        button.setFocusable(true);
+        button.setContentDescription(entry.label);
+        button.setTooltipText(entry.label);
+        Ui.asButton(button, null);
+        button.setOnClickListener(v -> actions.open(entry));
+        button.setOnLongClickListener(v -> { actions.holdOpenApp(entry); return true; });
+        icons.into(button, entry.component);
+        return button;
+    }
+
+    private static void appear(View button) {
+        if (Ui.motionReduced() || !button.isAttachedToWindow()) return;
+        button.setAlpha(0f);
+        button.setScaleX(.7f);
+        button.setScaleY(.7f);
+        button.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160);
+    }
+
     private boolean sameEntries(List<AppEntry> entries) {
         if (shown.size() != entries.size()) return false;
-        for (int i = 0; i < shown.size(); i++)
-            if (!shown.get(i).component.equals(entries.get(i).component)
-                    || !shown.get(i).label.equals(entries.get(i).label)) return false;
+        for (int i = 0; i < shown.size(); i++) if (!same(shown.get(i), entries.get(i))) return false;
         return true;
     }
+
+    private static boolean same(AppEntry one, AppEntry other) { return one.component.equals(other.component) && one.label.equals(other.label); }
 
     public void showVoice(boolean show) { Ui.visible(voice, show); showLines(); }
 

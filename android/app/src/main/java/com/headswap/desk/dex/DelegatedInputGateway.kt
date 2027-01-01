@@ -241,6 +241,18 @@ internal class DelegatedInputGateway(context: Context,
         } finally { (event as? MotionEvent)?.recycle() }
     }
 
+    /** Without the lock of the gateway: fingers go on while an app takes its time. */
+    override fun injectKeyAndWait(displayId: Int, token: IBinder, key: KeyEvent): Boolean {
+        synchronized(this) {
+            requireActive()
+            requireTrustedDisplay(displayId)
+            check(registry.requireDisplay(displayId, token).parent != null) { "A widget display was expected" }
+        }
+        require(key.keyCode in 0..1000 && key.action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
+        displayEvents.setDisplayId(key, displayId)
+        return inject.invoke(inputManager, key, WAIT_FOR_FINISH) == true
+    }
+
     @Suppress("DEPRECATION")
     override fun childTaskState(displayId: Int, token: IBinder, packageName: String): Int {
         val owned = synchronized(this) {

@@ -18,7 +18,7 @@ on:
         description: The version it updates to, the newest one
         required: false
       probe:
-        description: Only these probes, separated by spaces. A name can come more than once
+        description: Only these probes, separated by spaces. A name can come more than once. Or activation, or activation --automatic, alone with google_apis_playstore
         required: false
       api:
         description: For these probes, a list of Android versions such as ["34", "36"]
@@ -104,7 +104,9 @@ jobs:
       name: probe-${{ matrix.what }}
       api: ${{ inputs.api || '["33", "35", "37.0"]' }}
       target: ${{ inputs.target || 'google_apis' }}
-      command: probes --apk apks/${{ matrix.what }}.apk --tests apks/${{ matrix.what }}-tests.apk --probe ${{ inputs.probe }}
+      command: >-
+        ${{ startsWith(inputs.probe, 'activation') && format('{0} --apk apks/{1}.apk', inputs.probe, matrix.what)
+        || format('probes --apk apks/{0}.apk --tests apks/{0}-tests.apk --probe {1}', matrix.what, inputs.probe) }}
 
   check:
     if: ${{ !inputs.probe }}

@@ -36,6 +36,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.AbsListView
 import android.widget.TextView
+import android.widget.Toast
 import android.widget.TextClock
 import android.text.TextUtils
 import com.headswap.desk.component.DesktopComponentEntry
@@ -61,6 +62,7 @@ import com.headswap.desk.dex.DexState
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.embed.GuidancePaneVisibility
 import com.headswap.desk.voice.SpokenApp
+import com.headswap.desk.voice.SpokenCommand
 import com.headswap.desk.voice.VoiceEar
 import com.newera.launcher.apps.EnglishLabels
 import com.newera.launcher.core.AppSearch
@@ -91,7 +93,14 @@ class AndroidDesktopActivity : Activity() {
     private lateinit var connectingPlaceholder: TextView
     private lateinit var catalogRetry: Button
     private lateinit var layout: LinearLayout
-    private lateinit var menu: LinearLayout
+    /** What covers the apps: the empty desktop, or the list with all apps in front of it. */
+    private lateinit var menu: FrameLayout
+    private lateinit var catalogPage: LinearLayout
+    private lateinit var dots: DotField
+    private lateinit var board: DesktopBoard
+    /** The driver has opened the list with all apps. Home leads back to the empty desktop. */
+    private var listOpen = false
+    private var homeChanged = -HOME_CHANGE_MS
     private lateinit var catalogArea: FrameLayout
     private lateinit var sidebar: LinearLayout
     private lateinit var workspace: FrameLayout
@@ -242,15 +251,16 @@ class AndroidDesktopActivity : Activity() {
     }
     private var hostDensity = 1f
     private val pins by lazy { DesktopPins(this) }
+    private val spots by lazy { DesktopSpots(this) }
     private var pinnedEntries: List<DesktopAppCatalog.Entry> = emptyList()
     private val usage by lazy { DesktopUsage(this) }
     private var suggestedEntries: List<DesktopAppCatalog.Entry> = emptyList()
     private var openEntries: List<DesktopAppCatalog.Entry> = emptyList()
-    /** Remembered over the app page, which shows no suggestions, so that an app keeps its place. */
+    /** Remembered, so that an app keeps its place. */
     private var suggestedPlaces: List<String> = emptyList()
     /** The apps opened on this car screen, until one is closed. Home and Back take none of them away. */
     private val openApps = com.newera.launcher.core.OpenApps()
-    /** What the dock shows: the pinned apps, the other open ones, then the suggested ones while an app is open. */
+    /** What the dock shows: the pinned apps, the other open ones, then the suggested ones. The same on every page. */
     private var dockEntries: List<DesktopAppCatalog.Entry> = emptyList()
     private var roles: Map<String, DesktopAppCatalog.Role> = emptyMap()
     private var launching: DesktopAppCatalog.Entry? = null
@@ -483,6 +493,7 @@ class AndroidDesktopActivity : Activity() {
         if (::pane.isInitialized && ownsDisplay()) {
             if (voice.active) { voice.close(); return }
             if (menu.isShown && (!dashboard || targetVisible) && catalogHeader.closeSearch()) return
+            if (!dashboard && menu.isShown) { showList(false); return }
             if (dashboard && !targetVisible) musicPane.back()
             else if (dashboard && menu.isShown) revealProfile()
             else pane.back()
@@ -560,7 +571,7 @@ class AndroidDesktopActivity : Activity() {
             apps = gridEntries.size.takeIf { it > 0 } ?: Int.MAX_VALUE)
         if (!force && catalogSpec == spec) return false
         catalogSpec = spec
-        menu.setPadding(dp(spec.edge), dp(spec.verticalEdge), dp(spec.edge), dp(spec.verticalEdge))
+        catalogPage.setPadding(dp(spec.edge), dp(spec.verticalEdge), dp(spec.edge), dp(spec.verticalEdge))
         status.textSize = spec.labelSp.toFloat()
         status.setPadding(0, 0, 0, dp(spec.gap))
         catalogEmpty.textSize = spec.labelSp.toFloat()
@@ -582,7 +593,7 @@ class AndroidDesktopActivity : Activity() {
         outline?.let { setStroke(dp(1).coerceAtLeast(1), it) }
     }
 
-    private fun touchSurface(dock: Boolean = false, glass: ProjectionGlass? = null): StateListDrawable {
+    private fun touchSurface(dock: Boolean = false, glass: android.graphics.drawable.Drawable? = null): StateListDrawable {
         fun active(outline: Int) = fill(projectionColors.surfaceHigh(), outline)
         val idle = if (dock) android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             else glass ?: Ui.projectionPanel(this, projectionColors, InterfaceDesign.RADIUS_DP.toFloat())
@@ -647,7 +658,6 @@ class AndroidDesktopActivity : Activity() {
             it.open = entry != null && entry.key == front
             it.running = entry != null && entry.key in openApps.items()
         }
-        homeButton.open = menu.visibility == View.VISIBLE
         if (revealed != front) { revealed = front; rail.post(::revealOpenApp) }
     }
 
@@ -666,8 +676,9 @@ class AndroidDesktopActivity : Activity() {
     /**
      * Groups from below, with a fine line between them: where to go (Home, Back and the red Close, which ends the open
      * app), what to say (the microphone), and the music. None of the three ever leaves its place, so the hand
-     * finds them without a look; one that has nothing to do is dim. Back goes one step back, in the open app or in the
-     * search. The phone is an app like the others: in the list, and in the dock while it is open.
+     * finds them without a look; one that has nothing to do is dim. Back goes one step back, in the open app, in the
+     * search or out of the list. Home leads to the empty desktop, and from there to all apps, as in the launcher; its
+     * picture is the place it leads to. The phone is an app like the others: in the list, and in the dock while it is open.
      */
     private fun placeControls() {
         val appPage = !::menu.isInitialized || menu.visibility == View.VISIBLE
@@ -676,9 +687,75 @@ class AndroidDesktopActivity : Activity() {
         show(voiceButton, voiceAvailable || appPage)
         show(catalogVoice, dashboard && !catalogHeader.isSearching)
         show(voiceLine, voiceButton.visibility == View.VISIBLE)
-        backButton.active = !appPage || ::catalogHeader.isInitialized && catalogHeader.isSearching
+        backButton.active = !appPage || showsList()
         closeButton.active = !appPage && pane.showsApp
+        paintPage()
     }
+
+    private fun showsList() = ::menu.isInitialized && menu.visibility == View.VISIBLE && (dashboard || listOpen)
+
+    private fun showList(open: Boolean) {
+        if (!open) catalogHeader.closeSearch()
+        if (listOpen != open) {
+            listOpen = open
+            if (open) grid.setSelection(0)
+        }
+        refreshDock()
+    }
+
+    /** All apps, over whatever is open. */
+    private fun showApps() {
+        autoOpenPanel = false
+        if (menu.visibility != View.VISIBLE) pane.home()
+        showList(true)
+    }
+
+    private fun showHome() {
+        autoOpenPanel = false
+        showList(false)
+        if (menu.visibility != View.VISIBLE || launching != null) pane.home()
+    }
+
+    /** A second tap this soon was meant for the picture that the first one saw. */
+    private fun homeTapped() {
+        if (!ownsDisplay() || SystemClock.uptimeMillis() - homeChanged < HOME_CHANGE_MS) return
+        if (menu.visibility == View.VISIBLE && !listOpen && launching == null) {
+            showApps()
+            // Whoever opened the list with the knob goes on among the apps.
+            gridEntries.firstOrNull()?.let { knobFocus.go("app:" + it.key) }
+            paintKnobFocus()
+        } else showHome()
+    }
+
+    /** The desktop itself shows nothing but its dots. */
+    private fun paintPage() {
+        if (!::menu.isInitialized) return
+        val list = dashboard || listOpen
+        // Laid out also while nobody sees it: then the list is there at once.
+        val page = if (list) View.VISIBLE else View.INVISIBLE
+        if (catalogPage.visibility != page) {
+            catalogPage.visibility = page
+            catalogPage.animate().cancel()
+            catalogPage.alpha = 1f
+            if (list && menu.isShown && android.animation.ValueAnimator.areAnimatorsEnabled()) { catalogPage.alpha = 0f; catalogPage.animate().alpha(1f).setDuration(LIST_FADE_MS) }
+        }
+        dots.visibility = if (dashboard) View.GONE else View.VISIBLE
+        dots.quiet = list
+        // Behind the list of a dashboard its own pages lie, and no dots.
+        catalogPage.setBackgroundColor(if (dashboard) projectionColors.bg() else Color.TRANSPARENT)
+        board.visibility = if (list) View.GONE else View.VISIBLE
+        val leadsToApps = menu.visibility == View.VISIBLE && !listOpen && !dashboard
+        val label = if (leadsToApps) "All apps" else "Home"
+        if (homeButton.contentDescription != label) {
+            homeButton.contentDescription = label
+            homeButton.tooltipText = label
+            Ui.changeIcon(homeButton, if (leadsToApps) com.newera.launcher.R.drawable.nl_apps else com.newera.launcher.R.drawable.nl_home)
+            homeChanged = SystemClock.uptimeMillis()
+        }
+    }
+
+    private val desktopPrefs by lazy { DexPrefs(this) }
+    private fun dotsRest() = !desktopPrefs.movingDesktop || !android.animation.ValueAnimator.areAnimatorsEnabled()
 
     /** What the clock and the buttons leave for the apps in the dock, also before the next layout. */
     private fun dockHeight(): Int {
@@ -702,12 +779,9 @@ class AndroidDesktopActivity : Activity() {
     private fun updateCatalogEmpty() {
         if (!::catalogEmpty.isInitialized) return
         val noMatches = !searchQuery.isEmpty && entries.isNotEmpty() && gridEntries.isEmpty()
-        val allPinned = searchQuery.isEmpty && !dashboard && entries.isNotEmpty() && gridEntries.isEmpty()
-        catalogEmpty.text = if (noMatches) getText(com.newera.launcher.R.string.nl_apps_empty)
-            else "Your apps are in the dock. Hold a dock icon to move or remove it."
-        val show = noMatches || allPinned
-        catalogEmpty.visibility = if (show) View.VISIBLE else View.GONE
-        grid.visibility = if (show) View.INVISIBLE else View.VISIBLE
+        if (noMatches) catalogEmpty.text = getText(com.newera.launcher.R.string.nl_apps_empty)
+        catalogEmpty.visibility = if (noMatches) View.VISIBLE else View.GONE
+        grid.visibility = if (noMatches) View.INVISIBLE else View.VISIBLE
     }
 
     private fun buildView() {
@@ -738,9 +812,10 @@ class AndroidDesktopActivity : Activity() {
             resources.configuration.screenHeightDp.coerceAtLeast(1), resources.configuration.fontScale)
         val railWidth = geometry.width
         val buttonHeight = geometry.itemHeight
+        dots = DotField(this, projectionColors, ::dotsRest)
         sidebar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = InsetDrawable(Ui.projectionPanel(context, projectionColors, 22f), dp(4), dp(6), dp(4), dp(6))
+            background = InsetDrawable(dots.mirror(Ui.projectionPanel(context, projectionColors, 22f), this, wall = true), dp(4), dp(6), dp(4), dp(6))
             setPadding(dp(5), dp(RAIL_PAD_DP), dp(5), dp(RAIL_PAD_DP))
         }
         rail = ListView(this).apply {
@@ -749,6 +824,10 @@ class AndroidDesktopActivity : Activity() {
             // Children provide their own pressed/focus surface; no bright full-width selector.
             setSelector(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             isVerticalScrollBarEnabled = false
+            // More apps than fit: the last one fades, which tells that the dock goes on.
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(28))
+            overScrollMode = View.OVER_SCROLL_NEVER
             contentDescription = "Dock with pinned and suggested apps"
             setOnItemClickListener { _, _, position, _ -> dockEntries.getOrNull(position)?.let { launchApp(it) } }
             setOnItemLongClickListener { _, row, position, _ ->
@@ -757,7 +836,15 @@ class AndroidDesktopActivity : Activity() {
             }
             addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB -> if (b - t != oldB - oldT) main.post { refreshDock(); revealOpenApp() } }
         }
-        railDrag = DesktopRailDrag(layout, rail, ::dropOnRail, ::showPinMenu)
+        railDrag = DesktopRailDrag(layout, projectionColors, rail, object : DesktopRailDrag.Board {
+            override fun carry(entry: DesktopAppCatalog.Entry) { showList(false); board.carry(entry.key) }
+            override fun aim(x: Float, y: Float, overDock: Boolean) = board.aim(if (overDock) -1 else board.near(x, y))
+            override fun drop(entry: DesktopAppCatalog.Entry, x: Float, y: Float) {
+                val place = board.near(x, y)
+                if (place >= 0 && ownsDisplay()) { spots.drop(entries, entry.key, place); refreshBoard() }
+            }
+            override fun end() = board.carry(null)
+        }, ::dropOnRail, ::showPinMenu)
         railClock = object : TextClock(this) {
             override fun setText(text: CharSequence?, type: BufferType?) =
                 super.setText(text?.let(DesktopLayoutPolicy::latinDigits), type)
@@ -796,16 +883,8 @@ class AndroidDesktopActivity : Activity() {
         sidebar.addView(backButton, LinearLayout.LayoutParams(-1, buttonHeight))
         for (view in listOf(voiceButton, voiceLine)) view.visibility = View.GONE
         for (button in listOf(closeButton, backButton)) button.active = false
-        homeButton = navButton("Home", com.newera.launcher.R.drawable.nl_home) {
-            if (ownsDisplay()) {
-                // A second Home tap on the catalog scrolls to its beginning.
-                if (menu.isShown && launching == null) {
-                    if (catalogHeader.closeSearch()) return@navButton
-                    grid.smoothScrollToPosition(0)
-                }
-                autoOpenPanel = false
-                pane.home()
-            }
+        homeButton = navButton("All apps", com.newera.launcher.R.drawable.nl_apps, ::homeTapped).apply {
+            setOnLongClickListener { if (ownsDisplay()) showApps(); true }
         }
         sidebar.addView(homeButton, LinearLayout.LayoutParams(-1, buttonHeight))
         layout.addView(sidebar, LinearLayout.LayoutParams(railWidth, -1))
@@ -851,6 +930,8 @@ class AndroidDesktopActivity : Activity() {
             if (!dashboard) panelPlaced = panelSession != null
             setChildInputFocus(true)
             menu.visibility = View.GONE
+            listOpen = false
+            catalogHeader.closeSearch()
             launching?.let {
                 openKey = it.key
                 openApps.opened(it.key)
@@ -883,7 +964,7 @@ class AndroidDesktopActivity : Activity() {
         appsWindow.addView(pane.view, FrameLayout.LayoutParams(-1, -1))
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(projectionColors.bg())
+            isClickable = true // A tap beside an app must not reach the dots behind the list.
             clipToPadding = false
             isFocusableInTouchMode = true
             descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
@@ -952,7 +1033,15 @@ class AndroidDesktopActivity : Activity() {
         }
         catalogArea.addView(catalogEmpty, FrameLayout.LayoutParams(-1, -1))
         body.addView(catalogArea, LinearLayout.LayoutParams(-1, 0, 1f))
-        menu = body
+        catalogPage = body
+        board = DesktopBoard(this, projectionColors, strong, { view, glass -> touchSurface(glass = dots.mirror(glass, view)) }, ::setAppIcon, ::launchApp) { view, entry ->
+            if (ownsDisplay()) railDrag.begin(view, entry, icons[entry.key] ?: packageManager.defaultActivityIcon)
+        }
+        menu = FrameLayout(this).apply {
+            addView(dots, FrameLayout.LayoutParams(-1, -1))
+            addView(board, FrameLayout.LayoutParams(-1, -1))
+            addView(body, FrameLayout.LayoutParams(-1, -1))
+        }
         body.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (r - l != oldR - oldL || b - t != oldB - oldT) applyCatalogGeometry()
         }
@@ -1033,7 +1122,7 @@ class AndroidDesktopActivity : Activity() {
 
     /** Writes by voice, in the open app or among the apps. Held on the app page, it opens the keyboard instead. */
     private fun microphone(): DesktopDockIcon {
-        val type = { if (ownsDisplay()) catalogHeader.toggleSearch() }
+        val type = { if (ownsDisplay()) { if (!dashboard && !listOpen) showList(true); catalogHeader.toggleSearch() } }
         if (!voiceAvailable) return navButton("Search apps", com.newera.launcher.R.drawable.nl_search, type)
         return navButton("Voice search", com.newera.launcher.R.drawable.nl_voice) { voice.toggle() }.apply {
             imageTintList = null
@@ -1144,6 +1233,13 @@ class AndroidDesktopActivity : Activity() {
         pinnedEntries = selected
         refreshDock(pinsChanged)
         refreshGrid()
+        refreshBoard()
+    }
+
+    private fun refreshBoard() {
+        if (!::board.isInitialized) return
+        board.show(spots.places(entries))
+        paintKnobFocus()
     }
 
     private fun searchCatalog(text: String) {
@@ -1161,7 +1257,7 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun refreshGrid() {
-        val next = if (searchQuery.isEmpty) DesktopLayoutPolicy.visibleApps(entries, pinnedEntries, dockVisible = !dashboard)
+        val next = if (searchQuery.isEmpty) entries
             else searchIndex.results(searchQuery)
         if (gridEntries != next) {
             gridEntries = next
@@ -1176,8 +1272,7 @@ class AndroidDesktopActivity : Activity() {
         openEntries = if (dashboard) emptyList() else DesktopLayoutPolicy.openApps(openApps.items(), entries, pinnedEntries)
         val fixed = pinnedEntries + openEntries
         val places = if (dashboard) 0
-            else DesktopLayoutPolicy.suggestions(dockHeight(), railGeometry().itemHeight, fixed.size,
-                appOpen = ::menu.isInitialized && menu.visibility != View.VISIBLE)
+            else DesktopLayoutPolicy.suggestions(dockHeight(), railGeometry().itemHeight, fixed.size)
         suggestedEntries = if (places == 0) emptyList() else {
             // The phone is there only while it is open, or if the person has put it there.
             val settled = fixed + entries.filter { roles[it.packageName] == DesktopAppCatalog.Role.PHONE }
@@ -1230,22 +1325,77 @@ class AndroidDesktopActivity : Activity() {
     private fun voiceTarget(): DesktopVoice.Target? {
         if (menu.isShown || dashboard && !targetVisible) return null
         val screen = pane.voiceScreen() ?: return null
-        return DesktopVoice.Target(entries.firstOrNull { it.key == openKey }?.label ?: "this app", screen)
+        return DesktopVoice.Target(openKey, entries.firstOrNull { it.key == openKey }?.label ?: "this app", screen)
     }
 
-    /** On Home and in the app list the words are the name of an app. Anything else is searched among the apps. */
-    private fun spokenWithoutApp(words: String) {
-        val app = SpokenApp.find(words, spokenNames())
+    /** On Home and in the app list the words are a command or the name of an app. Anything else is searched among the apps. */
+    private fun spokenWithoutApp(all: List<String>) {
+        if (spokenCommand(all)) return
+        val names = spokenNames()
+        val words = all.first()
+        val app = all.firstNotNullOfOrNull { SpokenApp.find(it, names) }
         if (app == null && searchIndex.results(AppSearch.compile(words)).isEmpty())
             showFeedback("No app matches “$words”. Open an app first to search in it", projectionColors.text(), 6_000)
         else openSpoken(app, words)
     }
 
     /** "Open WhatsApp" is meant for NewEra, also over an open app. Other words belong to the app. */
-    private fun spokenCommand(words: String): Boolean {
-        val app = SpokenApp.command(words, spokenNames()) ?: return false
-        openSpoken(app, words)
+    private fun spokenCommand(all: List<String>): Boolean {
+        val names = spokenNames()
+        when (val asked = all.firstNotNullOfOrNull { SpokenCommand.of(it, names) } ?: return false) {
+            is SpokenCommand.Open -> openSpoken(asked.app, all.first())
+            is SpokenCommand.Search -> searchSpoken(asked.app, asked.words)
+            is SpokenCommand.Route -> searchSpoken(navigationApp() ?: return false, asked.place)
+            is SpokenCommand.Act -> return spokenAct(asked)
+        }
         return true
+    }
+
+    private fun spokenAct(act: SpokenCommand.Act): Boolean {
+        val open = !menu.isShown && (!dashboard || targetVisible)
+        if (dashboard) when (act) {
+            SpokenCommand.Act.HOME, SpokenCommand.Act.APPS, SpokenCommand.Act.BACK, SpokenCommand.Act.CLOSE -> {
+                if (act == SpokenCommand.Act.CLOSE && !open) return false
+                if (ownPages) sendBroadcast(Intent(com.newera.launcher.LauncherActivity.ACTION_VOICE).setPackage(packageName)
+                    .putExtra(com.newera.launcher.LauncherActivity.EXTRA_DO, act.name))
+                else when (act) {
+                    SpokenCommand.Act.HOME -> revealProfile()
+                    SpokenCommand.Act.APPS -> { showTarget(); pane.home() }
+                    SpokenCommand.Act.BACK -> if (targetVisible && !menu.isShown) pane.back() else revealProfile()
+                    else -> closeOpenApp()
+                }
+                return true
+            }
+            else -> Unit
+        }
+        when (act) {
+            SpokenCommand.Act.HOME -> showHome()
+            SpokenCommand.Act.BACK -> goBack()
+            SpokenCommand.Act.CLOSE -> if (open) closeOpenApp() else return false
+            SpokenCommand.Act.APPS -> showApps()
+            SpokenCommand.Act.PLAY, SpokenCommand.Act.PAUSE -> {
+                val play = act == SpokenCommand.Act.PLAY
+                if (runCatching { musicControl.play(play) }.getOrDefault(false)) return true
+                // Nothing plays yet: the music app is where it starts.
+                openSpoken((if (play) entries.firstOrNull { roles[it.packageName] == DesktopAppCatalog.Role.MUSIC } else null) ?: return false, "")
+            }
+            SpokenCommand.Act.NEXT, SpokenCommand.Act.PREVIOUS -> {
+                val code = if (act == SpokenCommand.Act.NEXT) ProfileContract.MEDIA_NEXT else ProfileContract.MEDIA_PREVIOUS
+                return runCatching { musicControl.command(code) { visible && ownsDisplay() } }.getOrDefault(false)
+            }
+        }
+        return true
+    }
+
+    private fun searchSpoken(app: DesktopAppCatalog.Entry, words: String) {
+        openSpoken(app, words)
+        voice.writeWhenOpen(app.key, app.label, words)
+    }
+
+    /** The navigation app that the driver has pinned, else the first one of the phone. */
+    private fun navigationApp(): DesktopAppCatalog.Entry? {
+        fun Iterable<DesktopAppCatalog.Entry>.map() = firstOrNull { roles[it.packageName] == DesktopAppCatalog.Role.NAVIGATION }
+        return pinnedEntries.map() ?: entries.map()
     }
 
     private fun spokenNames() = entries.map { SpokenApp.Name(it, listOfNotNull(it.label, localNames[it.key])) }
@@ -1256,14 +1406,14 @@ class AndroidDesktopActivity : Activity() {
             .putExtra(com.newera.launcher.LauncherActivity.EXTRA_APP, app?.let { ComponentName(it.packageName, it.className).flattenToString() })
             .putExtra(com.newera.launcher.LauncherActivity.EXTRA_WORDS, words))
         else if (app != null) launchApp(app)
-        else { if (dashboard) { showTarget(); pane.home() }; catalogHeader.search(words) }
+        else { if (dashboard) { showTarget(); pane.home() } else showApps(); catalogHeader.search(words) }
     }
 
     /** One step back: in the open app, or out of the search. It never opens another app. */
     private fun goBack() {
         if (!ownsDisplay()) return
         if (menu.visibility != View.VISIBLE) pane.back()
-        else catalogHeader.closeSearch()
+        else if (!catalogHeader.closeSearch() && !dashboard) showList(false)
     }
 
     /** Like swiping the app away from the recent apps of the phone. The other open apps stay open. */
@@ -1316,6 +1466,11 @@ class AndroidDesktopActivity : Activity() {
         fun position() = pinnedEntries.indexOfFirst { it.key == entry.key }
         val choices = buildList {
             val index = position()
+            // The launcher has a Home of its own.
+            if (!dashboard) {
+                if (spots.has(entry.key)) add(PinChoice("Remove from desktop", com.newera.launcher.R.drawable.nl_close) { spots.remove(entries, entry.key) })
+                else add(PinChoice("Add to desktop", com.newera.launcher.R.drawable.nl_home) { addToDesktop(entry) })
+            }
             if (index < 0) add(PinChoice("Add to dock", R.drawable.desktop_pin) {
                 usage.allow(entry.key)
                 pins.pin(entries, entry.key)
@@ -1342,6 +1497,18 @@ class AndroidDesktopActivity : Activity() {
             }.setNegativeButton("Cancel", null).create()) { closed -> if (pinMenu === closed) pinMenu = null }
     }
 
+    private fun addToDesktop(entry: DesktopAppCatalog.Entry) {
+        if (spots.add(entries, entry.key)) { Toast.makeText(this, "${entry.label} is on the desktop now", Toast.LENGTH_SHORT).show(); return }
+        val there = spots.places(entries)
+        main.post {
+            if (!ownsDisplay()) return@post
+            pinMenu = showHardwareDialog(Sheet.Builder(this).setTitle("The desktop is full. Put ${entry.label} in the place of")
+                .setItems(there.map { Sheet.Item(it?.label.orEmpty(), "") }) { _, place ->
+                    if (ownsDisplay()) { spots.replace(entries, entry.key, place); refreshPins() }
+                }.setNegativeButton("Cancel", null).create()) { closed -> if (pinMenu === closed) pinMenu = null }
+        }
+    }
+
     private class PinChoice(val label: String, val icon: Int, val action: () -> Unit)
 
     // ---------------------------------------------------------------- the whole screen, and sizes
@@ -1350,7 +1517,9 @@ class AndroidDesktopActivity : Activity() {
         override fun run() {
             if (!visible || isDestroyed) return
             main.postDelayed(this, FullscreenRoom.POLL_MS)
-            if (menu.visibility == View.VISIBLE || dashboard && !targetVisible || !DexPrefs(this@AndroidDesktopActivity).fullscreenApps) return
+            // Turned off, Android is not asked about the page in front at all.
+            if (!DexPrefs(this@AndroidDesktopActivity).fullscreenApps) { if (room.never()) giveRoom(); return }
+            if (menu.visibility == View.VISIBLE || dashboard && !targetVisible) return
             pane.look { front ->
                 if (visible && ownsDisplay() && room.look(front?.fullscreen, SystemClock.elapsedRealtime())) giveRoom()
             }
@@ -1744,6 +1913,7 @@ class AndroidDesktopActivity : Activity() {
         button("panel", panelButton)
         button("reload", catalogRetry)
         rows(grid, gridEntries, "app:", grid.numColumns.coerceAtLeast(1))
+        for ((entry, view) in board.shown) button("spot:" + entry.key, view)
         rows(rail, dockEntries, "rail:", 1)
         button("close", closeButton)
         button("music", musicButton)
@@ -1765,6 +1935,7 @@ class AndroidDesktopActivity : Activity() {
         for (i in 0 until grid.childCount) gridEntries.getOrNull(grid.firstVisiblePosition + i)?.let {
             paintKnob(grid.getChildAt(i), "app:" + it.key)
         }
+        for ((entry, view) in board.shown) paintKnob(view, "spot:" + entry.key)
         for (i in 0 until rail.childCount) dockEntries.getOrNull(rail.firstVisiblePosition + i)?.let {
             paintKnob(rail.getChildAt(i), "rail:" + it.key)
         }
@@ -1796,7 +1967,7 @@ class AndroidDesktopActivity : Activity() {
             ?: choices.filter { it.packageName == resolved?.packageName }.singleOrNull()
         if (selected != null) { launchApp(selected); return }
         if (choices.isEmpty()) {
-            pane.home()
+            showApps()
             showError("No app is assigned to this head unit button. Choose one from the app list.")
             return
         }
@@ -1854,6 +2025,12 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private inner class AppsAdapter : BaseAdapter() {
+        private fun rowNeedsTwoLines(position: Int, label: TextView): Boolean {
+            val columns = catalogSpec.columns.coerceAtLeast(1); val first = position / columns * columns
+            val room = dp(catalogSpec.columnWidth - 2 * catalogSpec.cardPadding)
+            return (first until minOf(first + columns, gridEntries.size)).any { label.paint.measureText(gridEntries[it].label) > room }
+        }
+
         override fun getCount(): Int = gridEntries.size
         override fun getItem(position: Int): DesktopAppCatalog.Entry = gridEntries[position]
         override fun getItemId(position: Int): Long = position.toLong()
@@ -1862,7 +2039,7 @@ class AndroidDesktopActivity : Activity() {
             val card = (convertView as? LinearLayout) ?: LinearLayout(this@AndroidDesktopActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 val glass = Ui.projectionPanel(context, projectionColors, InterfaceDesign.RADIUS_DP.toFloat())
-                background = touchSurface(glass = glass)
+                background = touchSurface(glass = dots.mirror(glass, this))
                 tag = glass
                 // All names start at the same height, also next to one that needs two lines.
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -1901,6 +2078,8 @@ class AndroidDesktopActivity : Activity() {
             setAppIcon(icon, entry)
             (card.tag as ProjectionGlass).setReflection(IconLight.of(icon.drawable))
             label.text = entry.label
+            // Names of a row start at the same height. Without a long one in it the row stands in the middle of its tiles.
+            card.gravity = (if (rowNeedsTwoLines(position, label)) Gravity.TOP else Gravity.CENTER_VERTICAL) or Gravity.CENTER_HORIZONTAL
             card.contentDescription = entry.label
             card.isActivated = entry.key == launching?.key
             paintKnob(card, "app:" + entry.key)
@@ -1911,5 +2090,7 @@ class AndroidDesktopActivity : Activity() {
     private companion object {
         const val RAIL_CLOCK_DP = 38
         const val RAIL_PAD_DP = 10
+        const val HOME_CHANGE_MS = 300L
+        const val LIST_FADE_MS = 160L
     }
 }

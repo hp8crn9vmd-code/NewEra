@@ -198,12 +198,20 @@ class DexPrefs(context: Context) {
     var autoMusicPlayback: Boolean
         get() = prefs.getBoolean("auto_music_playback", true)
         set(value) { prefs.edit().putBoolean("auto_music_playback", value).apply() }
+    /** NewEra connects the Bluetooth of the car by itself while the car screen is used, see CarReach. */
+    var carBluetooth: Boolean
+        get() = prefs.getBoolean("car_bluetooth", true)
+        set(value) { prefs.edit().putBoolean("car_bluetooth", value).apply() }
     var barSize: com.headswap.desk.desktop.BarSize
         get() = com.headswap.desk.desktop.BarSize.of(prefs.getInt("bar_size", 100))
         set(value) { prefs.edit().putInt("bar_size", value.percent).apply() }
-    /** The bar of the car screen makes room while an app shows something on the whole screen. */
+    /** The dots of Android Desktop move. Otherwise they stand still. */
+    var movingDesktop: Boolean
+        get() = prefs.getBoolean("moving_desktop", true)
+        set(value) { prefs.edit().putBoolean("moving_desktop", value).apply() }
+    /** The bar of the car screen makes room while an app shows something on the whole screen. Off, it never goes by itself. */
     var fullscreenApps: Boolean
-        get() = prefs.getBoolean("fullscreen_apps", true)
+        get() = prefs.getBoolean("fullscreen_apps", false)
         set(value) { prefs.edit().putBoolean("fullscreen_apps", value).apply() }
     var huNotificationsEnabled: Boolean
         get() = prefs.getBoolean("hu_notifications_enabled", false)
@@ -251,10 +259,27 @@ class DexPrefs(context: Context) {
         get() = prefs.getString("wifi_asked_key", null)
         set(value) { prefs.edit().putString("wifi_asked_key", value).apply() }
 
+    /** Android 17: the question whether NewEra may reach debugging without Wi-Fi comes once. Afterwards it is a row under Activation. */
+    var withoutWifiAsked: Boolean
+        get() = prefs.getBoolean("without_wifi_asked", false)
+        set(value) { prefs.edit().putBoolean("without_wifi_asked", value).apply() }
+    /** The person allowed it, and this phone did not. */
+    var withoutWifiRefused: Boolean
+        get() = prefs.getBoolean("without_wifi_refused", false)
+        set(value) { prefs.edit().putBoolean("without_wifi_refused", value).apply() }
+    /** The person has not heard of it yet. */
+    var withoutWifiRefusalUntold: Boolean
+        get() = prefs.getBoolean("without_wifi_refusal_untold", false)
+        set(value) { prefs.edit().putBoolean("without_wifi_refusal_untold", value).apply() }
+
     /** The restart or update of the last automatic reactivation, see [AutoReactivationPolicy]. */
     var autoReactivationKey: String?
         get() = prefs.getString("auto_reactivation_key", null)
         set(value) { prefs.edit().putString("auto_reactivation_key", value).apply() }
+    /** The same restart or update, and how often it has failed since. */
+    var reactivationFailures: String?
+        get() = prefs.getString("reactivation_failures", null)
+        set(value) { prefs.edit().putString("reactivation_failures", value).apply() }
     var initialSetupCompleted: Boolean
         get() = prefs.getBoolean("initial_setup_completed", false)
         set(value) { prefs.edit().putBoolean("initial_setup_completed", value).apply() }
@@ -294,7 +319,7 @@ class DexPrefs(context: Context) {
             "desktop_bitrate_mbps", "desktop_fps", "app_scales", "dpi_correction_packages", "compact_map_symbols",
             "desktop_panel_control", "phone_screen_mode", "phone_idle_mode", "phone_idle_timer_enabled", "phone_idle_timeout",
             "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "hu_notifications_enabled",
-            "fullscreen_apps", "bar_size")
+            "fullscreen_apps", "bar_size", "car_bluetooth", "moving_desktop")
     }
 }
 

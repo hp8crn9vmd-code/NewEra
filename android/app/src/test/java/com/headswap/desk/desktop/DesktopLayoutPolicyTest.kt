@@ -91,12 +91,11 @@ class DesktopLayoutPolicyTest {
     }
 
     @Test fun suggestionsUseOnlyFreePlacesInTheDock() {
-        assertEquals(3, DesktopLayoutPolicy.suggestions(400, 76, 1, true))
-        assertEquals(1, DesktopLayoutPolicy.suggestions(400, 76, 4, true))
-        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 76, 9, true))
-        assertEquals(0, DesktopLayoutPolicy.suggestions(0, 76, 0, true))
-        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 0, 0, true))
-        assertEquals("The app page already shows every app", 0, DesktopLayoutPolicy.suggestions(400, 76, 1, false))
+        assertEquals(3, DesktopLayoutPolicy.suggestions(400, 76, 1))
+        assertEquals(1, DesktopLayoutPolicy.suggestions(400, 76, 4))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 76, 9))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(0, 76, 0))
+        assertEquals(0, DesktopLayoutPolicy.suggestions(400, 0, 0))
         assertTrue(DesktopLayoutPolicy.railMusic(576, 76, 38))
         assertFalse(DesktopLayoutPolicy.railMusic(360, 76, 38))
     }
@@ -114,23 +113,10 @@ class DesktopLayoutPolicyTest {
         assertEquals("12:30", DesktopLayoutPolicy.latinDigits("\u06f1\u06f2:\u06f3\u06f0"))
     }
 
-    @Test fun pinsNeverDuplicateInGridAndDashboardRetainsAllApps() {
-        val a = DesktopAppCatalog.Entry("maps", "Main", "Maps")
-        val b = DesktopAppCatalog.Entry("phone", "Main", "Phone")
-        val c = DesktopAppCatalog.Entry("music", "Main", "Music")
-        val catalog = listOf(a, b, c)
-        assertEquals(listOf(b, c), DesktopLayoutPolicy.visibleApps(catalog, listOf(a), true))
-        assertEquals(catalog, DesktopLayoutPolicy.visibleApps(catalog, listOf(a), false))
-        assertEquals(catalog, DesktopLayoutPolicy.visibleApps(catalog, emptyList(), true))
-        assertEquals(emptyList<DesktopAppCatalog.Entry>(), DesktopLayoutPolicy.visibleApps(catalog, catalog, true))
-        assertEquals(catalog, DesktopLayoutPolicy.visibleApps(catalog + b, emptyList(), true))
-    }
-
     @Test fun searchFindsPinnedAppsByLabelOrPackageInCatalogOrder() {
         val music = DesktopAppCatalog.Entry("com.example.audio", "Main", "Música")
         val maps = DesktopAppCatalog.Entry("com.example.maps", "Main", "Maps")
         val apps = listOf(music, maps)
-        assertEquals(listOf(maps), DesktopLayoutPolicy.visibleApps(apps, listOf(music), true))
         val search = DesktopAppCatalog.Search(apps)
         assertEquals(listOf(music), search.results(AppSearch.compile("audio musica")))
         assertEquals(apps, search.results(AppSearch.compile("example")))
@@ -154,5 +140,26 @@ class DesktopLayoutPolicyTest {
             assertTrue(Contrast.ratio(InterfaceDesign.MUTED, surface) >= Contrast.AA_TEXT)
         }
         assertTrue(Contrast.ratio(InterfaceDesign.ACCENT, InterfaceDesign.BACKGROUND) >= 3.0)
+    }
+
+    @Test fun sixPlacesStandEvenlyAndTheFingerFindsEach() {
+        for ((width, height, columns) in listOf(Triple(924, 600, 3), Triple(700, 480, 3), Triple(620, 1280, 2), Triple(1820, 720, 3), Triple(560, 330, 3))) {
+            val spots = DesktopLayoutPolicy.spots(width, height, 20, 180, 300)
+            assertEquals(columns, spots.columns)
+            val last = DesktopSpots.COUNT - 1
+            assertTrue("They stand on the desktop", spots.x(0) >= 20 && spots.y(0) >= 20 && spots.x(last) + spots.width <= width - 20 && spots.y(last) + spots.height <= height - 20)
+            assertEquals("In the middle", spots.x(0).toFloat(), (width - spots.x(last) - spots.width).toFloat(), 1f)
+            assertEquals(spots.y(0).toFloat(), (height - spots.y(last) - spots.height).toFloat(), 1f)
+            assertEquals("The same distance on all sides", 20, spots.x(1) - spots.x(0) - spots.width)
+            assertEquals(20, spots.y(columns) - spots.y(0) - spots.height)
+            assertTrue("A target for the car", minOf(spots.width, spots.height) >= InterfaceDesign.CAR_TARGET_DP)
+            for (place in 0..last) {
+                assertEquals(place, spots.at(spots.x(place) + 2f, spots.y(place) + 2f))
+                assertEquals(place, spots.at(spots.x(place) + spots.width - 2f, spots.y(place) + spots.height - 2f))
+            }
+            assertEquals("Beside the group it is the nearest", 0, spots.at(1f, 1f))
+            assertEquals(last, spots.at(width - 1f, height - 1f))
+            for ((x, y) in listOf(-1f to 5f, 5f to -1f, width + 1f to 5f, 5f to height + 1f)) assertEquals(-1, spots.at(x, y))
+        }
     }
 }

@@ -25,7 +25,7 @@ These measurements do not include the time to show the frame on a physical displ
 - For USB and wireless transports, the tests stall writing a video frame for 1.5 seconds. Dropping of stale frames, resuming from a key frame, and no accumulated audio after recovery are checked. Other tests cover a still picture, a slow encoder start, pause and session changes.
 - App unit tests: 1388 passed, 27 skipped, no failures. All 7 component SDK tests passed. Android Lint: 0 errors, 159 warnings. The APK signature matches 0.6.3; file checksums are published in the release.
 
-Measurement code: [AvPlayoutProbe.kt](../android/app/src/androidTest/java/com/headswap/desk/qa/AvPlayoutProbe.kt). Queue and clock checks: [TransportTest.kt](../android/app/src/test/java/com/headswap/desk/link/TransportTest.kt) and [DesktopAvTimelineTest.kt](../android/app/src/test/java/com/headswap/desk/link/DesktopAvTimelineTest.kt).
+Measurement code: [AvPlayoutProbe.kt](../../android/app/src/androidTest/java/com/headswap/desk/qa/AvPlayoutProbe.kt). Queue and clock checks: [TransportTest.kt](../../android/app/src/test/java/com/headswap/desk/link/TransportTest.kt) and [DesktopAvTimelineTest.kt](../../android/app/src/test/java/com/headswap/desk/link/DesktopAvTimelineTest.kt).
 
 To reproduce on a dedicated emulator, build `:app:assembleDebug` and `:app:assembleDebugAndroidTest`, then install both APKs and the adapted DriveDeck. Run the checks one at a time; concurrent software encoders on the computer affect the measurements. Example command (`SERIAL` is the ID of the target emulator):
 

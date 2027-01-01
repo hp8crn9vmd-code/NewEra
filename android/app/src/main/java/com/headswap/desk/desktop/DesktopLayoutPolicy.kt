@@ -71,10 +71,10 @@ internal object DesktopLayoutPolicy {
         return open.filterNot { it in pinned }.mapNotNull(known::get)
     }
 
-    /** Free places in the dock below the pinned and the open apps. They are for changing from one app to another:
-     * on the app page every app is already in sight, and no app is shown twice. */
-    fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int, appOpen: Boolean): Int =
-        if (itemHeight <= 0 || !appOpen) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)
+    /** Free places in the dock below the pinned and the open apps. The desktop itself is empty, so the dock offers the
+     * apps that the driver is likely to want, and offers the same over every page: nothing there moves with a page. */
+    fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int): Int =
+        if (itemHeight <= 0) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)
 
     /** The music button must leave room for Back, Close, Home and at least one app; more apps scroll. */
     fun railMusic(height: Int, itemHeight: Int, clockHeight: Int): Boolean = height - clockHeight >= itemHeight * 5
@@ -86,11 +86,27 @@ internal object DesktopLayoutPolicy {
     fun latinDigits(text: CharSequence): String =
         text.map { if (it.isDigit()) Character.forDigit(Character.digit(it, 10), 10) else it }.joinToString("")
 
-    /** Exactly one visible occurrence of a component when the dock is available. The full
-     * admitted catalog remains unchanged, and dashboard mode shows all apps as its dock is hidden. */
-    fun visibleApps(catalog: List<DesktopAppCatalog.Entry>, pins: List<DesktopAppCatalog.Entry>,
-        dockVisible: Boolean): List<DesktopAppCatalog.Entry> {
-        val pinned = if (dockVisible) pins.mapTo(HashSet()) { it.key } else emptySet()
-        return catalog.distinctBy { it.key }.filterNot { it.key in pinned }
+    /** The six places of the desktop: one group in the middle, with the same distance between all of them. */
+    class Spots(val columns: Int, val left: Int, val top: Int, val width: Int, val height: Int, val gap: Int, private val areaWidth: Int, private val areaHeight: Int) {
+        private val rows = DesktopSpots.COUNT / columns
+        fun x(place: Int) = left + place % columns * (width + gap)
+        fun y(place: Int) = top + place / columns * (height + gap)
+
+        /** The nearest place, or -1 beside the desktop. */
+        fun at(x: Float, y: Float): Int {
+            if (x < 0 || y < 0 || x >= areaWidth || y >= areaHeight) return -1
+            fun cell(at: Float, from: Int, size: Int, count: Int) = kotlin.math.floor((at - from + gap / 2f) / (size + gap)).toInt().coerceIn(0, count - 1)
+            return cell(y, top, height, rows) * columns + cell(x, left, width, columns)
+        }
+    }
+
+    /** Three beside each other on a wide screen, two on an upright one. [least] and [most] limit the side of a plate. */
+    fun spots(width: Int, height: Int, gap: Int, least: Int, most: Int): Spots {
+        val columns = if (width >= height) 3 else 2; val rows = DesktopSpots.COUNT / columns
+        val limit = (minOf(width, height) * 2 / 5).coerceIn(least, most)
+        val w = minOf(limit, (width - (columns + 1) * gap) / columns).coerceAtLeast(1)
+        // No plate is much higher than wide, nor the other way round.
+        val h = minOf(limit, (height - (rows + 1) * gap) / rows, w * 6 / 5).coerceAtLeast(1)
+        return Spots(columns, (width - columns * w - (columns - 1) * gap) / 2, (height - rows * h - (rows - 1) * gap) / 2, w, h, gap, width, height)
     }
 }

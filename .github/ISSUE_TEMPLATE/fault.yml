@@ -1,0 +1,51 @@
+name: Something does not work
+description: A fault in the app, on the car screen, with the sound or with the connection
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Settings → Help** in the app finds most faults and leads to the fix. Please look there first.
+        Do not post pairing codes, passwords or pictures with other people's messages.
+  - type: input
+    id: version
+    attributes:
+      label: NewEra version
+      description: "Settings → Updates"
+      placeholder: 0.0.68
+    validations: { required: true }
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Samsung Galaxy S23, Android 15
+    validations: { required: true }
+  - type: input
+    id: car
+    attributes:
+      label: Car and head unit
+      placeholder: Honda Civic 2023, built-in CarLife
+    validations: { required: true }
+  - type: dropdown
+    id: link
+    attributes:
+      label: How it is connected
+      options: [USB cable, Wi-Fi, Not connected yet]
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: What it is about
+      options: [Activation, Connection, Picture, Sound, Touch and keyboard, Voice, Calls and Bluetooth, Android Desktop, NewEra Launcher, Instrument cluster, Drive Reserve and ads, Something else]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen
+      description: What did you do last before it happened? Does it happen every time?
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "Settings → Help → Send log makes a ZIP file. It names your head unit, your phone and apps that did not open. Look into it before you attach it here: everybody can read it."

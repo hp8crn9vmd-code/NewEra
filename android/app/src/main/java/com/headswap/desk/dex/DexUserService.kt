@@ -56,6 +56,9 @@ class DexUserService private constructor(private val context: Context, private v
     }
     private val observations = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue(2),
         java.util.concurrent.ThreadFactory { r -> Thread(r, "headswap-task-placement").apply { isDaemon = true } })
+    /** Reading a page for the voice input can take seconds. Where an app opens must not wait for that. */
+    private val pages = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, ArrayBlockingQueue(1),
+        java.util.concurrent.ThreadFactory { r -> Thread(r, "newera-page").apply { isDaemon = true } })
     private val inputTurn = DesktopInputTurn(START_TIMEOUT_MS)
     /** Keys whose press was lost: their release must not arrive alone. Binder threads. */
     private val lostKeys = java.util.Collections.synchronizedSet(HashSet<Int>())
@@ -559,21 +562,23 @@ class DexUserService private constructor(private val context: Context, private v
         }
     }
 
-    override fun injectChildEdit(childToken: IBinder, key: Int) {
+    override fun injectChildEdit(childToken: IBinder, key: Int): Boolean {
         enforceClient()
         val presses = ChildEditKeys.presses(key)
-        serialized(INPUT_TIMEOUT_MS, late = {}) {
+        // The display thread only says where the keys belong. Touches go on while the app deals with them.
+        val series = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
             val (parent, child) = requireChild(childToken)
+            ensureChildActive(parent, child)
             val id = checkNotNull(child.display).display.displayId
-            var down = 0L
-            for (press in presses) {
+            val input = checkNotNull(runtime)
+            KeySeries(presses, KEYS_TIMEOUT_MS, SystemClock::uptimeMillis) { press, down, wait ->
                 ensureChildActive(parent, child)
-                val now = SystemClock.uptimeMillis()
-                if (press.action == KeyEvent.ACTION_DOWN) down = now
-                checkNotNull(runtime).inject(KeyEvent(down, now, press.action, press.code, 0, press.meta,
-                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD), id)
+                val event = KeyEvent(down, SystemClock.uptimeMillis(), press.action, press.code, 0, press.meta,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+                if (wait) input.injectAndWait(event, id) else { input.inject(event, id); true }
             }
-        }
+        } ?: return false
+        return DesktopReadDeadline.call({ pages.execute(it); true }, KEYS_TIMEOUT_MS, { false }, series::run)
     }
 
     private fun sendChildBack(parent: Session, child: ChildSession) {
@@ -634,7 +639,7 @@ class DexUserService private constructor(private val context: Context, private v
         val read = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
             checkNotNull(runtime).childFieldsQuery(checkNotNull(requireChild(childToken).second.display).display.displayId)
         } ?: return null
-        return DesktopReadDeadline.call({ observations.execute(it); true }, FIELDS_TIMEOUT_MS, { null }, read)
+        return DesktopReadDeadline.call({ pages.execute(it); true }, FIELDS_TIMEOUT_MS, { null }, read)
     }
 
     override fun closeChildApp(childToken: IBinder): String? {
@@ -771,6 +776,7 @@ class DexUserService private constructor(private val context: Context, private v
         check(caller == clientUid || caller == 2000 || caller == 0) { "Unauthorized UserService call" }
         try { stopOwned() } finally {
             observations.shutdownNow()
+            pages.shutdownNow()
             worker.quitSafely()
             // Official Shizuku destroy contract terminates this dedicated UserService process.
             restorePanelBeforeExit()
@@ -783,7 +789,7 @@ class DexUserService private constructor(private val context: Context, private v
         check(delegated) { "Shizuku ends this mode" }
         DelegatedDesktopPolicy.requireOwner(Process.myUid(), clientUid, Binder.getCallingUid())
         delegatedShutdown.close {
-            try { stopOwned() } finally { observations.shutdownNow(); worker.quitSafely() }
+            try { stopOwned() } finally { observations.shutdownNow(); pages.shutdownNow(); worker.quitSafely() }
         }
     }
 
@@ -1287,6 +1293,12 @@ class DexUserService private constructor(private val context: Context, private v
             // ASYNC avoids waiting for another app's UI thread; the queue itself remains ordered.
             check(input.invoke(inputManager, event, 0) == true) { "One UI rejected input to the DeX display" }
         }
+
+        override fun injectAndWait(key: KeyEvent, id: Int): Boolean {
+            check(id > 0) { "Input to the main display is not allowed" }
+            displayEvents.setDisplayId(key, id)
+            return input.invoke(inputManager, key, WAIT_FOR_FINISH) == true
+        }
     }
 
     companion object {
@@ -1313,7 +1325,10 @@ class DexUserService private constructor(private val context: Context, private v
         private const val STOP_TIMEOUT_MS = 5_000L
         private const val INPUT_TIMEOUT_MS = 2_000L
         private const val CLOSE_TIMEOUT_MS = 4_000L
-        private const val FIELDS_TIMEOUT_MS = 1_900L
+        /** All ways of [com.headswap.desk.voice.ShellFields], one after the other. */
+        private const val FIELDS_TIMEOUT_MS = 7_500L
+        /** A keyboard that just starts keeps the first key for some seconds. */
+        private const val KEYS_TIMEOUT_MS = 9_000L
         private const val COMMAND_TIMEOUT_MS = 4_000L
         private fun unwrap(error: Throwable): Throwable = if (error is InvocationTargetException && error.cause != null) unwrap(error.cause!!) else error
     }

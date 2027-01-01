@@ -174,7 +174,7 @@ public final class Ui {
     }
 
     /** One picture turns into another, at once under reduced motion. */
-    public static void changeIcon(ImageButton button, int icon) {
+    public static void changeIcon(android.widget.ImageView button, int icon) {
         button.animate().cancel();
         button.setScaleX(1f);
         button.setScaleY(1f);
@@ -207,6 +207,9 @@ public final class Ui {
         states.addState(new int[]{}, rounded(0, 0));
         return states;
     }
+
+    /** The same ring, for what the driver has picked up. */
+    static Drawable markRing(Context context, float radiusDp) { return ring(context, radiusDp, palette); }
 
     /** Keeps its picture square and in the middle, whatever the bar measures. */
     private static final class Square extends android.graphics.drawable.InsetDrawable {

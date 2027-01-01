@@ -24,7 +24,7 @@ RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
 PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "live-picture", "app-shapes", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
-          "activation-flow", "settings", "phone-pages", "phone-app", "bluetooth", "ads-start", "unity-ads"]
+          "activation-flow", "settings", "phone-pages", "phone-app", "bluetooth", "desktop-knob", "ads-start", "unity-ads", "pairing-search"]
 # These run through the virtual device of the car picture.
 ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
 PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
@@ -345,7 +345,7 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "bluetooth", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "pairing-search", "bluetooth", "desktop-knob", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -385,25 +385,41 @@ def tap_build_number():
     shell(f"for i in 1 2 3 4 5 6 7; do input tap {width // 3} {int(height * 0.92)}; done")
 
 
-def scroll_to_row(screen, label, back=0):
-    """Brings a row of a settings page into view, looking [back] pages towards its beginning first."""
+def scroll_to_row(screen, label, from_top=False):
+    """Brings a row of a settings page into view, and looks at the page from its beginning first if it may have been passed."""
     height = int(re.search(r"\d+x(\d+)", shell("wm size")).group(1))
-    for turn in range(back + 12):
-        row = next((node for node in screen.nodes() if node[0] == label), None)
+
+    def seen():
+        nodes = screen.nodes()
+        row = next((node for node in nodes if node[0] == label), None)
+        # Where the page stands. The clock of the phone is no part of it.
+        return row, [node[:3] for node in nodes if node[3] != "com.android.systemui"]
+
+    row, before = seen()
+    if from_top and not row:
+        for _ in range(20):
+            shell("input swipe 500 600 500 1900 120")
+            time.sleep(1)
+            row, now = seen()
+            if row or (now and now == before):
+                break
+            before = now
+    for _ in range(40):
         # At the lower edge the gesture bar of Android takes the tap.
         if row and row[2] < height * 0.8:
             return True
-        shell("input swipe 500 1700 500 1100 400" if row else "input swipe 500 700 500 1700 400" if turn < back else "input swipe 500 1700 500 700 400")
+        # Slowly: a page that is thrown runs past the row that is looked for.
+        shell("input swipe 500 1700 500 1100 400" if row else "input swipe 500 1700 500 700 1200")
         time.sleep(1)
+        row, now = seen()
+        if not row and now and now == before:
+            break
+        before = now
     return False
 
 
-def pairing(screen):
-    """The pairing window of Android shows a code and a port, as on the phone of a driver."""
-    shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
-    time.sleep(3)
-    if any(re.search("Allow wireless debugging", node[0]) for node in screen.show("wireless")):
-        screen.tap(r"^(Allow|ALLOW)$", wait=5)
+def developer_options(wireless=False):
+    """Opens the page on an Android that nobody has made a developer's phone yet."""
     page = "am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"
     opened = shell(page, check=False)
     if "Disabled" in opened:
@@ -420,8 +436,19 @@ def pairing(screen):
         tap_build_number()
         time.sleep(2)
         print(f"    developer options after seven taps: {shell('settings get global development_settings_enabled', check=False)}")
-        shell("settings put global adb_wifi_enabled 1")
+        if wireless:
+            shell("settings put global adb_wifi_enabled 1")
         opened = shell(page, check=False)
+    return opened
+
+
+def pairing(screen):
+    """The pairing window of Android shows a code and a port, as on the phone of a driver."""
+    shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
+    time.sleep(3)
+    if any(re.search("Allow wireless debugging", node[0]) for node in screen.show("wireless")):
+        screen.tap(r"^(Allow|ALLOW)$", wait=5)
+    opened = developer_options(wireless=True)
     print("    " + opened.replace("\n", " "))
     time.sleep(3)
     scroll_to_row(screen, "Wireless debugging")
@@ -556,8 +583,11 @@ def probes(args, out):
             continue
         if name == "phone-app":
             hang_up()
+        if name == "pairing-search":
+            shell("settings put global development_settings_enabled 1")
+            print("    " + developer_options().replace("\n", " "))
         modem = emulated_modem() if name == "phone-app" else None
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "phone-app", "car-lock-facts", "app-shapes", "live-picture") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "phone-app", "car-lock-facts", "app-shapes", "live-picture") else 200 if name in ("phone-sleep", "pairing-search") else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
         if modem:
             modem.set()
             for picture in shell(f"ls /sdcard/Android/data/{PACKAGE}/files/", check=False).split():
@@ -580,6 +610,15 @@ def probes(args, out):
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|Keyguard\w*|SystemUI\w*|MediaRouter\w*|WindowManager) *:", line)][-40:]
             print("\n".join("    " + line[:230] for line in crash + told))
+        if not passed and name == "vdm-ime":
+            # Who asked for the keyboard, who refused it, and where the touch went.
+            heard = re.compile(r" (ImeTracker|InputMethod\w*|IMMS\w*|InputDispatcher|InputManager\w*|InsetsController|PowerManagerService|NewEra|LatinIME\w*|GoogleInputMethod\w*) *:")
+            print("\n".join("    " + line[:300] for line in [line for line in log.splitlines() if heard.search(line)][-140:]))
+        if not passed and name == "phone-app":
+            # Only Android's own words say whether the call rang, was answered or had ended. The number is made up.
+            heard = re.compile(r"(?i) (Telecom\w*|AS\.\w+|MediaFocusControl|TelephonyConnection\w*|GsmCdma\w+|InCallController|PhoneWindowManager) *:")
+            calls = [line for line in log.splitlines() if heard.search(line) or "setMode" in line or "KEYCODE_CALL" in line]
+            print("\n".join("    " + line[:260] for line in calls[-160:]))
     if not args.probe:
         shell("logcat -c", check=False)
         results["wireless-pairing"], text = pairing(Screen(out))
@@ -656,6 +695,81 @@ def activated():
     return "".join(said[-1]) if said else ""
 
 
+def like_a_phone():
+    """An emulator has no cable, so its debugging listens at a port that it names nowhere. On a phone it does not, and what
+    NewEra cannot explain it leaves alone. Named, the port is one that the phone has already: NewEra may use it, once it is allowed."""
+    if int(shell("getprop ro.build.version.sdk")) >= 37:
+        adb("tcpip", "5555", check=False)
+        time.sleep(3)
+        adb("wait-for-device", timeout=60)
+        settled()
+
+
+def what_debugging_did(always=True):
+    """How Android took the code, and how often it refused the key afterwards: its own words beside those of NewEra."""
+    refused = shell("logcat -d -s NewEra:*", check=False).count("reason=AUTHORIZATION_REJECTED")
+    print(f"    the key was refused {refused} times after the code")
+    if always or refused > 4:
+        lines = shell("logcat -b all -d -v time", check=False).splitlines()
+        told = [line for line in lines if re.search(r"(?i)[ /]adbd|AdbDebugging|AdbKeyStore|AdbService|PHONE (pairing|activation)|operation=pair", line)]
+        print("\n".join("    " + re.sub(r"\b\d{6}\b", "(code)", line)[:230] for line in told[-90:]))
+
+
+def keeps_a_port():
+    """Android 17: the number of the port at which debugging answers without a network."""
+    port = shell("getprop service.adb.tcp.port", check=False).strip()
+    return port if port not in ("", "0", "-1") and int(shell("getprop ro.build.version.sdk")) >= 37 else ""
+
+
+def without_wifi(screen, step, until, what, ask=False):
+    """Wi-Fi is for the activation. Then the phone leaves the house, a cable starts debugging anew, and NewEra is swept away.
+    Returns whether Android 17 was allowed to drive without Wi-Fi."""
+    allowed = False
+    android17 = int(shell("getprop ro.build.version.sdk")) >= 37
+    if ask and android17:
+        # The page asks when nothing else covers it.
+        shell(f"am start -W -n {START}")
+        asked = until(lambda: any(node[0] == "Drive without Wi-Fi" for node in screen.nodes()), 30)
+        screen.show("drive-without-wifi")
+        step("Android 17 asks once whether it may drive without Wi-Fi", asked is not None, f"after {asked} s")
+        screen.tap("^Allow$", wait=10, package=PACKAGE)
+        took = until(lambda: "Local ADB recovery prepared" in shell("logcat -d -s NewEra:*", check=False), 60)
+        allowed = step("The way to debugging is set up with one tap", took is not None and keeps_a_port(), f"after {took} s, port {keeps_a_port()}")
+        if not allowed:
+            print("\n".join("    " + line[:260] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-25:]))
+        time.sleep(3)
+    before, marks = process(), ("ACTIVATION start", "STOPPED protocol=1", "ACTIVATION failed")
+    shell("logcat -c; svc wifi disable; input keyevent KEYCODE_HOME")
+    time.sleep(4)
+    daemon = shell("pidof adbd", check=False)
+    port = keeps_a_port()
+    adb(*(("tcpip", port) if port else ("usb",)), check=False)
+    time.sleep(2)
+    adb("wait-for-device", timeout=60)
+    settled()
+    task = re.search(r"taskId=(\d+):[^\n]*" + re.escape(PACKAGE), shell("am stack list", check=False))
+    if task:
+        shell(f"am stack remove {task[1]}", check=False)
+    # The longest pause after which NewEra would ask for a network is 20 seconds.
+    time.sleep(25)
+    said = [line.strip()[-160:] for line in shell("logcat -d -s NewEra:* HeadSwapDelegated:*", check=False).splitlines() if any(mark in line for mark in marks)]
+    step(f"After {what} the activation outlives Wi-Fi, a new start of debugging and the list of recent apps",
+         before and process() == before and not said, f"process {before} and {process()}, adbd {daemon} and {shell('pidof adbd', check=False)}, task {task and task[1]}, {said}")
+    step(f"After {what} nobody is asked for Wi-Fi", not notice(76)[0], str(notice(76)))
+    shell(f"am start -W -n {START}")
+    took = until(lambda: any(node[0] in ("Connect", "Ready to connect") for node in screen.nodes()), 30)
+    labels = [node[0] for node in screen.show("without-wifi")]
+    step(f"After {what} NewEra is ready for the next drive without Wi-Fi", took is not None, f"after {took} s, {labels[:12]}")
+    if android17:
+        # A line from before the loss does not count.
+        took = until(lambda: re.findall("VDM host (lost|ready)", shell("logcat -d -s NewEra:*", check=False))[-2:] == ["lost", "ready"], 60)
+        step(f"After {what} the car screen of Android 17 is back without Wi-Fi", took is not None, f"after {took} s")
+    print("\n".join("    " + line[:260] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-25:]))
+    shell("svc wifi enable")
+    wait_for_network()
+    return allowed
+
+
 def by_itself(args, screen, step, until, places, what_android_did):
     """From the one answer on, the person enters the screen lock and allows the network. Everything else is NewEra's."""
     step("Allow leads to Accessibility", screen.tap("^Allow$", wait=10, package=PACKAGE) and until(lambda: "ettings" in front(), 15) is not None, front())
@@ -701,6 +815,7 @@ def by_itself(args, screen, step, until, places, what_android_did):
     print(f"    from the service to an activated NewEra: {took:.0f} s, the screen lock {locks} times, the network {questions} times")
     if not step("NewEra read the code, entered it and is active", end == "ready", end or "no end"):
         screen.show("where-it-stopped")
+        what_debugging_did()
         what_android_did()
         return
     stayed(step, before)
@@ -714,22 +829,27 @@ def by_itself(args, screen, step, until, places, what_android_did):
     step("The reader is off again", PACKAGE not in services, services)
     screen.show("activated")
 
-    def comes_back(what, begin):
+    allowed = without_wifi(screen, step, until, "the first activation", ask=True)
+
+    def comes_back(what, begin, needs_wifi=True):
         """[begin] ends the activation. Only Wi-Fi is missing then, and only Wi-Fi is asked for."""
         shell("svc wifi disable; input keyevent KEYCODE_HOME")
         time.sleep(3)
         shell("logcat -c")
         begin()
-        took = until(lambda: notice(76)[0] == "Connect to Wi-Fi", 240)
-        step(f"After {what} NewEra asks for Wi-Fi", took is not None, f"after {took} s, {notice(76)}")
-        shell("svc wifi enable")
+        if needs_wifi:
+            took = until(lambda: notice(76)[0] == "Connect to Wi-Fi", 240)
+            step(f"After {what} NewEra asks for Wi-Fi", took is not None, f"after {took} s, {notice(76)}")
+            shell("svc wifi enable")
         took = until(lambda: activated() == "ready", 150)
         done = step(f"After {what} it activates itself with Wi-Fi", took is not None, f"after {took} s, {activated()}")
         step(f"After {what} the request is gone", until(lambda: not notice(76)[0], 15) is not None, str(notice(76)))
         if not done:
             print("\n".join("    " + line[:240] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-40:]))
+        without_wifi(screen, step, until, what)
 
-    comes_back("an update", lambda: adb("install", "-r", args.apk[0], timeout=240))
+    # The way to debugging that Android 17 was allowed to keep lasts until the phone restarts, so an update needs no network.
+    comes_back("an update", lambda: adb("install", "-r", args.apk[0], timeout=240), needs_wifi=not allowed)
 
     def restart():
         adb("reboot")
@@ -740,6 +860,7 @@ def by_itself(args, screen, step, until, places, what_android_did):
         shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
         time.sleep(3)
         shell("input text 1234; input keyevent KEYCODE_ENTER", check=False)
+        like_a_phone()
 
     comes_back("a restart", restart)
 
@@ -793,6 +914,8 @@ def activation(args, out):
     shell("settings put global adb_wifi_enabled 0; settings put global development_settings_enabled 0; locksettings set-pin 1234", check=False)
     wait_for_network()
     places = question_about_the_network(screen) if args.automatic else None
+    if args.automatic:
+        like_a_phone()
     shell(f"logcat -c; am start -W -n {START}")
     time.sleep(3)
     screen.show("first-start")
@@ -804,7 +927,7 @@ def activation(args, out):
     step("NewEra asks for its notifications first", asked is not None, f"after {asked} s")
     allow_what_android_asks()
     if not step("Basic activation needs no offline restoration consent",
-                not any(node[0] == "Automatic restoration" for node in screen.nodes())):
+                not any(node[0] == "Drive without Wi-Fi" for node in screen.nodes())):
         return 1
     offered = any(node[0] == "NewEra activates itself" for node in screen.show("who-reads-the-code"))
     step("NewEra offers to read the code itself", offered)
@@ -821,7 +944,7 @@ def activation(args, out):
 
     if args.automatic:
         by_itself(args, screen, step, until, places, what_android_did)
-        return end(19)
+        return end(27)
     # Whoever leaves Android's page without switching the service on types the code. That is the only way to it.
     screen.tap("^Allow$", wait=10, package=PACKAGE)
     until(lambda: "ettings" in front(), 15)
@@ -849,7 +972,7 @@ def activation(args, out):
     if took is None and "DevelopmentSettings" in front():
         # NewEra asks Android to open the page at this row. A slow Android ends up beside it, and a person scrolls.
         print("    Android opened the page beside the row")
-        took = 45 if scroll_to_row(screen, "Wireless debugging", back=5) else None
+        took = 45 if scroll_to_row(screen, "Wireless debugging", from_top=True) else None
     screen.show("developer-options")
     step("NewEra came back by itself and opened Developer options", took, f"after {took} s, {front()}")
     step("The notification says what to do there", notice()[0] == "Turn on Wireless debugging" and not notice()[2], str(notice()))
@@ -902,13 +1025,25 @@ def activation(args, out):
     print(f"    from the code to an activated NewEra: {took} s")
     if took is not None:
         took = until(lambda: PACKAGE in front(), 20)
-    step("Activated, NewEra is back", took is not None and activated() == "ready", f"after {took} s, {front()}, {activated()}")
+    what_debugging_did(always=not step("Activated, NewEra is back", took is not None and activated() == "ready", f"after {took} s, {front()}, {activated()}"))
     stayed(step, before)
     took = until(lambda: all(rights().values()), 60)
     asked = any(node[0].startswith("Allow everything") for node in screen.show("activated"))
     step("What was agreed to is allowed without another question", took is not None and not asked, f"after {took} s, {rights()}")
+    if int(shell("getprop ro.build.version.sdk")) >= 37:
+        # Whoever says no has an activated NewEra all the same, and the question does not come again.
+        asked = until(lambda: any(node[0] == "Drive without Wi-Fi" for node in screen.nodes()), 30)
+        step("Android 17 may answer the question about Wi-Fi with no", asked is not None and screen.tap("^Not now$", wait=10), f"after {asked} s")
+        time.sleep(2)
     # Whoever ends the access stays on the page as well, and the phone gives nothing more to NewEra.
     ended = screen.tap("^Settings$", wait=10) and screen.tap("^Activation$", wait=10)
+    if int(shell("getprop ro.build.version.sdk")) >= 37:
+        # Here debugging keeps a port that it names nowhere (see like_a_phone). NewEra changes nothing and says so.
+        tapped = screen.tap("^Drive without Wi-Fi$", wait=10) and screen.tap("^Allow$", wait=10, package=PACKAGE)
+        took = until(lambda: any(node[0] == "Each drive needs Wi-Fi on this phone" for node in screen.nodes()), 60)
+        screen.show("not-on-this-phone")
+        step("A phone that does not allow it is not promised anything", tapped and took is not None and screen.tap("^OK$", wait=5), f"after {took} s")
+        time.sleep(2)
     if ended and not any(node[0] == "End access" for node in screen.nodes()):
         scroll_to_row(screen, "End access")
     ended = ended and screen.tap("^End access$", wait=5)

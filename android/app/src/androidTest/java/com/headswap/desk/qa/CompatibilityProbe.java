@@ -44,6 +44,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("desktop-knob-raw-back".equals(probe)) { DesktopKnobProbe.run(this, false, true); return; }
         if ("hardware-input".equals(probe)) { HardwareInputProbe.run(this); return; }
         if ("pairing-ui".equals(probe)) { PhonePairingUiProbe.run(this); return; }
+        if ("pairing-search".equals(probe)) { PairingSearchProbe.run(this); return; }
         if ("pairing-receipt-samsung".equals(probe)) { PairingReplyReceiptProbe.run(this); return; }
         if ("activation-flow".equals(probe)) { ActivationFlowProbe.run(this); return; }
         if ("notification-shade".equals(probe)) { NotificationShadeProbe.run(this); return; }

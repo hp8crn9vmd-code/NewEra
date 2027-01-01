@@ -18,6 +18,12 @@ public class UniformIconTest {
         assertTrue(shape((x, y) -> (x - 50) * (x - 50) + (y - 50) * (y - 50) <= 45 * 45).complete());
     }
 
+    /** A round icon ends inside the rounded corners, so the same cut serves it and a full square. */
+    @Test public void theCutTouchesNoRoundIcon() {
+        double corner = UniformIcon.CORNER * (1 - Math.sqrt(.5)), circle = .5 * (1 - Math.sqrt(.5));
+        assertTrue(corner < circle);
+    }
+
     @Test public void bareSymbolsGetAPlate() {
         assertFalse(shape((x, y) -> x >= 45 && x <= 55 || y >= 45 && y <= 55).complete());
         assertFalse(shape((x, y) -> x >= 5 && x < 95 && y >= 40 && y < 60).complete());

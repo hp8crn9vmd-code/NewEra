@@ -19,11 +19,11 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | Package | Task |
 |---|---|
 | root | `BridgeService` owns a connection from start to end. `CarLifeSession` speaks CarLife with one head unit |
-| `link` | `LivePicture` hands a new size or quality to the running connection. Transports: USB (`StreamTransport`), Wi-Fi (`MultiSocketTransport`), finding the car (`link/car`), Bluetooth (`link/bt`: `CarlifeBtProbe` waits for the head unit, `CarCalls` knows who takes the calls), CarLink (`link/carlink`) |
+| `link` | `LivePicture` hands a new size or quality to the running connection. Transports: USB (`StreamTransport`), Wi-Fi (`MultiSocketTransport`), finding the car (`link/car`), Bluetooth (`link/bt`: `CarlifeBtProbe` waits for the head unit, `CarReach` connects the paired car, `CarCalls` knows who takes the calls), CarLink (`link/carlink`) |
 | `aa` | `AaBridge` joins the desktop with the head unit: video, sound, touch, music data, and the peculiarities of head units. `AaTranscoder` encodes the picture. `BitratePolicy` fits it to the connection |
 | `dex` | Activation, and the helper processes that own the car's display (`DexUserService`, `DelegatedDexConnector`, `ShizukuDexConnector`) |
-| `desktop` | The Android Desktop screen in the car. It is also the page under NewEra Launcher. `FullscreenRoom` decides when the bar makes room, `ScreenSheet` changes the sizes from the car |
-| `voice` | Voice search in the open app |
+| `desktop` | The Android Desktop screen in the car. It is also the page under NewEra Launcher. The bar stays. `FullscreenRoom` lets it make room only where the driver asked for it, `ScreenSheet` changes the sizes from the car. `DotField` draws the empty desktop, `DesktopSpots` knows the six apps on it |
+| `voice` | Voice search in the open app, and what the driver asks of NewEra itself (`SpokenCommand`) |
 | `component`, `embed` | Panels of other apps inside the desktop |
 | `notify`, `cluster` | Navigation hints, notifications, data for the instrument cluster |
 | `diag` | How the last connections went, and what that says about a fault. No car, phone or person is in it |
@@ -63,17 +63,20 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - Another resolution is on trial. A head unit that cannot show it leaves the driver without a picture, so the last one comes back after 15 s unless the person says on the phone that they see the new one. A connection that ends during the trial goes back too (`SizeTrial`).
 - The quality that the person chooses never goes above what the head unit was found to take (`BitratePolicy.choose`).
 - The shape of an app never limits it to a strip. While an app is on the car screen, Android is asked to let it fill every window (`AppFill`: the compatibility switches 265451093 and 265464455). They belong to the app and not to the display, so NewEra notes every app it asked for and takes the switch back when the car display ends or, after a crash, at the next start. The note alone does not say that Android took the switch: what it refused is asked for again when the app is opened the next time. On the phone the app turns as before.
-- An app gets the place of the bar only when it goes to the whole screen itself after it showed the bars of the system (`FullscreenRoom`), or when the person chooses it. A game or a map that never shows those bars keeps the bar. The tab at the left edge always brings it back.
+- The bar never goes by itself. An app gets its place when the driver taps **Full screen**, or, with **Full-screen apps** turned on, when it goes to the whole screen itself after it showed the bars of the system (`FullscreenRoom`). A game or a map that never shows those bars keeps the bar. The tab at the left edge always brings it back.
 - No button of a bar moves or vanishes. One that has nothing to do is dim.
 - What the settings say about the car screen comes from `CarScreen`, which asks the same rules as a connection.
 - A new setting that the person can choose goes into `DexPrefs.CHOICES` or `AaPrefs`, so that **Restore default settings** brings it back (`DefaultSettings`). What the person did, such as the activation, the pairing or the car, does not.
+- Wi-Fi is for an activation: the first one, and after a restart or an update. While the activation lives nobody is asked for a network, whatever happens to Wi-Fi, debugging, the cable or the list of recent apps (`without_wifi` in `device_check.py`).
 - A dimmed row says why (`AccessLockPolicy`). Waiting for a cable dims nothing.
 - The shell reads and writes the files of an activation in its own process (`ShellFiles`). Android's `content` command is only the way out where that fails: it starts a runtime for every file.
 - Android's own names of permissions and apps are in the language of the phone. The pages of NewEra are English, so they use `PermissionWords` and `EnglishLabels`.
 - Codes of the ad service belong in the log, not on a page.
 - Passwords, network names, keys and the list of apps never reach the log. Neither do names, numbers and calls: the name of a Bluetooth device is the only one, and its address is cut.
 - NewEra has no phone app of its own. The phone app of Android opens in the car like every other app, and stands in a bar only while it is open. NewEra reads no contacts and no calls; all it learns is whether a call goes on (`PhoneCalls`), so that the sound of the apps pauses and the head unit knows.
-- The voice of a call goes over Bluetooth, straight between the car and Android. NewEra never touches that connection.
+- The voice of a call goes over Bluetooth, straight between the car and Android. NewEra only makes that connection where the car does not (`CarReach`), with the rights of its activation, and never hears what goes over it. It calls only paired devices: the one that the head unit named, the chosen one, the last one, or one that says of itself that it is a car. It takes nobody's headphones away, and a link that somebody ends by hand stays ended (`CarReachPolicy`).
+- A sentence is a command only if it is one word for word (`SpokenCommand`). In a conversation it belongs to the message. “The app has no text field” is said only when the app was read; otherwise the line says that it was not.
+- Nobody moves the apps on Home or on the desktop but the person. They close up until the person puts one beside a free place (`HomeOrder`).
 - The page of a call never takes the car page away. Android shows it on the display that was touched last, and that can be the one under the apps of the car. While a call rings or is held, NewEra brings its page back (`CallCover`), and the open app stays. After four times in a minute the phone wins, so that two pages do not fight.
 - While NewEra waits for a wireless head unit it listens as long as Bluetooth is on, and again at once when it comes back (`CarlifeBtProbe.listen`). A listener that Android ends comes back after a pause that grows. The newest connection of a head unit counts; only the chosen car gives way to nobody (`BtListenPolicy`).
 - Headphones, a speaker or a watch are never called the car. The car is the chosen one, or what says of itself that it is one (`BtKind`). The wait for a car ends only when it is not connected any more, not when one of its links goes (`BridgeService.checkAutoOff`).
@@ -103,7 +106,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Touch answers late, or the picture jerks | `dynamic fps` in the log: `backlog` is the head unit, `encoder` the phone. `videoWaitMs` in `DESKTOP AV` |
 | Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve`. **Settings → Your car** shows what the head unit asks for and what it gets |
 | An app fills only a strip of the car screen | `AppFill`, the lines `APP SHAPES` in the log. `app-shapes` shows upright and wide apps on every version of Android |
-| The bar is gone, or does not go | `FullscreenRoom`. Before Android 16 the system does not tell, and only **Screen and size → Full screen** does it |
+| The bar is gone, or does not go | `FullscreenRoom`. It goes with **Screen and size → Full screen**, and for a film only if **Full-screen apps** is on (off by default). Before Android 16 the system does not tell of a film |
 | The picture goes back to its last size | `LivePicture`: nobody kept it. `THE PICTURE CHANGES` in the log |
 | Text and buttons keep their size after a change | `DESKTOP density` in the log. Samsung DeX keeps the size it started with |
 | The open app on the car closes by itself for a moment | The page was started again. `live-density` writes what had changed before each start (`Births`). See `KeepsItsPageTest` |
@@ -116,8 +119,11 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
 | NewEra does not get to the pairing code by itself | The lines `PHONE pairing reader` in the log, `PairingPage` (what it recognises), `PairingPace` (when it gives up) |
 | The car does not find the phone over Bluetooth | The lines `listen`, `listen-dead`, `wait`, `refuse` and `adapter` of `bt` in the log. `device_check.py probes --probe bluetooth` switches Bluetooth off and on during the wait |
+| The car is paired, but Bluetooth does not connect | The lines `reach` of `bt` in the log, `CarReachPolicy` |
+| “didn't say where it takes words”, or the words land in the wrong field, twice or not at all | The lines `VOICE` in the log, `ShellFields`, `FieldFinder`. `KeySeries` sends one key after the other, each when the app has dealt with the one before, and `VoiceDelivery` looks at the length of a search before it presses Enter. `device_check.py probes --probe voice` shows pages of every kind |
 | A call is not heard in the car | **Settings → Calls and Bluetooth** says who takes the calls (`CarCallPolicy`) |
 | The page of a call covers the car screen | `a call of the phone app lay on the car page` in the log. `device_check.py probes --probe phone-app` opens the phone app in the car and takes real calls of the emulator. `modem-alone` shows what its modem does without NewEra |
+| Android 17: the car screen is not ready after a drive, or wants Wi-Fi | The lines `VDM` in the log. Debugging starts anew with every change of the cable and ends the display host; `VdmHostKeeper` gets it back. Without a network it needs the port that the person allows (`DriveWithoutWifi`, `IndependentRecoveryAccess`) |
 | The activation waits, or takes long | The lines `PHONE activation` and `PHONE loopback` in the log, `PhonePairingService`, `ManualAccessLauncher` |
 | A cause on the help page | `ConnectionDiagnosis`; the records are in the preferences `connection_log` |
 | The car stays on the radio, or leaves it | `DesktopSilenceGate`, the lines `MEDIA INIT` and `MEDIA PAUSE` in the log |

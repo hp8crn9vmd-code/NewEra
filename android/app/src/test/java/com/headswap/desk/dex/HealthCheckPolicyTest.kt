@@ -25,6 +25,16 @@ class HealthCheckPolicyTest {
         assertTrue(all.none { it.title.isBlank() || it.detail.isBlank() })
     }
 
+    @Test fun aLostCarScreenIsNotCalledAMissingActivation() {
+        val found = HealthCheckPolicy.check(Facts(activated = false, screenLost = true)).single()
+        assertEquals(Item.ACTIVATION, found.item)
+        assertEquals("The car screen needs Wi-Fi", found.title)
+        assertTrue("Drive without Wi-Fi" in found.detail)
+        val refused = HealthCheckPolicy.check(Facts(activated = false, screenLost = true, withoutWifiRefused = true)).single()
+        assertTrue("What the phone refused is not promised again", "Drive without Wi-Fi" !in refused.detail && "Wi-Fi" in refused.detail)
+        assertEquals(emptyList<Item>(), items(Facts(activated = true, screenLost = true)))
+    }
+
     @Test fun suggestionsAreNotFaults() {
         val tips = HealthCheckPolicy.check(Facts(unrestrictedBattery = false, batterySaver = true))
         assertEquals("No faults found", HealthCheckPolicy.title(tips))

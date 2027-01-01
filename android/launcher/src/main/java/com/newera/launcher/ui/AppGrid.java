@@ -21,7 +21,7 @@ final class AppGrid extends GridView {
     private TileGrid size;
     private int width, fullHeight;
 
-    AppGrid(Context context, IconCache icons, Consumer<AppEntry> open, Consumer<AppEntry> hold) {
+    AppGrid(Context context, IconCache icons, Consumer<AppEntry> open, java.util.function.BiConsumer<AppEntry, View> hold) {
         super(context);
         this.icons = icons;
         size = AppTile.grid(context, 1, 1);
@@ -33,7 +33,7 @@ final class AppGrid extends GridView {
         Ui.thinScrollBar(this, Ui.palette());
         setSelector(Ui.tileSelector(context));
         setOnItemClickListener((parent, view, position, id) -> open.accept(tiles.getItem(position)));
-        setOnItemLongClickListener((parent, view, position, id) -> { hold.accept(tiles.getItem(position)); return true; });
+        setOnItemLongClickListener((parent, view, position, id) -> { hold.accept(tiles.getItem(position), view); return true; });
         setOnScrollListener(new OnScrollListener() {
             @Override public void onScroll(AbsListView view, int first, int count, int total) { }
             @Override public void onScrollStateChanged(AbsListView view, int state) {
@@ -45,12 +45,6 @@ final class AppGrid extends GridView {
     void show(List<AppEntry> apps) {
         tiles.items = apps;
         tiles.notifyDataSetChanged();
-    }
-
-    /** The page has another height from now on, not only while a keyboard is there. */
-    void fitAgain() {
-        fullHeight = 0;
-        requestLayout();
     }
 
     /** The columns are known before the grid measures its tiles. Later it would keep tiles of the old width. */
@@ -65,7 +59,7 @@ final class AppGrid extends GridView {
             TileGrid next = AppTile.grid(getContext(), inside, fullHeight);
             if (!next.equals(size)) {
                 size = next;
-                for (int i = 0; i < getChildCount(); i++) ((AppTile) getChildAt(i)).size(size);
+                for (int i = 0; i < getChildCount(); i++) tiles.size((AppTile) getChildAt(i), getFirstVisiblePosition() + i);
             }
             setNumColumns(size.columns());
         }
@@ -89,8 +83,22 @@ final class AppGrid extends GridView {
             AppEntry app = getItem(position);
             AppTile tile = convertView instanceof AppTile old ? old : new AppTile(getContext(), icons, app);
             if (tile.entry != app) tile.bind(app);
-            tile.size(size);
+            size(tile, position);
             return tile;
+        }
+
+        void size(AppTile tile, int position) {
+            tile.size(size);
+            tile.lines(rowLines(position, tile));
+        }
+
+        /** Without a long name in it a row stands in the middle of its tiles, and not above an empty line. */
+        private int rowLines(int position, AppTile tile) {
+            int columns = Math.max(1, size.columns()), first = position / columns * columns;
+            int room = (width - (columns - 1) * getHorizontalSpacing()) / columns;
+            for (int i = first; i < Math.min(first + columns, items.size()); i++)
+                if (tile.needsTwoLines(items.get(i).label, room)) return 2;
+            return 1;
         }
     }
 }

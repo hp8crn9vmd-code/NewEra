@@ -62,6 +62,31 @@ class InitialSetupStatusPolicyTest {
         assertTrue("the next restart starts anew", auto(key = AutoReactivationPolicy.openOnly("boot6-v63")))
     }
 
+    @Test fun aFailureIsTriedAgainAFewTimesAndSaidOnce() {
+        val failed = AutoReactivationPolicy.openOnly("boot7-v63")
+        fun tried(last: String?, open: Boolean = false, again: Boolean = false, car: Boolean = false) =
+            AutoReactivationPolicy.tried(last, "boot7-v63", open, again, car)
+        assertFalse("the alarm goes on where the last attempt ended", tried(failed, again = true))
+        assertTrue("another event does not", tried(failed))
+        val pauses = generateSequence(1) { it + 1 }.map(AutoReactivationPolicy::nextTryMs).takeWhile { it != null }.filterNotNull().toList()
+        assertEquals("longer each time, and with an end", pauses.sorted().distinct(), pauses)
+        assertEquals(3, pauses.size)
+        assertEquals(listOf(2), (1..6).filter { AutoReactivationPolicy.saysFailure(it, pairingLost = false) })
+        assertTrue("no try helps without a pairing", AutoReactivationPolicy.saysFailure(1, pairingLost = true))
+        assertEquals(2, AutoReactivationPolicy.failures("boot7-v63 2", "boot7-v63"))
+        assertEquals("not for ever", listOf(0, 1, 2, 3), (0..9).filter(AutoReactivationPolicy::mayTryAgain))
+        assertEquals("the next restart counts anew", 0, AutoReactivationPolicy.failures("boot7-v63 2", "boot8-v63"))
+        assertEquals(0, AutoReactivationPolicy.failures("boot7-v631 2", "boot7-v63"))
+        assertEquals(0, AutoReactivationPolicy.failures(null, "boot7-v63"))
+    }
+
+    @Test fun theCarIsWorthATryAndAnEndIsAnEnd() {
+        val ended = AutoReactivationPolicy.ended("boot7-v63")
+        assertFalse("tried on the page before, and now the car is there", AutoReactivationPolicy.tried("boot7-v63", "boot7-v63", open = true, car = true))
+        assertTrue("ended on purpose", AutoReactivationPolicy.tried(ended, "boot7-v63", open = true, again = true, car = true))
+        assertTrue("until the next restart", auto(key = AutoReactivationPolicy.ended("boot6-v63")))
+    }
+
     @Test fun neverStartsWhenNotNeededOrNotAllowed() {
         assertFalse(auto(ready = true))
         assertFalse(auto(running = true))
