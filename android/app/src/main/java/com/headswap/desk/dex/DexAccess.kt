@@ -72,6 +72,9 @@ object DexAccess {
                 request.attach(tunnel)
                 try {
                     Kadb.pair("127.0.0.1", tunnel.port, code, AdbClientIdentity.NAME)
+                    val began = System.nanoTime()
+                    val delivered = tunnel.delivered()
+                    AppLog.i("PHONE pairing: Android has read the key=$delivered after ${(System.nanoTime() - began) / 1_000_000} ms", false)
                 } catch (e: Exception) {
                     // The client's SSL close is only a consequence when the target refused
                     // TCP or the deadline expired. Preserve the original transport failure.
