@@ -28,6 +28,9 @@ class EditorDumpTest {
         assertEquals("Several lines", Kind.TEXT, kind(dump(type = "0x20001", options = "0x40000006")))
         assertEquals("A web address", Kind.SEARCH, kind(dump(type = "0x11", options = "0x2")))
         assertEquals("Android 17", Kind.SEARCH, kind(dump(client = "      curClient=")))
+        val thirteen = { display: Int -> dump(client = "  mCurClient=ClientState{4b1a63b uid=10175 pid=5457 displayId=$display} mCurSeq=12\n  was ") }
+        assertEquals("Android 13", Kind.SEARCH, kind(thirteen(7)))
+        assertNull(kind(thirteen(0)))
     }
 
     @Test fun nobodyElseIsWrittenTo() {

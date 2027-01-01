@@ -39,7 +39,7 @@ internal object EditorDump {
     }
 
     private const val LONGEST = 1_500
-    private val CLIENT = Regex("\\b(?:mC|c)urClient=\\s*ClientState\\{[^}\\n]*[sS]elfReportedDisplayId=(-?\\d+)")
+    private val CLIENT = Regex("\\b(?:mC|c)urClient=\\s*ClientState\\{[^}\\n]*(?:[sS]elfReportedD|\\bd)isplayId=(-?\\d+)")
     private val EDITOR = Regex("(?:mCurrentTextBoxAttribute|mCurrentEditorInfo|mCurAttribute|mCurEditorInfo|mInputEditorInfo):")
     private val TYPE = Regex("inputType=0x([0-9a-fA-F]+)")
     private val OPTIONS = Regex("imeOptions=0x([0-9a-fA-F]+)")

@@ -90,51 +90,51 @@
         <activity android:name="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true"
             android:resizeableActivity="true" android:documentLaunchMode="always" />
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget00"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 00">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 00">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget01"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 01">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 01">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget02"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 02">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 02">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget03"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 03">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 03">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget04"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 04">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 04">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget05"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 05">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 05">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget06"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 06">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 06">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget07"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 07">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 07">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget08"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 08">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 08">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget09"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 09">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 09">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget10"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 10">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 10">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget11"
-            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZ QA 11">
+            android:targetActivity="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true" android:label="ZZZ QA 11">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity android:name="com.headswap.desk.qa.DesktopPanelFixture" android:exported="true" android:resizeableActivity="true" android:label="QA Desktop Panel">
