@@ -89,7 +89,7 @@ internal object PairingPage {
         // Android was asked to open the page at the row. A slow phone ends up beside it.
         val developerPage = nodes.any { node -> listOfNotNull(node.text, node.description).any { PageLabels.plain(it) in labels.developerOptions } }
         if (developerPage && (need == Need.CODE || debugging != true))
-            nodes.indexOfFirst(PageNode::scrollable).takeIf { it >= 0 }?.let { return Step.Tap(it, Touch.SCROLL) }
+            list(nodes)?.let { return Step.Tap(it, Touch.SCROLL) }
         return Step.Wait
     }
 
@@ -112,6 +112,10 @@ internal object PairingPage {
     internal fun port(value: String?): Int? = value?.trim('\u200E', '\u200F', ' ')?.let(address::matchEntire)
         ?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1024..65535 }
 
+    /** The list with the rows. The frame around it can be scrolled as well, and that only folds the title. */
+    private fun list(nodes: List<PageNode>): Int? = nodes.indices.filter { nodes[it].scrollable }.let { all ->
+        all.firstOrNull { frame -> all.none { it != frame && within(nodes, it, frame) } } }
+
     private fun parents(nodes: List<PageNode>, node: Int) = generateSequence(node) { nodes[it].parent.takeIf { up -> up >= 0 } }
     private fun within(nodes: List<PageNode>, node: Int, ancestor: Int) = parents(nodes, node).any { it == ancestor }
     private fun clickable(nodes: List<PageNode>, node: Int): Int? = parents(nodes, node).firstOrNull { nodes[it].clickable }
@@ -131,6 +135,18 @@ internal object PairingPage {
 
     private fun switchNear(nodes: List<PageNode>, label: Int): Int? = parents(nodes, label).take(5).firstNotNullOfOrNull { up ->
         nodes.indices.firstOrNull { nodes[it].checkable && within(nodes, it, up) }
+    }
+}
+
+/** Looks for a row both ways. Android may open its page below the row as well, and down there is only the end. */
+internal class RowSearch {
+    private var back = false
+
+    /** [scroll] moves the page, back to its beginning or on, and says whether it moved. */
+    fun look(scroll: (back: Boolean) -> Boolean): Boolean {
+        if (scroll(back)) return true
+        back = !back
+        return scroll(back)
     }
 }
 
@@ -197,7 +213,7 @@ internal class PairingPace {
 
     private fun most(touch: PairingPage.Touch): Int = when (touch) {
         PairingPage.Touch.BUILD_NUMBER -> 16
-        PairingPage.Touch.SCROLL -> 14
+        PairingPage.Touch.SCROLL -> 30 // To the end of the longest page and back.
         PairingPage.Touch.SWITCH -> 3
         PairingPage.Touch.ASK_AGAIN -> 2
         else -> 6

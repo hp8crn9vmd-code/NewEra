@@ -24,7 +24,7 @@ RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
 PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "live-picture", "app-shapes", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
-          "activation-flow", "settings", "phone-pages", "phone-app", "bluetooth", "desktop-knob", "ads-start", "unity-ads"]
+          "activation-flow", "settings", "phone-pages", "phone-app", "bluetooth", "desktop-knob", "ads-start", "unity-ads", "pairing-search"]
 # These run through the virtual device of the car picture.
 ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
 PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
@@ -345,7 +345,7 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "bluetooth", "desktop-knob", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "pairing-search", "bluetooth", "desktop-knob", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -385,25 +385,41 @@ def tap_build_number():
     shell(f"for i in 1 2 3 4 5 6 7; do input tap {width // 3} {int(height * 0.92)}; done")
 
 
-def scroll_to_row(screen, label, back=0):
-    """Brings a row of a settings page into view, looking [back] pages towards its beginning first."""
+def scroll_to_row(screen, label, from_top=False):
+    """Brings a row of a settings page into view, and looks at the page from its beginning first if it may have been passed."""
     height = int(re.search(r"\d+x(\d+)", shell("wm size")).group(1))
-    for turn in range(back + 12):
-        row = next((node for node in screen.nodes() if node[0] == label), None)
+
+    def seen():
+        nodes = screen.nodes()
+        row = next((node for node in nodes if node[0] == label), None)
+        # Where the page stands. The clock of the phone is no part of it.
+        return row, [node[:3] for node in nodes if node[3] != "com.android.systemui"]
+
+    row, before = seen()
+    if from_top and not row:
+        for _ in range(20):
+            shell("input swipe 500 600 500 1900 120")
+            time.sleep(1)
+            row, now = seen()
+            if row or (now and now == before):
+                break
+            before = now
+    for _ in range(40):
         # At the lower edge the gesture bar of Android takes the tap.
         if row and row[2] < height * 0.8:
             return True
-        shell("input swipe 500 1700 500 1100 400" if row else "input swipe 500 700 500 1700 400" if turn < back else "input swipe 500 1700 500 700 400")
+        # Slowly: a page that is thrown runs past the row that is looked for.
+        shell("input swipe 500 1700 500 1100 400" if row else "input swipe 500 1700 500 700 1200")
         time.sleep(1)
+        row, now = seen()
+        if not row and now and now == before:
+            break
+        before = now
     return False
 
 
-def pairing(screen):
-    """The pairing window of Android shows a code and a port, as on the phone of a driver."""
-    shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
-    time.sleep(3)
-    if any(re.search("Allow wireless debugging", node[0]) for node in screen.show("wireless")):
-        screen.tap(r"^(Allow|ALLOW)$", wait=5)
+def developer_options(wireless=False):
+    """Opens the page on an Android that nobody has made a developer's phone yet."""
     page = "am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS"
     opened = shell(page, check=False)
     if "Disabled" in opened:
@@ -420,8 +436,19 @@ def pairing(screen):
         tap_build_number()
         time.sleep(2)
         print(f"    developer options after seven taps: {shell('settings get global development_settings_enabled', check=False)}")
-        shell("settings put global adb_wifi_enabled 1")
+        if wireless:
+            shell("settings put global adb_wifi_enabled 1")
         opened = shell(page, check=False)
+    return opened
+
+
+def pairing(screen):
+    """The pairing window of Android shows a code and a port, as on the phone of a driver."""
+    shell("settings put global development_settings_enabled 1; settings put global adb_wifi_enabled 1")
+    time.sleep(3)
+    if any(re.search("Allow wireless debugging", node[0]) for node in screen.show("wireless")):
+        screen.tap(r"^(Allow|ALLOW)$", wait=5)
+    opened = developer_options(wireless=True)
     print("    " + opened.replace("\n", " "))
     time.sleep(3)
     scroll_to_row(screen, "Wireless debugging")
@@ -556,8 +583,11 @@ def probes(args, out):
             continue
         if name == "phone-app":
             hang_up()
+        if name == "pairing-search":
+            shell("settings put global development_settings_enabled 1")
+            print("    " + developer_options().replace("\n", " "))
         modem = emulated_modem() if name == "phone-app" else None
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "phone-app", "car-lock-facts", "app-shapes", "live-picture") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "phone-app", "car-lock-facts", "app-shapes", "live-picture") else 200 if name in ("phone-sleep", "pairing-search") else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
         if modem:
             modem.set()
             for picture in shell(f"ls /sdcard/Android/data/{PACKAGE}/files/", check=False).split():
@@ -938,7 +968,7 @@ def activation(args, out):
     if took is None and "DevelopmentSettings" in front():
         # NewEra asks Android to open the page at this row. A slow Android ends up beside it, and a person scrolls.
         print("    Android opened the page beside the row")
-        took = 45 if scroll_to_row(screen, "Wireless debugging", back=5) else None
+        took = 45 if scroll_to_row(screen, "Wireless debugging", from_top=True) else None
     screen.show("developer-options")
     step("NewEra came back by itself and opened Developer options", took, f"after {took} s, {front()}")
     step("The notification says what to do there", notice()[0] == "Turn on Wireless debugging" and not notice()[2], str(notice()))
