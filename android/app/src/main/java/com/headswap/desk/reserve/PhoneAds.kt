@@ -34,6 +34,7 @@ internal object PhoneAds {
     private const val PREFS = "phone_ads"
     private const val PERSONAL = "personal"
     private const val TEST_PAGE = "test_page"
+    private const val ADSTERRA = "adsterra"
     private const val ANSWER_MS = 45_000L
     private const val AGAIN_MS = 120_000L
 
@@ -46,6 +47,10 @@ internal object PhoneAds {
     /** Where the banner of the home page stands, for the page of the Drive Reserve. */
     var banner = Banner.IDLE
         private set
+    /** The banner of Adsterra is on the home page. */
+    var spare = false
+    /** What the person sees, whoever it comes from. */
+    val bannerSeen get() = if (spare) Banner.READY else banner
     private var ad: LevelPlayRewardedAd? = null
     private var since = 0L
     private var attempt = 0
@@ -78,6 +83,14 @@ internal object PhoneAds {
         video = Video.IDLE
         banner = Banner.IDLE
     }
+
+    /** Null: the person allowed ads before Adsterra was among the networks, and has not been asked about it. */
+    fun adsterra(c: Context): Boolean? = prefs(c).run { if (contains(ADSTERRA)) getBoolean(ADSTERRA, false) else null }
+    fun adsterra(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(ADSTERRA, on).apply()
+        AppLog.i("ads: Adsterra ${if (on) "allowed" else "turned off"}", ui = false)
+    }
+    fun spareSaid(what: String) = AppLog.i("ads: banner · ${Adsterra.NAME} · $what", ui = false)
 
     private fun tellNetworks(personal: Boolean) {
         LevelPlayPrivacySettings.setGDPRConsent(personal)

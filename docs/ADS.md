@@ -1,6 +1,6 @@
 # Ads and the Drive Reserve
 
-Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the phone only. One card leads to a page of the ad network Adsterra, see [Support NewEra](#support-newera). The code is in `android/app/src/main/java/com/headswap/desk/reserve` and `dex/ReservePanel.kt`.
+Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the phone only. While it has no banner, one of Adsterra can take the place, see [The banner of Adsterra](#the-banner-of-adsterra). The code is in `android/app/src/main/java/com/headswap/desk/reserve` and `dex/ReservePanel.kt`.
 
 ## Rules
 
@@ -72,18 +72,17 @@ To add a network: the adapter and its SDK in `android/app/build.gradle.kts`, its
 
 InMobi brings the picture loader Picasso. Its provider starts with the app and only remembers the app's context: it opens no connection and reads nothing, and InMobi needs it for its ads. So the first rule above still holds.
 
-## Support NewEra
+## The banner of Adsterra
 
-The last card of the home page, and a row under **Settings → Drive Reserve → Ads**. It opens the Smartlink of [Adsterra](https://adsterra.com/) in the browser of the phone. The code is `SupportLink.kt`, the question before it `ReservePanel.askForSupport`.
+While LevelPlay has no banner, one of [Adsterra](https://adsterra.com/) takes its place at the bottom of the home page. It is a fallback and never stands beside the other one: as soon as LevelPlay has a banner again, Adsterra's is taken away. The code is `Adsterra.kt`, `WebBanner.kt` and `ReservePanel.loadSpare`.
 
-- Adsterra has no package for apps. Its codes for banners are licensed for the publisher's website, so they are not in NewEra. A Smartlink is what the network itself [describes for apps](https://adsterra.com/blog/how-to-make-money-from-apps/).
-- The page opens only after a tap and a second one on **Open the ad**, never by itself. The card says that it is an ad, and the question says who chooses the page, that it does not belong to NewEra, and that updates of NewEra never come from there.
-- It is offered only to people who allowed ads, and not while a car is connected or being connected.
-- Nothing is given for the visit, no hours either: ad networks refuse visits that somebody is rewarded for.
-- NewEra adds nothing to the address. Until the tap Adsterra receives nothing at all.
-- The link is of the kind *Mainstream*, with adult ads switched off in the dashboard. Both must stay so. NewEra does not choose the pages and cannot check them.
-- No test opens the link, because a visit from a test would be a false one. `phone-pages` catches the request before a browser gets it.
-- Adsterra changes the domains of its links from time to time. A new one is a new release.
+- Adsterra is not among the networks of LevelPlay and has no package for apps, only codes for pages. So `WebBanner` shows a page that holds the code of the unit *Banner 320x50* and nothing else, under the address of NewEra's own site, for which the unit was made. NewEra 0.0.13 showed the same unit in the same way. What it earns is counted in the dashboard of Adsterra.
+- No written rule of Adsterra about its banners inside an app was found. Its blog [speaks of websites and mobile apps](https://adsterra.com/blog/adsterra-malvertising-prevention-techniques/). The project owner decided for it and can ask the support of Adsterra.
+- The code comes from others and changes without NewEra, so it gets a picture and a tap and nothing more: no function of NewEra, no file, camera, microphone or place, no window, message or download. It leads out only into the browser and only after a tap on it. When the process of the page dies, NewEra goes on.
+- It follows the same switch as all ads, and has one of its own under **Settings → Drive Reserve → Banner from Adsterra**. Whoever allowed ads before 0.0.67 is asked once, because Adsterra was not among the networks then.
+- Without **Personal ads** it gets no cookies across sites.
+- It is asked at most every 5 minutes, and never on an emulator: visits from tests are false ones. So no check has ever seen a real ad of Adsterra. `phone-pages` tests `WebBanner` with pages of its own.
+- The code of the unit is fixed in the app. Adsterra changes the domains of its codes from time to time; a new one needs a new release.
 
 ## When no ads come
 

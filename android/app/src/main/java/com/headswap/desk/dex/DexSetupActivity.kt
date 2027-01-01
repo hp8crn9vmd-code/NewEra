@@ -896,7 +896,6 @@ open class DexSetupActivity : Activity() {
         carCallsRow = ui.navigation(carCalls.rows, "Calls in the car", icon = R.drawable.ic_bluetooth) { connectCalls(explain = true) }
         renderCarCalls()
 
-        reservePanel?.attachSupport(home)
         reservePanel?.attachBanner(homePage)
     }
 
@@ -963,8 +962,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildAppSettings() {
-        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock, "drive time hours recharge video banner support donate", "Ads on this phone", "Support NewEra", "Privacy"),
-            connected = { CarLifeState.running || DexState.running || BridgeService.alive }) { renderAccessControls() }
+        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock, "drive time hours recharge video banner", "Ads on this phone", "Banner from Adsterra", "Privacy")) { renderAccessControls() }
         updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh, "version apk install download release", "Check automatically")) { renderAccessControls() }
         helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_help, "diagnostics check problem logs questions troubleshooting answers setup again", "Send log", "Run setup again"),
             fix = ::fix, open = ::openPage, setup = {

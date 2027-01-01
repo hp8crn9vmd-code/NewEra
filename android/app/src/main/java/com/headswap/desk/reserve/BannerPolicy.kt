@@ -17,6 +17,11 @@ internal object BannerPolicy {
     /** The service looks for a new ad from time to time. When it finds none, the one on the page stays. */
     fun stays(shown: Boolean, couldNotBeShown: Boolean) = shown && !couldNotBeShown
 
+    /** The banner of Adsterra is for the time in which the service was asked and has none. Without the internet nobody has. */
+    fun spare(ready: Boolean, banner: Banner, video: Video) = if (ready) banner == Banner.NONE else video == Video.NONE
+    /** How long until Adsterra is asked again after it was asked, whatever it said. */
+    const val SPARE_MS = 5 * 60_000L
+
     /** Zero is a page that was not measured yet. */
     fun fits(widthDp: Float) = widthDp <= 0f || widthDp >= WIDTH_DP
 }

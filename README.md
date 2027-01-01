@@ -60,7 +60,7 @@ Every car screen is included. More about the launcher: [NewEra Launcher](docs/NE
 
 NewEra needs time in the **Drive Reserve** to start a connection. It begins with 6 hours, once, which run from the first trip on, whether or not you drive. A video on the phone adds 6 hours, up to 30. Without the internet or a video to watch you can take 2 hours in advance when less than 2 are left. The next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. A trip that has begun is never cut off, and after a stop of less than an hour it starts again, for 3 hours even with no time left. The count belongs to the phone: it goes on when NewEra is removed and installed again.
 
-Ads appear only on the phone, never in the car, and only after you allowed them. **Support NewEra** opens a page of an advertiser in your browser, only when you ask for it. More, including what the ad service receives: [docs/ADS.md](docs/ADS.md).
+Ads appear only on the phone, never in the car, and only after you allowed them. They come from Unity LevelPlay, and a banner can also come from Adsterra. More, including what the ad service receives: [docs/ADS.md](docs/ADS.md).
 
 New installs use **Android Desktop** at the size the car asks for, and the interface follows it (128 DPI at 1280 × 720). Updates keep your car screen and settings.
 

@@ -10,21 +10,19 @@ import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReserveOfferPolicy
 import com.headswap.desk.reserve.ReservePolicy
-import com.headswap.desk.reserve.SupportLink
 import com.newera.launcher.ui.Sheet
 
 /** The rules of the Drive Reserve, and the ads that pay for it. */
-internal class ReservePage(private val activity: Activity, private val ui: DesktopSetupViews, page: LinearLayout,
-    /** The car is involved, so nothing leads into a browser. */
-    private val connected: () -> Boolean, private val changed: () -> Unit) {
+internal class ReservePage(private val activity: Activity, private val ui: DesktopSetupViews, page: LinearLayout, private val changed: () -> Unit) {
     private val status = ui.status(ui.section(page))
     private val ads: DesktopSetupViews.Toggle
     private val card: DesktopSetupViews.Card
     private val personal: DesktopSetupViews.Toggle
+    private val adsterra: DesktopSetupViews.Toggle
     private val why: DesktopSetupViews.Row
-    private val support: DesktopSetupViews.Row
     private var shown = PhoneAds.allowed(activity)
     private var shownPersonal = PhoneAds.personal(activity)
+    private var shownAdsterra = PhoneAds.adsterra(activity) == true
 
     init {
         val hour = ReservePolicy.HOUR
@@ -41,10 +39,10 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         personal = ui.toggle(card.rows, "Personal ads", shownPersonal, "More networks answer, so an ad comes more often", R.drawable.ic_bolt) { on ->
             if (on != PhoneAds.personal(activity)) { PhoneAds.personal(activity, on); shownPersonal = on; changed() }
         }
-        why = ui.navigation(card.rows, "Why is there no ad?", "", R.drawable.ic_info) { explain() }
-        support = ui.navigation(card.rows, ReservePanel.SUPPORT, ReservePanel.SUPPORT_DETAIL, R.drawable.ic_heart) {
-            if (!connected()) ReservePanel.askForSupport(activity) { !connected() }
+        adsterra = ui.toggle(card.rows, "Banner from Adsterra", shownAdsterra, "When the other networks have none", R.drawable.ic_screen) { on ->
+            if (on != (PhoneAds.adsterra(activity) == true)) { PhoneAds.adsterra(activity, on); shownAdsterra = on; changed() }
         }
+        why = ui.navigation(card.rows, "Why is there no ad?", "", R.drawable.ic_info) { explain() }
         ui.navigation(card.rows, "Privacy", "What the ad service receives", R.drawable.ic_shield) {
             Sheet.Builder(activity).setTitle("Privacy").setMessage(ReservePanel.whatIsSent(PhoneAds.personal(activity)))
                 .setPositiveButton("Privacy policies") { _, _ -> ReservePanel.choosePolicy(activity) }.setNegativeButton("Close", null).show()
@@ -53,7 +51,7 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
 
     private fun explain() {
         Sheet.Builder(activity).setTitle("Why is there no ad?")
-            .setMessage(ReserveOfferPolicy.why(PhoneAds.video, PhoneAds.banner, PhoneAds.personal(activity)))
+            .setMessage(ReserveOfferPolicy.why(PhoneAds.video, PhoneAds.bannerSeen, PhoneAds.personal(activity)))
             .setPositiveButton("Close", null)
             .setNeutralButton("Test the networks") { _, _ -> test() }.show()
     }
@@ -101,10 +99,12 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         if (shown != allowed) { shown = allowed; ads.control.isChecked = allowed }
         val own = PhoneAds.personal(activity)
         if (shownPersonal != own) { shownPersonal = own; personal.control.isChecked = own }
+        val third = PhoneAds.adsterra(activity) == true
+        if (shownAdsterra != third) { shownAdsterra = third; adsterra.control.isChecked = third }
         personal.visible(allowed)
+        adsterra.visible(allowed)
         why.visible(allowed)
-        support.visible(SupportLink.offered(allowed, connected()))
-        card.footer(if (allowed) ReserveOfferPolicy.state(PhoneAds.video, PhoneAds.banner) else "")
+        card.footer(if (allowed) ReserveOfferPolicy.state(PhoneAds.video, PhoneAds.bannerSeen) else "")
         return text
     }
 }

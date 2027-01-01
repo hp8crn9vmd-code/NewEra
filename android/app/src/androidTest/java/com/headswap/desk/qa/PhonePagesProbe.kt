@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
@@ -15,12 +14,16 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.TextView
 import com.headswap.desk.dex.*
+import com.headswap.desk.reserve.WebBanner
 import java.io.File
 
 /**
@@ -93,8 +96,8 @@ internal object PhonePagesProbe {
             }
             check(seen.isEmpty()) { "Words in the language of the phone: $seen" }
             result.putString("language", "nine pages stay English on an Arabic phone")
-            result.putString("support", support(test, ui, checkNotNull(page)))
             onUi(test) { root.row("Back").performClick() }
+            result.putString("webBanner", webBanner(test, ui, checkNotNull(page)))
             result.putString("idleHome", mainThread { SystemClock.sleep(8_000) })
 
             shell(ui, "svc wifi disable")
@@ -150,26 +153,62 @@ internal object PhonePagesProbe {
     }
 
     /**
-     * "Support NewEra" asks first and opens the page only on "Open the ad". Nothing is really opened here, because a visit
-     * from a test would be a false one: the monitor takes the request before a browser does.
+     * The banner that is a page, with pages of this probe: no ad network is asked, and the browser is never reached either,
+     * because the monitor takes the request before it.
      */
-    private fun support(test: Instrumentation, ui: UiAutomation, page: Activity): String {
-        val browser = IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_BROWSABLE); addDataScheme("https") }
+    private fun webBanner(test: Instrumentation, ui: UiAutomation, page: Activity): String {
+        val browser = IntentFilter(Intent.ACTION_VIEW).apply { for (scheme in listOf("https", "http", "intent", "market")) addDataScheme(scheme); addCategory(Intent.CATEGORY_BROWSABLE) }
         val monitor = test.addMonitor(browser, Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null), true)
-        try {
-            fun answer(button: Int, still: Boolean, opened: Int) {
-                val sheet = read(test) { ReservePanel.askForSupport(page) { still } }
-                capture(test, ui, "support")
-                check(monitor.hits == 0) { "A page opened before the answer" }
-                onUi(test) { checkNotNull(sheet.getButton(button)).performClick() }
-                await("the question to close", 5_000, { "it is still there" }) { !read(test) { sheet.isShowing } }
-                check(monitor.hits == opened) { "${monitor.hits} pages opened instead of $opened" }
+        val content = page.findViewById<FrameLayout>(android.R.id.content)
+        val density = page.resources.displayMetrics.density
+        fun link(to: String, target: String) = "<a href='$to' target='$target' style='display:block;width:320px;height:50px;background:#2a6'>ad</a>"
+        fun frame(inside: String) = "<iframe width='320' height='50' frameborder='0' scrolling='no' srcdoc=\"<body style='margin:0'>$inside</body>\"></iframe>"
+        val did = mutableListOf<String>()
+        fun case(name: String, body: String, came: Boolean, tap: Boolean, opens: Int, free: Boolean = true) {
+            var answer: Boolean? = null
+            val before = monitor.hits
+            val banner = read(test) {
+                WebBanner(page, "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='margin:0'>$body</body></html>",
+                    false, { free }, 4_000L) { answer = it }.also {
+                    content.addView(it, FrameLayout.LayoutParams((320 * density).toInt(), (50 * density).toInt(), android.view.Gravity.CENTER))
+                    it.show(true)
+                }
             }
-            answer(DialogInterface.BUTTON_NEGATIVE, still = true, opened = 0)
-            answer(DialogInterface.BUTTON_POSITIVE, still = false, opened = 0)
-            answer(DialogInterface.BUTTON_POSITIVE, still = true, opened = 1)
+            try {
+                await("an answer of the page: $name", 15_000, { "no answer" }) { answer != null }
+                check(answer == came) { "$name: an ad came = $answer" }
+                SystemClock.sleep(1_500) // Time for a page that wants to move by itself.
+                check(monitor.hits == before) { "$name: it opened something without a tap" }
+                if (name == "frame") capture(test, ui, "web-banner")
+                if (tap) {
+                    val place = read(test) { IntArray(2).also(banner::getLocationOnScreen) }
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, place[0] + 160 * density, place[1] + 25 * density, 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        ui.injectInputEvent(event, true)
+                        event.recycle()
+                        SystemClock.sleep(60)
+                    }
+                    if (opens > 0) await("the browser: $name", 5_000, { "${monitor.hits - before} requests" }) { monitor.hits > before }
+                    SystemClock.sleep(1_000)
+                }
+                check(monitor.hits - before == opens) { "$name: ${monitor.hits - before} pages opened instead of $opens" }
+                check(read(test) { page.hasWindowFocus() }) { "$name: NewEra is no longer in front" }
+                did += name
+            } finally { onUi(test) { content.removeView(banner); banner.close() } }
+        }
+        try {
+            val ad = "https://example.invalid/ad"
+            case("link", link(ad, "_blank"), came = true, tap = true, opens = 1)
+            case("frame", frame(link(ad, "_blank")), came = true, tap = true, opens = 1)
+            case("frame over the top", frame(link(ad, "_top")), came = true, tap = true, opens = 1)
+            case("with the car", frame(link(ad, "_blank")), came = true, tap = true, opens = 0, free = false)
+            case("another app", link("intent://ad#Intent;scheme=market;end", "_top"), came = true, tap = true, opens = 0)
+            case("by itself", link(ad, "_blank") + "<script>setTimeout(function(){window.open('$ad');alert('x');location.href='$ad'},300)</script>", came = true, tap = false, opens = 0)
+            case("nothing", "", came = false, tap = false, opens = 0)
         } finally { test.removeMonitor(monitor) }
-        return "asks first, opens nothing on Not now or with the car, opens one page on Open the ad"
+        return did.joinToString()
     }
 
     private fun capture(test: Instrumentation, ui: UiAutomation, name: String) {
