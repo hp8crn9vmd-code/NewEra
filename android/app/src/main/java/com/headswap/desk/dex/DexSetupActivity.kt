@@ -1097,8 +1097,8 @@ open class DexSetupActivity : Activity() {
             startActivity(Intent(this, DpiCorrectionActivity::class.java))
         }
         fullscreenChoice = ui.toggle(rows, "Full-screen apps", prefs.fullscreenApps,
-            if (Build.VERSION.SDK_INT >= 35) "The bar hides while a film fills the screen"
-            else "Hold the open app in the bar, then Full screen. From Android 15 a film does it by itself") { prefs.fullscreenApps = it }
+            if (Build.VERSION.SDK_INT >= 36) "The bar hides while a film fills the screen"
+            else "Hold the open app in the bar, then Full screen. From Android 16 a film does it by itself") { prefs.fullscreenApps = it }
         fpsChoice = ui.choice(rows, "Video quality") {
             if (qualityChangeable()) {
                 val values = PictureQuality.entries

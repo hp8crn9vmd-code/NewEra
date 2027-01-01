@@ -1,5 +1,6 @@
 package com.headswap.desk.desktop
 
+import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.dex.EmbeddedDisplayPolicy
 import org.junit.Assert.*
 import org.junit.Test
@@ -21,9 +22,17 @@ class AppScaleTest {
         assertArrayEquals(intArrayOf(2560, 1440, 320), AppScale.FINER.geometry(1280, 720, 160))
     }
 
+    @Test fun anUprightScreenHasTheSameSizesTheOtherWayRound() {
+        for (scale in AppScale.entries + null) for ((w, h) in listOf(1280 to 720, 1920 to 1080)) {
+            val wide = AppScale.geometry(scale, w, h, 160)
+            assertArrayEquals("$scale", intArrayOf(wide[1], wide[0], wide[2]), AppScale.geometry(scale, h, w, 160))
+        }
+    }
+
     /** Every window of every car screen stays within what the display service accepts, and keeps its shape. */
     @Test fun noSizeLeavesTheLimitsOfTheDisplayService() {
-        for (scale in AppScale.entries) for ((w, h) in listOf(1920 to 1080, 1920 to 720, 1280 to 720, 800 to 480, 200 to 900, 60 to 40))
+        val screens = DesktopResolution.entries.filter { it.width > 0 }.map { it.width to it.height }
+        for (scale in AppScale.entries) for ((w, h) in screens + listOf(1920 to 1080, 1080 to 1920, 200 to 900, 60 to 40))
             for (dpi in listOf(96, 128, 192, 320, 640)) {
                 val (width, height, density) = scale.geometry(w, h, dpi).toList()
                 EmbeddedDisplayPolicy.requireSize(width, height, density)

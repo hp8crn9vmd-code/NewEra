@@ -110,7 +110,7 @@ All of these change the car screen at once, from the phone (**Settings → Pictu
 | Interface size (DPI) | Text and buttons of everything, apps and bar alike |
 | App scaling | One app alone |
 | Bar size | The bar with its buttons and symbols, from 80 to 130 %. The app gets or gives the room |
-| Full screen | The open app without the bar. A tab at the left edge brings the bar back. From Android 15 on, a film that hides the bars of the system does this by itself (**Full-screen apps**) |
+| Full screen | The open app without the bar. A tab at the left edge brings the bar back. From Android 16 on, a film that hides the bars of the system does this by itself (**Full-screen apps**) |
 | Resolution | The picture itself. The phone asks whether the car shows it; without an answer the last size comes back after 15 seconds |
 
 Head units often have a low density: at 1280 × 720 and 128 DPI, the default of NewEra, 48 dp are only 38 pixels. The launcher draws itself larger there (`InterfaceScale`). How much larger follows from the pixels of the screen alone, so the chosen DPI changes the bar as much as the apps. A page lower than 380 dp would have no room for its buttons, so there the factor ends. The bar is 72 dp high, 64 dp on screens lower than 440 dp, and never higher than 128 dp of the display or a fifth of it.

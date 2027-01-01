@@ -57,7 +57,8 @@ internal object PhoneAppProbe {
             val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
             ui = automation
             fun asShell() = automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
-                DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION, "android.permission.DUMP")
+                DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION,
+                DelegatedDesktopAccess.REMOVE_TASKS, "android.permission.DUMP")
             asShell()
             DesktopComponents.clear(context)
             val lease = DelegatedDesktopAccess.begin {}

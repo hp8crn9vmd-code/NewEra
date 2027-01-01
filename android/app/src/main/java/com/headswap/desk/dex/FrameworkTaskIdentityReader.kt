@@ -26,7 +26,7 @@ internal object FrameworkTaskIdentityReader {
 
     private val typesField = runCatching { android.app.TaskInfo::class.java.getField("requestedVisibleTypes") }.getOrNull()
 
-    /** Which bars of the system the page in front wants to see. null where Android does not tell (before 15). */
+    /** Which bars of the system the page in front wants to see. null where Android does not tell (before 16). */
     fun visibleTypes(task: ActivityManager.RunningTaskInfo): Int? =
         if (task.javaClass != taskClass) null else runCatching { typesField?.getInt(task) }.getOrNull()
 }

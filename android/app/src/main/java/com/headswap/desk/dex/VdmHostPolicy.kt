@@ -36,7 +36,7 @@ object VdmHostPolicy {
     fun ownAssociation(packageName: String?, profile: String?, mac: String?): Boolean =
         packageName == SHELL_PACKAGE && profile == PROFILE && mac.equals(ASSOCIATION_MAC, true)
     fun requireGeometry(width: Int, height: Int, density: Int) {
-        require(width in 128..3840 && height in 128..2160 && density in 96..1280) { "VDM display geometry is out of bounds" }
+        require(minOf(width, height) in 128..2160 && maxOf(width, height) <= 3840 && density in 96..1280) { "VDM display geometry is out of bounds" }
     }
     fun displayFlags(requested: Int): Int {
         // No auto-mirror, secure capture or own group: VDM supplies its device group and lock policy.

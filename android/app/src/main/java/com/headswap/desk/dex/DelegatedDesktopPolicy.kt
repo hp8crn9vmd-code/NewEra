@@ -68,7 +68,7 @@ internal object DelegatedDesktopPolicy {
 
 /**
  * The task in front on one display of the car: which app was started, which app and page are shown. [fullscreen]: the
- * page hides the bars of the system, as a film does on the whole screen. null where Android does not tell (before 15).
+ * page hides the bars of the system, as a film does on the whole screen. null where Android does not tell (before 16).
  */
 internal data class FrontTask(val taskId: Int, val owner: String?, val shown: String?, val page: String?,
     val fullscreen: Boolean? = null) {

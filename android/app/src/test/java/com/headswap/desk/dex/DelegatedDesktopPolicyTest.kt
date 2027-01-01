@@ -133,7 +133,7 @@ class DelegatedDesktopPolicyTest {
         fun front(types: Int?) = DelegatedDesktopPolicy.front(42, 0, true, listOf(open(42, "com.example.film", 7).copy(visibleTypes = types)))?.fullscreen
         assertEquals("As Android 16 says it for a film", true, front(-528))
         assertEquals(false, front(-9))
-        assertNull("Before Android 15 nobody tells", front(null))
+        assertNull("Before Android 16 nobody tells", front(null))
     }
 
     @Test fun closingEndsOnlyTheAppInFrontOnThisOneDisplay() {

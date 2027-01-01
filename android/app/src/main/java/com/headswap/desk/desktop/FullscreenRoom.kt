@@ -10,15 +10,16 @@ internal class FullscreenRoom {
     var full = false
         private set
     private var byHand = false
-    /** This app showed the bars of the system since it was opened. */
+    /** This app showed the bars of the system since it was opened, and not only until its first page was built. */
     private var barsSeen = false
+    private var barsSince: Long? = null
     /** The driver took the bar back. It stays until the app itself leaves the whole screen. */
     private var kept = false
     private var looks = 0
     private var changedAt = Long.MIN_VALUE / 2
 
     /** Another app, or none. */
-    fun reset() { full = false; byHand = false; barsSeen = false; kept = false; looks = 0 }
+    fun reset() { full = false; byHand = false; barsSeen = false; barsSince = null; kept = false; looks = 0 }
 
     /** The driver chose. */
     fun choose(on: Boolean, now: Long) {
@@ -32,13 +33,15 @@ internal class FullscreenRoom {
     fun look(fullscreen: Boolean?, now: Long): Boolean {
         val before = full
         when (fullscreen) {
-            true -> if (++looks >= LOOKS && barsSeen && !kept) full = true
+            true -> { barsSince = null; if (++looks >= LOOKS && barsSeen && !kept) full = true }
             false -> {
                 looks = 0
                 // With another size the app builds its page again, and may show the bars for a moment.
-                if (now - changedAt >= SETTLE_MS) { barsSeen = true; kept = false; if (!byHand) full = false }
+                if (now - changedAt >= SETTLE_MS) { kept = false; if (!byHand) full = false }
+                val since = barsSince ?: now.also { barsSince = it }
+                if (now - since >= SEEN_MS) barsSeen = true
             }
-            null -> { looks = 0; if (!byHand) full = false }
+            null -> { looks = 0; barsSince = null; if (!byHand) full = false }
         }
         if (full != before) changedAt = now
         return full != before
@@ -48,5 +51,7 @@ internal class FullscreenRoom {
         const val POLL_MS = 500L
         private const val LOOKS = 2
         private const val SETTLE_MS = 1_500L
+        /** Every page has the bars until it hides them, a game at its start too. */
+        private const val SEEN_MS = 2_000L
     }
 }

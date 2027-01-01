@@ -395,7 +395,7 @@ class AndroidDesktopActivity : Activity() {
         main.removeCallbacks(awaitOwnership)
         main.post(awaitOwnership)
         main.removeCallbacks(roomLook)
-        if (Build.VERSION.SDK_INT >= 35) main.postDelayed(roomLook, FullscreenRoom.POLL_MS)
+        if (Build.VERSION.SDK_INT >= 36) main.postDelayed(roomLook, FullscreenRoom.POLL_MS)
     }
 
     override fun onPause() {

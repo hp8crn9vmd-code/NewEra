@@ -103,7 +103,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Touch answers late, or the picture jerks | `dynamic fps` in the log: `backlog` is the head unit, `encoder` the phone. `videoWaitMs` in `DESKTOP AV` |
 | Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve`. **Settings → Your car** shows what the head unit asks for and what it gets |
 | An app fills only a strip of the car screen | `AppFill`, the lines `APP SHAPES` in the log. `app-shapes` shows upright and wide apps on every version of Android |
-| The bar is gone, or does not go | `FullscreenRoom`. Before Android 15 the system does not tell, and only **Screen and size → Full screen** does it |
+| The bar is gone, or does not go | `FullscreenRoom`. Before Android 16 the system does not tell, and only **Screen and size → Full screen** does it |
 | The picture goes back to its last size | `LivePicture`: nobody kept it. `THE PICTURE CHANGES` in the log |
 | Text and buttons keep their size after a change | `DESKTOP density` in the log. Samsung DeX keeps the size it started with |
 | The open app on the car closes by itself for a moment | The page was started again. `live-density` writes what had changed before each start (`Births`). See `KeepsItsPageTest` |

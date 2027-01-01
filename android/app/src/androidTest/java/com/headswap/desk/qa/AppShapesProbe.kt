@@ -125,11 +125,11 @@ internal object AppShapesProbe {
             end()
         }
 
-        /** From Android 15 on, Android tells that a page has hidden the bars. Before, nothing happens by itself. */
+        /** From Android 16 on, Android tells that a page has hidden the bars. Before, nothing happens by itself. */
         fun film() {
             appears("Film")
             check(bar() && tab().visibility != View.VISIBLE) { "The list of films has no bar" }
-            if (Build.VERSION.SDK_INT >= 35) {
+            if (Build.VERSION.SDK_INT >= 36) {
                 wait("the film has the whole screen") { !bar() && tab().isShown && near(seen.get(), display) }
                 val stayed = SystemClock.elapsedRealtime()
                 val took = wait("the bar comes back with the list", 12) { bar() && tab().visibility != View.VISIBLE && near(seen.get(), window()) }

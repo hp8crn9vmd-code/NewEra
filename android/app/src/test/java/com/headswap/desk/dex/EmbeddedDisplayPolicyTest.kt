@@ -39,11 +39,12 @@ class EmbeddedDisplayPolicyTest {
         EmbeddedDisplayPolicy.requireSize(128, 128, 120)
         EmbeddedDisplayPolicy.requireSize(1600, 900, 320)
         EmbeddedDisplayPolicy.requireSize(3840, 2160, 1280)
+        EmbeddedDisplayPolicy.requireSize(2160, 3840, 1280) // The same on an upright screen.
         EmbeddedDisplayPolicy.requireSize(128, 128, 96)
         EmbeddedDisplayPolicy.requireSize(1884, 1752, 316) // Verified Navigator 2x buffer.
         EmbeddedDisplayPolicy.requireSize(3200, 1800, 640)
         for ((width, height, dpi) in listOf(Triple(0, 850, 160), Triple(127, 850, 160),
-            Triple(800, 127, 160), Triple(3841, 850, 160), Triple(800, 2161, 160),
+            Triple(800, 127, 160), Triple(3841, 850, 160), Triple(850, 3841, 160), Triple(2161, 2161, 160),
             Triple(800, 850, 95), Triple(800, 850, 1281))) {
             rejects { EmbeddedDisplayPolicy.requireSize(width, height, dpi) }
         }

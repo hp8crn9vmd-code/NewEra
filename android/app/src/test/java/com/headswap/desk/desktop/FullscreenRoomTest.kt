@@ -14,8 +14,11 @@ class FullscreenRoomTest {
         return room.full
     }
 
+    /** The list of films, for as long as it takes to choose one. */
+    private fun list() = look(false, false, false, false, false)
+
     @Test fun aFilmThatGoesToTheWholeScreenGetsIt() {
-        assertFalse(look(false, false))
+        assertFalse(list())
         assertFalse("One look may fall between two pages", look(true))
         assertTrue(look(true))
         assertTrue(look(true, true, true, true))
@@ -28,14 +31,22 @@ class FullscreenRoomTest {
         assertTrue("By hand it may", look(true, true, true, true, true))
     }
 
+    @Test fun aGameThatHidesTheBarsAMomentAfterItsStartIsNoFilm() {
+        assertFalse(look(false, true, true, true))
+        assertFalse(look(false, false, false, true, true, true, true))
+        assertFalse("Nor are two short moments a long one", look(false, false, false, true, true, true))
+    }
+
     @Test fun theBarsThatFlashWhileTheAppTakesItsNewSizeAreNotTheEnd() {
-        look(false, true, true)
+        list()
+        look(true, true)
         assertTrue(look(false))
         assertTrue(look(true, true, true))
     }
 
     @Test fun theBarStaysOnceTheDriverTookItBack() {
-        look(false, true, true)
+        list()
+        look(true, true)
         room.choose(false, now)
         assertFalse(look(true, true, true, true, true, true))
         assertFalse("The film ended", look(false))
@@ -52,7 +63,8 @@ class FullscreenRoomTest {
 
     @Test fun whereAndroidDoesNotTellTheBarStays() {
         assertFalse(look(null, null, null))
-        look(false, true, true)
+        list()
+        assertTrue(look(true, true))
         now += 5_000
         assertFalse(look(null))
     }

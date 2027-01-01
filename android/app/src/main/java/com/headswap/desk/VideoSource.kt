@@ -22,6 +22,23 @@ import android.os.SystemClock
 import android.view.Surface
 
 /**
+ * Only the newest waiting picture speaks. One that is being put away ends on its own thread, and can still have a picture on
+ * the way: in the size that the head unit had before. [lock]: the one under which the pictures go out.
+ */
+internal class NewestSource(private val lock: Any, private val to: VideoSource.Listener) {
+    private var newest: Any? = null
+
+    fun next(): VideoSource.Listener = object : VideoSource.Listener {
+        private fun say(what: () -> Unit) = synchronized(lock) { if (newest === this) what() }
+        override fun onConfig(csd: ByteArray) = say { to.onConfig(csd) }
+        override fun onFrame(data: ByteArray, key: Boolean) = say { to.onFrame(data, key) }
+        override fun onError(msg: String, t: Throwable?) = to.onError(msg, t)
+    }.also { synchronized(lock) { newest = it } }
+
+    fun none() = synchronized(lock) { newest = null }
+}
+
+/**
  * The H.264 encoder (Surface input) and the bridge placeholder renderer (text until AA connects).
  * Frames are output in Annex-B with 4-byte start codes; the codec config comes separately (onConfig).
  */

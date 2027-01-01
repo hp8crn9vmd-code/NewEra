@@ -245,6 +245,7 @@ class CarLifeSession(
     // stub (VideoSource with text) or AA video; switched by the bridge core
     private val videoLock = Any()
     private val srcLock = Any()
+    private val waitingPictures = NewestSource(videoLock, this)
     @Volatile private var bannerText: String? = null
     @Volatile private var acceptEncoder = true
     @Volatile private var carlifeStarted = false
@@ -883,10 +884,10 @@ class CarLifeSession(
             pendingW = next.outW
             pendingH = next.outH
             csdPending = true
+            waitingPictures.none() // It has the old size.
         }
         chosen = "${next.outW}x${next.outH} ($why)"
         AppLog.i("== THE PICTURE CHANGES: $chosen")
-        // The waiting picture has the old size.
         val waiting = synchronized(srcLock) { source.also { source = null } }
         if (waiting != null) Thread({ waiting.stop() }, "cl-placeholder-stop").start()
         sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(pendingW, pendingH, pendingFps))
@@ -1016,12 +1017,12 @@ class CarLifeSession(
             val mobis = bridge.huMobisNx4c
             stubCropped = !mobis && bridge.stubInAaGeometry
             val s = if (mobis) {
-                VideoSource(pendingW, pendingH, AaBridgeCore.MOBIS_FPS, mobisStubCeiling.current, this, baidu = true, brandArtwork = brandArtwork)
+                VideoSource(pendingW, pendingH, AaBridgeCore.MOBIS_FPS, mobisStubCeiling.current, waitingPictures.next(), baidu = true, brandArtwork = brandArtwork)
             } else if (stubCropped) {
                 val (x, y) = bridge.spsCropOrigin
-                VideoSource(mode.aaW, mode.aaH, pendingFps, stubBps, this, Rect(x, y, x + mode.outW, y + mode.outH), brandArtwork = brandArtwork)
+                VideoSource(mode.aaW, mode.aaH, pendingFps, stubBps, waitingPictures.next(), Rect(x, y, x + mode.outW, y + mode.outH), brandArtwork = brandArtwork)
             } else {
-                VideoSource(pendingW, pendingH, pendingFps, if (air) bitratePolicy.current else stubBps, this, brandArtwork = brandArtwork)
+                VideoSource(pendingW, pendingH, pendingFps, if (air) bitratePolicy.current else stubBps, waitingPictures.next(), brandArtwork = brandArtwork)
             }
             s.banner = text
             try {
@@ -1599,7 +1600,7 @@ class CarLifeSession(
     }
 
     override fun hidePlaceholder() {
-        synchronized(videoLock) { acceptEncoder = false }
+        synchronized(videoLock) { acceptEncoder = false; waitingPictures.none() }
         bannerText = null
         val old = synchronized(srcLock) {
             val o = source
