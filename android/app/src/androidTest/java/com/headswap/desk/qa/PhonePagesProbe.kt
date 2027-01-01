@@ -97,9 +97,12 @@ internal object PhonePagesProbe {
             check(seen.isEmpty()) { "Words in the language of the phone: $seen" }
             result.putString("language", "nine pages stay English on an Arabic phone")
             onUi(test) { root.row("Back").performClick() }
-            result.putString("webBanner", webBanner(test, ui, checkNotNull(page)))
+            result.putString("heldBefore", ProviderHold.of(ui))
+            result.putString("webBanner", webBanner(test, ui, checkNotNull(page), result))
+            result.putString("heldAfter", ProviderHold.of(ui))
             result.putString("idleHome", mainThread { SystemClock.sleep(8_000) })
 
+            result.putString("heldLater", ProviderHold.of(ui))
             shell(ui, "svc wifi disable")
             await("Wi-Fi to be off", 15_000) { !WirelessDebugging.onWifi(context) }
             await("the home page to ask for Wi-Fi", 5_000) { read(test) { root.words() }.let { "Activation needs Wi-Fi" in it && "Connect to Wi-Fi" in it } }
@@ -156,7 +159,7 @@ internal object PhonePagesProbe {
      * The banner that is a page, with pages of this probe: no ad network is asked, and the browser is never reached either,
      * because the monitor takes the request before it.
      */
-    private fun webBanner(test: Instrumentation, ui: UiAutomation, page: Activity): String {
+    private fun webBanner(test: Instrumentation, ui: UiAutomation, page: Activity, result: Bundle): String {
         val browser = IntentFilter(Intent.ACTION_VIEW).apply { for (scheme in listOf("https", "http", "intent", "market")) addDataScheme(scheme); addCategory(Intent.CATEGORY_BROWSABLE) }
         val monitor = test.addMonitor(browser, Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null), true)
         val content = page.findViewById<FrameLayout>(android.R.id.content)
@@ -180,6 +183,7 @@ internal object PhonePagesProbe {
                 SystemClock.sleep(1_500) // Time for a page that wants to move by itself.
                 check(monitor.hits == before) { "$name: it opened something without a tap" }
                 if (name == "frame") capture(test, ui, "web-banner")
+                result.putString("held: $name", ProviderHold.of(ui))
                 if (tap) {
                     val place = read(test) { IntArray(2).also(banner::getLocationOnScreen) }
                     val down = SystemClock.uptimeMillis()
