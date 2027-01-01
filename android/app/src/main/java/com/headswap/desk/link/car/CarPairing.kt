@@ -85,7 +85,15 @@ object CarPairing {
         } catch (e: Exception) {
             AppLog.e("CDM associate", e)
             WLog.ev(WLog.TRIGGER, "pair-fail", "err" to e.javaClass.simpleName)
+            notFound(activity)
         }
+    }
+
+    private fun notFound(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        Sheet.Builder(activity).setTitle("The head unit was not found")
+            .setMessage("Turn on the head unit, pair it with this phone in Android's Bluetooth settings, and choose it here again.")
+            .setPositiveButton("OK", null).show()
     }
 
     /** The CDM dialog result from WirelessSetupActivity.onActivityResult(REQ_CAR_PAIR). */
@@ -202,10 +210,7 @@ object CarPairing {
         override fun onFailure(error: CharSequence?) {
             WLog.ev(WLog.TRIGGER, "pair-fail", "err" to "callback", "why" to error)
             // Who has closed the question of Android needs no explanation.
-            if (error?.toString().orEmpty().let { "reject" in it || "cancel" in it } || activity.isFinishing || activity.isDestroyed) return
-            Sheet.Builder(activity).setTitle("The head unit was not found")
-                .setMessage("Turn on the head unit, pair it with this phone in Android's Bluetooth settings, and choose it here again.")
-                .setPositiveButton("OK", null).show()
+            if (error?.toString().orEmpty().let { "reject" !in it && "cancel" !in it }) notFound(activity)
         }
     }
 }
