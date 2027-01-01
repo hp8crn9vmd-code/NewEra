@@ -73,7 +73,7 @@ internal class CarLinkSession(
     private val onDesktopOutputLost: (owner: HeadUnitSession, hadPicture: Boolean) -> Unit = { _, _ -> },
     private val clockMs: () -> Long = SystemClock::elapsedRealtime,
     private val onClosed: (reason: String) -> Unit,
-) : HeadUnitSession, CarlifeLink, Listener, VideoSource.Listener {
+) : HeadUnitSession, com.headswap.desk.link.LivePicture.Target, CarlifeLink, Listener, VideoSource.Listener {
 
     private val closed = AtomicBoolean()
     private val t0 = clockMs()
@@ -100,6 +100,7 @@ internal class CarLinkSession(
         private set
 
     private val profile = if (transportKind == CarLinkKind.WIFI) BitrateProfile.WIFI else BitrateProfile.USB
+    private var chosenBps = bitrateCeilingBps // Later on [sched] only.
     @Volatile private var bitratePolicy: BitratePolicy = DesktopVideoQuality.bitratePolicy(profile, bitrateCeilingBps)
     private val frameRate = DesktopFrameRatePolicy()
     private val throttle = ThermalThrottle()
@@ -129,7 +130,20 @@ internal class CarLinkSession(
     override fun healthyDesktopForIdleTimer(): Boolean = !closed.get() && delivery.hasPicture() && isWritingOutput()
     override fun hasFreshDesktopVideo(): Boolean = !closed.get() && delivery.isFlowing(clockMs())
 
+    /** The head unit alone decides about the size of a CarLink picture. */
+    override val takesSize: Boolean get() = false
+    override fun takeSize(selection: com.headswap.desk.aa.DesktopVideoSelection) = Unit
+    override fun takeQuality(bps: Int) {
+        try {
+            sched.execute {
+                chosenBps = DesktopVideoQuality.ceiling(bps, profile, steady = false)
+                if (!closed.get() && bitratePolicy.choose(minOf(chosenBps, port?.bitrate ?: Int.MAX_VALUE))) applyVideo()
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { /* the session is already closing */ }
+    }
+
     override fun start() {
+        com.headswap.desk.link.LivePicture.attach(this)
         DesktopConnectionState.attach(delivery)
         bridge.attach(this)
         CarLifeState.videoMode = null
@@ -154,6 +168,7 @@ internal class CarLinkSession(
 
     private fun close(reason: String, cause: Reason?) {
         if (!closed.compareAndSet(false, true)) return
+        com.headswap.desk.link.LivePicture.detach(this)
         val video = progress.snapshot()
         val elapsedMs = (clockMs() - t0).coerceAtLeast(0L)
         val lost = cause == Reason.LOST || cause == Reason.TIMEOUT
@@ -260,7 +275,7 @@ internal class CarLinkSession(
         val density = densityFor(mode)
         bridge.configureDesktopVideo(this, mode, density)
         CarLifeState.videoMode = mode
-        bitratePolicy = DesktopVideoQuality.bitratePolicy(profile, minOf(bitrateCeilingBps, next.bitrate))
+        bitratePolicy = DesktopVideoQuality.bitratePolicy(profile, minOf(chosenBps, next.bitrate))
         capBitrateForHeat()
         frameRate.reset(next.fps)
         geometry = mode

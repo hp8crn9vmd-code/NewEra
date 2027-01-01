@@ -128,7 +128,7 @@ public final class Sheet extends Dialog implements DialogInterface {
         }
         panel.setClipToOutline(true);
         panel.setPadding(0, dp(wide ? 20 : 10), 0, dp(20));
-        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(-1, -2, wide ? Gravity.CENTER : Gravity.BOTTOM);
+        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(-1, -2, wide ? spec.beside ? Gravity.RIGHT | Gravity.CENTER_VERTICAL : Gravity.CENTER : Gravity.BOTTOM);
         ground.addView(panel, place);
 
         if (!wide) {
@@ -166,7 +166,8 @@ public final class Sheet extends Dialog implements DialogInterface {
         Window window = getWindow();
         window.setDecorFitsSystemWindows(false);
         window.setLayout(-1, -1);
-        if (Ui.motionReduced()) window.setWindowAnimations(0);
+        if (Ui.motionReduced() || spec.beside) window.setWindowAnimations(0);
+        if (spec.beside) window.setDimAmount(.18f);
         ground.setOnApplyWindowInsetsListener((view, insets) -> {
             Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
             int gap = wide ? dp(16) : 0;
@@ -404,7 +405,7 @@ public final class Sheet extends Dialog implements DialogInterface {
         OnDismissListener dismissed;
         View content;
         int selected = PLAIN;
-        boolean cancelable = true, destructive, keepOpen, scroll = true;
+        boolean cancelable = true, destructive, keepOpen, beside, scroll = true;
 
         public Builder(Context context) { this.context = context; }
 
@@ -424,6 +425,8 @@ public final class Sheet extends Dialog implements DialogInterface {
         public Builder setNegativeButton(int value, OnClickListener click) { return setNegativeButton(context.getText(value), click); }
         public Builder setNeutralButton(CharSequence value, OnClickListener click) { neutral = value; neutralClick = click; return this; }
         public Builder setNeutralButton(int value, OnClickListener click) { return setNeutralButton(context.getText(value), click); }
+        /** What the sheet changes stays in sight next to it. */
+        public Builder setBeside() { beside = true; return this; }
         /** The main button removes something. */
         public Builder setDestructive() { destructive = true; return this; }
 

@@ -58,12 +58,14 @@ public final class DockBar extends LinearLayout {
         void phone();
         void open(AppEntry app);
         void holdOpenApp(AppEntry app);
+        /** The whole screen for the app in front, and the sizes. */
+        void screenAndSize();
     }
 
     /** A second tap this soon was meant for the picture that the first one saw. */
     private static final long CHANGE_MS = 300;
     private static final int CELL_DP = 72, GLYPH_DP = 28, CROSS_DP = 26, APP_DP = 46, VOICE_DP = 48,
-            LINE_DP = 13, LINE_LENGTH_DP = 34;
+            LINE_DP = 13, LINE_LENGTH_DP = 34, TIME_SP = 26, DATE_SP = 15;
     /** A button without anything to do keeps its place and is hardly seen. */
     private static final int IDLE_ALPHA = 76;
 
@@ -84,6 +86,8 @@ public final class DockBar extends LinearLayout {
     private ComponentName frontApp;
     private boolean onHome = true;
     private long changed = -CHANGE_MS;
+    /** The size of the bar that the person chose, 1 is the usual one. */
+    private float size = 1f;
 
     public DockBar(Context context, IconCache icons, Actions actions) {
         super(context);
@@ -103,12 +107,12 @@ public final class DockBar extends LinearLayout {
         horizontalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         // More open apps than fit: the last one fades, which tells that the row goes on.
         horizontalScroll.setHorizontalFadingEdgeEnabled(true);
-        horizontalScroll.setFadingEdgeLength(Ui.dp(context, 28));
+        horizontalScroll.setFadingEdgeLength(dp(28));
         verticalScroll = new ScrollView(context);
         verticalScroll.setVerticalScrollBarEnabled(false);
         verticalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         verticalScroll.setVerticalFadingEdgeEnabled(true);
-        verticalScroll.setFadingEdgeLength(Ui.dp(context, 28));
+        verticalScroll.setFadingEdgeLength(dp(28));
 
         phone = control(R.drawable.nl_phone, R.string.nl_phone, v -> actions.phone());
         search = control(R.drawable.nl_search, R.string.nl_apps_search, v -> actions.searchApps());
@@ -123,17 +127,30 @@ public final class DockBar extends LinearLayout {
         clock = new LinearLayout(context);
         clock.setOrientation(VERTICAL);
         clock.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-        clock.setPadding(Ui.dp(context, 12), 0, Ui.dp(context, 14), 0);
-        time = Ui.text(context, "", 26, true, R.color.nl_text);
+        clock.setPadding(dp(12), 0, dp(14), 0);
+        time = Ui.text(context, "", TIME_SP, true, R.color.nl_text);
         time.setFontFeatureSettings("tnum");
         time.setSingleLine();
-        date = Ui.text(context, "", 15, false, R.color.nl_text_muted);
+        date = Ui.text(context, "", DATE_SP, false, R.color.nl_text_muted);
         date.setSingleLine();
-        date.setPadding(0, Ui.dp(context, 3), 0, 0);
+        date.setPadding(0, dp(3), 0, 0);
         clock.addView(time, new LayoutParams(-2, -2));
         clock.addView(date, new LayoutParams(-2, -2));
         assemble();
         show(EnumSet.noneOf(Control.class));
+    }
+
+    private int dp(float value) { return Ui.dp(getContext(), value * size); }
+
+    /** Every button, symbol and the time. The thickness of the bar belongs to whoever places it. */
+    public void setSize(int percent) {
+        if (size == percent / 100f) return;
+        size = percent / 100f;
+        time.setTextSize(TIME_SP * size);
+        date.setTextSize(DATE_SP * size);
+        clock.setPadding(dp(12), 0, dp(14), 0);
+        markFrontApp();
+        assemble();
     }
 
     private void assemble() {
@@ -173,7 +190,7 @@ public final class DockBar extends LinearLayout {
     private View line() {
         Context context = getContext();
         View line = Ui.separator(context, Ui.palette(), !vertical);
-        int thick = Math.max(1, Ui.dp(context, 1)), length = Ui.dp(context, LINE_LENGTH_DP), beside = Ui.dp(context, (LINE_DP - 1) / 2f);
+        int thick = Math.max(1, Ui.dp(context, 1)), length = dp(LINE_LENGTH_DP), beside = dp((LINE_DP - 1) / 2f);
         LayoutParams place = vertical ? new LayoutParams(length, thick) : new LayoutParams(thick, length);
         place.gravity = vertical ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL;
         if (vertical) { place.topMargin = beside; place.bottomMargin = beside; } else { place.leftMargin = beside; place.rightMargin = beside; }
@@ -200,16 +217,16 @@ public final class DockBar extends LinearLayout {
             int visible = 0;
             for (View control : fixedControls) if (control.getVisibility() != GONE) visible++;
             int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
-            for (View line : lines) if (line.getVisibility() != GONE) room -= Ui.dp(getContext(), LINE_DP);
+            for (View line : lines) if (line.getVisibility() != GONE) room -= dp(LINE_DP);
             // On an upright screen the buttons move together, so that the last two apps are in sight.
-            int openAppRoom = Math.min(2, shown.size()) * Ui.dp(getContext(), 56);
+            int openAppRoom = Math.min(2, shown.size()) * dp(56);
             clock.measure(MeasureSpec.makeMeasureSpec(Math.max(0, room), MeasureSpec.AT_MOST), heightSpec);
             int clockRoom = clock.getMeasuredWidth();
-            boolean showClock = room >= visible * Ui.dp(getContext(), 56) + clockRoom + openAppRoom;
+            boolean showClock = room >= visible * dp(56) + clockRoom + openAppRoom;
             Ui.visible(clock, showClock);
             if (showClock) room -= clockRoom;
             int size = Math.max(Ui.dp(getContext(), Ui.MIN_TOUCH_DP),
-                    Math.min(Ui.dp(getContext(), CELL_DP), (room - openAppRoom) / Math.max(1, visible)));
+                    Math.min(dp(CELL_DP), (room - openAppRoom) / Math.max(1, visible)));
             for (View control : fixedControls) control.getLayoutParams().width = size;
             for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).getLayoutParams().width = size;
         }
@@ -235,6 +252,7 @@ public final class DockBar extends LinearLayout {
     private void openMenu(View anchor) {
         java.util.List<Sheet.Item> items = new java.util.ArrayList<>();
         java.util.List<Runnable> run = new java.util.ArrayList<>();
+        add(items, run, R.string.nl_dock_screen, "", actions::screenAndSize);
         if (notificationsAvailable) add(items, run, R.string.nl_dock_notifications,
                 notificationCount > 0 ? String.valueOf(notificationCount) : "", actions::notifications);
         if (edgeAvailable) add(items, run, R.string.nl_dock_placement, "", actions::chooseDockEdge);
@@ -269,16 +287,16 @@ public final class DockBar extends LinearLayout {
     /** The cell is the target of the finger. The picture inside keeps its size whatever the bar measures. */
     private void pad(ImageView view, int pictureDp) {
         view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int picture = Ui.dp(getContext(), pictureDp);
+            int picture = dp(pictureDp);
             int x = Math.max(0, (r - l - picture) / 2), y = Math.max(0, (b - t - picture) / 2);
             if (v.getPaddingLeft() != x || v.getPaddingTop() != y) v.post(() -> v.setPadding(x, y, x, y));
         });
-        int first = Ui.dp(getContext(), (CELL_DP - pictureDp) / 2f);
+        int first = dp((CELL_DP - pictureDp) / 2f);
         view.setPadding(first, first, first, first);
     }
 
     private LayoutParams cell() {
-        int size = Ui.dp(getContext(), CELL_DP);
+        int size = dp(CELL_DP);
         return vertical ? new LayoutParams(-1, size) : new LayoutParams(size, -1);
     }
 
@@ -288,8 +306,6 @@ public final class DockBar extends LinearLayout {
 
     public void setWorkspacesAvailable(boolean available) { workspacesAvailable = available; }
 
-    /** Something for the menu: optional abilities that the host announced. */
-    public boolean hasExtras() { return notificationsAvailable || edgeAvailable || catalogAvailable || workspacesAvailable; }
     public boolean onEdge() { return edgeMode; }
 
     public void setVertical(boolean value) {
@@ -303,7 +319,6 @@ public final class DockBar extends LinearLayout {
         offer(close, controls.contains(Control.CLOSE));
         Ui.visible(search, controls.contains(Control.SEARCH) && voice.getVisibility() != VISIBLE);
         Ui.visible(split, controls.contains(Control.SPLIT));
-        Ui.visible(more, controls.contains(Control.MORE));
         showLines();
     }
 

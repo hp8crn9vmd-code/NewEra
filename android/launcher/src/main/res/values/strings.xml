@@ -25,6 +25,7 @@
     <string name="nl_dock_this_app">The app</string>
     <string name="nl_dock_not_closed">%1$s could not be closed</string>
     <string name="nl_dock_apps">Apps</string>
+    <string name="nl_dock_screen">Screen and size</string>
     <string name="nl_dock_notifications">Notifications</string>
 
     <!-- Apps -->

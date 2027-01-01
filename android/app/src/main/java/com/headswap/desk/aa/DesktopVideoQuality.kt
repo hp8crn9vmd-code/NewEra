@@ -28,12 +28,16 @@ object DesktopVideoQuality {
 
     /** [steady] is [CarSettings.steadyPace]: over Wi-Fi it starts at its ceiling, falls gently and never tries for more. */
     fun bitratePolicy(profile: BitrateProfile, ceilingBps: Int = BITRATE_CEILING_BPS, steady: Boolean = false): BitratePolicy {
-        if (steady && profile == BitrateProfile.WIFI) return BitratePolicy(ceilingBps.coerceIn(1_000_000, STEADY_WIFI_BPS),
+        if (steady && profile == BitrateProfile.WIFI) return BitratePolicy(ceiling(ceilingBps, profile, steady),
             profile = profile.copy(startFraction = 1.0, downStep = 0.85, upWaitMs = 30_000L, aboveStartAfterMs = Long.MAX_VALUE))
         // A first oversized native desktop IDR may block before any completed write provides
         // a drain sample. Its measured write age must still be able to reduce the producer.
         val nativeProfile = if (profile == BitrateProfile.USB)
             profile.copy(downStep = 0.8, downWithoutDrain = true) else profile
-        return BitratePolicy(ceilingBps.coerceIn(1_000_000, 20_000_000), profile = nativeProfile)
+        return BitratePolicy(ceiling(ceilingBps, profile, steady), profile = nativeProfile)
     }
+
+    /** What the person may choose, within what the connection is known to carry. */
+    fun ceiling(bps: Int, profile: BitrateProfile, steady: Boolean): Int =
+        bps.coerceIn(1_000_000, if (steady && profile.name == BitrateProfile.WIFI.name) STEADY_WIFI_BPS else 20_000_000)
 }

@@ -223,6 +223,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             writeHeartbeat(true)
             PhoneActivationStatus.clearPriorFailure(context)
             AppLog.i("ACTIVATION ready: audio=$requestAudio panel=$panelReady", false)
+            if (!DexState.running) AppFill.tidy(context)
             Log.i(DelegatedDesktopAccess.LOG_TAG, "READY protocol=1 uid=${Process.myUid()} pid=${Process.myPid()} permissions=${permissions.joinToString(",")} playbackAudio=$requestAudio panelControl=$panelReady")
             runCatching { sendStatus(0, Bundle().apply { putString("headswap_access", "ready") }) }
             var unattended = PhoneActivationStatus.quiet(context, activationToken)
@@ -249,6 +250,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             AppLog.i("ACTIVATION failed: ${PhoneActivationPolicy.logMessage(failureReason)}", false)
             Log.e(DelegatedDesktopAccess.LOG_TAG, "FAILED protocol=1 ${error.javaClass.simpleName}", error)
         } finally {
+            AppFill.tidy(context)
             grants(null) // Nothing may take the permissions again after they are dropped below.
             VdmHostLink.endActivation()
             lease?.let(DelegatedDesktopAccess::end) // reject new panel leases before cleanup snapshot

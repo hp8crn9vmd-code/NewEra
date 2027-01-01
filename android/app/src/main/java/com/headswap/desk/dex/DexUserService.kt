@@ -650,6 +650,14 @@ class DexUserService private constructor(private val context: Context, private v
         return closed
     }
 
+    /** With the activation the app itself has the rights for it and does not ask here. */
+    override fun letAppsFill(packageNames: Array<String>, on: Boolean) {
+        enforceClient()
+        check(!delegated) { "Only the shell has this right" }
+        require(packageNames.size <= 200) { "Too many apps" }
+        AppFill.switch(packageNames.toList(), on)
+    }
+
     override fun childProducerLifetime(childToken: IBinder): IBinder {
         enforceClient()
         return DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { error("Display service busy") }) {
@@ -1132,6 +1140,9 @@ class DexUserService private constructor(private val context: Context, private v
         override fun registerParentDisplay(id: Int, token: IBinder, width: Int, height: Int) { enableLocalIme(id); holdDisplay(id) }
         override fun registerChildDisplay(parentId: Int, id: Int, token: IBinder, width: Int, height: Int, fullscreen: Boolean) {
             enableLocalIme(id); holdDisplay(id)
+            try { AppFill.keepShape(id, Process.myUid()) }
+            catch (e: Exception) { Log.w(TAG, "Display $id may turn with an app", e) }
+            catch (e: LinkageError) { Log.w(TAG, "Display $id may turn with an app", e) }
         }
         override fun unregisterDisplay(id: Int, token: IBinder) { displayLocks.remove(id)?.let { runCatching { it.release() } } }
 

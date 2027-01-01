@@ -103,7 +103,7 @@ class CarLifeSession(
     private val onScreen: (channel: String?, screen: com.headswap.desk.aa.HeadUnitScreen) -> Unit = { _, _ -> },
     deviceInfoProvider: (() -> DeviceInfo)? = null,
     private val onClosed: (String) -> Unit,
-) : com.headswap.desk.link.HeadUnitSession, VideoSource.Listener, CarlifeLink {
+) : com.headswap.desk.link.HeadUnitSession, com.headswap.desk.link.LivePicture.Target, VideoSource.Listener, CarlifeLink {
 
     /** Host video mode captured at connection: the same for INIT_DONE, the encoder and touch for the whole session. */
     @Volatile private var mode: VideoGeometry = bridge.videoMode
@@ -252,6 +252,7 @@ class CarLifeSession(
 
     override fun start() {
         HeadUnitKey.install()
+        com.headswap.desk.link.LivePicture.attach(this)
         DesktopConnectionState.attach(desktopVideoDelivery)
         bridge.attach(this)
         bridge.onNavigationStreetNames(this, cfg.metaNaviStreetNames)
@@ -461,6 +462,7 @@ class CarLifeSession(
             AppLog.e("stopping video", e)
         }
         source = null
+        com.headswap.desk.link.LivePicture.detach(this)
         transport.close()
         AppLog.i("session: closed")
         onClosed(reason)
@@ -761,8 +763,13 @@ class CarLifeSession(
         AppLog.i("video: FRAME_RATE_CHANGE fps=$fps, target fps $old -> $applied$hu$heat${if (live) "" else " (no transcoder yet, applied when it starts)"}")
     }
 
+    /** The person's choice of a size. They can change it during the connection. */
+    private var picture = cfg.desktopVideo
+    private var askedWidth = 0
+    private var askedHeight = 0
+
     private fun resolveDesktopGeometry(width: Int = 0, height: Int = 0) {
-        val selection = cfg.desktopVideo ?: return
+        val selection = picture ?: return
         mode = selection.resolve(width, height, bridge.car?.settings?.picture, cfg.screens.of(headUnitChannel), encodes)
         bridge.configureDesktopVideo(this, mode, selection.densityFor(mode))
         CarLifeState.videoMode = mode
@@ -778,6 +785,8 @@ class CarLifeSession(
         val rh = f?.let { PbReader.int(it, 2) } ?: 0
         val rf = f?.let { PbReader.int(it, 3) } ?: 0
         requested = "${rw}x$rh fps=$rf"
+        askedWidth = rw
+        askedHeight = rh
         AppLog.i("== HU REQUESTS RESOLUTION: ${rw}x$rh fps=$rf")
         reportHeadUnit(null)
         com.headswap.desk.aa.HeadUnitScreen.of(rw, rh, rf)?.let { onScreen(headUnitChannel, it) }
@@ -830,11 +839,38 @@ class CarLifeSession(
      * for ever, and the same shape in another size changes nothing: it only repeats its question.
      */
     private fun followScreen(width: Int, height: Int): Boolean {
-        val selection = cfg.desktopVideo ?: return false
+        val selection = picture ?: return false
         if (followed >= MAX_FOLLOWED) return false
         val next = selection.follow(width, height, encodes) ?: return false
         followed++
-        val was = "${pendingW}x$pendingH"
+        changeSize(selection, next, "the HU asked for another shape than ${pendingW}x$pendingH")
+        return true
+    }
+
+    override val takesSize: Boolean get() = picture != null && carlifeStarted && !closed.get()
+
+    /** Another size from the settings on the phone, during the connection. */
+    override fun takeSize(selection: DesktopVideoSelection) = later {
+        synchronized(this) {
+            if (!takesSize) return@synchronized
+            val next = selection.resolve(askedWidth, askedHeight, bridge.car?.settings?.picture, cfg.screens.of(headUnitChannel), encodes)
+            picture = selection
+            if (next.outW != pendingW || next.outH != pendingH) changeSize(selection, next, "chosen by the person instead of ${pendingW}x$pendingH")
+        }
+    }
+
+    override fun takeQuality(bps: Int) = later {
+        if (cfg.desktopVideo == null || !surfaceBitratePolicy.choose(DesktopVideoQuality.ceiling(bps, bitrateProfile,
+                steady = bridge.car?.settings?.steadyPace == true))) return@later
+        AppLog.i("video: ${surfaceBitratePolicy.lastReason}, now ${surfaceBitratePolicy.current / 1000} kbit/s")
+        if (encodingSurface) applyEncoderBitrate()
+    }
+
+    private fun later(work: () -> Unit) {
+        try { sched.execute { if (!closed.get()) work() } } catch (_: java.util.concurrent.RejectedExecutionException) { /* the session is already closing */ }
+    }
+
+    private fun changeSize(selection: DesktopVideoSelection, next: com.headswap.desk.aa.NativeDesktopGeometry, why: String) {
         mode = next
         if (!bridge.resizeDesktopVideo(this, next, selection.densityFor(next))) AppLog.i("== the desktop cannot change its size now", false)
         CarLifeState.videoMode = next
@@ -843,14 +879,13 @@ class CarLifeSession(
             pendingH = next.outH
             csdPending = true
         }
-        chosen = "${next.outW}x${next.outH} (the HU asked for another shape than $was)"
-        AppLog.i("== HU asks for another shape: $was -> $chosen")
+        chosen = "${next.outW}x${next.outH} ($why)"
+        AppLog.i("== THE PICTURE CHANGES: $chosen")
         // The waiting picture has the old size.
         val waiting = synchronized(srcLock) { source.also { source = null } }
         if (waiting != null) Thread({ waiting.stop() }, "cl-placeholder-stop").start()
         sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(pendingW, pendingH, pendingFps))
         if (carlifeStarted && bannerText != null) startOrUpdatePlaceholder()
-        return true
     }
 
     private var desayLogged = false

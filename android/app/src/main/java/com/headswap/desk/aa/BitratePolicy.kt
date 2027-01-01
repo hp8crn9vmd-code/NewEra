@@ -54,7 +54,11 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
         private set
 
     /** Session start bitrate: the cap (USB) or a fraction of it (wireless). */
-    val startBps = max(this.floorBps, (ceilingBps * profile.startFraction).toInt())
+    var startBps = max(this.floorBps, (ceilingBps * profile.startFraction).toInt())
+        private set
+
+    /** What the head unit takes at most, whatever the person chooses. */
+    private var receiverBps = Int.MAX_VALUE
 
     /** Current target, bit/s. */
     @Volatile var current = startBps
@@ -141,6 +145,7 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
     @Synchronized
     fun lowerCeiling(newCeilingBps: Int): Boolean {
         val c = max(floorBps, newCeilingBps)
+        receiverBps = min(receiverBps, c)
         if (c >= ceilingBps) return false
         ceilingBps = c
         if (current > c) {
@@ -148,6 +153,22 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
             lastReason = "ceiling lowered to %d kbit/s".format(Locale.ROOT, c / 1000)
             if (c < minBps) minBps = c
         }
+        return true
+    }
+
+    /**
+     * The person chose another quality during the connection. More is there at once, as at a start, and goes back down if
+     * the connection cannot carry it. A limit of the head unit stays. true = [current] changed.
+     */
+    @Synchronized
+    fun choose(newCeilingBps: Int): Boolean {
+        val before = current
+        ceilingBps = max(floorBps, min(newCeilingBps, receiverBps))
+        startBps = max(floorBps, (ceilingBps * profile.startFraction).toInt())
+        current = min(min(max(current, startBps), ceilingBps), thermalCapBps)
+        if (current < minBps) minBps = current
+        if (current == before) return false
+        lastReason = "the person chose up to %d kbit/s".format(Locale.ROOT, ceilingBps / 1000)
         return true
     }
 

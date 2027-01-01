@@ -116,6 +116,12 @@ class AndroidDesktopActivity : Activity() {
     private val targetGuidance = GuidancePaneVisibility()
     private var dockHeightPx: Int? = null
     private var voiceBar = 0
+    private val room = FullscreenRoom()
+    private lateinit var roomTab: View
+    private var screenSheet: Sheet? = null
+    /** The app of the sheet, and the sheet that stands open again after this page took another size. */
+    private var sheetApp: String? = null
+    private var sheetAgain: String? = null
     private var phoneConfirmation: Sheet? = null
     private lateinit var phoneButton: DesktopDockIcon
     /** Lies above the apps and the launcher, like an app of its own. */
@@ -137,6 +143,7 @@ class AndroidDesktopActivity : Activity() {
                         com.newera.launcher.LauncherActivity.PHONE_CHOICE -> carPhone.options()
                         com.newera.launcher.LauncherActivity.PHONE_STATE -> tellLauncher()
                     }
+                com.newera.launcher.LauncherActivity.ACTION_SCREEN -> if (dashboard && ownPages) showScreenSheet()
                 CarPhone.PERMISSIONS_CHANGED -> carPhone.allowed()
                 CarPhone.CHOICE_CHANGED -> phoneChanged()
             }
@@ -276,7 +283,7 @@ class AndroidDesktopActivity : Activity() {
     private var openKey: String? = null
     /** The app that was open before this page was started again. */
     private var reopen: String? = null
-    private val sizesChanged = { main.post { if (visible && ownsDisplay()) { pane.refreshBuffer(); musicPane.refreshBuffer() } }; Unit }
+    private val sizesChanged = { main.post { if (visible && ownsDisplay()) { pane.refreshBuffer(); musicPane.refreshBuffer(); barChanged() } }; Unit }
     private var musicSource: ClusterMediaSource? = null
     private val musicControl by lazy { PanelMediaSource(applicationContext) }
     private var nowPlaying: ClusterNowPlaying? = null
@@ -350,7 +357,7 @@ class AndroidDesktopActivity : Activity() {
     override fun attachBaseContext(base: Context) {
         val screen = base.resources.configuration
         hostDensity = base.resources.displayMetrics.density
-        val larger = com.newera.launcher.core.InterfaceScale.factor(screen.screenWidthDp, screen.screenHeightDp)
+        val larger = com.newera.launcher.core.InterfaceScale.factor(screen.screenWidthDp, screen.screenHeightDp, screen.densityDpi)
         super.attachBaseContext(if (larger == 1f || screen.densityDpi <= 0) base else base.createConfigurationContext(
             android.content.res.Configuration().apply { densityDpi = (screen.densityDpi * larger).roundToInt() }))
     }
@@ -366,11 +373,14 @@ class AndroidDesktopActivity : Activity() {
         autoOpenPanel = savedInstanceState?.getBoolean("auto_open_panel", true) ?: true
         reopen = savedInstanceState?.getString("open_app")
         savedInstanceState?.getStringArrayList("open_apps")?.forEach(openApps::opened)
+        sheetAgain = savedInstanceState?.getString("screen_sheet")
+        barSize = DexPrefs(this).barSize
         buildView()
         stopObserving = DesktopComponents.observeSelection(this, ::panelChoiceChanged)
         registerReceiver(phoneRequests, IntentFilter().apply {
             addAction(com.newera.launcher.LauncherActivity.ACTION_OPEN_PHONE)
             addAction(com.newera.launcher.LauncherActivity.ACTION_PHONE_STEP)
+            addAction(com.newera.launcher.LauncherActivity.ACTION_SCREEN)
             addAction(CarPhone.PERMISSIONS_CHANGED)
             addAction(CarPhone.CHOICE_CHANGED)
         }, Context.RECEIVER_NOT_EXPORTED)
@@ -388,6 +398,7 @@ class AndroidDesktopActivity : Activity() {
         super.onSaveInstanceState(state)
         // Another size of text and buttons starts this page again. What was open comes back.
         state.putBoolean("auto_open_panel", autoOpenPanel || dashboard)
+        if (screenSheet?.isShowing == true) state.putString("screen_sheet", sheetApp.orEmpty())
         // One that is just opening, or that waits here for its turn, comes back as well.
         state.putStringArrayList("open_apps", ArrayList(openApps.items()))
         if (!dashboard && ::pane.isInitialized) state.putString("open_app", if (pane.showsApp) launching?.key ?: openKey else reopen)
@@ -415,6 +426,8 @@ class AndroidDesktopActivity : Activity() {
         ownershipDeadline = SystemClock.elapsedRealtime() + 10_000L
         main.removeCallbacks(awaitOwnership)
         main.post(awaitOwnership)
+        main.removeCallbacks(roomLook)
+        if (Build.VERSION.SDK_INT >= 35) main.postDelayed(roomLook, FullscreenRoom.POLL_MS)
     }
 
     override fun onPause() {
@@ -436,6 +449,8 @@ class AndroidDesktopActivity : Activity() {
         main.removeCallbacks(reloadCatalog)
         pinMenu?.dismiss()
         main.removeCallbacks(awaitOwnership)
+        main.removeCallbacks(roomLook)
+        if (main.hasCallbacks(takeDensity)) { main.removeCallbacks(takeDensity); takeDensity.run() }
         super.onPause()
     }
 
@@ -494,12 +509,24 @@ class AndroidDesktopActivity : Activity() {
         return super.dispatchTouchEvent(event)
     }
 
+    /** Of the bar, in the size that the person chose for it. */
+    private fun barDp(value: Int): Int = dp(value) * barSize.percent / 100
+    private var barSize = BarSize.NORMAL
+
+    private fun barChanged() {
+        val next = DexPrefs(this).barSize
+        if (next == barSize) return
+        barSize = next
+        if (dashboard) tellLauncher()
+        applyRailGeometry()
+    }
+
     private fun railGeometry(): InterfaceDesign.Rail {
         val w = if (::layout.isInitialized && layout.width > 0) layout.width - layout.paddingLeft - layout.paddingRight
             else resources.displayMetrics.widthPixels
         // An app needs Home, Back, the microphone, Phone and Close, and one place for another app.
         return InterfaceDesign.carRail(w.coerceAtLeast(1), railAvailableHeight().coerceAtLeast(1),
-            dp(InterfaceDesign.CAR_TARGET_DP).coerceAtLeast(1), slots = 6, clock = dp(RAIL_CLOCK_DP))
+            barDp(InterfaceDesign.CAR_TARGET_DP).coerceAtLeast(1), slots = 6, clock = barDp(RAIL_CLOCK_DP))
     }
 
     private fun railAvailableHeight(): Int {
@@ -514,12 +541,13 @@ class AndroidDesktopActivity : Activity() {
         if (!::homeButton.isInitialized || !::rail.isInitialized) return
         val geometry = railGeometry()
         val railHeight = railAvailableHeight()
-        railClock.visibility = if (DesktopLayoutPolicy.railClock(railHeight - 2 * geometry.itemHeight, geometry.itemHeight, dp(RAIL_CLOCK_DP)))
+        railClock.visibility = if (DesktopLayoutPolicy.railClock(railHeight - 2 * geometry.itemHeight, geometry.itemHeight, barDp(RAIL_CLOCK_DP)))
             View.VISIBLE else View.GONE
         updateMusic()
         if (appliedRail == geometry) return
         appliedRail = geometry
         sidebar.layoutParams = LinearLayout.LayoutParams(geometry.width, -1)
+        railClock.layoutParams = LinearLayout.LayoutParams(-1, barDp(RAIL_CLOCK_DP))
         for (button in listOf(closeButton, musicButton, phoneButton, voiceButton, backButton, homeButton)) {
             button.layoutParams = LinearLayout.LayoutParams(-1, geometry.itemHeight)
             val inset = if (button === voiceButton) voiceInset(geometry) else dockInset(geometry, app = button === musicButton)
@@ -529,11 +557,11 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun dockInset(geometry: InterfaceDesign.Rail, app: Boolean) =
-        minOf(dp(if (app) 11 else 20), geometry.width / 4, geometry.itemHeight / 4)
+        minOf(barDp(if (app) 11 else 20), geometry.width / 4, geometry.itemHeight / 4)
 
     /** The microphone is a round button of its own, larger than the symbols and smaller than the apps. */
     private fun voiceInset(geometry: InterfaceDesign.Rail) =
-        if (voiceAvailable) minOf(dp(14), geometry.width / 6, geometry.itemHeight / 6) else dockInset(geometry, app = false)
+        if (voiceAvailable) minOf(barDp(14), geometry.width / 6, geometry.itemHeight / 6) else dockInset(geometry, app = false)
 
     private fun applyCatalogGeometry(force: Boolean = false): Boolean {
         val width = menu.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.coerceAtLeast(1)
@@ -749,7 +777,7 @@ class AndroidDesktopActivity : Activity() {
             setAutoSizeTextTypeUniformWithConfiguration(10, 22, 1, android.util.TypedValue.COMPLEX_UNIT_DIP)
             setPadding(dp(4), dp(4), dp(4), 0)
         }
-        sidebar.addView(railClock, LinearLayout.LayoutParams(-1, dp(RAIL_CLOCK_DP)))
+        sidebar.addView(railClock, LinearLayout.LayoutParams(-1, barDp(RAIL_CLOCK_DP)))
         sidebar.addView(rail, LinearLayout.LayoutParams(-1, 0, 1f))
         fun line(room: Int = 0) = Ui.separator(this, projectionColors, false).also {
             sidebar.addView(it, LinearLayout.LayoutParams(dp(40), dp(1).coerceAtLeast(1) + 2 * room).apply { gravity = Gravity.CENTER_HORIZONTAL })
@@ -844,8 +872,10 @@ class AndroidDesktopActivity : Activity() {
             }
             launching = null
             openingBehind = false
+            room.reset()
             refreshDock()
             if (dashboard) layoutDashboard() else targetGuidance.show(!carPhone.isOpen)
+            giveRoom()
         }, onHome = {
             clearLaunchFeedback()
             autoOpenPanel = false
@@ -855,8 +885,10 @@ class AndroidDesktopActivity : Activity() {
             launching = null
             openingBehind = false
             openKey = null
+            room.reset()
             refreshDock()
             if (dashboard) { targetGuidance.show(false); layoutDashboard() }
+            giveRoom()
             updateStatus()
             updateCatalogEmpty()
             // Keep the previous scroll position when returning from an app.
@@ -959,6 +991,8 @@ class AndroidDesktopActivity : Activity() {
             }
         }
         stage.addView(voice.view, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        roomTab = tabForTheBar()
+        stage.addView(roomTab, FrameLayout.LayoutParams(dp(44), dp(132), Gravity.LEFT or Gravity.CENTER_VERTICAL))
         placeFeedback(0)
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -1115,6 +1149,7 @@ class AndroidDesktopActivity : Activity() {
             reopen = null
             if (openKey == null && launching == null) entries.firstOrNull { it.key == key }?.let(::launchApp)
         }
+        sheetAgain?.let { key -> if (ownsDisplay()) { sheetAgain = null; showScreenSheet(key) } }
     }
 
     private fun refreshPins() {
@@ -1185,7 +1220,7 @@ class AndroidDesktopActivity : Activity() {
         val track = nowPlaying
         val height = railAvailableHeight()
         val buttonHeight = railGeometry().itemHeight
-        val shown = track != null && DesktopLayoutPolicy.railMusic(height - 2 * buttonHeight, buttonHeight, dp(RAIL_CLOCK_DP))
+        val shown = track != null && DesktopLayoutPolicy.railMusic(height - 2 * buttonHeight, buttonHeight, barDp(RAIL_CLOCK_DP))
         musicButton.visibility = if (shown) View.VISIBLE else View.GONE
         if (!shown) return
         if (musicButton.symbol == null || shownCover != track.artwork) {
@@ -1315,6 +1350,8 @@ class AndroidDesktopActivity : Activity() {
             if (index >= 0) add(PinChoice("Remove from dock", com.newera.launcher.R.drawable.nl_close) { pins.remove(entries, entry.key) })
             if (openEntries.any { it.key == entry.key } && entry.key != openKey)
                 add(PinChoice("Remove from dock", com.newera.launcher.R.drawable.nl_close) { openApps.closed(entry.key) })
+            if (entry.key == openKey && pane.showsApp && menu.visibility != View.VISIBLE)
+                add(0, PinChoice("Screen and size", R.drawable.desktop_whole_screen) { showScreenSheet() })
             if (suggestedEntries.any { it.key == entry.key })
                 add(PinChoice("Don't suggest", com.newera.launcher.R.drawable.nl_close) { usage.reject(entry.key) })
         }
@@ -1327,6 +1364,91 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private class PinChoice(val label: String, val icon: Int, val action: () -> Unit)
+
+    // ---------------------------------------------------------------- the whole screen, and sizes
+
+    private val roomLook = object : Runnable {
+        override fun run() {
+            if (!visible || isDestroyed) return
+            main.postDelayed(this, FullscreenRoom.POLL_MS)
+            if (menu.visibility == View.VISIBLE || carPhone.isOpen || dashboard && !targetVisible || !DexPrefs(this@AndroidDesktopActivity).fullscreenApps) return
+            pane.look { front ->
+                if (visible && ownsDisplay() && room.look(front?.fullscreen, SystemClock.elapsedRealtime())) giveRoom()
+            }
+        }
+    }
+
+    /** The app in front has the whole car screen. The pages of NewEra and a call never do: they need the bar. */
+    private fun wholeScreen() = room.full && pane.showsApp && menu.visibility != View.VISIBLE && !carPhone.isOpen && (!dashboard || targetVisible)
+
+    private fun giveRoom() {
+        if (!::roomTab.isInitialized) return
+        val whole = wholeScreen()
+        if (dashboard) layoutDashboard() else sidebar.visibility = if (whole) View.GONE else View.VISIBLE
+        if (whole == (roomTab.visibility == View.VISIBLE)) return
+        roomTab.visibility = if (whole) View.VISIBLE else View.GONE
+        roomTab.animate().cancel()
+        roomTab.alpha = 1f
+        // First to be seen, then out of the way of the picture.
+        if (whole) roomTab.animate().alpha(.45f).setStartDelay(3_500).setDuration(600).start()
+        AppLog.i("DESKTOP the app has the whole car screen: $whole", false)
+    }
+
+    /** At the edge where the driver sits, in the middle, where players and maps have no button. */
+    private fun tabForTheBar(): View = FrameLayout(this).apply {
+        visibility = View.GONE
+        contentDescription = "Show the bar"
+        Ui.asButton(this, null)
+        isFocusable = true
+        val plate = GradientDrawable().apply {
+            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(projectionColors.surface(), 224))
+            setStroke(dp(1).coerceAtLeast(1), projectionColors.outline())
+            cornerRadii = dp(14).toFloat().let { floatArrayOf(0f, 0f, it, it, it, it, 0f, 0f) }
+        }
+        addView(ImageView(context).apply {
+            background = plate
+            setImageResource(R.drawable.desktop_bar_show)
+            imageTintList = android.content.res.ColorStateList.valueOf(projectionColors.text())
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(3), dp(10), dp(3), dp(10))
+        }, FrameLayout.LayoutParams(dp(28), dp(92), Gravity.LEFT or Gravity.CENTER_VERTICAL))
+        setOnClickListener { room.choose(false, SystemClock.elapsedRealtime()); giveRoom() }
+    }
+
+    /** The size of everything, for the whole car screen. This page starts again with it and shows the sheet again. */
+    private val takeDensity = Runnable {
+        val prefs = DexPrefs(this)
+        com.headswap.desk.link.LivePicture.size(prefs.desktopVideoSelection()) // Another shape of the picture later keeps it.
+        val next = com.headswap.desk.dex.CarScreen.of(prefs, com.headswap.desk.aa.AaPrefs(this)).dpi
+        com.headswap.desk.embed.EmbeddedSessionRegistry.changeDensity(next) { changed ->
+            if (!changed) main.post { if (!isDestroyed) showFeedback("The new size comes with the next connection", projectionColors.text(), 5_000) }
+        }
+    }
+
+    /** The whole screen and the sizes, from the bar of either car page. Each tap is to be seen at once. */
+    private fun showScreenSheet(again: String? = null) {
+        if (!hardwareAvailable()) return
+        sheetApp = again ?: openKey?.takeIf { pane.showsApp && menu.visibility != View.VISIBLE && !carPhone.isOpen }
+        val app = entries.firstOrNull { it.key == sheetApp }
+        val prefs = DexPrefs(this)
+        val now = com.headswap.desk.dex.CarScreen.of(prefs, com.headswap.desk.aa.AaPrefs(this))
+        val content = ScreenSheet(this, app?.label, app?.let { prefs.appScales[it.packageName] }, barSize, now.dpi,
+            now.dpi(com.headswap.desk.aa.InterfaceSize.AUTOMATIC),
+            fullscreen = { room.choose(true, SystemClock.elapsedRealtime()); giveRoom() },
+            appScale = { scale ->
+                val pkg = checkNotNull(app).packageName
+                prefs.appScales = if (scale == null) prefs.appScales - pkg else prefs.appScales + (pkg to scale)
+                com.headswap.desk.embed.EmbeddedSessionRegistry.updateScales(prefs.appScales)
+            },
+            bar = { size -> prefs.barSize = size; barChanged() },
+            everything = { dpi ->
+                if (dpi == null) prefs.interfaceSize = com.headswap.desk.aa.InterfaceSize.AUTOMATIC else prefs.desktopDensity = dpi
+                // Several quick taps are one change.
+                main.removeCallbacks(takeDensity)
+                main.postDelayed(takeDensity, 350)
+            })
+        screenSheet = showHardwareDialog(content.create()) { closed -> if (screenSheet === closed) screenSheet = null }
+    }
 
     private fun refreshPanelChoice() {
         val generation = ++choiceQuery
@@ -1409,6 +1531,7 @@ class AndroidDesktopActivity : Activity() {
             providerPane.openComponent(entry) { intent ->
                 session.attach(intent)
                 if (entry.builtIn) intent.putExtra(com.newera.launcher.LauncherActivity.EXTRA_OWN_PHONE, DexPrefs(this).ownPhoneApp)
+                    .putExtra(com.newera.launcher.LauncherActivity.EXTRA_BAR, barSize.percent)
             }
         } catch (e: Exception) {
             providerPane.home()
@@ -1473,6 +1596,7 @@ class AndroidDesktopActivity : Activity() {
         refreshDock()
         // Nobody sees the map behind the page, so its directions go to the instrument cluster again.
         if (dashboard) updateTargetGuidance() else if (menu.visibility != View.VISIBLE) targetGuidance.show(!carPhone.isOpen)
+        giveRoom()
         tellLauncher()
     }
 
@@ -1480,7 +1604,8 @@ class AndroidDesktopActivity : Activity() {
     private fun tellLauncher() {
         if (dashboard && ownPages) sendBroadcast(Intent(com.newera.launcher.LauncherActivity.ACTION_PHONE).setPackage(packageName)
             .putExtra(com.newera.launcher.LauncherActivity.EXTRA_OPEN, carPhone.isOpen)
-            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_OWN_PHONE, DexPrefs(this).ownPhoneApp))
+            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_OWN_PHONE, DexPrefs(this).ownPhoneApp)
+            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_BAR, barSize.percent))
     }
 
     private fun enterDashboard() {
@@ -1511,6 +1636,7 @@ class AndroidDesktopActivity : Activity() {
         musicPane.view.visibility = View.GONE
         appsWindow.layoutParams = FrameLayout.LayoutParams(-1, -1)
         sidebar.visibility = View.VISIBLE
+        giveRoom()
         placeFeedback(0)
         refreshPins()
         panelButton.visibility = if (panelChoice != null) View.VISIBLE else View.GONE
@@ -1531,7 +1657,8 @@ class AndroidDesktopActivity : Activity() {
         val width = workspace.width
         val height = workspace.height
         if (width <= 0 || height <= 0) return
-        val viewport = DashboardViewport.measure(width, height, musicVisible, targetVisible, dockHeightPx ?: hostDp(39), hostDp(96))
+        val viewport = if (wholeScreen()) DashboardViewport(width, height, providerVisible = false)
+            else DashboardViewport.measure(width, height, musicVisible, targetVisible, dockHeightPx ?: hostDp(39), hostDp(com.newera.launcher.core.DashboardGeometry.MAX_DOCK_DP))
         profileExposed = viewport.providerVisible
         placeFeedback(height - viewport.appHeight)
         val gravity = (if (musicOnRight) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP
@@ -1626,7 +1753,7 @@ class AndroidDesktopActivity : Activity() {
         KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
     private fun hardwareAvailable() = visible && !isDestroyed && ownsDisplay() &&
-        pinMenu?.isShowing != true && categoryChoice?.isShowing != true && phoneConfirmation?.isShowing != true
+        pinMenu?.isShowing != true && screenSheet?.isShowing != true && categoryChoice?.isShowing != true && phoneConfirmation?.isShowing != true
 
     private fun catalogTakesHardware() = hardwareAvailable() && menu.isShown && (!dashboard || targetVisible) &&
         !catalogHeader.isEditing

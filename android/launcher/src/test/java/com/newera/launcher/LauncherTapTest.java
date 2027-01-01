@@ -59,7 +59,8 @@ import java.util.concurrent.TimeUnit;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 35, application = android.app.Application.class)
 public class LauncherTapTest {
-    private static final String SCREEN = "w1280dp-h720dp-land-160dpi";
+    /** The most common head unit, 1280 × 720, with the size that NewEra chooses for it. */
+    private static final String SCREEN = "w1600dp-h900dp-land-128dpi";
     private static final String[] APPS = {"Maps", "Phone", "Music", "Calendar", "Camera", "Chrome", "Clock", "Files", "Gallery", "Radio"};
 
     private final Host host = new Host();
@@ -354,6 +355,17 @@ public class LauncherTapTest {
 
     // ---------------------------------------------------------------- the bar
 
+    /** NewEra answers with a page of its own: the whole screen for the app in front, and the sizes. */
+    @Test public void holdingTheAppInFrontAsksForTheScreenAndItsSize() {
+        var application = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication());
+        assertOpens("Chrome", tile("Chrome"));
+        assertOpens("Files", tile("Files"));
+        assertTrue(inBar("Files").performLongClick());
+        settle();
+        assertEquals(1, application.getBroadcastIntents().stream().filter(intent -> LauncherActivity.ACTION_SCREEN.equals(intent.getAction())
+                && launcher.getPackageName().equals(intent.getPackage())).count());
+    }
+
     /** Phone, then another app, then the list of apps: the phone is one tap away. */
     @Test public void theBarLeadsBackToEveryOpenApp() {
         prefs.setCard(HomePage.PHONE, key("Phone"));
@@ -536,7 +548,7 @@ public class LauncherTapTest {
     @Test public void homeOffersTheAppsAndThePhone() {
         List<String> buttons = find(shown(DockBar.class).get(0), View.class).stream().filter(view -> view.isShown() && view.isClickable() && view.isEnabled())
                 .map(view -> String.valueOf(view.getContentDescription())).toList();
-        assertEquals(List.of("Apps", "Phone"), buttons);
+        assertEquals("Behind More are the sizes, on every host", List.of("Apps", "Phone", "More"), buttons);
     }
 
     private void assertStart(String description) { assertEquals(description, String.valueOf(start().getContentDescription())); }

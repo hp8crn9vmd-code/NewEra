@@ -7,8 +7,8 @@ import org.junit.Test;
 /** The launcher and the host must agree on the height of the dock. */
 public class DashboardGeometryTest {
     @Test public void dockIsClampedLikeTheHost() {
-        assertEquals(96, DashboardGeometry.clampDock(500, 2000, 1f));      // 96 dp cap
-        assertEquals(192, DashboardGeometry.clampDock(500, 2000, 2f));     // cap scales with density
+        assertEquals(128, DashboardGeometry.clampDock(500, 2000, 1f));     // 128 dp cap
+        assertEquals(256, DashboardGeometry.clampDock(500, 2000, 2f));     // cap scales with density
         assertEquals(80, DashboardGeometry.clampDock(128, 400, 2f));       // fifth of height
         assertEquals(0, DashboardGeometry.clampDock(-3, 400, 1f));
     }

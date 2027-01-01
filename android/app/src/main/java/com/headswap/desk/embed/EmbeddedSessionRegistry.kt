@@ -20,6 +20,8 @@ import com.headswap.desk.cluster.ShellManeuverSample
 import com.headswap.desk.cluster.YandexGuidanceCard
 import com.headswap.desk.aa.DesktopGeometryPolicy
 import com.headswap.desk.desktop.AppScale
+import com.headswap.desk.dex.AppFill
+import com.headswap.desk.dex.DelegatedDesktopInstrumentation
 import com.headswap.desk.dex.DesktopModePolicy
 import com.headswap.desk.dex.FrontTask
 import com.headswap.desk.dex.EmbeddedDisplayPolicy
@@ -90,6 +92,9 @@ internal object EmbeddedSessionRegistry {
         synchronized(lock) { parent?.let { it.scales = scales.toMap() } }
         sizesChanged?.invoke()
     }
+
+    /** The user's new size of the bar, for the page that is on the car screen now. */
+    fun barChanged() { sizesChanged?.invoke() }
 
     /** Set by the page on the car screen while it is there. Called on any thread. */
     @Volatile var sizesChanged: (() -> Unit)? = null
@@ -442,6 +447,21 @@ internal object EmbeddedSessionRegistry {
             ticket.action.intent.send(activity, 0, null, null, null, null, options.toBundle())
             lease.packageName = ticket.action.packageName
         }
+    }
+
+    /**
+     * From now on this app takes the shape of its window, see [AppFill]. Before it is opened: a page that is there keeps
+     * its shape. Where Android refuses, the app opens as Android shows it.
+     */
+    internal fun letFill(context: android.content.Context, handle: Int, packageName: String) {
+        if (packageName == context.packageName) return
+        runCatching {
+            val lease = active(Process.myUid(), handle)
+            AppFill.Record(context).opened(packageName) { apps, on ->
+                if (lease.parent.shizuku) activeCall(lease) { it.letAppsFill(apps.toTypedArray(), on) }
+                else DelegatedDesktopInstrumentation.lending(AppFill.PERMISSIONS) { AppFill.switch(apps, on) }
+            }
+        }.onFailure { AppLog.i("APP SHAPES: an app keeps its own: ${(it.cause ?: it).javaClass.simpleName}", false) }
     }
 
     fun touch(uid: Int, handle: Int, action: Int, x: Float, y: Float) {

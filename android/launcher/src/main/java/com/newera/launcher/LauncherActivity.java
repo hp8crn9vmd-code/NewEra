@@ -79,11 +79,15 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private final Runnable appPoll = this::readAppStatus;
     private static final long APP_POLL_MS = 1000L;
     public static final String ACTION_OPEN_PHONE = "com.newera.app.OPEN_PROJECTED_PHONE";
+    /** The driver wants the whole screen for the app in front, or other sizes. NewEra answers with a page of its own. */
+    public static final String ACTION_SCREEN = "com.newera.app.PROJECTED_SCREEN";
     /** To the page of NewEra Phone, which NewEra draws above this launcher: one of the four steps. */
     public static final String ACTION_PHONE_STEP = "com.newera.app.PROJECTED_PHONE_STEP", EXTRA_STEP = "step",
             PHONE_BACK = "back", PHONE_CLOSE = "close", PHONE_CHOICE = "choice", PHONE_STATE = "state";
     /** From NewEra: whether that page is open, and whether the person wants the phone app of the phone instead. */
     public static final String ACTION_PHONE = "com.newera.app.LAUNCHER_PHONE", EXTRA_OPEN = "open", EXTRA_OWN_PHONE = "own_phone_app";
+    /** The size of the bar in percent. It comes with every start and with {@link #ACTION_PHONE}. */
+    public static final String EXTRA_BAR = "bar_percent";
     /** What the driver said while no app was open: one of the apps, or words to search for. */
     public static final String ACTION_VOICE = "com.newera.app.LAUNCHER_VOICE", EXTRA_APP = "app", EXTRA_WORDS = "words";
     private final com.newera.launcher.core.BackFallbackGate backFallback = new com.newera.launcher.core.BackFallbackGate();
@@ -110,6 +114,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private boolean started, resumed, ready, target;
     /** NewEra Phone lies above the launcher and the open app. {@link #ownPhone}: the person uses another phone app. */
     private boolean phoneOpen, ownPhone;
+    private int barPercent = 100;
     /** The free place of Home that the next tap on the page with all apps fills, or -1. */
     private int placeToFill = -1;
     private ComponentName current;
@@ -161,7 +166,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         var screen = base.getResources().getConfiguration();
         hostDensity = base.getResources().getDisplayMetrics().density;
         super.attachBaseContext(com.newera.launcher.ui.EnglishUi.wrap(base,
-                InterfaceScale.factor(screen.screenWidthDp, screen.screenHeightDp)));
+                InterfaceScale.factor(screen.screenWidthDp, screen.screenHeightDp, screen.densityDpi)));
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -183,6 +188,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             splitRequested = state.getBoolean("split_requested") && current != null && second != null;
             resetInterruptedSplit = state.getBoolean("split_interrupted");
         }
+        barPercent = AdaptiveWorkspace.barPercent(state != null ? state.getInt("bar") : getIntent().getIntExtra(EXTRA_BAR, 100));
         buildViews();
         ownPhone = getIntent().getBooleanExtra(EXTRA_OWN_PHONE, false);
         connection = session = host.attach(ProfileSession.from(getIntent()));
@@ -206,6 +212,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         super.onSaveInstanceState(state);
         state.putInt("page", page.ordinal());
         state.putBoolean("target", target);
+        state.putInt("bar", barPercent);
         state.putStringArrayList("open_apps", new ArrayList<>(openApps.items()));
         if (current != null) state.putString("current", current.flattenToString());
         if (second != null) state.putString("second", second.flattenToString());
@@ -221,6 +228,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         super.onNewIntent(intent);
         setIntent(intent);
         ownPhone = intent.getBooleanExtra(EXTRA_OWN_PHONE, false);
+        setBar(intent.getIntExtra(EXTRA_BAR, barPercent));
         connection = session = host.attach(ProfileSession.from(intent));
         workspaceTicket++;
         desiredEdge = host.canEdgeWorkspace() ? prefs.dockEdge() : -1;
@@ -391,7 +399,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         Ui.visible(status, false);
 
         dock = new DockBar(this, icons, this);
-        dockPx = Ui.dp(this, AdaptiveWorkspace.DEFAULT_DOCK_DP);
+        dock.setSize(barPercent);
+        dockPx = Ui.dp(this, AdaptiveWorkspace.DEFAULT_DOCK_DP * barPercent / 100f);
         root.addView(dock, new LinearLayout.LayoutParams(-1, dockPx));
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int width = r - l, height = b - t;
@@ -422,7 +431,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     private void updateWorkspacePolicy() {
         if (viewportWidth <= 0 || viewportHeight <= 0) return;
-        dockPx = appliedEdge >= 0 ? appliedEdgePx : AdaptiveWorkspace.dockPx(viewportHeight, density(), hostDensity);
+        dockPx = appliedEdge >= 0 ? appliedEdgePx : AdaptiveWorkspace.dockPx(viewportHeight, density(), hostDensity, barPercent);
         positionDock();
     }
 
@@ -831,7 +840,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         dock.setOpenApps(open);
         markOpenCards();
         dock.setFrontApp(target && !phoneOpen && !dialerInFront ? current : null);
-        dock.show(DockPresentation.controls(target || phoneOpen, phoneOpen || host.canCloseApp(), page == Page.APPS, host.canSplit(), dock.hasExtras()));
+        dock.show(DockPresentation.controls(target || phoneOpen, phoneOpen || host.canCloseApp(), page == Page.APPS, host.canSplit()));
     }
 
     private float density() { return getResources().getDisplayMetrics().density; }
@@ -976,6 +985,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         sendBroadcast(new Intent(ACTION_PHONE_STEP).setPackage(getPackageName()).putExtra(EXTRA_STEP, step));
     }
 
+    @Override public void screenAndSize() { sendBroadcast(new Intent(ACTION_SCREEN).setPackage(getPackageName())); }
+
     private void leavePhone() {
         if (!phoneOpen) return;
         phoneOpen = false;
@@ -989,9 +1000,23 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             phoneOpen = intent.getBooleanExtra(EXTRA_OPEN, false);
             boolean own = intent.getBooleanExtra(EXTRA_OWN_PHONE, false);
             if (own != ownPhone) { ownPhone = own; refreshCards(); }
+            setBar(intent.getIntExtra(EXTRA_BAR, barPercent));
             refreshDock();
         }
     };
+
+    /** At once, so that the person sees what they choose. The app in front gives or gets the room. */
+    private void setBar(int percent) {
+        int next = AdaptiveWorkspace.barPercent(percent);
+        if (next == barPercent) return;
+        barPercent = next;
+        dock.setSize(next);
+        updateWorkspacePolicy();
+        arrange();
+        layoutChanged();
+    }
+
+    private int edgeDockPx(int axis) { return DashboardGeometry.clampDock(Ui.dp(this, AdaptiveWorkspace.DEFAULT_DOCK_DP * barPercent / 100f), axis, hostDensity); }
 
     @Override public void phone() {
         AppEntry own = ownPhone ? dialer() : null;
@@ -1552,7 +1577,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     /** Takes an app off the bar. The app itself goes on, for example with its music, until Android ends it. */
     @Override public void holdOpenApp(AppEntry app) {
-        if (target && app.component.equals(current)) return;
+        if (target && app.component.equals(current)) { screenAndSize(); return; }
         openApps.closed(app.key);
         refreshDock();
         if (!target) toast(getString(R.string.nl_dock_removed, app.label));
@@ -1664,8 +1689,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     private int legacyDockThickness() {
-        if (viewportWidth<=0 || viewportHeight<=0) return Ui.dp(this,AdaptiveWorkspace.DEFAULT_DOCK_DP);
-        return AdaptiveWorkspace.dockPx(viewportHeight,density(),hostDensity);
+        if (viewportWidth<=0 || viewportHeight<=0) return Ui.dp(this,AdaptiveWorkspace.DEFAULT_DOCK_DP*barPercent/100f);
+        return AdaptiveWorkspace.dockPx(viewportHeight,density(),hostDensity,barPercent);
     }
 
     private void requestSplitGeometry(boolean enabled, boolean shown, java.util.function.Consumer<Boolean> done) {
@@ -1678,7 +1703,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         final long ticket=++workspaceTicket;
         final long revision=lastWireRevision=Math.max(lastWireRevision+1,android.os.SystemClock.elapsedRealtimeNanos());
         int axis=edge==ProfileContract.EDGE_LEFT || edge==ProfileContract.EDGE_RIGHT ? width : height;
-        final int thickness=DashboardGeometry.clampDock(Ui.dp(this,AdaptiveWorkspace.DEFAULT_DOCK_DP),axis,hostDensity);
+        final int thickness=edgeDockPx(axis);
         final long deadline=android.os.SystemClock.elapsedRealtime()+8000L;
         if (thickness<=0 || width<=0 || height<=0) { failWorkspace(done); return; }
         host.requestWorkspace(edge,thickness,shown,enabled,ratio,revision,accepted -> {
@@ -1693,7 +1718,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         final long ticket=++workspaceTicket;
         final long revision=lastWireRevision=Math.max(lastWireRevision+1,android.os.SystemClock.elapsedRealtimeNanos());
         final int axis=edge==2||edge==3?width:height;
-        final int thickness=DashboardGeometry.clampDock(Ui.dp(this,AdaptiveWorkspace.DEFAULT_DOCK_DP),axis,hostDensity);
+        final int thickness=edgeDockPx(axis);
         if(thickness<=0||width<=0||height<=0){catalogRequested=false;done.accept(false);return;}
         final long deadline=android.os.SystemClock.elapsedRealtime()+8000L;
         host.requestCatalogWorkspace(edge,thickness,ratio,false,revision,accepted->{

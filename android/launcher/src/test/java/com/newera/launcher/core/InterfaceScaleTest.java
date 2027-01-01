@@ -5,30 +5,39 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class InterfaceScaleTest {
-    @Test public void anOrdinaryScreenIsNotChanged() {
-        assertEquals(1f, InterfaceScale.factor(800, 480), 0);
-        assertEquals(1f, InterfaceScale.factor(1024, 640), 0);
-        assertEquals(1f, InterfaceScale.factor(0, 0), 0);
+    /** The scale on a screen of these pixels, with a size of everything in DPI. */
+    private static float factor(int width, int height, int dpi) { return InterfaceScale.factor(width * 160 / dpi, height * 160 / dpi, dpi); }
+
+    @Test public void aSmallScreenIsNotChanged() {
+        assertEquals(1f, factor(800, 480, 120), .01f);
+        assertEquals("Nothing is known yet", 1f, InterfaceScale.factor(0, 0, 0), 0);
     }
 
-    @Test public void aLowDensityScreenIsDrawnLarger() {
-        assertEquals(1.23f, InterfaceScale.factor(1600, 900), .01f);
-        assertEquals("Portrait counts like landscape", InterfaceScale.factor(1600, 900), InterfaceScale.factor(900, 1600), 0);
+    @Test public void anOrdinaryHeadUnitIsDrawnLarger() {
+        assertEquals(1.23f, factor(1280, 720, 128), .01f);
+        assertEquals(1.23f, factor(1920, 1080, 192), .01f);
+        assertEquals("Upright counts like wide", factor(1280, 720, 128), factor(720, 1280, 128), 0);
     }
 
     /** 1280x720 at 128 DPI, the default interface size of NewEra: 72 dp must not become 57 pixels. */
     @Test public void theDockKeepsItsSizeOnTheMostCommonHeadUnit() {
-        float density = 128 / 160f, own = density * InterfaceScale.factor(1600, 900);
-        int dock = AdaptiveWorkspace.dockPx(720, own, density);
-        assertTrue("" + dock, dock >= 68 && dock <= Math.round(96 * density));
+        assertEquals(71, dock(128), 1);
     }
 
-    @Test public void aLargerScreenNeverGetsLessRoomInDp() {
-        float room = 0;
-        for (int height = 320; height <= 2160; height += 10) {
-            float next = height / InterfaceScale.factor(height * 2, height);
-            assertTrue(next >= room);
-            room = next;
+    /** Whoever makes everything larger or smaller sees it at the bar too, not only in the apps. */
+    @Test public void theBarFollowsTheSizeOfEverythingAsMuchAsTheApps() {
+        for (int dpi : new int[]{104, 112, 144, 160, 184})
+            assertEquals("At " + dpi, dock(128) * dpi / 128f, dock(dpi), 1.5f);
+    }
+
+    /** Very large, and still a page with room for its buttons. */
+    @Test public void nothingIsDrawnLargerThanThePageCanHold() {
+        for (int dpi = 96; dpi <= 640; dpi += 8) {
+            int height = 720 * 160 / dpi;
+            float factor = factor(1280, 720, dpi);
+            assertTrue("At " + dpi, factor == 1f || height / factor >= InterfaceScale.SMALLEST_HEIGHT_DP - 1);
         }
     }
+
+    private static int dock(int dpi) { return AdaptiveWorkspace.dockPx(720, dpi / 160f * factor(1280, 720, dpi), dpi / 160f, 100); }
 }

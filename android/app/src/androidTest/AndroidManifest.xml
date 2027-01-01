@@ -72,6 +72,11 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name="com.headswap.desk.qa.ShapeFixture$Film" android:exported="true" android:label="ZZ QA shape Film"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|assetsPaths" 
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
         <activity android:name="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true"
             android:resizeableActivity="true" android:documentLaunchMode="always" />
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget00"

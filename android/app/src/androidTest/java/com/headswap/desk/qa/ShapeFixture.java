@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.Handler;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
@@ -27,13 +28,25 @@ public class ShapeFixture extends Activity {
     public static final class UprightFixed extends ShapeFixture {}
     /** Wide, like a game or a film. */
     public static final class Wide extends ShapeFixture {}
-    /** Hides the bars of the system, like a film on the whole screen. */
+    /** Hides the bars of the system from the start, like a game. */
     public static final class Immersive extends ShapeFixture {
+        @Override public void onCreate(Bundle state) { super.onCreate(state); bars(false); }
+    }
+    /** A list of films, then a film on the whole screen, then the list again. */
+    public static final class Film extends ShapeFixture {
         @Override public void onCreate(Bundle state) {
             super.onCreate(state);
-            getWindow().setDecorFitsSystemWindows(false);
-            getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+            Handler later = new Handler(getMainLooper());
+            later.postDelayed(() -> bars(false), 4_000);
+            later.postDelayed(() -> bars(true), 10_000);
         }
+    }
+
+    final void bars(boolean shown) {
+        getWindow().setDecorFitsSystemWindows(shown);
+        if (shown) getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+        else getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+        tell(shown ? "list" : "film");
     }
 
     private static final String TAG = "QaShape";

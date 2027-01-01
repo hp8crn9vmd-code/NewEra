@@ -189,17 +189,26 @@ class DesktopPrefsTest {
             setCustomDesktopSize(1024, 600); interfaceSize = InterfaceSize.LARGEST; desktopDensity = 300; desktopBitrateMbps = 2
             appScales = mapOf("com.waze" to AppScale.LARGER); desktopPanelControl = true; phoneScreenMode = PhoneIdleMode.CURTAIN
             phoneTimerEnabled = false; phoneIdleTimeout = PhoneIdleTimeout.entries.last(); usbPlaybackAudio = false; autoMusicPlayback = false
-            voiceLanguage = "ar"; huNotificationsEnabled = true
+            voiceLanguage = "ar"; huNotificationsEnabled = true; fullscreenApps = false
+            barSize = com.headswap.desk.desktop.BarSize.LARGEST
             hasPaired = true; readerAgreed = true; agreedGrants = setOf("CALLS"); initialSetupCompleted = true; autoConnectUsb = true
         }
         prefs.restoreDefaults()
         fun choices(of: DexPrefs) = listOf(of.desktopResolution, of.interfaceSize, of.desktopDensity, of.desktopBitrateMbps, of.desktopFps, of.appScales,
             of.desktopPanelControl, of.phoneScreenMode, of.phoneTimerEnabled, of.phoneIdleTimeout, of.usbPlaybackAudio, of.autoMusicPlayback,
-            of.voiceLanguage, of.huNotificationsEnabled, of.customDesktopWidth)
+            of.voiceLanguage, of.huNotificationsEnabled, of.fullscreenApps, of.barSize, of.customDesktopWidth)
         assertEquals(choices(fresh), choices(prefs))
         assertTrue(prefs.hasPaired && prefs.readerAgreed && prefs.initialSetupCompleted && prefs.autoConnectUsb)
         assertEquals(setOf("CALLS"), prefs.agreedGrants)
         assertEquals("nothing is removed twice", DexPrefs.CHOICES.size, DexPrefs.CHOICES.toSet().size)
+    }
+    @Test fun aSizeThatTheCarDidNotShowGivesWayToTheLastOne() {
+        val prefs = DexPrefs(MemoryPrefs())
+        prefs.setCustomDesktopSize(1024, 600)
+        prefs.desktopResolution = DesktopResolution.R1600_900
+        prefs.setCustomDesktopSize(1900, 400)
+        prefs.restoreResolution(DesktopResolution.R1600_900, 1024, 600)
+        assertEquals(listOf(DesktopResolution.R1600_900, 1024, 600), listOf(prefs.desktopResolution, prefs.customDesktopWidth, prefs.customDesktopHeight))
     }
     @Test fun aRelativeSizeFollowsEveryCarScreenAndEndsAnExplicitDpi() {
         val context = MemoryPrefs()

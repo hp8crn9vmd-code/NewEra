@@ -121,11 +121,19 @@ class DelegatedDesktopPolicyTest {
     }
 
     @Test fun theFrontTaskSurvivesTheWayBetweenTheProcesses() {
-        for (task in listOf(FrontTask.NOTHING, FrontTask(7, "a.b", "c.d", "c.d/.Main#2"), FrontTask(0, null, null, null)))
+        for (task in listOf(FrontTask.NOTHING, FrontTask(7, "a.b", "c.d", "c.d/.Main#2"), FrontTask(0, null, null, null),
+            FrontTask(7, "a.b", "a.b", "a.b/.Film#1", fullscreen = true), FrontTask(7, "a.b", "a.b", "a.b/.Film#1", fullscreen = false)))
             assertEquals(task, FrontTask.decode(task.encode()))
         assertNull(FrontTask.decode(null))
-        for (bad in listOf(arrayOf("7"), arrayOf("x", "a.b", "a.b", ""), arrayOf("-1", "a.b", "a.b", ""), arrayOf("7", "a", "b", "c", "d")))
+        for (bad in listOf(arrayOf("7"), arrayOf("7", "a.b", "a.b", ""), arrayOf("x", "a.b", "a.b", "", ""), arrayOf("-1", "a.b", "a.b", "", ""), arrayOf("7", "a", "b", "c", "d")))
             assertNull(FrontTask.decode(bad))
+    }
+
+    @Test fun aPageThatHidesTheBarsIsOnTheWholeScreen() {
+        fun front(types: Int?) = DelegatedDesktopPolicy.front(42, 0, true, listOf(open(42, "com.example.film", 7).copy(visibleTypes = types)))?.fullscreen
+        assertEquals("As Android 16 says it for a film", true, front(-528))
+        assertEquals(false, front(-9))
+        assertNull("Before Android 15 nobody tells", front(null))
     }
 
     @Test fun closingEndsOnlyTheAppInFrontOnThisOneDisplay() {

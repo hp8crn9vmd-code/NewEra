@@ -220,6 +220,8 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         val remote = service
         val binder = serviceBinder
         if (remote != null && binder?.isBinderAlive == true && serviceDied.count != 0L) {
+            runCatching { bounded(4) { AppFill.Record(context).ended { apps, on -> remote.letAppsFill(apps.toTypedArray(), on) } } }
+                .onFailure { AppLog.i("APP SHAPES: not taken back: ${it.javaClass.simpleName}", false) }
             try { bounded(8) { remote.stop() } }
             catch (e: Exception) {
                 AppLog.i("DEX Shizuku: display close failed (${e.javaClass.simpleName}); removing user service", false)

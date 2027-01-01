@@ -56,6 +56,8 @@ interface IDexUserService {
     void injectChildEdit(IBinder childToken, int key) = 30;
     /** Protocol 23: another density for the running parent display. Its size, its encoder and the connection stay. */
     void setDesktopDensity(int density) = 31;
+    /** Protocol 24: lets these apps take the shape of the car screen instead of the one they ask for, see AppFill. */
+    void letAppsFill(in String[] packageNames, boolean on) = 32;
     // Reserved destroy transaction from the official Shizuku UserService sample.
     void destroy() = 16777114;
 }
