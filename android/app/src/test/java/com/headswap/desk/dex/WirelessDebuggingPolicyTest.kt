@@ -136,9 +136,9 @@ class WirelessDebuggingPolicyTest {
     /** Names and recent calls are more private than a call itself, so they are a question of their own. */
     @Test fun contactsAreNotPartOfTheCalls() {
         val lists = PhoneGrantPolicy.commands(Grant.PHONE_LISTS, 10_123).map { it.substringAfterLast('.') }
-        assertTrue(lists.containsAll(listOf("READ_CONTACTS", "READ_CALL_LOG")))
+        assertTrue("with what the Edit button needs", lists.containsAll(listOf("READ_CONTACTS", "READ_CALL_LOG", "WRITE_CALL_LOG")))
         assertTrue(PhoneGrantPolicy.commands(Grant.CALLS, 10_123).none { "CONTACTS" in it || "CALL_LOG" in it })
-        assertTrue("nothing is written or deleted", Grant.entries.flatMap { PhoneGrantPolicy.commands(it, 10_123) }.none { "WRITE_C" in it })
+        assertTrue("nobody's contacts are changed", Grant.entries.flatMap { PhoneGrantPolicy.commands(it, 10_123) }.none { "WRITE_CONTACTS" in it })
         assertEquals("who has agreed to calls has not agreed to names", listOf(Grant.CALLS),
             PhoneGrantPolicy.withActivation(listOf(Grant.CALLS, Grant.PHONE_LISTS), setOf("CALLS")))
     }

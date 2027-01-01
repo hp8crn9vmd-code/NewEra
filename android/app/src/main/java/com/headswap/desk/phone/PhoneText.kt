@@ -99,8 +99,8 @@ internal object PhoneText {
             minutes < 1 -> "Just now"
             minutes < 60 -> "$minutes min ago"
             days <= 0L -> clock(at)
-            days == 1L -> "Yesterday ${clock(at)}"
-            days < 7L -> "${weekday(at)} ${clock(at)}"
+            days == 1L -> "Yesterday ${clock(at)}".trim()
+            days < 7L -> "${weekday(at)} ${clock(at)}".trim()
             else -> date(at)
         }
     }

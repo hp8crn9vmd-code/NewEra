@@ -23,9 +23,14 @@ import com.headswap.desk.ui.InterfaceDesign
 import com.newera.launcher.core.Palette
 import com.newera.launcher.ui.Ui
 
-/** The pieces that the phone pages are made of: the glass, the letters and the targets of the rest of the car screen. */
-internal class PhoneLook(val context: Context) {
-    val colors: Palette = Palette.DARK.forProjection()
+/**
+ * The pieces that the phone pages are made of, the same as on the rest of the car screen: smoked glass on black with a lit
+ * edge, its corners, letters and targets, and the theme that was chosen for the launcher, Dark or Night.
+ */
+internal class PhoneLook(val context: Context, val colors: Palette = theme(context)) {
+    /** A call that was missed, and what takes something away. */
+    val alarm = InterfaceDesign.DANGER
+    private val wave = ColorStateList.valueOf(0x33ffffff)
     private val density = context.resources.displayMetrics.density
 
     fun dp(value: Int) = (value * density + .5f).toInt()
@@ -36,6 +41,9 @@ internal class PhoneLook(val context: Context) {
         typeface = Ui.font(context, strong)
         setTextColor(color)
         includeFontPadding = false
+        // Arabic letters come from another font with higher lines. All names stand at the same height, with room for both.
+        isFallbackLineSpacing = false
+        setPadding(0, dp(3), 0, dp(3))
         ellipsize = TextUtils.TruncateAt.END
         maxLines = 1
         // A name in Arabic reads from the right, but starts at the same edge as all the others. NewEra does not mirror its
@@ -64,7 +72,7 @@ internal class PhoneLook(val context: Context) {
         setOnClickListener { action() }
     }
 
-    fun surface(fill: Int, radius: Float = RADIUS): Drawable = RippleDrawable(ColorStateList.valueOf(0x33ffffff),
+    fun surface(fill: Int, radius: Float = RADIUS): Drawable = RippleDrawable(wave,
         Ui.rounded(fill, dp(radius.toInt()).toFloat()), Ui.rounded(-1, dp(radius.toInt()).toFloat()))
 
     /** A filled button: a symbol with a word, or one of them. */
@@ -72,7 +80,7 @@ internal class PhoneLook(val context: Context) {
         val ink = InterfaceDesign.foreground(fill)
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        background = surface(fill)
+        background = surface(fill, RADIUS)
         foreground = Ui.focusRing(context, RADIUS, colors)
         isFocusable = true
         setPadding(dp(14), 0, dp(14), 0)
@@ -85,10 +93,10 @@ internal class PhoneLook(val context: Context) {
     }
 
     fun glass(radius: Float = RADIUS): Drawable = Ui.projectionPanel(context, colors, radius)
+    fun pressableGlass(radius: Float = RADIUS): Drawable = Ui.projectionButton(context, colors, radius)
     /** For what lies above something else, which must not shine through the words. */
     fun raised(radius: Float, light: Drawable = glass(radius)): Drawable =
         android.graphics.drawable.LayerDrawable(arrayOf(Ui.rounded(colors.surface(), dp(radius.toInt()).toFloat()), light))
-    fun pressableGlass(radius: Float = RADIUS): Drawable = Ui.projectionButton(context, colors, radius)
     fun ring(radius: Float = RADIUS): Drawable = Ui.focusRing(context, radius, colors)
 
     fun row(vararg views: View, gap: Int = 0) = LinearLayout(context).apply {
@@ -104,10 +112,15 @@ internal class PhoneLook(val context: Context) {
     }
 
     companion object {
-        const val RADIUS = 18f
+        /** As the bar of the launcher. */
+        const val RADIUS = Ui.RADIUS_DP.toFloat()
+        /** As its search. */
+        const val SMALL = 16f
+        /** Inside of something with [SMALL] corners. */
+        const val INNER = 13f
+        fun theme(context: Context): Palette = com.newera.launcher.settings.Prefs(context).palette().forProjection()
         val ANSWER = Palette.SUCCESS_FILL
         val END = InterfaceDesign.DANGER_FILL
-        val MISSED = InterfaceDesign.DANGER
     }
 }
 
@@ -116,7 +129,7 @@ internal fun View.shown(visible: Boolean) { visibility = if (visible) View.VISIB
 /** The round sign of a person: the picture, the initials, or a symbol for a number without a name. */
 internal class Portrait(context: Context, private val look: PhoneLook) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.font(context, true); color = look.colors.text() }
+    private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.font(context, true); color = Palette.DARK.text() }
     private val nobody = context.getDrawable(com.headswap.desk.R.drawable.phone_person)!!.mutate().apply { setTint(look.colors.textMuted()) }
     private val group = context.getDrawable(com.headswap.desk.R.drawable.phone_people)!!.mutate().apply { setTint(look.colors.text()) }
     private var initials = ""
@@ -179,7 +192,7 @@ internal class Portrait(context: Context, private val look: PhoneLook) : View(co
 
 /** The letters of the contacts along the edge. A finger that slides over them moves through the list. */
 internal class LetterBar(context: Context, private val look: PhoneLook, private val go: (String, Boolean) -> Unit) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.font(context, true); color = look.colors.textMuted() }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Ui.font(context, true); color = look.colors.accent() }
     private var letters: List<String> = emptyList()
     private var chosen = ""
 
@@ -249,8 +262,8 @@ internal class KeypadView(context: Context, private val look: PhoneLook, arabic:
         sign == '0' -> "+"
         else -> listOfNotNull(LATIN[sign], PhoneText.ARABIC_KEYS[sign]?.takeIf { arabic }).joinToString("  ")
     }).apply {
-        background = look.pressableGlass(16f)
-        foreground = look.ring(16f)
+        background = look.pressableGlass(PhoneLook.SMALL)
+        foreground = look.ring(PhoneLook.SMALL)
         isFocusable = true
         contentDescription = when (sign) { '*' -> "Star"; '#' -> "Pound"; else -> sign.toString() }
         Ui.asButton(this, null)

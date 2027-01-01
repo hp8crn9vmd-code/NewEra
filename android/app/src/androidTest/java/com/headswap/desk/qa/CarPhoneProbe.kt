@@ -91,16 +91,15 @@ internal object CarPhoneProbe {
                 val service = checkNotNull(remote)
                 ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 3).use { pixels ->
                     val last = arrayOfNulls<Bitmap>(1)
-                    var wanted: CountDownLatch? = null
                     val handler = Handler(images.looper)
                     pixels.setOnImageAvailableListener({ reader ->
-                        reader.acquireLatestImage()?.use { image ->
+                        // The reader may be closed while its last picture is copied.
+                        runCatching { reader.acquireLatestImage()?.use { image ->
                             val plane = image.planes[0]
                             val wide = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, HEIGHT, Bitmap.Config.ARGB_8888)
                             wide.copyPixelsFromBuffer(plane.buffer)
                             last[0] = Bitmap.createBitmap(wide, 0, 0, WIDTH, HEIGHT)
-                            wanted?.countDown()
-                        }
+                        } }
                     }, handler)
                     try {
                         val parent = service.startDesktopSized(pixels.surface, token, WIDTH, HEIGHT, 160, DesktopModePolicy.ANDROID_DESKTOP)
@@ -154,6 +153,13 @@ internal object CarPhoneProbe {
                         press("Favorites")
                         await("the favorites", 8_000, { words().toString() }) { words().let { "Sara Ahmad" in it && "\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u062a\u064a\u0628\u064a" !in it } }
                         result.putString("lists", "names and favorites of the phone")
+                        press("Search")
+                        await("the search", 8_000) { phone().editing }
+                        picture("2-search")
+                        onMain(test) { phone().back() }
+                        await("the end of the search", 8_000) { !phone().editing && named("Keypad") != null }
+                        check(named("5") == null) { "The keys are shown although nobody asked for them" }
+                        press("Keypad")
                         for (key in "727") press(key.toString())
                         await("Sara by the keys", 8_000, { words().toString() }) { "Sara Ahmad" in words() }
                         picture("2-typed")
@@ -163,10 +169,6 @@ internal object CarPhoneProbe {
                         onMain(test) { check(phone().command("call sara")) { "\"Call Sara\" was not understood" } }
                         await("Sara by her name", 8_000, { words().toString() }) { "Sara Ahmad" in words() }
                         result.putString("found", "by keys and by voice")
-                        context.sendBroadcast(Intent(com.newera.launcher.LauncherActivity.ACTION_PHONE_STEP).setPackage(name)
-                            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_STEP, com.newera.launcher.LauncherActivity.PHONE_CLOSE))
-                        SystemClock.sleep(600)
-                        result.putString("closed by the launcher", "${!phone().isOpen}")
                         onMain(test) { phone().close() }
 
                         // Somebody calls while the map is in front.
@@ -179,7 +181,7 @@ internal object CarPhoneProbe {
                         check(board().full) { "Android did not give NewEra the call itself: ${board()}" }
                         check(!phone().isOpen) { "The page covered the map" }
                         picture("4-strip")
-                        press("Call with Sara Ahmad")
+                        press("Sara Ahmad")
                         await("the page of the call", 8_000) { phone().isOpen && named("Keypad") != null }
                         picture("5-call")
                         press("Mute")
@@ -208,11 +210,26 @@ internal object CarPhoneProbe {
                             val rows = nodes().mapNotNull { it.contentDescription?.toString() }
                             rows.any { it.startsWith("Sara Ahmad") } && rows.any { it.filter(Char::isDigit).startsWith(STRANGER) || it.filter(Char::isDigit).startsWith("966" + STRANGER.drop(1)) }
                         }
-                        check(words().any { it == "Missed (1)" || it.matches(Regex("Missed \\([1-9]\\d*\\)")) }) { "No missed call: ${words()}" }
+                        fun rows() = nodes().mapNotNull { it.contentDescription?.toString() }.filter { it.any(Char::isDigit) || "Sara" in it }
                         picture("7-recents")
-                        result.putString("recents", "with names and the missed call")
+                        press("Missed")
+                        await("the missed call alone", 8_000, { rows().toString() }) { rows().let { all -> all.any { STRANGER.drop(1) in it.filter(Char::isDigit) } && all.none { "Sara" in it } } }
+                        result.putString("recents", "with names, and the missed call alone")
+                        // Edit takes it out of the list of the phone, after a question.
+                        press("Edit")
+                        press(rows().first { it.startsWith("Delete ") })
+                        await("the question before deleting", 8_000) { phone().dialog?.isShowing == true }
+                        check(calls(context, STRANGER) == 1) { "Deleted without an answer" }
+                        onMain(test) { checkNotNull(phone().dialog).getButton(-1).performClick() }
+                        await("the call to be gone", 10_000, { "${calls(context, STRANGER)} ${rows()}" }) { calls(context, STRANGER) == 0 && rows().isEmpty() }
+                        check(calls(context, "") > 0) { "The other calls are gone too" }
+                        result.putString("edit", "deletes one call after a question")
+                        press("Voicemail")
+                        await("the mailbox", 8_000, { words().toString() }) { words().any { it == "Call voicemail" || it == "No voicemail" } }
+                        picture("7-voicemail")
 
                         // Calling from the car.
+                        press("Keypad")
                         for (key in "0501234567") press(key.toString())
                         press("Call")
                         await("the call from the car", 20_000, { "${board()} ${words()} $steps" }) { board().front?.outgoing == true }
@@ -289,6 +306,11 @@ internal object CarPhoneProbe {
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
     }
 
+    /** Android's own list. "" counts all of it. */
+    private fun calls(context: Context, number: String): Int = checkNotNull(context.contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI,
+        arrayOf(android.provider.CallLog.Calls.NUMBER), null, null, null)).use { row ->
+        generateSequence { if (row.moveToNext()) row.getString(0).orEmpty() else null }.count { number.drop(1) in it.filter(Char::isDigit) }
+    }
     private fun all(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(all(view.getChildAt(i)))

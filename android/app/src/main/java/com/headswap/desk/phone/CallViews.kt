@@ -314,12 +314,13 @@ internal class IncomingCard(context: Context, private val look: PhoneLook, priva
 internal class CallStrip(context: Context, private val look: PhoneLook, private val act: CallActions) : LinearLayout(context) {
     private var call: CarCall? = null
     private var muted = false
-    private val name = look.text(17f, strong = true).apply { maxWidth = look.dp(190) }
+    /** Also a short name leaves enough to hit: a tap on it opens the page of the call. */
+    private val name = look.text(17f, strong = true).apply { minWidth = look.dp(104); maxWidth = look.dp(190) }
     private val time = look.text(15f, color = look.colors.accent()).apply { fontFeatureSettings = "tnum" }
     private val clock = Clock(time)
     private val mute = look.button(com.newera.launcher.R.drawable.nl_mic, "Mute", 18) { act.mute(!muted) }
     private val end = look.button(R.drawable.phone_end, "End call", 16) { call?.let(act::end) }.apply {
-        background = look.surface(PhoneLook.END, 30f)
+        background = look.surface(PhoneLook.END, PhoneLook.RADIUS)
         imageTintList = android.content.res.ColorStateList.valueOf(InterfaceDesign.foreground(PhoneLook.END))
     }
 
@@ -327,8 +328,8 @@ internal class CallStrip(context: Context, private val look: PhoneLook, private 
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = look.raised(34f, look.pressableGlass(34f))
-        foreground = look.ring(34f)
+        background = look.raised(STRIP, look.pressableGlass(STRIP))
+        foreground = look.ring(STRIP)
         setPadding(look.dp(20), look.dp(4), look.dp(4), look.dp(4))
         isFocusable = true
         translationZ = look.dp(12).toFloat()
@@ -356,4 +357,7 @@ internal class CallStrip(context: Context, private val look: PhoneLook, private 
         mute.contentDescription = if (muted) "Turn the microphone on" else "Mute"
         contentDescription = "Call with ${caller.title}. Open"
     }
+
+    /** Around the [PhoneLook.RADIUS] of the button in it. */
+    private companion object { const val STRIP = PhoneLook.RADIUS + 4f }
 }

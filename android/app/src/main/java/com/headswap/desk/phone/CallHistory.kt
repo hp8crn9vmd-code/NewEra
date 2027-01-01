@@ -1,7 +1,9 @@
 package com.headswap.desk.phone
 
 /** One line of Android's call log. */
-internal data class PastCall(val number: String, val kind: Kind, val at: Long, val seconds: Long, val cachedName: String = "", val hidden: Boolean = false) {
+internal data class PastCall(val number: String, val kind: Kind, val at: Long, val seconds: Long, val cachedName: String = "", val hidden: Boolean = false,
+    /** Its line in Android's list. */
+    val id: Long = 0) {
     enum class Kind { INCOMING, OUTGOING, MISSED, DECLINED, VOICEMAIL }
     val missed get() = kind == Kind.MISSED
 }
@@ -22,8 +24,19 @@ internal class RecentCall(val calls: List<PastCall>, val person: Person?, val nu
 }
 
 internal object CallHistory {
+    /** Which calls the list shows. */
+    enum class Show(val title: String) { ALL("All calls"), MISSED("Missed calls"), INCOMING("Incoming calls"), OUTGOING("Outgoing calls"), UNKNOWN("Not in contacts") }
+
+    private fun shows(show: Show, call: PastCall, book: PhoneBook) = when (show) {
+        Show.ALL -> true
+        Show.MISSED -> call.missed
+        Show.INCOMING -> call.kind == PastCall.Kind.INCOMING || call.kind == PastCall.Kind.DECLINED
+        Show.OUTGOING -> call.kind == PastCall.Kind.OUTGOING
+        Show.UNKNOWN -> call.hidden || book.find(call.number) == null
+    }
+
     /** [calls] are in order, the latest first. [day] counts days in the time zone of the phone. */
-    fun rows(calls: List<PastCall>, book: PhoneBook, onlyMissed: Boolean = false, day: (Long) -> Long): List<RecentCall> {
+    fun rows(calls: List<PastCall>, book: PhoneBook, show: Show = Show.ALL, day: (Long) -> Long): List<RecentCall> {
         val rows = ArrayList<RecentCall>()
         var group = ArrayList<PastCall>()
         fun close() {
@@ -33,7 +46,7 @@ internal object CallHistory {
             group = ArrayList()
         }
         for (call in calls) {
-            if (onlyMissed && !call.missed) { close(); continue }
+            if (!shows(show, call, book)) { close(); continue }
             val last = group.lastOrNull()
             if (last != null && !(together(last, call) && day(last.at) == day(call.at))) close()
             group.add(call)
@@ -55,6 +68,14 @@ internal object CallHistory {
     fun with(calls: List<PastCall>, numbers: List<String>, most: Int): List<PastCall> =
         calls.asSequence().filter { call -> !call.hidden && numbers.any { PhoneText.same(it, call.number) } }.take(most).toList()
 
-    /** How many calls were missed since the last one that was answered or placed. */
-    fun missedLately(calls: List<PastCall>): Int = calls.takeWhile { it.missed }.size
+    /** Callers that are not among the contacts, by a part of the number or of the name that the network told. Each once. */
+    fun strangers(calls: List<PastCall>, book: PhoneBook, text: String, most: Int): List<RecentCall> {
+        val digits = PhoneText.number(text).filter(Char::isDigit)
+        val words = text.trim()
+        if (words.isEmpty()) return emptyList()
+        return calls.asSequence().filter { call -> !call.hidden && call.number.any(Char::isDigit) &&
+            (digits.length >= 2 && words.none(Char::isLetter) && digits in PhoneText.number(call.number) || call.cachedName.contains(words, ignoreCase = true)) }
+            .filter { book.find(it.number) == null }.distinctBy { PhoneText.tail(PhoneText.number(it.number)) ?: it.number }
+            .take(most).map { RecentCall(listOf(it), null, "") }.toList()
+    }
 }

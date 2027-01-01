@@ -41,6 +41,8 @@ internal class PhoneData(context: Context, private val changed: () -> Unit) {
     private var watchesPeople = false
     private var watchesCalls = false
     private var loading = false
+    /** Readings without an answer, one after the other. */
+    private var failed = 0
 
     var book = PhoneBook.EMPTY
         private set
@@ -51,6 +53,7 @@ internal class PhoneData(context: Context, private val changed: () -> Unit) {
         private set
     val mayReadPeople get() = has(Manifest.permission.READ_CONTACTS)
     val mayReadCalls get() = has(Manifest.permission.READ_CALL_LOG)
+    val mayDeleteCalls get() = has(Manifest.permission.WRITE_CALL_LOG)
 
     private val peopleObserver = observer { read(people = true, calls = false) }
     private val callsObserver = observer { read(people = false, calls = true) }
@@ -77,6 +80,7 @@ internal class PhoneData(context: Context, private val changed: () -> Unit) {
     fun stop() {
         run++
         loading = false
+        failed = 0
         main.removeCallbacksAndMessages(null)
         if (watchesPeople) app.contentResolver.unregisterContentObserver(peopleObserver)
         if (watchesCalls) app.contentResolver.unregisterContentObserver(callsObserver)
@@ -110,6 +114,10 @@ internal class PhoneData(context: Context, private val changed: () -> Unit) {
                 loaded = true
                 log?.let { this.calls = it }
                 book?.let { this.book = it }
+                // Right after the phone has started, its own lists may not answer yet.
+                val again = (calls && log == null && mayReadCalls) to (people && book == null && mayReadPeople)
+                if ((again.first || again.second) && failed++ < TRIES) main.postDelayed({ if (mine == run) read(again.second, again.first) }, 2_000L * failed)
+                else if (!again.first && !again.second) failed = 0
                 if (took > 1_500) AppLog.i("PHONE lists were read in $took ms", false)
                 changed()
             }
@@ -156,7 +164,7 @@ internal class PhoneData(context: Context, private val changed: () -> Unit) {
         val found = ArrayList<PastCall>()
         val limited = CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter(CallLog.Calls.LIMIT_PARAM_KEY, MOST_CALLS.toString()).build()
         app.contentResolver.query(limited, arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION,
-            CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER_PRESENTATION), null, null, CallLog.Calls.DEFAULT_SORT_ORDER)?.use { row ->
+            CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER_PRESENTATION, CallLog.Calls._ID), null, null, CallLog.Calls.DEFAULT_SORT_ORDER)?.use { row ->
             while (row.moveToNext() && found.size < MOST_CALLS) {
                 val kind = when (row.getInt(1)) {
                     CallLog.Calls.INCOMING_TYPE, CallLog.Calls.ANSWERED_EXTERNALLY_TYPE -> PastCall.Kind.INCOMING
@@ -168,11 +176,26 @@ internal class PhoneData(context: Context, private val changed: () -> Unit) {
                 }
                 val number = row.getString(0).orEmpty()
                 found += PastCall(number, kind, row.getLong(2), row.getLong(3), row.getString(4)?.trim().orEmpty(),
-                    hidden = row.getInt(5) != CallLog.Calls.PRESENTATION_ALLOWED || number.startsWith("-"))
+                    hidden = row.getInt(5) != CallLog.Calls.PRESENTATION_ALLOWED || number.startsWith("-"), id = row.getLong(6))
             }
         }
         return found
     }
+
+    /** Takes calls out of Android's own list, so they are gone on the phone too. [which] null: all of them. */
+    fun delete(which: List<PastCall>?, done: (Boolean) -> Unit) {
+        worker.execute {
+            val gone = attempt("call log (to delete)") {
+                if (which == null) app.contentResolver.delete(CallLog.Calls.CONTENT_URI, null, null)
+                else which.map { it.id }.chunked(200).sumOf { ids -> app.contentResolver.delete(CallLog.Calls.CONTENT_URI, "${CallLog.Calls._ID} IN (${ids.joinToString(",")})", null) }
+            } ?: 0
+            main.post { if (gone > 0 && watchesCalls) read(people = false, calls = true); done(gone > 0) }
+        }
+    }
+
+    /** The mailbox of the SIM card. Empty if it has none. */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun mailbox(): String = runCatching { app.getSystemService(TelephonyManager::class.java)?.voiceMailNumber }.getOrNull().orEmpty()
 
     // ---------------------------------------------------------------- how numbers and times are written
 
@@ -191,6 +214,10 @@ internal class PhoneData(context: Context, private val changed: () -> Unit) {
 
     fun ago(at: Long, now: Long = System.currentTimeMillis()): String = PhoneText.ago(at, now, ::day, ::clock, { format("EEE", it) },
         { format(if (sameYear(it, now)) "d MMM" else "d MMM yyyy", it) })
+
+    /** The same for a list: the day alone is enough once it is not today. */
+    fun lately(at: Long, now: Long = System.currentTimeMillis()): String = PhoneText.ago(at, now, ::day, { if (day(it) == day(now)) clock(it) else "" },
+        { format("EEEE", it) }, { format(if (sameYear(it, now)) "d MMM" else "d MMM yyyy", it) })
 
     fun day(at: Long): Long = Math.floorDiv(at + TimeZone.getDefault().getOffset(at), 86_400_000L)
 
@@ -225,5 +252,6 @@ internal class PhoneData(context: Context, private val changed: () -> Unit) {
     private companion object {
         const val MOST_CALLS = 300
         const val PHOTO_PX = 288
+        const val TRIES = 4
     }
 }

@@ -40,15 +40,28 @@ internal class CarPhone(
     private val changed: () -> Unit,
     private val tell: (String, Boolean) -> Unit,
 ) : CallActions, PhonePage.Host {
-    private val look = PhoneLook(activity)
+    private var look = PhoneLook(activity)
     private val main = Handler(Looper.getMainLooper())
     private val data = PhoneData(activity) { page?.refresh(); render() }
     private val desk = CallDesk(activity, ::callsChanged)
     private var stopWatching: (() -> Unit)? = null
     private var page: PhonePage? = null
-    private val callPage by lazy { CallPage(activity, look, data, this, arabic()).also { it.shown(false); view.addView(it, 0, fill()) } }
-    private val card by lazy { IncomingCard(activity, look, data, this).also { it.shown(false); view.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) } }
-    private val strip by lazy { CallStrip(activity, look, this).also { it.shown(false); view.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT)) } }
+    private var parts = Parts()
+    private val callPage get() = parts.callPage
+    private val card get() = parts.card
+    private val strip get() = parts.strip
+    private val shade get() = parts.shade
+
+    /** What belongs to a call. Made when the first one comes. */
+    private inner class Parts {
+        private val mine = look
+        val callPage by lazy { CallPage(activity, mine, data, this@CarPhone, arabic()).also { it.shown(false); view.addView(it, 0, fill()) } }
+        val card by lazy { IncomingCard(activity, mine, data, this@CarPhone).also { it.shown(false); view.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) } }
+        val strip by lazy { CallStrip(activity, mine, this@CarPhone).also { it.shown(false); view.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT)) } }
+        /** Somebody calls while a list is open: the list steps back, and the card alone is read. */
+        val shade by lazy { View(activity).apply { setBackgroundColor(0x8c000000.toInt()); shown(false) }.also { view.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
+    }
+
     /** Takes no touch where nothing of the phone is shown. */
     val view = FrameLayout(activity).apply {
         clipChildren = false
@@ -144,8 +157,18 @@ internal class CarPhone(
         showPage()
     }
 
+    /** The theme of the launcher, Dark or Night, holds here too. It never changes under the finger of a driver, only between two uses. */
+    private fun dress() {
+        if (isOpen || board.front != null || board.ringing != null || PhoneLook.theme(activity) == look.colors) return
+        look = PhoneLook(activity)
+        view.removeAllViews()
+        page = null
+        parts = Parts()
+    }
+
     private fun showPage(): PhonePage {
         readLists.run()
+        dress()
         val shown = page ?: PhonePage(activity, look, data, this).also { page = it; view.addView(it, 0, fill()) }
         if (!pageOpen) shown.reset()
         callOpen = false
@@ -239,11 +262,13 @@ internal class CarPhone(
         if (callOpen) { if (front != null) callPage.show(board, HandsFree.status(activity)); inset(callPage, 0) }
         if (callOpen || front != null) callPage.shown(callOpen)
         if (ringing != null) {
+            val over = pageOpen && !callOpen
+            if (over || shade.visibility == View.VISIBLE) { inset(shade, 0); if (over && shade.visibility != View.VISIBLE) { shade.shown(true); shade.bringToFront(); card.bringToFront() } else shade.shown(over) }
             card.show(ringing, width)
             (card.layoutParams as FrameLayout.LayoutParams).apply { this.width = minOf(width - 2 * edge, look.dp(860)); topMargin = edge }
             if (card.visibility != View.VISIBLE) { card.shown(true); card.bringToFront() }
             card.requestLayout()
-        } else if (view.childCount > 0) card.shown(false)
+        } else if (view.childCount > 0) { card.shown(false); shade.shown(false) }
     }
 
     private fun inset(child: View, top: Int) {
@@ -333,6 +358,23 @@ internal class CarPhone(
     }
 
     override fun editingChanged() { render(); changed() }
+
+    override fun choose(now: CallHistory.Show, chosen: (CallHistory.Show) -> Unit) {
+        val all = CallHistory.Show.entries
+        sheet(Sheet.Builder(activity).setTitle("Recent calls").setChoices(all.map { Sheet.Item(it.title, "") }, now.ordinal) { _, index -> chosen(all[index]) }
+            .setNeutralButton("Phone options") { _, _ -> options() }.setNegativeButton("Cancel", null))
+    }
+
+    override fun delete(calls: List<PastCall>?, whose: String) {
+        val one = calls?.size == 1
+        sheet(Sheet.Builder(activity).setTitle(if (calls == null) "Delete all recent calls?" else if (one) "Delete this call?" else "Delete these ${calls.size} calls?")
+            .setMessage(if (calls == null) "The list of calls on your phone is emptied too." else "$whose. ${if (one) "It disappears" else "They disappear"} from the list on your phone too.")
+            .setDestructive()
+            .setPositiveButton("Delete") { _, _ -> data.delete(calls) { done -> if (!done) tell("Android did not delete it", true) } }
+            .setNegativeButton("Cancel", null))
+    }
+
+    override fun callMailbox() { data.mailbox().let { if (it.isNotEmpty()) call(it, "Voicemail") } }
 
     override fun turnOnBluetooth() {
         if (HandsFree.status(activity).state != HandsFree.State.OFF) {

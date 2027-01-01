@@ -1184,7 +1184,7 @@ open class DexSetupActivity : Activity() {
         val access = ui.card(page)
         callsRow = ui.navigation(access.rows, "Phone call permissions") { requestCarPhonePermissions(PhoneChoice.calls) }
         phoneListsRow = ui.navigation(access.rows, "Contacts and recent calls") { requestCarPhonePermissions(PhoneChoice.lists) }
-        access.footer("Names, numbers and recent calls stay on this phone. NewEra reads them only to show them on the car screen.")
+        access.footer("Names, numbers and recent calls stay on this phone. NewEra shows them on the car screen and sends them nowhere. It deletes a call only when you say so there.")
     }
 
     private fun renderCarCalls() {

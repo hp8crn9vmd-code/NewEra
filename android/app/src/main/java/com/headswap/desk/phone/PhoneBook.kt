@@ -15,6 +15,8 @@ internal class PhoneBook(val people: List<Person>) {
         val joined = words.joinToString("")
         // On a keypad Teh Marbuta stands with Teh, in a search it is the same as Heh.
         val keys = PhoneText.words(person.name.replace('ة', 'ت')).map { PhoneText.keys(it) }
+        /** The whole name without its spaces, if every letter of it stands on a key. */
+        val run = if (keys.all { it != null }) keys.joinToString("") else ""
         /** With the code of a country. */
         val abroad = person.numbers.map { PhoneText.number(it.number).let { plain -> plain.startsWith("+") || plain.startsWith("00") } }
         val digits = person.numbers.map { PhoneText.number(it.number).filter(Char::isDigit).let { plain -> if (plain.startsWith("00")) plain.drop(2) else plain } }
@@ -84,7 +86,7 @@ internal class PhoneBook(val people: List<Person>) {
         for (entry in entries) {
             if (name) {
                 val first = entry.keys.indexOfFirst { it != null && it.startsWith(wanted) }
-                val across = first < 0 && entry.keys.all { it != null } && entry.keys.joinToString("").startsWith(wanted)
+                val across = first < 0 && entry.run.startsWith(wanted)
                 if (first == 0 || across) { found += 0 to Match(entry.person, null); continue }
                 if (first > 0) { found += 1 to Match(entry.person, null); continue }
             }

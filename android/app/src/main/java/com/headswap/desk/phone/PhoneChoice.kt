@@ -10,8 +10,8 @@ import com.newera.launcher.apps.EnglishLabels
 internal object PhoneChoice {
     /** To see a call, to start one and to answer. */
     val calls = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.CALL_PHONE, Manifest.permission.ANSWER_PHONE_CALLS)
-    /** Names and recent calls. */
-    val lists = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG)
+    /** Names and recent calls, and the Edit button that deletes calls. */
+    val lists = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
 
     fun allowed(context: Context, permissions: Array<String>) = permissions.count { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 

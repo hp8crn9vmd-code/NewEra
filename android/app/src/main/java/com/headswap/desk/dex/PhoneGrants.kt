@@ -40,7 +40,7 @@ internal object PhoneGrantPolicy {
     private const val PREFIX = "android.permission."
     val nearby = listOf("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "NEARBY_WIFI_DEVICES").map(PREFIX::plus)
     val calls = listOf("READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS").map(PREFIX::plus)
-    val phoneLists = listOf("READ_CONTACTS", "READ_CALL_LOG").map(PREFIX::plus)
+    val phoneLists = listOf("READ_CONTACTS", "READ_CALL_LOG", "WRITE_CALL_LOG").map(PREFIX::plus)
     const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
     const val MICROPHONE = "android.permission.RECORD_AUDIO"
     const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
