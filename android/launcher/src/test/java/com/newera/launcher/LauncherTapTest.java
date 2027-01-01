@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.app.ActivityOptions;
@@ -28,6 +29,7 @@ import com.newera.launcher.settings.Prefs;
 import com.newera.launcher.ui.AppCard;
 import com.newera.launcher.ui.AppTile;
 import com.newera.launcher.ui.DockBar;
+import com.newera.launcher.ui.FreePlace;
 import com.newera.launcher.ui.HomePage;
 import com.newera.launcher.ui.Sheet;
 
@@ -179,31 +181,31 @@ public class LauncherTapTest {
         assertTrue(texts(menu).containsAll(List.of("Radio", "Add to Home")));
         touch(menu.rows().get(0), 80, 0);
         assertFalse(menu.isShowing());
-        assertEquals(List.of("Phone", "Chrome", "Radio"), names());
+        assertEquals(List.of("Chrome", "Radio", "Phone"), names());
         menu = hold(tile("Radio"));
         assertTrue("It has a card already", texts(menu).contains("Remove from Home"));
         touch(menu.rows().get(0), 80, 0);
-        assertEquals(List.of("Phone", "Chrome"), names());
+        assertEquals(List.of("Chrome", "Phone"), names());
     }
 
     @Test public void onAFullHomeTheDriverSaysWhichAppGoes() {
         prefs.setCard(HomePage.MAP, key("Maps"));
-        put("Chrome", "Files", "Gallery", "Clock");
+        put("Chrome", "Files", "Gallery", "Clock", "Music", "Calendar", "Camera");
         Sheet menu = hold(tile("Radio"));
         touch(menu.rows().get(0), 80, 0);
         Sheet question = (Sheet) ShadowDialog.getLatestDialog();
-        assertEquals(6, question.rows().size());
+        assertEquals(9, question.rows().size());
         touch(question.rows().get(3), 80, 0);
         assertFalse("The choice closes the question", question.isShowing());
-        assertEquals(List.of("Maps", "Phone", "Chrome", "Radio", "Gallery", "Clock"), names());
+        assertEquals(List.of("Maps", "Chrome", "Radio", "Phone", "Gallery", "Clock", "Music", "Calendar", "Camera"), names());
     }
 
     /** Every place is free for any app, also the one of the map. */
-    @Test public void theFifthAppTakesThePlaceOfTheMissingMap() {
+    @Test public void theLastAppTakesThePlaceOfTheMissingMap() {
         prefs.setCard(HomePage.MAP, null);
-        put("Chrome", "Files", "Gallery", "Clock");
+        put("Chrome", "Files", "Gallery", "Clock", "Music", "Calendar", "Camera");
         touch(hold(tile("Radio")).rows().get(0), 80, 0);
-        assertEquals(List.of("Radio", "Phone", "Chrome", "Files", "Gallery", "Clock"), names());
+        assertEquals(List.of("Radio", "Chrome", "Files", "Phone", "Gallery", "Clock", "Music", "Calendar", "Camera"), names());
     }
 
     @Test public void theKnobOpensTheAppThatItChose() {
@@ -222,8 +224,8 @@ public class LauncherTapTest {
     @Test public void everyCardOpensItsApp() {
         prefs.setCard(HomePage.MAP, key("Maps"));
         prefs.setCard(HomePage.PHONE, key("Phone"));
-        put("Chrome", "Files", "Gallery", "Clock");
-        String[] expected = {"Maps", "Phone", "Chrome", "Files", "Gallery", "Clock"};
+        put("Chrome", "Files", "Gallery", "Clock", "Music", "Calendar", "Camera");
+        String[] expected = {"Maps", "Chrome", "Files", "Phone", "Gallery", "Clock", "Music", "Calendar", "Camera"};
         for (int i = 0; i < expected.length; i++) {
             launcher.home();
             settle();
@@ -241,38 +243,71 @@ public class LauncherTapTest {
         assertTrue(host.opened.isEmpty());
     }
 
-    @Test public void homeShowsTheChosenAppsAndNothingElse() {
-        String[] free = {"Chrome", "Files", "Gallery", "Clock"};
+    /** However many apps stand on Home, a card has the same size and stays where it is. */
+    @Test public void cardsNeverMoveOrChangeTheirSize() {
+        String[] free = {"Chrome", "Files", "Gallery", "Clock", "Music", "Calendar", "Camera"};
         prefs.setCard(HomePage.MAP, key("Maps"));
+        settle();
+        AppCard map = cards().get(0);
+        int width = map.getWidth(), height = map.getHeight();
         for (int more = 0; more <= free.length; more++) {
             if (more > 0) prefs.setCard(HomePage.FIRST_FREE + more - 1, key(free[more - 1]));
             settle();
-            List<AppCard> cards = cards();
-            assertEquals("No card asks for an app", 2 + more, cards.size());
-            ViewGroup home = (ViewGroup) cards.get(0).getParent();
+            List<View> places = new ArrayList<>(cards());
+            assertEquals(2 + more, places.size());
+            places.addAll(shown(FreePlace.class));
+            assertEquals("Every place is there", 9, places.size());
             float covered = 0;
-            for (AppCard card : cards) covered += card.getWidth() * (float) card.getHeight();
-            assertTrue("They fill the screen but for the gaps", covered >= home.getWidth() * home.getHeight() * .88f);
+            for (View place : places) {
+                assertEquals(width, place.getWidth());
+                assertEquals(height, place.getHeight());
+                covered += place.getWidth() * (float) place.getHeight();
+            }
+            ViewGroup home = (ViewGroup) map.getParent();
+            assertTrue("They fill the screen but for the gaps", covered >= home.getWidth() * home.getHeight() * .84f);
+            assertSame(map, cards().get(0));
         }
     }
 
-    @Test public void anEmptyHomeTellsHowToFillIt() {
-        prefs.setCard(HomePage.MAP, null);
-        prefs.setCard(HomePage.PHONE, null);
+    @Test public void aFreePlaceTakesTheAppThatIsChosenForIt() {
+        put("Chrome");
         settle();
-        assertTrue(cards().isEmpty());
-        assertTrue(shown(android.widget.TextView.class).stream().anyMatch(text -> "Hold an app in the app list to add it to Home".contentEquals(text.getText())));
+        View place = shown(FreePlace.class).get(2);
+        int left = place.getLeft(), top = place.getTop();
+        touch(place, 80, 0);
+        assertTrue(says("Choose an app for this place"));
+        touch(listed("Radio"), 80, 0);
+        assertEquals("It is not opened", List.of(), host.opened);
+        AppCard radio = cards().stream().filter(card -> "Radio".contentEquals(card.getContentDescription())).findFirst().orElseThrow();
+        assertEquals(left, radio.getLeft());
+        assertEquals(top, radio.getTop());
+        assertOpens("Radio", radio);
+    }
+
+    /** Whoever goes back has chosen nothing, and the next tap on the list opens an app as always. */
+    @Test public void aChoiceCanBeLeft() {
+        touch(shown(FreePlace.class).get(0), 80, 0);
+        touch(back(), 80, 0);
+        assertStart("Apps");
+        assertOpens("Radio", tile("Radio"));
+        assertFalse(says("Choose an app for this place"));
+    }
+
+    private boolean says(String text) {
+        return shown(android.widget.TextView.class).stream().anyMatch(view -> text.contentEquals(view.getText()));
     }
 
     @Test public void holdingACardOffersToRemoveIt() {
         put("Chrome");
         settle();
-        Sheet menu = hold(cards().get(1));
+        int places = shown(FreePlace.class).size();
+        Sheet menu = hold(cards().get(0));
         assertEquals("Holding does not open the app", List.of(), host.opened);
         assertTrue(texts(menu).containsAll(List.of("Chrome", "Remove from Home")));
         touch(menu.rows().get(0), 80, 0);
         assertNull(prefs.card(HomePage.FIRST_FREE));
-        assertEquals("The others share the space", 1, cards().size());
+        assertEquals(1, cards().size());
+        assertEquals("Its place is free", places + 1, shown(FreePlace.class).size());
     }
 
     // ---------------------------------------------------------------- the connection
@@ -335,23 +370,23 @@ public class LauncherTapTest {
         assertTrue(inBar("Chrome").isSelected());
     }
 
-    /** What the page shows, the bar does not show again. */
-    @Test public void noAppStandsOnTheScreenTwice() {
+    /** An open app stays in the bar on every page, also where a card shows it, until it is closed. */
+    @Test public void openAppsNeverVanishFromTheBar() {
         put("Chrome");
         settle();
-        assertOpens("Chrome", cards().get(1));
-        launcher.home();
-        settle();
-        assertEquals("It has a card", List.of(), bar());
+        assertOpens("Chrome", cards().get(0));
         assertOpens("Radio", tile("Radio"));
+        List<String> open = List.of("Chrome", "Radio");
+        assertEquals(open, bar());
         launcher.home();
         settle();
-        assertEquals("It has none", List.of("Radio"), bar());
+        assertEquals("On Home", open, bar());
         launcher.apps();
         settle();
-        assertEquals("All apps are on the page", List.of(), bar());
-        assertOpens("Radio", tile("Radio"));
-        assertEquals("In an app the bar leads to every open one", List.of("Chrome", "Radio"), bar());
+        assertEquals("On the page with all apps", open, bar());
+        assertFalse("None of them is in front", inBar("Radio").isSelected());
+        assertOpens("Chrome", inBar("Chrome"));
+        assertEquals(open, bar());
     }
 
     @Test public void aClosedAppLeavesTheBar() {
@@ -406,49 +441,60 @@ public class LauncherTapTest {
         assertStart("Home");
     }
 
-    /** Back only goes back, however long it is held. The app ends with its own button, away from the others. */
+    /** Back only goes back, however long it is held. The app ends with its own button. */
     @Test public void theCrossClosesTheAppAndBackDoesNot() {
-        assertFalse("Nothing to go back to yet", back().isShown());
-        assertFalse("Nothing to close on Home", cross().isShown());
-        assertOpens("Phone", tile("Phone"));
+        assertFalse("Nothing to go back to on Home", back().isEnabled());
+        assertFalse("Nothing to close on Home", cross().isEnabled());
+        assertOpens("Files", tile("Files"));
         assertOpens("Chrome", tile("Chrome"));
         touch(back(), 80, 0);
         touch(back(), 900, 0);
         assertEquals(0, host.closings);
-        assertTrue("Every other button lies on one side of the cross", cross().getLeft() - back().getRight() > 2 * back().getWidth());
         touch(cross(), 80, 0);
         assertEquals(1, host.closings);
         assertFalse("Home again", cards().isEmpty());
-        assertFalse(cross().isShown());
-        assertEquals("Only the closed app is gone", List.of("Phone"), bar());
+        assertFalse(cross().isEnabled());
+        assertEquals("Only the closed app is gone", List.of("Files"), bar());
         assertStart("Apps");
     }
 
-    /** Home takes the place of Back when there is none, so the hand always finds the microphone. */
+    /** Home, Back and the cross are where the driver sits, at the same places on every page. */
     @Test public void noButtonMoves() {
         host.more = ProfileContract.CAP_CLOSE_APP | ProfileContract.CAP_VOICE_SEARCH;
         controller.newIntent(intent());
         settle();
-        View voice = shown(DockBar.class).get(0).voice;
-        int place = voice.getLeft();
-        assertFalse(back().isShown());
+        List<Integer> places = places();
+        assertEquals("Side by side", List.of(start().getRight(), back().getRight()), List.of(back().getLeft(), cross().getLeft()));
+        assertTrue("Near the driver", cross().getRight() < launcher.getWindow().getDecorView().getWidth() / 3);
         launcher.apps();
         settle();
-        assertEquals(place, voice.getLeft());
+        assertEquals(places, places());
         assertOpens("Chrome", tile("Chrome"));
-        assertTrue(back().isShown());
-        assertEquals(place, voice.getLeft());
-        assertEquals("Back is beside Home", start().getRight(), back().getLeft());
+        assertEquals(places, places());
+        assertTrue(back().isEnabled() && cross().isEnabled());
     }
 
-    @Test public void backLeadsToTheAppThatWasLeftOpen() {
+    private List<Integer> places() {
+        List<Integer> places = new ArrayList<>();
+        for (View button : new View[]{start(), back(), cross(), shown(DockBar.class).get(0).voice}) {
+            assertTrue(button.isShown());
+            places.add(button.getLeft());
+        }
+        return places;
+    }
+
+    @Test public void backLeadsFromTheAppsToHomeAndNoFurther() {
         assertOpens("Chrome", tile("Chrome"));
         touch(start(), 80, 0);
-        assertOpens("Chrome", back());
+        assertFalse(back().isEnabled());
+        host.opened.clear();
         touch(start(), 80, 0);
+        touch(back(), 80, 0);
+        assertStart("Apps");
         launcher.onBackPressed();
         settle();
         assertStart("Apps");
+        assertEquals("It opens nothing", List.of(), host.opened);
     }
 
     @Test public void homeLeavesTheAppOpen() {
@@ -458,7 +504,7 @@ public class LauncherTapTest {
         assertEquals(List.of("Phone"), bar());
         launcher.apps();
         settle();
-        assertFalse("The list covers nothing that could be closed", cross().isShown());
+        assertFalse("The list covers nothing that could be closed", cross().isEnabled());
     }
 
     /** Back on the first page of an app can uncover the one opened before it. */
@@ -479,17 +525,18 @@ public class LauncherTapTest {
                 .anyMatch(view -> view.isShown() && "Phone could not be closed".contentEquals(view.getText())));
     }
 
-    @Test public void aHostThatCannotCloseAppsGetsNoCross() {
+    @Test public void aHostThatCannotCloseAppsIsNotAsked() {
         host.more = 0;
         controller.newIntent(intent());
         settle();
         assertOpens("Phone", tile("Phone"));
-        assertFalse(cross().isShown());
+        assertFalse(cross().isEnabled());
     }
 
-    @Test public void theBarHasNoOtherButtonOnHome() {
-        List<View> buttons = find(shown(DockBar.class).get(0), View.class).stream().filter(view -> view.isShown() && view.isClickable()).toList();
-        assertEquals(List.of(start()), buttons);
+    @Test public void homeOffersTheAppsAndThePhone() {
+        List<String> buttons = find(shown(DockBar.class).get(0), View.class).stream().filter(view -> view.isShown() && view.isClickable() && view.isEnabled())
+                .map(view -> String.valueOf(view.getContentDescription())).toList();
+        assertEquals(List.of("Apps", "Phone"), buttons);
     }
 
     private void assertStart(String description) { assertEquals(description, String.valueOf(start().getContentDescription())); }
@@ -533,7 +580,12 @@ public class LauncherTapTest {
     private static String key(String name) { return component(name).flattenToString(); }
 
     private AppTile tile(String name) {
-        GridView grid = appsPage();
+        appsPage();
+        return listed(name);
+    }
+
+    private AppTile listed(String name) {
+        GridView grid = grid();
         for (int i = 0; i < grid.getChildCount(); i++)
             if (((AppTile) grid.getChildAt(i)).entry.label.equals(name)) return (AppTile) grid.getChildAt(i);
         throw new AssertionError(name);

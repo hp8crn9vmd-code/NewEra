@@ -30,13 +30,11 @@ import java.util.List;
 /**
  * The bar that never leaves the screen, in groups with a fine line between them.
  * <ol>
- * <li>Where to go. The first button leads from Home to all apps, and from everywhere else to Home; its picture is the
- * place it leads to. Back beside it goes one step back in the open app, and from a page of the launcher to the app that
- * the driver has left open. Where nothing is to go back to, the first button takes both places, so that no other
- * button ever moves.
+ * <li>Where the driver sits: Home, Back and the cross, always at the same three places. The first button leads from Home
+ * to all apps, and from everywhere else to Home; its picture is the place it leads to. Back goes one step back. The
+ * cross on its red plate closes the app in front. Where Back or the cross have nothing to do, they are dimmed.
  * <li>What to say: the microphone.
- * <li>Apps: the phone, then the open apps that the page itself does not show.
- * <li>At the other end, away from all that is used often: the cross that closes the open app. It is there only with one.
+ * <li>Apps: the phone, then every open app, on every page, until it is closed.
  * </ol>
  * The only clock of the launcher is the last.
  */
@@ -64,12 +62,14 @@ public final class DockBar extends LinearLayout {
 
     /** A second tap this soon was meant for the picture that the first one saw. */
     private static final long CHANGE_MS = 300;
-    private static final int CELL_DP = 72, GLYPH_DP = 28, APP_DP = 46, VOICE_DP = 48,
+    private static final int CELL_DP = 72, GLYPH_DP = 28, CROSS_DP = 26, APP_DP = 46, VOICE_DP = 48,
             LINE_DP = 13, LINE_LENGTH_DP = 34;
+    /** A button without anything to do keeps its place and is hardly seen. */
+    private static final int IDLE_ALPHA = 76;
 
     public final ImageButton start, back, voice, close;
     private final ImageButton search, split, more, phone;
-    /** Before the microphone, before the apps, and on both sides of the cross. */
+    /** Before the microphone and before the apps. */
     private View[] lines = {};
     private final LinearLayout openApps, clock;
     private final HorizontalScrollView horizontalScroll;
@@ -101,16 +101,21 @@ public final class DockBar extends LinearLayout {
         horizontalScroll = new HorizontalScrollView(context);
         horizontalScroll.setHorizontalScrollBarEnabled(false);
         horizontalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // More open apps than fit: the last one fades, which tells that the row goes on.
+        horizontalScroll.setHorizontalFadingEdgeEnabled(true);
+        horizontalScroll.setFadingEdgeLength(Ui.dp(context, 28));
         verticalScroll = new ScrollView(context);
         verticalScroll.setVerticalScrollBarEnabled(false);
         verticalScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        verticalScroll.setVerticalFadingEdgeEnabled(true);
+        verticalScroll.setFadingEdgeLength(Ui.dp(context, 28));
 
         phone = control(R.drawable.nl_phone, R.string.nl_phone, v -> actions.phone());
         search = control(R.drawable.nl_search, R.string.nl_apps_search, v -> actions.searchApps());
         back = control(R.drawable.nl_back, R.string.nl_dock_back, v -> actions.back());
-        close = control(R.drawable.nl_close, R.string.nl_dock_close, v -> actions.closeApp());
-        // The only button that ends something has a color of its own.
-        close.setImageTintList(android.content.res.ColorStateList.valueOf(com.newera.launcher.core.Palette.DANGER));
+        close = control(R.drawable.nl_close, R.string.nl_dock_close, CROSS_DP, v -> actions.closeApp());
+        close.setBackground(Ui.endControl(context));
+        close.setImageTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
         split = control(R.drawable.nl_split, R.string.nl_dock_split, v -> actions.toggleSplit());
         split.setOnLongClickListener(v -> { actions.configureSplit(); return true; });
         more = control(R.drawable.nl_more, R.string.nl_dock_more, this::openMenu);
@@ -143,9 +148,10 @@ public final class DockBar extends LinearLayout {
         setPadding(vertical ? 0 : pad, vertical ? pad : 0, vertical ? 0 : pad, vertical ? pad : 0);
         openApps.setOrientation(vertical ? VERTICAL : HORIZONTAL);
         for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).setLayoutParams(cell());
-        lines = new View[]{line(), line(), line(), line()};
+        lines = new View[]{line(), line()};
         addView(start, cell());
         addView(back, cell());
+        addView(close, cell());
         addView(lines[0]);
         addView(voice, cell());
         addView(search, cell()); // Only where nobody can listen: then it stands in the place of the microphone.
@@ -160,9 +166,6 @@ public final class DockBar extends LinearLayout {
             addView(horizontalScroll, new LayoutParams(0, -1, 1));
         }
         for (View view : new View[]{split, more}) addView(view, cell());
-        addView(lines[2]);
-        addView(close, cell());
-        addView(lines[3]);
         // A column at the side is too narrow for the time beside its icons.
         if (!vertical) addView(clock, new LayoutParams(-2, -1));
     }
@@ -181,10 +184,6 @@ public final class DockBar extends LinearLayout {
     private void showLines() {
         if (lines.length == 0) return;
         Ui.visible(lines[0], voice.getVisibility() == VISIBLE || search.getVisibility() == VISIBLE);
-        Ui.visible(lines[1], phone.getVisibility() == VISIBLE || !shown.isEmpty());
-        Ui.visible(lines[2], close.getVisibility() == VISIBLE);
-        Ui.visible(lines[3], close.getVisibility() == VISIBLE && !vertical);
-        if (vertical) start.getLayoutParams().height = Ui.dp(getContext(), CELL_DP) * (back.getVisibility() == VISIBLE ? 1 : 2);
     }
 
     private void paintGround() {
@@ -197,12 +196,13 @@ public final class DockBar extends LinearLayout {
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         if (!vertical) {
-            View[] fixedControls = {start, back, voice, search, phone, split, more, close};
+            View[] fixedControls = {start, back, close, voice, search, phone, split, more};
             int visible = 0;
-            for (View control : fixedControls) if (control.getVisibility() != GONE || control == back) visible++;
+            for (View control : fixedControls) if (control.getVisibility() != GONE) visible++;
             int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
             for (View line : lines) if (line.getVisibility() != GONE) room -= Ui.dp(getContext(), LINE_DP);
-            int openAppRoom = shown.isEmpty() ? 0 : Ui.dp(getContext(), Ui.MIN_TOUCH_DP);
+            // On an upright screen the buttons move together, so that the last two apps are in sight.
+            int openAppRoom = Math.min(2, shown.size()) * Ui.dp(getContext(), 56);
             clock.measure(MeasureSpec.makeMeasureSpec(Math.max(0, room), MeasureSpec.AT_MOST), heightSpec);
             int clockRoom = clock.getMeasuredWidth();
             boolean showClock = room >= visible * Ui.dp(getContext(), 56) + clockRoom + openAppRoom;
@@ -211,7 +211,7 @@ public final class DockBar extends LinearLayout {
             int size = Math.max(Ui.dp(getContext(), Ui.MIN_TOUCH_DP),
                     Math.min(Ui.dp(getContext(), CELL_DP), (room - openAppRoom) / Math.max(1, visible)));
             for (View control : fixedControls) control.getLayoutParams().width = size;
-            if (back.getVisibility() == GONE) start.getLayoutParams().width = 2 * size;
+            for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).getLayoutParams().width = size;
         }
         super.onMeasure(widthSpec, heightSpec);
     }
@@ -299,12 +299,17 @@ public final class DockBar extends LinearLayout {
     }
 
     public void show(EnumSet<Control> controls) {
-        Ui.visible(close, controls.contains(Control.CLOSE));
+        offer(back, controls.contains(Control.BACK));
+        offer(close, controls.contains(Control.CLOSE));
         Ui.visible(search, controls.contains(Control.SEARCH) && voice.getVisibility() != VISIBLE);
-        Ui.visible(back, controls.contains(Control.BACK));
         Ui.visible(split, controls.contains(Control.SPLIT));
         Ui.visible(more, controls.contains(Control.MORE));
         showLines();
+    }
+
+    private static void offer(ImageButton button, boolean active) {
+        button.setEnabled(active);
+        button.setImageAlpha(active ? 255 : IDLE_ALPHA);
     }
 
     /** The apps that are open, in the order in which they were opened. */
@@ -338,9 +343,7 @@ public final class DockBar extends LinearLayout {
         return true;
     }
 
-    public void showPhone(boolean show) { Ui.visible(phone, show); showLines(); }
-
-    /** The phone lies above everything else, like an app. */
+    /** NewEra Phone, or the phone app of the phone, covers the launcher. */
     public void setPhoneInFront(boolean front) {
         if (phone.isSelected() == front) return;
         phone.setSelected(front);

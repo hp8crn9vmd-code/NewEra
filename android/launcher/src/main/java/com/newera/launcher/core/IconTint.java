@@ -6,8 +6,17 @@ public final class IconTint {
 
     private static final int HUES = 12;
 
+    /** The two colors of an icon that its card reflects. 0 stands for none. */
+    public record Pair(int first, int second) {
+        public static final Pair NONE = new Pair(0, 0);
+        public static Pair of(int color) { return color == 0 ? NONE : new Pair(color, 0); }
+    }
+
     /** The strongest color among the pixels, or 0 for an icon without one, such as a black and white one. */
-    public static int of(int[] pixels) {
+    public static int of(int[] pixels) { return pair(pixels).first(); }
+
+    /** The strongest color, and another that is clearly different from it and not much weaker. */
+    public static Pair pair(int[] pixels) {
         double[] weight = new double[HUES], red = new double[HUES], green = new double[HUES], blue = new double[HUES];
         int seen = 0;
         for (int pixel : pixels) {
@@ -21,11 +30,40 @@ public final class IconTint {
             double w = range / 255.0;
             weight[bin] += w; red[bin] += w * r; green[bin] += w * g; blue[bin] += w * b;
         }
-        int best = 0;
+        int best = 0, next = -1;
         for (int i = 1; i < HUES; i++) if (weight[i] > weight[best]) best = i;
-        if (weight[best] <= seen * .04) return 0;
-        double w = weight[best];
-        return 0xff000000 | (int) Math.round(red[best] / w) << 16 | (int) Math.round(green[best] / w) << 8 | (int) Math.round(blue[best] / w);
+        if (weight[best] <= seen * .04) return Pair.NONE;
+        for (int i = 0; i < HUES; i++) {
+            int apart = Math.floorMod(i - best, HUES);
+            if (apart >= 2 && apart <= HUES - 2 && (next < 0 || weight[i] > weight[next])) next = i;
+        }
+        if (weight[next] < weight[best] * .3) next = -1;
+        return new Pair(mean(best, weight, red, green, blue), next < 0 ? 0 : mean(next, weight, red, green, blue));
+    }
+
+    private static int mean(int bin, double[] weight, double[] red, double[] green, double[] blue) {
+        double w = weight[bin];
+        return 0xff000000 | (int) Math.round(red[bin] / w) << 16 | (int) Math.round(green[bin] / w) << 8 | (int) Math.round(blue[bin] / w);
+    }
+
+    /**
+     * The icon's color as light. A dark blue icon and a bright green one light their cards equally, so that no card
+     * outshines its neighbor. Yellow stays lighter and turns to gold, because a darker one is olive.
+     */
+    public static int glow(int tint) {
+        if (tint == 0) return 0;
+        double[] color = lab(tint);
+        double chroma = Math.hypot(color[1], color[2]);
+        if (chroma < .02) return 0;
+        double hue = Math.toDegrees(Math.atan2(color[2], color[1]));
+        double light = hue > 60 && hue < 125 ? .80 : hue > 38 && hue <= 60 ? .72 : .64;
+        if (hue > 84 && hue < 125) hue = 84; // Gold.
+        double a = Math.cos(Math.toRadians(hue)), b = Math.sin(Math.toRadians(hue));
+        for (double c = Math.max(.13, Math.min(.2, chroma)); c > .01; c *= .95) {
+            int glow = rgb(light, a * c, b * c);
+            if (glow != 0) return glow;
+        }
+        return tint;
     }
 
     /**

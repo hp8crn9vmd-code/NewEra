@@ -47,6 +47,12 @@ final class AppGrid extends GridView {
         tiles.notifyDataSetChanged();
     }
 
+    /** The page has another height from now on, not only while a keyboard is there. */
+    void fitAgain() {
+        fullHeight = 0;
+        requestLayout();
+    }
+
     /** The columns are known before the grid measures its tiles. Later it would keep tiles of the old width. */
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int inside = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();

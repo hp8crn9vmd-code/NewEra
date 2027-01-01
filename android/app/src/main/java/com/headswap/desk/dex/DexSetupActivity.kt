@@ -939,7 +939,7 @@ open class DexSetupActivity : Activity() {
         carScreenNote = ui.text(page, "", 13f).apply { setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0) }
         carScreenCard = ui.card(page)
         // The car screen follows these settings at once, so they stay available during a connection.
-        launcherSettingsButton = ui.navigation(carScreenCard.rows, "Arrange this screen", "The six cards and the colors", R.drawable.ic_palette) {
+        launcherSettingsButton = ui.navigation(carScreenCard.rows, "Arrange this screen", "The nine cards and the colors", R.drawable.ic_palette) {
             startActivity(Intent(this, LauncherSettingsActivity::class.java))
         }
     }

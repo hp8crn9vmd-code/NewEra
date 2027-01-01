@@ -110,6 +110,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private boolean started, resumed, ready, target;
     /** NewEra Phone lies above the launcher and the open app. {@link #ownPhone}: the person uses another phone app. */
     private boolean phoneOpen, ownPhone;
+    /** The free place of Home that the next tap on the page with all apps fills, or -1. */
+    private int placeToFill = -1;
     private ComponentName current;
     private ComponentName second;
     private boolean splitRequested, splitPending, splitConfirmed;
@@ -358,7 +360,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
         mainArea = new FrameLayout(this);
         home = new HomePage(this, icons, this);
-        drawer = new AppDrawer(this, icons, this::open, this::holdApp);
+        drawer = new AppDrawer(this, icons, this::chooseApp, this::holdApp);
         drawer.onSearchChanged(this::refreshDock);
         mainArea.addView(home, new FrameLayout.LayoutParams(-1, -1));
         mainArea.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
@@ -805,6 +807,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         backFallback.invalidate();
         if (next != Page.APPS || target) drawer.dismissSearchInput();
         page = next;
+        placeToFill = -1;
+        drawer.setTitle(null);
         Ui.visible(home, next == Page.HOME);
         Ui.visible(drawer, next == Page.APPS);
         Ui.visible(divider, next == Page.APPS && catalogApplied != null);
@@ -816,42 +820,18 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void refreshDock() {
         if (dock == null) return;
         dock.setOnHome(page == Page.HOME && !target && !phoneOpen);
-        List<AppEntry> beside = openBeside();
-        dock.showPhone(appsLoaded && (phoneOpen || !phoneInSight(beside)));
-        dock.setPhoneInFront(phoneOpen);
+        AppEntry inFront = target && current != null ? catalog.find(current.flattenToString()) : null;
+        boolean dialerInFront = inFront != null && isDialer(inFront);
+        dock.setPhoneInFront(phoneOpen || dialerInFront);
         dock.showVoice(host.canVoiceSearch());
         dock.setSearching(drawer.searching());
-        dock.setOpenApps(beside);
-        markOpenCards();
-        dock.setFrontApp(target && !phoneOpen ? current : null);
-        dock.show(DockPresentation.controls(target || phoneOpen, leftApp() != null, phoneOpen || host.canCloseApp(), page == Page.APPS, host.canSplit(), dock.hasExtras()));
-    }
-
-    /**
-     * The open apps that the bar offers. Nothing stands on the screen twice: Home shows its own cards, and the page
-     * with all apps has every app already.
-     */
-    private List<AppEntry> openBeside() {
-        if (!target && page == Page.APPS) return List.of();
+        // All of them, on every page. The phone has its own button, which is always there.
         List<AppEntry> open = new ArrayList<>(catalog.resolve(openApps.items()));
-        if (!target) open.removeIf(app -> cardOf(app) >= 0);
-        return open;
-    }
-
-    /** The app that the driver left open with Home. null in an app, and when it was closed or taken off the bar. */
-    private AppEntry leftApp() {
-        if (target || current == null || !openApps.items().contains(current.flattenToString())) return null;
-        return catalog.find(current.flattenToString());
-    }
-
-    /** Something else on the screen leads to the calls. */
-    private boolean phoneInSight(List<AppEntry> inBar) {
-        // Over an open app the button is always there, so that Back and the cross keep their places too.
-        if (target) return ownPhone && inBar.stream().anyMatch(this::isDialer);
-        if (page == Page.HOME && projectedPhoneCard()) return true;
-        for (AppEntry app : inBar) if (isDialer(app)) return true;
-        for (AppEntry app : catalog.entries()) if (isDialer(app)) return page == Page.APPS || cardOf(app) >= 0;
-        return false;
+        open.removeIf(this::isDialer);
+        dock.setOpenApps(open);
+        markOpenCards();
+        dock.setFrontApp(target && !phoneOpen && !dialerInFront ? current : null);
+        dock.show(DockPresentation.controls(target || phoneOpen, phoneOpen || host.canCloseApp(), page == Page.APPS, host.canSplit(), dock.hasExtras()));
     }
 
     private float density() { return getResources().getDisplayMetrics().density; }
@@ -928,16 +908,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         layoutChanged();
     }
 
-    /** Back in the bar. On a page of the launcher it leads to the app that the driver came from. */
+    /** One step back: in the app, out of a search, or from the list of apps to Home. In the bar, of the car and of the system. */
     @Override public void back() {
-        if (phoneOpen) { phoneStep(PHONE_BACK); return; }
-        AppEntry left = leftApp();
-        if (left == null) stepBack();
-        else if (page != Page.APPS || !drawer.closeSearch()) open(left);
-    }
-
-    /** Back of the car or the system. */
-    private void stepBack() {
         if (phoneOpen) phoneStep(PHONE_BACK);
         else if (target) {
             if (!started || !resumed || launchRequests.pending() || splitPending || resetInterruptedSplit) return;
@@ -952,7 +924,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         }
     }
 
-    @Override @SuppressWarnings("deprecation") public void onBackPressed() { stepBack(); }
+    @Override @SuppressWarnings("deprecation") public void onBackPressed() { back(); }
 
     /** Ends the app that the driver sees. Home shows at once; the app leaves the bar when Android has ended it. */
     @Override public void closeApp() {
@@ -1041,6 +1013,22 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         else open(app);
     }
 
+    /** A free place was tapped: the page with all apps opens, and the next tap puts one there. */
+    @Override public void fillCard(int card) {
+        if (!appsLoaded || target || cardName(card) != null) return;
+        apps();
+        placeToFill = card;
+        drawer.setTitle(getString(R.string.nl_card_choose));
+    }
+
+    /** A tap on the page with all apps. */
+    private void chooseApp(AppEntry app) {
+        int place = placeToFill;
+        if (place < 0) { open(app); return; }
+        home();
+        putOnHome(app, place);
+    }
+
     /** Where an app stands on Home, or -1. */
     private int cardOf(AppEntry app) {
         for (int card = 0; card < CardGrid.CARDS; card++) if (app.key.equals(prefs.card(card))) return card;
@@ -1078,6 +1066,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     /** From the page with all apps. */
     private void holdApp(AppEntry app) {
+        if (placeToFill >= 0) { chooseApp(app); return; }
         int card = cardOf(app);
         if (card >= 0) appMenu(app.label, R.string.nl_card_remove, R.drawable.nl_close, () -> takeFromHome(card, app.label));
         else appMenu(app.label, R.string.nl_card_add, R.drawable.nl_home, () -> putOnHome(app));

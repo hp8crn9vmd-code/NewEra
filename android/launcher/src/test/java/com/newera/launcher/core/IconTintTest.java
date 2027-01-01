@@ -73,4 +73,31 @@ public class IconTintTest {
             colors[n++] = 0xff000000 | r << 16 | g << 8 | b;
         return colors;
     }
+
+    @Test public void anIconOfTwoColorsReflectsBoth() {
+        int[] icon = new int[100];
+        Arrays.fill(icon, 0xffffffff);
+        Arrays.fill(icon, 0, 30, 0xff1a73e8);
+        Arrays.fill(icon, 30, 50, 0xffea4335);
+        assertEquals(new IconTint.Pair(0xff1a73e8, 0xffea4335), IconTint.pair(icon));
+        Arrays.fill(icon, 33, 50, 0xffffffff);
+        assertEquals("A small spot is not seen", new IconTint.Pair(0xff1a73e8, 0), IconTint.pair(icon));
+        Arrays.fill(icon, 30, 50, 0xff1a8fe8);
+        assertEquals("Nearly the same color is the same", 0, IconTint.pair(icon).second());
+        assertEquals(IconTint.Pair.NONE, IconTint.pair(new int[100]));
+    }
+
+    /** A card in dark blue and one in bright green: neither is brighter than the other. */
+    @Test public void everyIconShinesEquallyBright() {
+        for (int tint : colors()) {
+            int glow = IconTint.glow(tint);
+            if (glow == 0) { assertEquals("Only gray does not shine: " + Integer.toHexString(tint), tint & 255, tint >> 8 & 255, 45); continue; }
+            double light = IconTint.lab(glow)[0];
+            assertTrue(Integer.toHexString(tint) + " shines as " + Integer.toHexString(glow), light > .6 && light < .84);
+            double[] lab = IconTint.lab(glow);
+            double hue = Math.toDegrees(Math.atan2(lab[2], lab[1]));
+            assertFalse("Olive: " + Integer.toHexString(glow), hue > 88 && hue < 124);
+        }
+        assertEquals(0, IconTint.glow(0));
+    }
 }

@@ -14,7 +14,7 @@ import java.util.List;
 public final class Prefs {
     private static final String FILE = "launcher";
     private static final String CLOCK_24H = "clock_24h", NAVIGATION = "navigation_app",
-            PHONE = "phone_app", CARDS = "home_cards";
+            PHONE = "phone_app", CARDS = "home_cards", FIRST = "first_cards";
     /** Up to 0.0.42: the apps of the dock, which are the cards of Home now. */
     private static final String FAVORITES = "favorites";
     private static final int OLD_WIDGET_HOST = 0x0db10;
@@ -47,7 +47,7 @@ public final class Prefs {
     public boolean clock24h() { return prefs.getBoolean(CLOCK_24H, false); }
     public void setClock24h(boolean value) { prefs.edit().putBoolean(CLOCK_24H, value).apply(); }
 
-    // ---------------------------------------------------------------- the six cards of Home
+    // ---------------------------------------------------------------- the nine cards of Home
 
     public ComponentName navigationApp() { return component(NAVIGATION); }
     public ComponentName phoneApp() { return component(PHONE); }
@@ -61,7 +61,7 @@ public final class Prefs {
     public boolean navigationChosen() { return prefs.contains(NAVIGATION); }
     public boolean phoneChosen() { return prefs.contains(PHONE); }
 
-    /** The app of a card, counted as on {@link HomePage}: the map, the phone, then the four of the user. */
+    /** The app of a card, counted as on {@link HomePage}: the map, the phone, then the seven of the user. */
     public String card(int card) {
         if (card >= HomePage.FIRST_FREE) return cards().get(card - HomePage.FIRST_FREE);
         ComponentName app = card == HomePage.MAP ? navigationApp() : phoneApp();
@@ -82,6 +82,13 @@ public final class Prefs {
         edit.putString(CARDS, cards.encode()).apply();
     }
 
+    /** True once, on a phone that never had the launcher: then a few apps of the phone get a card. */
+    boolean takeFirstChoice() {
+        if (!prefs.contains(FIRST)) return false;
+        prefs.edit().remove(FIRST).apply();
+        return true;
+    }
+
     private static String role(int card) { return card == HomePage.MAP ? NAVIGATION : PHONE; }
 
     private HomeCards cards() {
@@ -100,6 +107,7 @@ public final class Prefs {
                 .remove("resume_second").remove("resume_ratio").remove("resume_observed_at").apply();
         if (prefs.contains(CARDS)) return;
         SharedPreferences.Editor edit = prefs.edit().putString(CARDS, cards().encode());
+        if (!prefs.contains(FAVORITES) && !navigationChosen() && !phoneChosen()) edit.putBoolean(FIRST, true);
         for (String old : new String[]{FAVORITES, "music_visible", "music_right", "voice_app", "weather", "weather_place",
                 "home_widget_layout", "home_widget_presets", "home_width_dp", "native_widgets"}) edit.remove(old);
         edit.apply();

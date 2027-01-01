@@ -78,11 +78,12 @@
     <string name="nl_on">On</string>
     <string name="nl_off">Off</string>
 
-    <!-- Home: up to six cards -->
+    <!-- Home: nine cards of one size -->
     <string name="nl_phone">Phone</string>
     <string name="nl_phone_choose">Choose the phone app</string>
     <string name="nl_phone_not_ready">Phone controls are available when the car screen is ready</string>
-    <string name="nl_home_empty">Hold an app in the app list to add it to Home</string>
+    <string name="nl_card_add_here">Add an app here</string>
+    <string name="nl_card_choose">Choose an app for this place</string>
     <string name="nl_card_options">options</string>
     <string name="nl_card_open">Open now</string>
     <string name="nl_card_add">Add to Home</string>

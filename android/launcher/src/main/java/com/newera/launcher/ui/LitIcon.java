@@ -19,7 +19,7 @@ final class LitIcon extends ImageView {
     /** A drawn symbol is no app icon: its glass gets the given color instead. */
     void light(int color) {
         lights = false;
-        glass.setReflection(color);
+        glass.setReflection(com.newera.launcher.core.IconTint.Pair.of(color));
     }
 
     void lightFromPicture() { lights = true; }
