@@ -923,6 +923,17 @@ def activation(args, out):
     return end(15)
 
 
+def settled():
+    """A system that has just started may end its connection once more. It counts from five answers in a row."""
+    answers = 0
+    for _ in range(90):
+        answers = answers + 1 if adb("shell", "getprop sys.boot_completed", check=False) == "1" else 0
+        if answers == 5:
+            return
+        time.sleep(1)
+    raise RuntimeError("The emulator does not answer")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=["update", "offer", "measure", "probes", "activation"])
@@ -936,6 +947,7 @@ def main():
     parser.add_argument("--automatic", action="store_true", help="activation: NewEra reads the code itself")
     parser.add_argument("--out", type=Path, default=Path("device-check"))
     args = parser.parse_args()
+    settled()
     if shell("getprop ro.kernel.qemu") != "1":
         parser.error("Only for a disposable Android emulator")
     args.out.mkdir(parents=True, exist_ok=True)

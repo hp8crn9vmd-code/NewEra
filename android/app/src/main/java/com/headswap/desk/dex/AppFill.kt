@@ -66,23 +66,32 @@ internal object AppFill {
         private val prefs = context.applicationContext.getSharedPreferences("headswap_app_fill", Context.MODE_PRIVATE)
         private val apps: Set<String> get() = prefs.getStringSet(APPS, null).orEmpty().toSet()
 
-        /** [switch] runs with the rights of the activation or of Shizuku. */
+        /**
+         * [switch] runs with the rights of the activation or of Shizuku. That an app is written down does not say that Android
+         * took its switch: what was refused, or belongs to an earlier connection, is asked for again.
+         */
         @SuppressLint("ApplySharedPref") // It must be on the disk before Android hears of it.
         @Synchronized fun opened(app: String, switch: (List<String>, Boolean) -> Unit) {
-            if (app in apps) return
-            prefs.edit().putStringSet(APPS, apps + app).commit()
+            if (app in taken) return
+            if (app !in apps) prefs.edit().putStringSet(APPS, apps + app).commit()
             switch(listOf(app), true)
+            taken += app
         }
 
         @Synchronized fun ended(switch: (List<String>, Boolean) -> Unit) {
             val last = apps
+            taken.clear()
             if (last.isEmpty()) return
             switch(last.toList(), false)
             prefs.edit().remove(APPS).apply()
             AppLog.i("APP SHAPES: ${last.size} apps turn on the phone as before", false)
         }
 
-        private companion object { const val APPS = "apps" }
+        private companion object {
+            const val APPS = "apps"
+            /** Which switches Android took since this process began. */
+            val taken: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        }
     }
 
     /** After an activation: what a connection that ended without a word has left behind. */

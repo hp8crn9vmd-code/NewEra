@@ -89,7 +89,11 @@ internal object PhonePagesProbe {
                 test.waitForIdleSync()
                 onUi(test) {
                     seen += root.words().filter(arabic::containsMatchIn).map { "$name: $it" }
-                    if (name == "Permissions") for (row in listOf("Place calls", "Answer calls")) check(root.words().any { it == row }) { "No row $row" }
+                    // The phone app of the phone makes the calls. NewEra only wants to know that there is one.
+                    if (name == "Permissions") {
+                        check("Phone state" in root.words()) { "No row Phone state" }
+                        for (row in listOf("Place calls", "Answer calls", "Contacts", "Recent calls")) check(row !in root.words()) { "NewEra still asks for $row" }
+                    }
                     root.row("Back").performClick()
                 }
                 test.waitForIdleSync()

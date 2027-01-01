@@ -61,6 +61,8 @@ internal object AppShapesProbe {
             fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { String(it.readBytes()).trim() }
             fun switched() = shell("dumpsys platform_compat").lines().filter { TEST in it && ("265451093" in it || "265464455" in it) }
             result.putString("build", "${Build.TYPE} ${Build.VERSION.SDK_INT}")
+            // A drive in which Android refused the switch has left the app in the list of those that have it.
+            test.targetContext.getSharedPreferences("headswap_app_fill", Context.MODE_PRIVATE).edit().putStringSet("apps", setOf(TEST)).commit()
             session(test, 1280, 720, result, ::shell) { car ->
                 for (name in shapes) car.fills(name)
                 check(switched().isNotEmpty()) { "Android does not know the switch" }
@@ -68,6 +70,7 @@ internal object AppShapesProbe {
                 car.byHand()
                 car.back()
                 car.sizes()
+                car.ownShape()
             }
             session(test, 720, 1280, result, ::shell) { car -> for (name in listOf("Free", "Upright", "Wide")) car.fills(name) }
             AppFill.tidy(test.targetContext)
@@ -81,7 +84,7 @@ internal object AppShapesProbe {
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
     }
 
-    private class Car(val test: Instrumentation, val name: String, val result: Bundle, val shell: (String) -> String, val seen: AtomicReference<Rect>,
+    private class Car(val test: Instrumentation, val name: String, val result: Bundle, val shell: (String) -> String, val seen: AtomicReference<Rect>, val middle: AtomicReference<Int>,
         val display: Rect, val page: () -> AndroidDesktopActivity) {
         fun entry(name: String) = (field(page(), "entries") as List<*>).filterIsInstance<DesktopAppCatalog.Entry>()
             .firstOrNull { it.packageName == TEST && it.className.endsWith("ShapeFixture\$$name") }
@@ -192,6 +195,19 @@ internal object AppShapesProbe {
             end()
         }
 
+        /** Only told: how an upright app looks where Android refuses the switch. Android may lay its own advice over such an app. */
+        fun ownShape() {
+            fun fill(on: Boolean) = DelegatedDesktopInstrumentation.lending(AppFill.PERMISSIONS) { AppFill.switch(listOf(TEST), on) }
+            fill(false)
+            try {
+                shell("logcat -c")
+                open("Upright")
+                SystemClock.sleep(4_000)
+                result.putString("$name without the switch", "seen ${seen.get().toShortString()}, middle #${Integer.toHexString(middle.get())}; ${said("Upright")}")
+            } finally { fill(true) }
+            end()
+        }
+
         /** An app that does nothing about Back leaves nothing in front of the list of apps. */
         fun back() {
             appears("Free")
@@ -229,14 +245,15 @@ internal object AppShapesProbe {
             ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3).use { pixels ->
                 val drain = HandlerThread("qa-shape-images").apply { start() }
                 val seen = AtomicReference(Rect())
-                pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image -> seen.set(magenta(image)) } }, Handler(drain.looper))
+                val middle = AtomicReference(0)
+                pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image -> seen.set(magenta(image)); middle.set(middle(image)) } }, Handler(drain.looper))
                 try {
                     val density = com.headswap.desk.aa.DesktopGeometryPolicy.density(width, height)
                     val parent = service.startDesktopSized(pixels.surface, token, width, height, density, DesktopModePolicy.ANDROID_DESKTOP)
                     EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, density)
                     DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
                     fun page() = (monitor.lastActivity as? AndroidDesktopActivity)?.takeIf { !it.isDestroyed && fieldOrNull(it, "roomTab") != null }
-                    val car = Car(test, "${width}x$height", result, shell, seen, Rect(0, 0, width, height)) { checkNotNull(page()) { "The page is gone" } }
+                    val car = Car(test, "${width}x$height", result, shell, seen, middle, Rect(0, 0, width, height)) { checkNotNull(page()) { "The page is gone" } }
                     val end = SystemClock.elapsedRealtime() + 15_000
                     while (page() == null || car.entry("Film") == null) { check(SystemClock.elapsedRealtime() < end) { "No list of apps" }; SystemClock.sleep(50) }
                     drive(car)
@@ -253,6 +270,12 @@ internal object AppShapesProbe {
             calls.shutdownNow(); gateway.deactivate(); DelegatedDesktopAccess.end(lease)
             DexState.displayId = -1; DexState.running = false; CarLifeState.running = false
         }
+    }
+
+    private fun middle(image: Image): Int {
+        val plane = image.planes[0]
+        val at = image.height / 2 * plane.rowStride + image.width / 2 * plane.pixelStride
+        return Color.rgb(plane.buffer.get(at).toInt() and 255, plane.buffer.get(at + 1).toInt() and 255, plane.buffer.get(at + 2).toInt() and 255)
     }
 
     /** The place of the app's color in the picture that goes to the car. The tab of NewEra may lie on it. */

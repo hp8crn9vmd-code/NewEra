@@ -47,6 +47,15 @@ class AppFillRecordTest {
         assertEquals(listOf("a.map false"), calls)
     }
 
+    @Test fun whatAndroidRefusedIsAskedForWhenTheAppIsOpenedAgain() {
+        runCatching { AppFill.Record(context).opened("a.map") { _, _ -> error("The activation is not there yet") } }
+        repeat(2) { AppFill.Record(context).opened("a.map", works) }
+        AppFill.Record(context).ended(works)
+        AppFill.Record(context).opened("a.map", works)
+        AppFill.Record(context).ended(works)
+        assertEquals(listOf("a.map true", "a.map false", "a.map true", "a.map false"), calls)
+    }
+
     /** Should NewEra end during the call, Android may have taken it all the same. */
     @Test fun anAppIsWrittenDownBeforeAndroidHearsOfIt() {
         runCatching { AppFill.Record(context).opened("a.map") { _, _ -> error("ended") } }
