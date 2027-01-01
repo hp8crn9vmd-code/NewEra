@@ -100,7 +100,7 @@ internal object AppShapesProbe {
                             result.putString("$way $name", "fills ${filled.get()}; ${said(name)}")
                         }
 
-                        for (name in shapes) { measure("now", name) { open(name) }; if (name != "Free") stop() }
+                        for (name in shapes) { measure("now", name) { open(name) }; stop() }
                         for (name in listOf("Upright", "Immersive")) {
                             open(name); SystemClock.sleep(1_500)
                             result.putString("task $name", tasks(context).firstOrNull { it.topActivity?.className?.endsWith("$$name") == true }.toString().take(1_400))
@@ -121,11 +121,6 @@ internal object AppShapesProbe {
                             .joinToString { "${it.topActivity?.className?.substringAfter('$')} on ${FrameworkTaskIdentityReader.read(it)?.displayId} visible=${it.toString().substringAfter("isVisible=", "?").take(5)}" } + "; ${said("Free")}")
                         stop()
 
-                        open("Free"); SystemClock.sleep(1_500)
-                        val id = child().takeIf { it > 0 } ?: display
-                        result.putInt("display of the app", id)
-                        result.putString("command ignore", shell("cmd window set-ignore-orientation-request -d $id true") + " / " + shell("cmd window get-ignore-orientation-request -d $id"))
-                        stop()
                         // What the shell may do on this system, and so NewEra with the rights of the activation.
                         result.putString("build", Build.TYPE + " " + Build.VERSION.SDK_INT + ", the apps of this check can be debugged: " +
                             (context.packageManager.getApplicationInfo(TEST, 0).flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0))
@@ -136,28 +131,26 @@ internal object AppShapesProbe {
                                 DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION, "android.permission.DUMP", *rights)
                             return runCatching { "done ${work()}" }.getOrElse { (it.cause ?: it).toString().take(300) }
                         }
-                        val three = listOf("Upright", "UprightLate", "UprightFixed", "Wide")
+                        val upright = listOf("Upright", "UprightLate", "UprightFixed", "Wide")
+                        fun compared(way: String, changes: List<Long>) {
+                            val rights = arrayOf("android.permission.OVERRIDE_COMPAT_CHANGE_CONFIG_ON_RELEASE_BUILD", "android.permission.INTERACT_ACROSS_USERS_FULL")
+                            result.putString("call $way", lent(*rights) { compat(changes, true) })
+                            for (name in upright) { measure("call $way", name) { open(name) }; stop() }
+                            result.putString("call off $way", lent(*rights) { compat(changes, false) })
+                        }
+                        compared("any, display asks", listOf(265451093L, 265464455L))
+                        open("Free"); SystemClock.sleep(1_500)
+                        val id = child().takeIf { it > 0 } ?: display
+                        stop()
                         result.putString("call ignore", lent("android.permission.SET_ORIENTATION") {
-                            service("window", "android.view.IWindowManager").let { (type, it) -> type.getMethod("setIgnoreOrientationRequest", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).invoke(it, id, true) } })
-                        for ((way, changes) in listOf("nosensor" to listOf(265451093L, 265464455L), "to user" to listOf(310816437L), "to user, resizable" to listOf(310816437L, 174042936L))) {
-                            result.putString("call $way", lent("android.permission.OVERRIDE_COMPAT_CHANGE_CONFIG_ON_RELEASE_BUILD") { compat(changes, true) })
-                            for (name in three) { measure("call $way", name) { open(name) }; stop() }
-                            result.putString("call off $way", lent("android.permission.OVERRIDE_COMPAT_CHANGE_CONFIG_ON_RELEASE_BUILD") { compat(changes, false) })
+                            service("window", "android.view.IWindowManager").let { (type, it) -> type.getMethod("setIgnoreOrientationRequest", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).invoke(it, id, true) } } +
+                            " / " + shell("cmd window get-ignore-orientation-request -d $id"))
+                        compared("any, display ignores", listOf(265451093L, 265464455L))
+                        if (Build.VERSION.SDK_INT >= 34) {
+                            compared("to user", listOf(310816437L))
+                            compared("to user, resizable", listOf(310816437L, 174042936L))
                         }
                         measure("afterwards", "Upright") { open("Upright") }; stop()
-                        fun aspect(value: Int) = lent("android.permission.INSTALL_PACKAGES") {
-                            service("package", "android.content.pm.IPackageManager").let { (type, it) -> type.getMethod("setUserMinAspectRatio", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(it, TEST, 0, value) } }
-                        result.putString("call aspect", aspect(6))
-                        for (name in three.take(3)) { measure("aspect", name) { open(name) }; stop() }
-                        result.putString("command aspect", shell("cmd window set-letterbox-style --isUserAppAspectRatioSettingsEnabled true --isUserAppAspectRatioFullscreenEnabled true"))
-                        for (name in three.take(3)) { measure("aspect allowed", name) { open(name) }; stop() }
-                        aspect(0)
-                        result.putString("command letterbox", shell("cmd window set-letterbox-style --aspectRatio 1.01"))
-                        measure("letterbox", "Upright") { open("Upright") }; stop()
-                        shell("cmd window reset-letterbox-style")
-                        result.putString("command device config", shell("device_config put app_compat_overrides $TEST 265464455:::true,265451093:::true") + " / " + shell("device_config get app_compat_overrides $TEST"))
-                        measure("device config", "Upright") { open("Upright") }; stop()
-                        shell("device_config delete app_compat_overrides $TEST")
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
                         service.stop(); EmbeddedSessionRegistry.producerStopped(owner)
@@ -207,7 +200,8 @@ internal object AppShapesProbe {
             val r = plane.buffer.get(at).toInt() and 255; val g = plane.buffer.get(at + 1).toInt() and 255; val b = plane.buffer.get(at + 2).toInt() and 255
             if (Color.rgb(r, g, b) == Color.MAGENTA) { if (x < left) left = x; if (x > right) right = x; if (y < top) top = y; if (y > bottom) bottom = y }
         }
-        return if (right < 0) "nothing" else "$left,$top to ${right + 4},${bottom + 4} = ${right + 4 - left}x${bottom + 4 - top}"
+        val middle = image.height / 2 * plane.rowStride + image.width / 2 * plane.pixelStride
+        return if (right < 0) "nothing, the middle is ${(0..2).joinToString(",") { (plane.buffer.get(middle + it).toInt() and 255).toString() }}" else "$left,$top to ${right + 4},${bottom + 4} = ${right + 4 - left}x${bottom + 4 - top}"
     }
 
     @Suppress("DEPRECATION")
