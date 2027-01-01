@@ -59,7 +59,7 @@ final class AppGrid extends GridView {
             TileGrid next = AppTile.grid(getContext(), inside, fullHeight);
             if (!next.equals(size)) {
                 size = next;
-                for (int i = 0; i < getChildCount(); i++) ((AppTile) getChildAt(i)).size(size);
+                for (int i = 0; i < getChildCount(); i++) tiles.size((AppTile) getChildAt(i), getFirstVisiblePosition() + i);
             }
             setNumColumns(size.columns());
         }
@@ -83,8 +83,22 @@ final class AppGrid extends GridView {
             AppEntry app = getItem(position);
             AppTile tile = convertView instanceof AppTile old ? old : new AppTile(getContext(), icons, app);
             if (tile.entry != app) tile.bind(app);
-            tile.size(size);
+            size(tile, position);
             return tile;
+        }
+
+        void size(AppTile tile, int position) {
+            tile.size(size);
+            tile.lines(rowLines(position, tile));
+        }
+
+        /** Without a long name in it a row stands in the middle of its tiles, and not above an empty line. */
+        private int rowLines(int position, AppTile tile) {
+            int columns = Math.max(1, size.columns()), first = position / columns * columns;
+            int room = (width - (columns - 1) * getHorizontalSpacing()) / columns;
+            for (int i = first; i < Math.min(first + columns, items.size()); i++)
+                if (tile.needsTwoLines(items.get(i).label, room)) return 2;
+            return 1;
         }
     }
 }

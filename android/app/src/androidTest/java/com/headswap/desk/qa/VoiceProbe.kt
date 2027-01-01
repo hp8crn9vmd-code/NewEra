@@ -122,6 +122,24 @@ internal object VoiceProbe {
                 await("words in a drawn page", ::page) { shows("Drawn box=[$WORDS] done=[$WORDS] password=[]") }
                 check(said == VoiceDelivery.Result.SEARCHED) { "drawn search: $said" }
 
+                // The keyboard is busy, as it is when it starts. The keys wait for it, and nothing is written twice or lost.
+                val keyboard = shell(automation, "settings get secure default_input_method").trim().substringBefore('/')
+                val slow = StringBuilder()
+                for (round in 1..3) {
+                    open("Search")
+                    val pid = shell(automation, "pidof $keyboard").trim()
+                    val stopped = pid.isNotEmpty() && "uid=0" in shell(automation, "su 0 id")
+                    if (stopped) shell(automation, "su 0 kill -STOP $pid")
+                    val wake = Thread { SystemClock.sleep(1_500L * round); if (stopped) shell(automation, "su 0 kill -CONT $pid") }.apply { start() }
+                    val from = SystemClock.elapsedRealtime()
+                    try { said = VoiceDelivery(screen).deliver(WORDS) } finally { wake.join() }
+                    slow.append("$stopped $said after ${SystemClock.elapsedRealtime() - from} ms; ")
+                    val seen = runCatching { await("search with a slow keyboard", ::page) { shows("Search box=[$WORDS] done=[$WORDS] password=[]") }; SystemClock.sleep(1_500); page() }
+                    slow.append(seen.getOrElse { it.message.orEmpty() }).append(" | ")
+                    result.putString("slowKeyboard", slow.toString())
+                    check(seen.isSuccess && shows("Search box=[$WORDS] done=[$WORDS] password=[]")) { "slow keyboard $round: $slow" }
+                }
+
                 // What the usual apps of this system show. For the record: they differ between systems.
                 shell(automation, "am set-debug-app --persistent com.android.chrome")
                 shell(automation, "pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS")

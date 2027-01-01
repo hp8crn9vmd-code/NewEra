@@ -87,7 +87,9 @@ internal object DesktopKnobProbe {
                 val service = checkNotNull(remote)
                 ImageReader.newInstance(640, 480, PixelFormat.RGBA_8888, 3).use { pixels ->
                     val drain = HandlerThread("qa-knob-images").apply { start() }
-                    val greenPixels = AtomicInteger()
+                    val ringPixels = AtomicInteger()
+                    val ring = com.newera.launcher.core.Palette.DARK.forProjection().accent()
+                    fun near(value: Int, wanted: Int) = kotlin.math.abs(value - (wanted and 255)) <= 3
                     val childPixels = AtomicInteger()
                     pixels.setOnImageAvailableListener({ it.acquireLatestImage()?.use { image ->
                         if (wirelessDashboard) delivery.writeCompleted(Ch.VIDEO, Msg.VIDEO_DATA, 1, SystemClock.elapsedRealtime())
@@ -100,10 +102,10 @@ internal object DesktopKnobProbe {
                                 val red = plane.buffer[index].toInt() and 255
                                 val green = plane.buffer[index + 1].toInt() and 255
                                 val blue = plane.buffer[index + 2].toInt() and 255
-                                if (red in 81..87 && green in 212..218 && blue in 144..150) count++
+                                if (near(red, ring shr 16) && near(green, ring shr 8) && near(blue, ring)) count++
                                 if (red in 4..10 && green in 88..94 && blue in 45..51) fixtureCount++
                             }
-                            greenPixels.set(count)
+                            ringPixels.set(count)
                             childPixels.set(fixtureCount)
                         }
                     } }, Handler(drain.looper))
@@ -149,15 +151,15 @@ internal object DesktopKnobProbe {
                         repeat(count - 2) { rotate(1) }
                         val last = selected()
                         check(last?.contains("KnobTarget11") == true) { "Catalog traversal skipped last entry: $last" }
-                        await { catalog.lastVisiblePosition == count - 1 && catalog.firstVisiblePosition > 0 }
+                        await("the list to follow the knob") { catalog.lastVisiblePosition == count - 1 && catalog.firstVisiblePosition > 0 }
                         onMain(test) { check(catalog.getChildAt(count - 1 - catalog.firstVisiblePosition).foreground != null) }
-                        await { greenPixels.get() > 5 }
-                        result.putInt("renderedFocusPixels", greenPixels.get())
+                        await("the ring around the chosen app") { ringPixels.get() > 5 }
+                        result.putInt("renderedFocusPixels", ringPixels.get())
                         result.putBoolean("semanticNextAndScroll", true)
                         service.injectTouchPoints(0, 0, intArrayOf(0), floatArrayOf(250f), floatArrayOf(10f))
                         service.injectTouchPoints(1, 0, intArrayOf(0), floatArrayOf(250f), floatArrayOf(10f))
                         await { !(field(activity, "knobFocus") as DesktopKnobFocus).visible }
-                        await { greenPixels.get() == 0 }
+                        await("the ring to go after a touch") { ringPixels.get() == 0 }
                         rotate(-1); check(selected() == last) { "First detent after touch must reveal, not move" }
                         rotate(-1); check(selected() != last); rotate(1); check(selected() == last)
                         result.putBoolean("touchHidesAndFirstDetentReveals", true)
@@ -422,8 +424,8 @@ internal object DesktopKnobProbe {
         if (view is ViewGroup) for (i in 0 until view.childCount) findGrid(view.getChildAt(i))?.let { return it }
         return null
     }
-    private fun await(condition: () -> Boolean) {
+    private fun await(what: String = "catalog input", condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 10000
-        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for catalog input" }; SystemClock.sleep(40) }
+        while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for $what" }; SystemClock.sleep(40) }
     }
 }

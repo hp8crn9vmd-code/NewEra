@@ -1,6 +1,7 @@
 package com.newera.launcher.ui;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.content.ComponentName;
@@ -51,6 +52,24 @@ public class AppCardTest {
                 assertTrue(title.getLayout().getHeight() <= title.getHeight());
             }
         }
+    }
+
+    @Test public void everyCardShowsItsIconAndNoWordIsBroken() {
+        for (int[] size : new int[][]{{141, 53}, {155, 76}, {245, 115}, {341, 190}, {216, 375}, {155, 180}}) {
+            TextView title = name("WhatsApp", size[0], size[1]);
+            View icon = ((AppCard) title.getParent()).getChildAt(0);
+            String card = size[0] + " x " + size[1];
+            assertTrue("icon on " + card + ": " + icon.getWidth(), icon.getWidth() >= Math.min(size[0], size[1]) * 3 / 7);
+            assertEquals(card, 1, title.getLayout().getLineCount());
+            assertEquals("cut on " + card, 0, title.getLayout().getEllipsisCount(0));
+            assertFalse("the name covers the icon on " + card, title.getLeft() < icon.getRight() && title.getTop() < icon.getBottom());
+        }
+    }
+
+    @Test public void iconsOfARowStandOnOneLine() {
+        TextView one = name("Maps", 216, 375), two = name("Weather & Radar", 216, 375);
+        assertEquals(2, two.getLayout().getLineCount());
+        assertEquals(((AppCard) one.getParent()).getChildAt(0).getTop(), ((AppCard) two.getParent()).getChildAt(0).getTop());
     }
 
     @Test public void aShortNameKeepsItsLineAndSize() {

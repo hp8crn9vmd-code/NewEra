@@ -122,7 +122,25 @@ public abstract class VoiceFixture extends Activity {
     }
 
     EditText field(String name, int type, String hint) {
-        EditText field = new EditText(this);
+        EditText field = new EditText(this) {
+            @Override public boolean onTextContextMenuItem(int item) {
+                if (item == android.R.id.paste || item == android.R.id.pasteAsPlainText) way("menu");
+                return super.onTextContextMenuItem(item);
+            }
+            @Override public boolean dispatchKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(event.getKeyCode())) way(KeyEvent.keyCodeToString(event.getKeyCode()).substring(8) + event.getRepeatCount());
+                return super.dispatchKeyEvent(event);
+            }
+            @Override public InputConnection onCreateInputConnection(EditorInfo info) {
+                way("connects");
+                InputConnection target = super.onCreateInputConnection(info);
+                return target == null ? null : new android.view.inputmethod.InputConnectionWrapper(target, true) {
+                    @Override public boolean commitText(CharSequence text, int cursor) { way("keyboard writes " + text.length()); return super.commitText(text, cursor); }
+                    @Override public boolean performContextMenuAction(int item) { way("keyboard menu"); return super.performContextMenuAction(item); }
+                    @Override public boolean sendKeyEvent(KeyEvent event) { way("keyboard key " + event.getKeyCode()); return super.sendKeyEvent(event); }
+                };
+            }
+        };
         field.setId(id(name)); field.setInputType(type); field.setHint(hint);
         page.addView(field, new LinearLayout.LayoutParams(-1, 80));
         return field;
@@ -135,13 +153,17 @@ public abstract class VoiceFixture extends Activity {
         return button;
     }
 
+    /** How the words came, in case they came twice. */
+    private final StringBuilder way = new StringBuilder();
+    final void way(String step) { if (way.length() < 900) way.append(android.os.SystemClock.uptimeMillis() % 100000).append(' ').append(step).append(", "); }
+
     private int id(String name) { return getResources().getIdentifier(name, "id", getPackageName()); }
 
     private void record() {
         // The page behind keeps quiet: both write into one file.
         if (getDisplay() == null || !resumed) return;
         String value = getClass().getSimpleName() + " box=[" + written() + "] done=[" + done + "] password=[" +
-            (password == null ? "" : password.getText()) + "] focus=" + hasWindowFocus();
+            (password == null ? "" : password.getText()) + "] focus=" + hasWindowFocus() + " way=" + way;
         File next = new File(getFilesDir(), "voice.next");
         try (FileOutputStream out = new FileOutputStream(next)) { out.write(value.getBytes(StandardCharsets.UTF_8)); }
         catch (Exception e) { throw new RuntimeException(e); }
