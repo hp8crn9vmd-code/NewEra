@@ -41,6 +41,37 @@
             android:enableOnBackInvokedCallback="false">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <!-- Apps of every shape, for app-shapes. The property gives them the rules of an app made before Android 16. -->
+        <activity android:name="com.headswap.desk.qa.ShapeFixture$Free" android:exported="true" android:label="ZZ QA shape Free"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|assetsPaths" 
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <activity android:name="com.headswap.desk.qa.ShapeFixture$Upright" android:exported="true" android:label="ZZ QA shape Upright"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|assetsPaths" android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true"/>
+        </activity>
+        <activity android:name="com.headswap.desk.qa.ShapeFixture$UprightLate" android:exported="true" android:label="ZZ QA shape UprightLate"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|assetsPaths" 
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true"/>
+        </activity>
+        <activity android:name="com.headswap.desk.qa.ShapeFixture$UprightFixed" android:exported="true" android:label="ZZ QA shape UprightFixed"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|assetsPaths" android:screenOrientation="portrait" android:resizeableActivity="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true"/>
+        </activity>
+        <activity android:name="com.headswap.desk.qa.ShapeFixture$Wide" android:exported="true" android:label="ZZ QA shape Wide"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|assetsPaths" android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true"/>
+        </activity>
+        <activity android:name="com.headswap.desk.qa.ShapeFixture$Immersive" android:exported="true" android:label="ZZ QA shape Immersive"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|assetsPaths" 
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
         <activity android:name="com.headswap.desk.qa.DesktopKnobTarget" android:exported="true"
             android:resizeableActivity="true" android:documentLaunchMode="always" />
         <activity-alias android:name="com.headswap.desk.qa.KnobTarget00"
