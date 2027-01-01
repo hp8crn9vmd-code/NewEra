@@ -528,4 +528,23 @@ class DesktopSurfaceCoreTest {
         assertEquals(listOf(1024, 768, 137), listOf(oldInput.width, oldInput.height, oldInput.density))
     }
 
+    @Test fun anotherShapeDuringAConnectionClosesTheOldPictureFirst() = Fixture().use { f ->
+        f.core.configureDesktopVideo(f.link, NativeDesktopGeometry(1280, 720), 128)
+        val first = f.start()
+        assertTrue(f.core.desktopSurfaceReady(first))
+        f.inputs.poll(1, TimeUnit.SECONDS)
+        assertFalse("another session", f.core.resizeDesktopVideo(SurfaceLink(f.journal), NativeDesktopGeometry(720, 1280), 128))
+        assertTrue(f.core.resizeDesktopVideo(f.link, NativeDesktopGeometry(720, 1280), 128))
+        assertEquals(first, f.event("closed").generation)
+        val second = f.event("available").generation
+        assertTrue(second > first)
+        val input = f.inputs.poll(1, TimeUnit.SECONDS)!!
+        assertEquals(listOf(720, 1280, 128), listOf(input.width, input.height, input.density))
+        assertFalse("the old picture is over", f.core.desktopSurfaceReady(first))
+        assertTrue(f.core.desktopSurfaceReady(second))
+        assertEquals(1, f.link.encoders.first().fake.stops.get())
+        assertNull(f.core.desktopVideoError)
+        f.core.onCarlifeStart()
+        assertNull("START after the new size starts nothing twice", f.events.poll(50, TimeUnit.MILLISECONDS))
+    }
 }

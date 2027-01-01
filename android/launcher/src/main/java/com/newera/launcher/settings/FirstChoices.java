@@ -13,11 +13,22 @@ import com.newera.launcher.ui.HomePage;
 import java.util.List;
 
 /**
- * Starts with the map and phone apps that Android already uses, so the first drive needs no setup.
- * A choice of the user, an empty card included, is never changed.
+ * Starts with the map and phone apps that Android already uses, so the first drive needs no setup, and on a phone that
+ * never had the launcher with a few more that are useful on the road. A choice of the user, an empty card included, is
+ * never changed.
  */
 public final class FirstChoices {
     private FirstChoices() {}
+
+    /** One app for each purpose, the first that is installed: music, messages, another map, video, the web. */
+    private static final String[][] USEFUL = {
+            {"com.spotify.music", "com.google.android.apps.youtube.music", "com.anghami", "com.apple.android.music",
+                    "deezer.android.app", "com.soundcloud.android", "com.amazon.mp3", "com.sec.android.app.music", "com.miui.player"},
+            {"com.whatsapp", "org.telegram.messenger", "org.thoughtcrime.securesms", "com.google.android.apps.messaging", "com.samsung.android.messaging"},
+            {"com.waze", "com.google.android.apps.maps", "ru.yandex.yandexnavi", "com.here.app.maps"},
+            {"com.google.android.youtube"},
+            {"com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox"},
+    };
 
     public static void apply(Context context, Prefs prefs, List<AppEntry> apps) {
         if (!prefs.navigationChosen()) {
@@ -28,6 +39,15 @@ public final class FirstChoices {
             TelecomManager telecom = context.getSystemService(TelecomManager.class);
             ComponentName phone = inCatalog(apps, telecom == null ? null : telecom.getDefaultDialerPackage());
             if (phone != null) prefs.setCard(HomePage.PHONE, phone.flattenToString());
+        }
+        if (!apps.isEmpty() && prefs.takeFirstChoice()) {
+            int card = HomePage.FIRST_FREE;
+            for (String[] purpose : USEFUL) for (String app : purpose) {
+                ComponentName found = inCatalog(apps, app);
+                if (found == null || found.equals(prefs.navigationApp())) continue;
+                prefs.setCard(card++, found.flattenToString());
+                break;
+            }
         }
     }
 

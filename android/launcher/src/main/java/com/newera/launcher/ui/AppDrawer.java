@@ -20,6 +20,7 @@ import java.util.function.Consumer;
  */
 public final class AppDrawer extends LinearLayout {
     private final CatalogBar header;
+    private final TextView title;
     private final LinearLayout resizeControls;
     private final android.widget.SeekBar ratioSlider;
     public static final int PADDING_DP = 16;
@@ -81,6 +82,11 @@ public final class AppDrawer extends LinearLayout {
                 else b.setProgress(resizeGate.baseline() - 250);
             }
         });
+        title = Ui.text(context, "", 24, true, R.color.nl_text);
+        title.setPadding(Ui.dp(context, 4), 0, pad, Ui.dp(context, 14));
+        title.setAccessibilityHeading(true);
+        Ui.visible(title, false);
+        addView(title, new LayoutParams(-1, -2));
         header = new CatalogBar(context, Ui.palette(), this::requestFocus, this::queryChanged);
         LayoutParams search = new LayoutParams(-1, -2);
         search.bottomMargin = Ui.dp(context, 12);
@@ -99,6 +105,14 @@ public final class AppDrawer extends LinearLayout {
         page.bottomMargin = pad;
         addView(grid, page);
 
+    }
+
+    /** What the apps are shown for, or null when a tap simply opens one. */
+    public void setTitle(CharSequence text) {
+        if (android.text.TextUtils.equals(title.getText(), text == null ? "" : text)) return;
+        title.setText(text == null ? "" : text);
+        Ui.visible(title, text != null);
+        grid.fitAgain();
     }
 
     private void queryChanged(String query) {

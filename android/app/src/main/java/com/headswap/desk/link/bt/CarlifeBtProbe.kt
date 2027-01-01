@@ -39,9 +39,12 @@ class CarlifeBtProbe(
      * Phone Wi-Fi is off (false, Wi-Fi Direct cannot join) or on (true) when joining the head-unit group (main thread).
      */
     private val onWifi: (on: Boolean) -> Unit = {},
+    /** The phone's Bluetooth is off (false) during the wait, or on again (true), main thread. */
+    private val onBluetooth: (on: Boolean) -> Unit = {},
 ) {
     @Volatile private var running = false
-    private val servers = ArrayList<BluetoothServerSocket>()
+    /** One live listener for each of [UUIDS]. Guarded by [lock], as [active] is when it changes. */
+    private val servers = HashMap<String, BluetoothServerSocket>()
     private val lock = Any()
     @Volatile private var accepts = 0
     @Volatile private var active: BluetoothSocket? = null
@@ -63,6 +66,9 @@ class CarlifeBtProbe(
     @Volatile private var rejoinGen = 0
     @Volatile private var rejoining = false
     private var adapterReceiver: BroadcastReceiver? = null
+    /** Listeners that Android has ended or refused since the last connection, for the pause before the next try. */
+    @Volatile private var listenFails = 0
+    private val listenAgain = Runnable { listen() }
 
     /** Incoming TCP from the head unit's P2P group: let into Tcp6Listener on a par with the beacon subnets. */
     fun ownsPeer(a: java.net.InetAddress): Boolean = p2p.owns(a)
@@ -82,25 +88,52 @@ class CarlifeBtProbe(
         rejoinGen++
         rejoining = false
         accepts = 0     // for this run: accepts= in the `stop` line counts head-unit connections since the last start
+        listenFails = 0
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
         when {
             adapter == null -> return fail("no adapter")
             !hasPermission() -> return fail("no BLUETOOTH_CONNECT permission")
-            !adapter.isEnabled -> return fail("Bluetooth is off")
         }
+        // First: Bluetooth may be off now, or go off later. The wait goes on, and the listeners come with Bluetooth.
+        watchAdapter()
+        if (adapter.isEnabled) listen() else {
+            WLog.ev(WLog.BT, "wait", "why" to "Bluetooth is off")
+            onBluetooth(false)
+        }
+    }
+
+    /** Opens the listeners that are missing. Main thread, as [start]. */
+    @SuppressLint("MissingPermission")
+    private fun listen() {
+        main.removeCallbacks(listenAgain)
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        if (!running || !hasPermission() || !adapter.isEnabled) return // Bluetooth that comes on asks again.
+        var missing = false
         for ((tag, uuid) in UUIDS) {
+            if (synchronized(lock) { tag in servers }) continue
             val ss = try {
                 adapter.listenUsingRfcommWithServiceRecord(SERVICE_NAME, uuid)
             } catch (e: Exception) {
                 WLog.ev(WLog.BT, "listen-fail", "uuid" to tag, "err" to e.message)
+                missing = true
                 continue
             }
-            synchronized(lock) { servers += ss }
+            synchronized(lock) { servers[tag] = ss }
             WLog.ev(WLog.BT, "listen", "uuid" to tag, "name" to SERVICE_NAME)
             Thread({ acceptLoop(tag, ss) }, "bt-accept-$tag").apply { isDaemon = true }.start()
         }
-        watchAdapter()
+        if (missing) listenLater()
     }
+
+    private fun listenLater() {
+        if (!running) return
+        val pause = BtListenPolicy.againMs(listenFails++)
+        main.removeCallbacks(listenAgain)
+        main.postDelayed(listenAgain, pause)
+    }
+
+    /** The `carlife` channel of this device is open now. */
+    fun talksTo(mac: String): Boolean = com.headswap.desk.link.car.CarMac.same(active?.remoteDevice?.address, mac)
 
     /**
      * Waiting in vain: no RFCOMM from the head unit, no group join, or the listeners died. h211: the head unit closed
@@ -115,12 +148,17 @@ class CarlifeBtProbe(
         start()
     }
 
-    /** The phone Bluetooth state to the log: otherwise the log cannot tell whose BT was switched off (h211). */
+    /**
+     * Bluetooth of the phone goes off and comes back, by hand or by the hint "Turn the phone's Bluetooth off and back on": the
+     * listeners die with it, and the head unit connects within seconds after it is back. So they are there again at once. In
+     * the log it also tells whose Bluetooth was switched off (h211).
+     */
     private fun watchAdapter() {
         if (adapterReceiver != null) return
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                val st = when (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                val state = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)
+                val st = when (state) {
                     BluetoothAdapter.STATE_OFF -> "off"
                     BluetoothAdapter.STATE_TURNING_OFF -> "turning-off"
                     BluetoothAdapter.STATE_ON -> "on"
@@ -128,19 +166,29 @@ class CarlifeBtProbe(
                     else -> "?"
                 }
                 WLog.ev(WLog.BT, "adapter", "state" to st)
+                if (!running) return
+                when (state) {
+                    BluetoothAdapter.STATE_ON -> { listenFails = 0; onBluetooth(true); listen() }
+                    BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
+                        // Not every phone ends them by itself, and a dead listener would keep the place of the next one.
+                        closeListeners()
+                        active?.let { try { it.close() } catch (_: IOException) {} }
+                        if (state == BluetoothAdapter.STATE_OFF) onBluetooth(false)
+                    }
+                }
             }
         }
         adapterReceiver = r
-        ctx.registerReceiver(r, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        ctx.registerReceiver(r, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), Context.RECEIVER_EXPORTED)
     }
 
     fun stop(why: String) {
-        val list = synchronized(lock) {
+        synchronized(lock) {
             if (!running) return
             running = false
-            servers.toList().also { servers.clear() }
         }
-        for (s in list) try { s.close() } catch (_: IOException) {}
+        main.removeCallbacks(listenAgain)
+        closeListeners()
         adapterReceiver?.let { try { ctx.unregisterReceiver(it) } catch (_: IllegalArgumentException) {} }
         adapterReceiver = null
         rejoinGen++
@@ -150,28 +198,59 @@ class CarlifeBtProbe(
         WLog.ev(WLog.BT, "stop", "why" to why, "accepts" to accepts)
     }
 
+    private fun closeListeners() {
+        val open = synchronized(lock) { servers.values.toList().also { servers.clear() } }
+        for (s in open) try { s.close() } catch (_: IOException) {}
+    }
+
     private fun fail(why: String) {
         running = false
         WLog.ev(WLog.BT, "off", "why" to why)
     }
 
+    /**
+     * Takes connections as long as this listener lives. The talk has a thread of its own: a head unit that lost the link
+     * connects again while the old link still looks alive, and must not wait until that one has died.
+     */
     private fun acceptLoop(tag: String, ss: BluetoothServerSocket) {
-        while (running) {
+        while (true) {
             val s = try {
                 ss.accept()
             } catch (e: IOException) {
-                // not stop(): the listener died by itself (phone BT switched off); restart on the next ACL brings it up
-                // again
-                if (running) {
-                    synchronized(lock) { servers.remove(ss) }
+                // Nobody here has closed it: Android ended the listener by itself.
+                val died = synchronized(lock) { (running && servers[tag] === ss).also { if (it) servers.remove(tag) } }
+                if (died) {
                     WLog.ev(WLog.BT, "listen-dead", "uuid" to tag, "err" to e.message)
+                    main.post { listenLater() }
                 }
                 return
             }
+            listenFails = 0
+            if (!take(tag, s)) continue
             accepts++
             onAccept()
-            talk(tag, s)
+            Thread({ talk(tag, s) }, "bt-talk-$tag").apply { isDaemon = true }.start()
         }
+    }
+
+    /** The newest connection is the one that counts, [BtListenPolicy.takes]. */
+    private fun take(tag: String, s: BluetoothSocket): Boolean {
+        val arriving = s.remoteDevice?.address
+        val chosen = com.headswap.desk.link.car.CarProfile(ctx).btMac
+        var old: BluetoothSocket? = null
+        val taken = synchronized(lock) {
+            (running && BtListenPolicy.takes(arriving, active?.remoteDevice?.address, chosen)).also { if (it) { old = active; active = s } }
+        }
+        if (!taken) {
+            WLog.ev(WLog.BT, "refuse", "uuid" to tag, "dev" to WLog.maskMac(arriving))
+            try { s.close() } catch (_: IOException) {}
+            return false
+        }
+        old?.let { try { it.close() } catch (_: IOException) {} }
+        ipRequested = false
+        rejoinGen++      // the head unit reconnected BT: TARGET_INFO will come in the normal exchange, drop our own requests
+        rejoining = false
+        return true
     }
 
     @SuppressLint("MissingPermission")
@@ -184,17 +263,12 @@ class CarlifeBtProbe(
         val parser = BtFrameParser()
         var why = "?"
         var targetAsked = false
-        active?.let { old -> try { old.close() } catch (_: IOException) {} }      // the head unit reconnected: close the old channel
-        active = s
-        ipRequested = false
-        rejoinGen++      // the head unit reconnected BT: TARGET_INFO will come in the normal exchange, drop our own requests
-        rejoining = false
         try {
             val inp = s.inputStream
             Thread.sleep(300)
             send(s, BtMsg.MD_WIRELESS_INFO_REQUEST)
             val buf = ByteArray(1024)
-            while (running) {
+            while (running && active === s) {
                 val n = inp.read(buf)
                 if (n < 0) { why = "EOF"; break }
                 for (f in parser.feed(buf, n)) {
@@ -228,11 +302,11 @@ class CarlifeBtProbe(
                     }
                 }
             }
-            if (why == "?") why = "stopped"
+            if (why == "?") why = if (running) "replaced" else "stopped"
         } catch (e: Exception) {
-            why = "error: ${e.message}"
+            why = if (running && active !== s) "replaced" else "error: ${e.message}"
         } finally {
-            if (active === s) active = null
+            synchronized(lock) { if (active === s) active = null }
             try { s.close() } catch (_: IOException) {}
             WLog.ev(WLog.BT, "close", "why" to why, "aliveMs" to SystemClock.elapsedRealtime() - t0, "skipped" to parser.skipped)
         }

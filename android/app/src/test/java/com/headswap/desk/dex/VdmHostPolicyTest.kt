@@ -56,7 +56,9 @@ class VdmHostPolicyTest {
         assertThrows(IllegalArgumentException::class.java) {
             VdmHostPolicy.Args.parse(arrayOf("--package", "com.headswap.desk", "--app-pid", "123", "--nonce", nonce))
         }
+        VdmHostPolicy.requireGeometry(1080, 1776, 160) // An app on an upright car screen.
         assertThrows(IllegalArgumentException::class.java) { VdmHostPolicy.requireGeometry(0, 720, 128) }
+        assertThrows(IllegalArgumentException::class.java) { VdmHostPolicy.requireGeometry(2200, 2200, 128) }
         assertThrows(IllegalArgumentException::class.java) { VdmHostPolicy.requireGeometry(1280, 720, Int.MAX_VALUE) }
     }
 }

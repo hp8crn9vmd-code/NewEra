@@ -42,7 +42,7 @@ class LauncherSettingsActivity : Activity() {
         val page = ui.page()
         setContentView(ui.phoneScroll(this, page))
         ui.pageHeader(page, "NewEra Launcher") { finish() }
-        home = ui.card(page, "Home page", "Up to six cards on the car screen. They share its space. In the car, hold an app in the app list to add it.")
+        home = ui.card(page, "Home page", "Nine cards on the car screen, all of one size. In the car, tap a free place to put an app there, or hold a card to take it off.")
         look = ui.card(page, "Look")
         render()
         worker.execute {

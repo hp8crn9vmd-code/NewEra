@@ -73,6 +73,97 @@ class CarLifeSessionLifecycleTest {
         assertEquals("another car", listOf(1280, 480, 60), answer(CarChoice.OTHER_CAR, "21050015", 1280 to 480))
     }
 
+    /** What the head unit is told for each of its requests for a size. */
+    private fun answers(selection: DesktopVideoSelection, channel: String, vararg asked: Pair<Int, Int>): List<Pair<Int?, Int?>> {
+        val sent = java.util.Collections.synchronizedList(ArrayList<ByteArray>())
+        val peer = object : Peer() { override fun send(chan: Int, inner: ByteArray) { if (chan == Ch.CMD) sent += inner } }
+        val session = CarLifeSession(peer, SessionConfig(desktopVideo = selection), AaBridgeCore(log = { _, _ -> }), encodes = { _, _ -> true }, onClosed = {})
+        try {
+            session.start()
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.STATISTIC_INFO, PbWriter().string(4, channel).toByteArray()))
+            for ((w, h) in asked) peer.sink(Ch.CMD, Wire.cmdInner(Msg.VIDEO_ENCODER_INIT, Msgs.videoEncoderInfo(w, h, 30)))
+            return sent.map { Wire.parseCmd(it)!! }.filter { it.type == Msg.VIDEO_ENCODER_INIT_DONE }
+                .map { done -> PbReader.parse(done.body)!!.let { PbReader.int(it, 1) to PbReader.int(it, 2) } }
+        } finally { session.close("test") }
+    }
+
+    @Test fun aHeadUnitThatGoesFromAWindowToItsWholeScreenIsFollowed() {
+        fun automatic() = DesktopVideoSelection(DesktopResolution.AUTO, 0)
+        assertEquals("wide, upright and back", listOf(1280 to 720, 720 to 1280, 1280 to 720),
+            answers(automatic(), "20622116", 1280 to 720, 720 to 1280, 1280 to 720))
+        assertEquals("a window of another shape", listOf(1280 to 720, 960 to 720), answers(automatic(), "20622116", 1280 to 720, 960 to 720))
+        assertEquals("the same shape again", listOf(1280 to 720, 1280 to 720, 1280 to 720),
+            answers(automatic(), "20622116", 1280 to 720, 1280 to 720, 1920 to 1080))
+        assertEquals("nothing readable", listOf(1280 to 720, 1280 to 720), answers(automatic(), "20622116", 1280 to 720, 0 to 0))
+        assertEquals("the size of the car stays", listOf(1920 to 720, 1920 to 720), answers(automatic(), "21050015", 1280 to 480, 800 to 480))
+        assertEquals("the choice of the person stays", listOf(800 to 480, 800 to 480),
+            answers(DesktopVideoSelection(DesktopResolution.R800_480, 0), "20622116", 1280 to 720, 720 to 1280))
+        val restless = answers(automatic(), "20622116", *Array(20) { if (it % 2 == 0) 1280 to 720 else 720 to 1280 })
+        assertEquals("not for ever", 9, restless.zipWithNext().count { (a, b) -> a != b } + 1)
+    }
+
+    /** From the settings on the phone, while the car shows the picture. */
+    @Test fun anotherSizeChosenDuringTheConnectionIsToldToTheHeadUnitAtOnce() {
+        val sent = java.util.concurrent.LinkedBlockingQueue<Pair<Int?, Int?>>()
+        val peer = object : Peer() {
+            override fun send(chan: Int, inner: ByteArray) {
+                val message = if (chan == Ch.CMD) Wire.parseCmd(inner) else null
+                if (message?.type == Msg.VIDEO_ENCODER_INIT_DONE) sent += PbReader.parse(message.body)!!.let { PbReader.int(it, 1) to PbReader.int(it, 2) }
+            }
+        }
+        val session = CarLifeSession(peer, SessionConfig(desktopVideo = DesktopVideoSelection(DesktopResolution.AUTO, 0)),
+            AaBridgeCore(log = { _, _ -> }), encodes = { _, _ -> true }, onClosed = {})
+        fun told() = sent.poll(5, TimeUnit.SECONDS)
+        try {
+            session.start()
+            session.hidePlaceholder() // There is no encoder in this process.
+            assertFalse("Nothing is shown yet", session.takesSize)
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.VIDEO_ENCODER_INIT, Msgs.videoEncoderInfo(1280, 720, 30)))
+            assertEquals(1280 to 720, told())
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.VIDEO_ENCODER_START, null))
+            assertTrue(session.takesSize)
+            session.takeSize(DesktopVideoSelection(DesktopResolution.R1600_900, 0))
+            assertEquals(1600 to 900, told())
+            session.takeSize(DesktopVideoSelection(DesktopResolution.R1600_900, 160))
+            session.takeSize(DesktopVideoSelection(DesktopResolution.AUTO, 0))
+            assertEquals("The same size again is no news, and automatic is what the head unit asked for", 1280 to 720, told())
+            session.takeSize(DesktopVideoSelection(DesktopResolution.R720_1280, 0))
+            assertEquals(720 to 1280, told())
+        } finally { session.close("test") }
+        assertFalse(session.takesSize)
+    }
+
+    /** Text and buttons get another size. The head unit asked for a larger picture of the same shape in between. */
+    @Test fun anotherSizeOfTextLeavesThePictureAlone() {
+        val sent = java.util.concurrent.LinkedBlockingQueue<Pair<Int?, Int?>>()
+        val peer = object : Peer() {
+            override fun send(chan: Int, inner: ByteArray) {
+                val message = if (chan == Ch.CMD) Wire.parseCmd(inner) else null
+                if (message?.type == Msg.VIDEO_ENCODER_INIT_DONE) sent += PbReader.parse(message.body)!!.let { PbReader.int(it, 1) to PbReader.int(it, 2) }
+            }
+        }
+        val session = CarLifeSession(peer, SessionConfig(desktopVideo = DesktopVideoSelection(DesktopResolution.AUTO, 0)),
+            AaBridgeCore(log = { _, _ -> }), encodes = { _, _ -> true }, onClosed = {})
+        fun asks(width: Int, height: Int): Pair<Int?, Int?>? {
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.VIDEO_ENCODER_INIT, Msgs.videoEncoderInfo(width, height, 30)))
+            return sent.poll(5, TimeUnit.SECONDS)
+        }
+        try {
+            session.start()
+            session.hidePlaceholder()
+            assertEquals(1280 to 720, asks(1280, 720))
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.VIDEO_ENCODER_START, null))
+            assertEquals("It repeats its question", 1280 to 720, asks(1920, 1080))
+            session.takeSize(DesktopVideoSelection(DesktopResolution.AUTO, 160))
+            assertNull(sent.poll(300, TimeUnit.MILLISECONDS))
+            assertEquals("It is followed as before", 720 to 1280, asks(720, 1280))
+            session.takeSize(DesktopVideoSelection(DesktopResolution.R1600_900, 160))
+            assertEquals(1600 to 900, sent.poll(5, TimeUnit.SECONDS))
+            session.takeSize(DesktopVideoSelection(DesktopResolution.AUTO, 160))
+            assertEquals("Automatic is what it asked for last", 720 to 1280, sent.poll(5, TimeUnit.SECONDS))
+        } finally { session.close("test") }
+    }
+
     @Test fun aCableThatFailsDuringStartEndsTheSessionInsteadOfCrashing() {
         val peer = object : Peer() {
             override fun start(sink: (Int, ByteArray) -> Unit, onWritten: (Int, ByteArray) -> Unit, onClosed: (String) -> Unit) =

@@ -64,7 +64,14 @@ internal object DesktopLayoutPolicy {
         return if (hidden * 2 < step) -hidden else step - hidden
     }
 
-    /** Free places in the dock below the pinned apps. They are for changing from one app to another:
+    /** The open apps that have no place of their own among the pinned ones, in the order in which they were opened. */
+    fun openApps(open: List<String>, catalog: List<DesktopAppCatalog.Entry>, pins: List<DesktopAppCatalog.Entry>): List<DesktopAppCatalog.Entry> {
+        val pinned = pins.mapTo(HashSet()) { it.key }
+        val known = catalog.associateBy { it.key }
+        return open.filterNot { it in pinned }.mapNotNull(known::get)
+    }
+
+    /** Free places in the dock below the pinned and the open apps. They are for changing from one app to another:
      * on the app page every app is already in sight, and no app is shown twice. */
     fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int, appOpen: Boolean): Int =
         if (itemHeight <= 0 || !appOpen) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)

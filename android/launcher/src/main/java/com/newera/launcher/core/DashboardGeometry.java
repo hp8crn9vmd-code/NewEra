@@ -5,8 +5,8 @@ package com.newera.launcher.core;
  * area above the dock, so both must agree on its height. Values are in head-unit display pixels.
  */
 public final class DashboardGeometry {
-    /** The host accepts at most 96 dp of dock and never more than a fifth of the height. */
-    public static final int MAX_DOCK_DP = 96, DOCK_HEIGHT_DIVISOR = 5;
+    /** The host accepts at most 128 dp of dock and never more than a fifth of the height. */
+    public static final int MAX_DOCK_DP = 128, DOCK_HEIGHT_DIVISOR = 5;
 
     /** The dock height the host will actually honour for this display. */
     public static int clampDock(int desiredPx, int height, float density) {

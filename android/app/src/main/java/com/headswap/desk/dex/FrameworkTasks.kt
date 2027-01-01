@@ -21,7 +21,7 @@ internal object FrameworkTasks {
         val identity = FrameworkTaskIdentityReader.read(task) ?: return null
         DelegatedDesktopPolicy.Task(identity.displayId, identity.userId, task.baseActivity?.packageName,
             task.topActivity?.packageName, task.taskId, rootPackage(task) ?: task.baseActivity?.packageName,
-            task.topActivity?.let { "${it.flattenToShortString()}#${task.numActivities}" })
+            task.topActivity?.let { "${it.flattenToShortString()}#${task.numActivities}" }, FrameworkTaskIdentityReader.visibleTypes(task))
     }
 
     /** A first page that only leads on to another app is gone at once. The task still tells who started it. */

@@ -29,18 +29,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Whether a call goes on: the sound of the apps pauses, and the head unit is told. Never who calls. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-    <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Voice search on the car screen, only after a tap on the microphone. The speech service of the phone does the listening. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
-    <!-- NewEra Phone on the car screen: names, favorites and recent calls. They are read to be shown and never leave the phone. -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <uses-permission android:name="android.permission.READ_CALL_LOG" />
-    <!-- Only for the Edit button of the recent calls. -->
-    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
-    <!-- Mute, hold and the keypad during a call. Android gives it to nobody by itself; it comes with the activation. -->
-    <uses-permission android:name="android.permission.MANAGE_ONGOING_CALLS" tools:ignore="ProtectedPermissions" />
     <!-- Only the CarLink screen searches, and only when the user taps Search. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
@@ -186,6 +178,11 @@
             android:taskAffinity="${applicationId}.notification.fullscreen"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen"
             android:theme="@style/Theme.Headswap.Dex" />
+        <activity android:name=".desktop.PaneGroundActivity" android:exported="false"
+            android:excludeFromRecents="true" android:resizeableActivity="true"
+            android:taskAffinity="${applicationId}.pane.ground"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|keyboard|navigation|touchscreen|uiMode"
+            android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".dex.DpiCorrectionActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".dex.EqualizerActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <!-- Settings of NewEra Launcher on the phone. The process of the launcher, because both write them. -->
@@ -259,15 +256,6 @@
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-        <!-- Calls for the car screen. Without IN_CALL_SERVICE_UI the phone app of the phone keeps its own pages. -->
-        <service
-            android:name=".phone.CarCallService"
-            android:exported="true"
-            android:permission="android.permission.BIND_INCALL_SERVICE">
-            <intent-filter>
-                <action android:name="android.telecom.InCallService" />
             </intent-filter>
         </service>
         <service

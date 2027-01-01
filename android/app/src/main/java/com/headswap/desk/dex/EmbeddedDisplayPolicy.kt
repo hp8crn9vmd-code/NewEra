@@ -5,8 +5,9 @@ internal object EmbeddedDisplayPolicy {
     const val MAX_CHILDREN = 2
     @JvmOverloads fun displayFlags(sdkInt: Int, independentLock: Boolean = false): Int =
         DesktopModePolicy.displayFlags(DesktopModePolicy.DRIVEDECK, sdkInt, independentLock)
-    const val MAX_WIDTH = 3840
-    const val MAX_HEIGHT = 2160
+    /** The longer and the shorter side: on an upright car screen the windows are upright too. */
+    const val MAX_LONG = 3840
+    const val MAX_SHORT = 2160
     const val MAX_DENSITY = 1280
     // One 2x navigator plus one ordinary tile, even at the full parent dimensions.
     const val MAX_TOTAL_PIXELS = 10_368_000L
@@ -41,15 +42,15 @@ internal object EmbeddedDisplayPolicy {
     }
 
     fun requireDimensions(width: Int, height: Int) {
-        require(width in 128..MAX_WIDTH && height in 128..MAX_HEIGHT) {
-            "Widget size must be 128–$MAX_WIDTH × 128–$MAX_HEIGHT"
+        require(minOf(width, height) in 128..MAX_SHORT && maxOf(width, height) <= MAX_LONG) {
+            "Widget size must be 128–$MAX_LONG for the longer side and 128–$MAX_SHORT for the shorter one"
         }
     }
 
     /** Excludes the tile being resized; admission must precede producer or input changes. */
     fun requirePixelBudget(otherPixels: Long, width: Int, height: Int, fullscreen: Boolean = false) {
         requireDimensions(width, height)
-        val budget = if (fullscreen) MAX_WIDTH.toLong() * MAX_HEIGHT else MAX_TOTAL_PIXELS
+        val budget = if (fullscreen) MAX_LONG.toLong() * MAX_SHORT else MAX_TOTAL_PIXELS
         require(otherPixels in 0..budget && width.toLong() * height <= budget - otherPixels) {
             "Total size of embedded displays exceeded"
         }

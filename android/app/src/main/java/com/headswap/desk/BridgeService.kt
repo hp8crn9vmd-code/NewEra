@@ -143,7 +143,9 @@ class BridgeService : Service() {
     private val serviceStarts = ServiceStartOwnership()
     private val usbToAirTick = Runnable { usbToAir() }
     private val autoOff = AutoOffDebounce(AUTO_OFF_DEBOUNCE_MS) { SystemClock.elapsedRealtime() }
-    private val autoOffTick = Runnable { if (autoOff.fire()) applyAutoOff() }
+    private val autoOffTick = Runnable { if (autoOff.fire()) checkAutoOff() }
+    /** A newer word about the car makes an answer that is still on its way worthless. Main thread only. */
+    private var autoOffRound = 0
     /** The "connect the phone to the car's Wi-Fi" hint has already been shown (once per auto-mode round). */
     private var hintShown = false
     private val hintTick = Runnable { showWifiHint() }
@@ -193,6 +195,8 @@ class BridgeService : Service() {
     private var btHintShown = false
     /** The "turn on Wi-Fi" notification is up (Wi-Fi Direct hit Wi-Fi being off). Main thread only. */
     private var wifiOffShown = false
+    /** The same for Bluetooth, which the car needs to find this phone. Main thread only. */
+    private var bluetoothOffShown = false
     private val btHintTick = Runnable { checkBtHint() }
     private var wakeLock: PowerManager.WakeLock? = null
     private val wifiAwake by lazy { com.headswap.desk.link.WifiAwake(this) }
@@ -208,6 +212,7 @@ class BridgeService : Service() {
             onTargetInfo = { mac -> main.post { onBtTargetInfo(mac) } },
             onP2pBusy = { main.post { onP2pBusy() } },
             onWifi = { on -> main.post { onP2pWifi(on) } },
+            onBluetooth = { on -> main.post { onPhoneBluetooth(on) } },
         )
     }
     private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "bridge-grace").also { it.isDaemon = true } }
@@ -783,6 +788,7 @@ class BridgeService : Service() {
             finish()
             return
         }
+        autoOffRound++
         autoOff.arm()
         main.removeCallbacks(autoOffTick)
         main.postDelayed(autoOffTick, AUTO_OFF_DEBOUNCE_MS)
@@ -790,8 +796,22 @@ class BridgeService : Service() {
     }
 
     private fun cancelAutoOff() {
+        autoOffRound++
         autoOff.cancel()
         main.removeCallbacks(autoOffTick)
+    }
+
+    /**
+     * A car can hold more than one link, and a phone loses the small one (LE) while music and calls go on. The wait ends only
+     * when the car is not connected any more.
+     */
+    private fun checkAutoOff() {
+        val mac = CarProfile(this).btMac ?: return applyAutoOff()
+        val round = ++autoOffRound
+        CarBtState.check(this, mac) { near ->
+            if (round != autoOffRound) return@check
+            if (near || btProbe.talksTo(mac)) WLog.ev(WLog.TRIGGER, "auto-off-kept") else applyAutoOff()
+        }
     }
 
     /**
@@ -872,6 +892,51 @@ class BridgeService : Service() {
         main.removeCallbacks(btHintTick)
         getSystemService(NotificationManager::class.java).cancel(BT_HINT_NOTIF_ID)
         cancelWifiOff()
+        cancelBluetoothOff()
+    }
+
+    private fun cancelBluetoothOff() {
+        if (!bluetoothOffShown) return
+        bluetoothOffShown = false
+        getSystemService(NotificationManager::class.java).cancel(BT_OFF_NOTIF_ID)
+    }
+
+    /**
+     * Bluetooth is off during the wait. The head unit finds the phone over it, so without a word the wait would last for
+     * nothing. Once it is on, the listeners are back by themselves ([CarlifeBtProbe]) and the word goes away.
+     */
+    private fun onPhoneBluetooth(on: Boolean) {
+        if (on) {
+            if (CarLifeState.wireless == getString(R.string.wl_state_bt_off)) CarLifeState.wireless = waitingText("…")
+            cancelBluetoothOff()
+            if (wifiBMode && !stopRequested && session == null) {
+                // The head unit has its time from now on.
+                waitSince = SystemClock.elapsedRealtime()
+                main.removeCallbacks(btHintTick)
+                main.postDelayed(btHintTick, BT_HINT_MS)
+            }
+            return
+        }
+        val waiting = wifiBMode && !stopRequested
+        if (!com.headswap.desk.link.bt.BtListenPolicy.saysOff(waiting, session != null, CarProfile(this).connMode, CarWifi(this).isSet)) return
+        CarLifeState.wireless = getString(R.string.wl_state_bt_off)
+        if (autoStarted) return // The car had come by itself. It will again when Bluetooth is on.
+        bluetoothOffShown = true
+        val open = PendingIntent.getActivity(
+            this, 6, Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_headswap)
+            .setLargeIcon(BrandArtwork.bitmap(resources))
+            .setContentTitle(getString(R.string.wl_bt_off_title))
+            .setContentText(getString(R.string.wl_bt_off_text))
+            .setStyle(Notification.BigTextStyle().bigText(getString(R.string.wl_bt_off_text)))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(BT_OFF_NOTIF_ID, n)
+        WLog.ev(WLog.TRIGGER, "bt-off-hint")
     }
 
     private fun cancelWifiOff() {
@@ -1634,6 +1699,7 @@ class BridgeService : Service() {
     }
 
     override fun onDestroy() {
+        autoOffRound++
         unobserveWirelessEnabled?.invoke()
         unobserveWirelessEnabled = null
         try {
@@ -1706,6 +1772,7 @@ class BridgeService : Service() {
         private const val USB_TO_AIR_NOTIF_MS = 60_000L
         private const val BT_HINT_NOTIF_ID = 3
         private const val WIFI_OFF_NOTIF_ID = 4
+        private const val BT_OFF_NOTIF_ID = 6
 
         /**
          * Service created and not destroyed (single process): the ACL receiver has no reason to wake an empty service

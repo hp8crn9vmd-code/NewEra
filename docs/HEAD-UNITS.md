@@ -44,7 +44,7 @@ Not the same as in HeadSwap:
 
 - HeadSwap shows the name of the car it takes the head unit for, and the person applies its settings. NewEra uses the settings of the channels under 2 at once and shows no name.
 - A size that HeadSwap merely has by default (1280 × 720) is not in the list. There the head unit decides.
-- The upright Hyundai Tucson NX4c has 960 × 1152 in HeadSwap. NewEra's car screens are landscape, so only its sound is set.
+- The upright Hyundai Tucson NX4c has 960 × 1152 in HeadSwap, and NewEra sends it a picture of that size since 0.0.67. Nobody has reported yet how it looks there.
 - The Tiguan L Pro has a window of 2240 × 976. NewEra sends the same shape as 1920 × 836, which that head unit stretches (h529).
 
 ## A new rule

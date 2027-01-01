@@ -70,6 +70,7 @@ class EmbeddedGatewayPolicyTest {
         EmbeddedGatewayPolicy.requireGeometry(1884, 1752, 316)
         EmbeddedGatewayPolicy.requireGeometry(3200, 1800, 640)
         EmbeddedGatewayPolicy.requireGeometry(3840, 2160, 1280)
+        EmbeddedGatewayPolicy.requireGeometry(2160, 3840, 1280) // An upright car screen: as many pixels, the other way round.
         EmbeddedGatewayPolicy.requireGeometry(128, 128, 96)
     }
 
@@ -77,8 +78,11 @@ class EmbeddedGatewayPolicyTest {
         for (width in listOf(Int.MIN_VALUE, -1, 0, 127, 3841, Int.MAX_VALUE)) {
             rejected { EmbeddedGatewayPolicy.requireGeometry(width, 800, 160) }
         }
-        for (height in listOf(Int.MIN_VALUE, -1, 0, 127, 2161, Int.MAX_VALUE)) {
+        for (height in listOf(Int.MIN_VALUE, -1, 0, 127, 3841, Int.MAX_VALUE)) {
             rejected { EmbeddedGatewayPolicy.requireGeometry(640, height, 160) }
+        }
+        for ((width, height) in listOf(2161 to 2161, 3840 to 2161, 2161 to 3840)) {
+            rejected { EmbeddedGatewayPolicy.requireGeometry(width, height, 160) }
         }
         for (density in listOf(-1, 0, 95, 1281, Int.MAX_VALUE)) {
             rejected { EmbeddedGatewayPolicy.requireGeometry(640, 800, density) }

@@ -6,6 +6,7 @@ import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
@@ -13,12 +14,16 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.TextView
 import com.headswap.desk.dex.*
+import com.headswap.desk.reserve.WebBanner
 import java.io.File
 
 /**
@@ -84,7 +89,11 @@ internal object PhonePagesProbe {
                 test.waitForIdleSync()
                 onUi(test) {
                     seen += root.words().filter(arabic::containsMatchIn).map { "$name: $it" }
-                    if (name == "Permissions") for (row in listOf("Place calls", "Answer calls")) check(root.words().any { it == row }) { "No row $row" }
+                    // The phone app of the phone makes the calls. NewEra only wants to know that there is one.
+                    if (name == "Permissions") {
+                        check("Phone state" in root.words()) { "No row Phone state" }
+                        for (row in listOf("Place calls", "Answer calls", "Contacts", "Recent calls")) check(row !in root.words()) { "NewEra still asks for $row" }
+                    }
                     root.row("Back").performClick()
                 }
                 test.waitForIdleSync()
@@ -92,8 +101,12 @@ internal object PhonePagesProbe {
             check(seen.isEmpty()) { "Words in the language of the phone: $seen" }
             result.putString("language", "nine pages stay English on an Arabic phone")
             onUi(test) { root.row("Back").performClick() }
+            result.putString("heldBefore", ProviderHold.of(ui))
+            result.putString("webBanner", webBanner(test, ui, checkNotNull(page), result))
+            result.putString("heldAfter", ProviderHold.of(ui))
             result.putString("idleHome", mainThread { SystemClock.sleep(8_000) })
 
+            result.putString("heldLater", ProviderHold.of(ui))
             shell(ui, "svc wifi disable")
             await("Wi-Fi to be off", 15_000) { !WirelessDebugging.onWifi(context) }
             await("the home page to ask for Wi-Fi", 5_000) { read(test) { root.words() }.let { "Activation needs Wi-Fi" in it && "Connect to Wi-Fi" in it } }
@@ -146,6 +159,66 @@ internal object PhonePagesProbe {
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
     }
 
+    /**
+     * The banner that is a page, with pages of this probe: no ad network is asked, and the browser is never reached either,
+     * because the monitor takes the request before it.
+     */
+    private fun webBanner(test: Instrumentation, ui: UiAutomation, page: Activity, result: Bundle): String {
+        val browser = IntentFilter(Intent.ACTION_VIEW).apply { for (scheme in listOf("https", "http", "intent", "market")) addDataScheme(scheme); addCategory(Intent.CATEGORY_BROWSABLE) }
+        val monitor = test.addMonitor(browser, Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null), true)
+        val content = page.findViewById<FrameLayout>(android.R.id.content)
+        val density = page.resources.displayMetrics.density
+        fun link(to: String, target: String) = "<a href='$to' target='$target' style='display:block;width:320px;height:50px;background:#2a6'>ad</a>"
+        fun frame(inside: String) = "<iframe width='320' height='50' frameborder='0' scrolling='no' srcdoc=\"<body style='margin:0'>$inside</body>\"></iframe>"
+        val did = mutableListOf<String>()
+        fun case(name: String, body: String, came: Boolean, tap: Boolean, opens: Int, free: Boolean = true) {
+            var answer: Boolean? = null
+            val before = monitor.hits
+            val banner = read(test) {
+                WebBanner(page, "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='margin:0'>$body</body></html>",
+                    false, { free }, 4_000L) { answer = it }.also {
+                    content.addView(it, FrameLayout.LayoutParams((320 * density).toInt(), (50 * density).toInt(), android.view.Gravity.CENTER))
+                    it.show(true)
+                }
+            }
+            try {
+                await("an answer of the page: $name", 15_000, { "no answer" }) { answer != null }
+                check(answer == came) { "$name: an ad came = $answer" }
+                SystemClock.sleep(1_500) // Time for a page that wants to move by itself.
+                check(monitor.hits == before) { "$name: it opened something without a tap" }
+                if (name == "frame") capture(test, ui, "web-banner")
+                result.putString("held: $name", ProviderHold.of(ui))
+                if (tap) {
+                    val place = read(test) { IntArray(2).also(banner::getLocationOnScreen) }
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, place[0] + 160 * density, place[1] + 25 * density, 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        ui.injectInputEvent(event, true)
+                        event.recycle()
+                        SystemClock.sleep(60)
+                    }
+                    if (opens > 0) await("the browser: $name", 5_000, { "${monitor.hits - before} requests" }) { monitor.hits > before }
+                    SystemClock.sleep(1_000)
+                }
+                check(monitor.hits - before == opens) { "$name: ${monitor.hits - before} pages opened instead of $opens" }
+                check(read(test) { page.hasWindowFocus() }) { "$name: NewEra is no longer in front" }
+                did += name
+            } finally { onUi(test) { content.removeView(banner); banner.close() } }
+        }
+        try {
+            val ad = "https://example.invalid/ad"
+            case("link", link(ad, "_blank"), came = true, tap = true, opens = 1)
+            case("frame", frame(link(ad, "_blank")), came = true, tap = true, opens = 1)
+            case("frame over the top", frame(link(ad, "_top")), came = true, tap = true, opens = 1)
+            case("with the car", frame(link(ad, "_blank")), came = true, tap = true, opens = 0, free = false)
+            case("another app", link("intent://ad#Intent;scheme=market;end", "_top"), came = true, tap = true, opens = 0)
+            case("by itself", link(ad, "_blank") + "<script>setTimeout(function(){window.open('$ad');alert('x');location.href='$ad'},300)</script>", came = true, tap = false, opens = 0)
+            case("nothing", "", came = false, tap = false, opens = 0)
+        } finally { test.removeMonitor(monitor) }
+        return did.joinToString()
+    }
+
     private fun capture(test: Instrumentation, ui: UiAutomation, name: String) {
         test.waitForIdleSync()
         val folder = checkNotNull(test.targetContext.getExternalFilesDir(null))
@@ -157,7 +230,7 @@ internal object PhonePagesProbe {
 
     /** What Android itself would call a permission now. */
     private fun systemName(context: Context): String = context.packageManager.let { pm ->
-        pm.getPermissionInfo(Manifest.permission.CALL_PHONE, 0).loadLabel(pm).toString()
+        pm.getPermissionInfo(Manifest.permission.READ_PHONE_STATE, 0).loadLabel(pm).toString()
     }
 
     /** What the page costs: processor time of the main thread, and how long a tap would have to wait for it. */

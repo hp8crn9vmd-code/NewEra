@@ -34,7 +34,7 @@ internal object DelegatedDesktopPolicy {
 
     /** [rootPackage]: the app that was started. [page]: which page of the task is shown. */
     data class Task(val displayId: Int, val userId: Int, val basePackage: String?, val topPackage: String?,
-        val taskId: Int = -1, val rootPackage: String? = basePackage, val page: String? = topPackage)
+        val taskId: Int = -1, val rootPackage: String? = basePackage, val page: String? = topPackage, val visibleTypes: Int? = null)
 
     /** null means unavailable/filtered, not an empty display. Never examine another display or user. */
     fun taskState(id: Int, userId: Int, packageName: String, permitted: Boolean, tasks: List<Task>?): Int {
@@ -58,16 +58,25 @@ internal object DelegatedDesktopPolicy {
         require(id > 0) { "Checking the main display is not allowed" }
         if (!permitted || tasks == null) return null
         val task = tasks.firstOrNull { it.displayId == id && it.userId == userId } ?: return FrontTask.NOTHING
-        return if (task.taskId < 0) null else FrontTask(task.taskId, task.rootPackage, task.topPackage, task.page)
+        return if (task.taskId < 0) null else FrontTask(task.taskId, task.rootPackage, task.topPackage, task.page,
+            task.visibleTypes?.let { it and STATUS_BARS == 0 })
     }
+
+    /** The bit of android.view.WindowInsets.Type.statusBars(). */
+    private const val STATUS_BARS = 1
 }
 
-/** The task in front on one display of the car: which app was started, which app and page are shown. */
-internal data class FrontTask(val taskId: Int, val owner: String?, val shown: String?, val page: String?) {
+/**
+ * The task in front on one display of the car: which app was started, which app and page are shown. [fullscreen]: the
+ * page hides the bars of the system, as a film does on the whole screen. null where Android does not tell (before 16).
+ */
+internal data class FrontTask(val taskId: Int, val owner: String?, val shown: String?, val page: String?,
+    val fullscreen: Boolean? = null) {
     val isEmpty: Boolean get() = taskId < 0
 
     fun encode(): Array<String> =
-        if (isEmpty) emptyArray() else arrayOf(taskId.toString(), owner.orEmpty(), shown.orEmpty(), page.orEmpty())
+        if (isEmpty) emptyArray() else arrayOf(taskId.toString(), owner.orEmpty(), shown.orEmpty(), page.orEmpty(),
+            fullscreen?.toString().orEmpty())
 
     companion object {
         val NOTHING = FrontTask(-1, null, null, null)
@@ -75,8 +84,9 @@ internal data class FrontTask(val taskId: Int, val owner: String?, val shown: St
         fun decode(raw: Array<String>?): FrontTask? {
             if (raw == null) return null
             if (raw.isEmpty()) return NOTHING
-            val id = raw.takeIf { it.size == 4 }?.get(0)?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
-            return FrontTask(id, raw[1].ifEmpty { null }, raw[2].ifEmpty { null }, raw[3].ifEmpty { null })
+            val id = raw.takeIf { it.size == 5 }?.get(0)?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+            val fullscreen = raw[4].ifEmpty { null }?.let { it.toBooleanStrictOrNull() ?: return null }
+            return FrontTask(id, raw[1].ifEmpty { null }, raw[2].ifEmpty { null }, raw[3].ifEmpty { null }, fullscreen)
         }
     }
 }

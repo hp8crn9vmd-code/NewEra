@@ -84,10 +84,10 @@ internal object HelpAnswers {
         Answer("Calls are not heard in the car",
             "The cable carries the picture and the sound of your apps. The voice of a call reaches the car over Bluetooth only.\n\n" +
                 "1. Tap “Calls in the car” on the home page and turn on Bluetooth.\n2. Pair your car once, and leave “Phone calls” switched on for it in Android's Bluetooth settings.\n" +
-                "3. During a call, choose the car on the page of the call if it is still heard on the phone.", "calls", "Phone calls"),
-        Answer("The phone in the car shows no names or recent calls",
-            "Tap “Contacts and recent calls” and allow both. NewEra shows them on the car screen and sends them nowhere.\n\n" +
-                "If you prefer the phone app of your phone, choose it under “Phone app in the car”.", "calls", "Phone calls"),
+                "3. If a call is still heard on the phone, choose the car as its sound output in your phone app.", "calls", "Calls and Bluetooth"),
+        Answer("How do I call from the car?",
+            "Open the phone app of your phone on the car screen. It works there like every other app.\n\n" +
+                "An incoming call is shown by the car itself when the phone is connected to it over Bluetooth, and by your phone. NewEra reads no contacts and no list of calls.", "calls", "Calls and Bluetooth"),
         Answer("Text and buttons are too small or too large",
             "Interface size (DPI) changes everything on the car screen, also while the car is connected. App scaling changes a single app.", "video", "Picture"),
         Answer("The picture stutters or isn't sharp",

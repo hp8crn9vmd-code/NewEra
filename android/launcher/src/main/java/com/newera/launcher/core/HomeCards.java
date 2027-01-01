@@ -4,11 +4,12 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * The four cards of Home that the user fills. A card keeps its place: taking one app away does not
- * move the others, so the driver finds them where they were. No app has two cards.
+ * The seven cards of Home beside the map and the phone. A card keeps its place: taking one app away does not
+ * move the others, so the driver finds them where they were. No app has two cards. Up to 0.0.66 there were four; they
+ * are the first four here.
  */
 public final class HomeCards {
-    public static final int SIZE = 4;
+    public static final int SIZE = CardGrid.CARDS - 2;
     private final String[] apps = new String[SIZE];
 
     /** One line per card, an empty line for an empty card. Anything unreadable is an empty card. */

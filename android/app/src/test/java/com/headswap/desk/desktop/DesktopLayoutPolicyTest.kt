@@ -81,6 +81,15 @@ class DesktopLayoutPolicyTest {
         assertEquals(0, DesktopLayoutPolicy.rowSnap(-20, 0, 8))
     }
 
+    @Test fun openAppsStayInTheDockInTheirOrderAndNoneStandsThereTwice() {
+        val map = DesktopAppCatalog.Entry("app.map", "app.map.Main", "Map")
+        val music = DesktopAppCatalog.Entry("app.music", "app.music.Main", "Music")
+        val radio = DesktopAppCatalog.Entry("app.radio", "app.radio.Main", "Radio")
+        val open = listOf(radio.key, map.key, "app.gone/app.gone.Main", music.key)
+        assertEquals(listOf(radio, music), DesktopLayoutPolicy.openApps(open, listOf(map, music, radio), pins = listOf(map)))
+        assertEquals(emptyList<Any>(), DesktopLayoutPolicy.openApps(emptyList(), listOf(map), emptyList()))
+    }
+
     @Test fun suggestionsUseOnlyFreePlacesInTheDock() {
         assertEquals(3, DesktopLayoutPolicy.suggestions(400, 76, 1, true))
         assertEquals(1, DesktopLayoutPolicy.suggestions(400, 76, 4, true))

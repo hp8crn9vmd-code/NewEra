@@ -205,4 +205,28 @@ class BitratePolicyTest {
         assertTrue(p.lowerCeiling(4_000_000))
         assertEquals(4_000_000, p.current)
     }
+
+    @Test
+    fun anotherQualityCountsAtOnce() {
+        val p = BitratePolicy(4_000_000)
+        assertTrue(p.choose(16_000_000))
+        assertEquals(16_000_000, p.current)
+        assertTrue(p.choose(8_000_000))
+        assertEquals(8_000_000, p.current)
+        assertEquals("The same again is no news", false, p.choose(8_000_000))
+    }
+
+    @Test
+    fun theLimitOfTheHeadUnitStaysWhateverIsChosen() {
+        val p = BitratePolicy(4_000_000)
+        p.lowerCeiling(6_000_000) // Above the choice, and still to be kept in mind.
+        p.choose(16_000_000)
+        assertEquals(6_000_000, p.current)
+        p.lowerCeiling(2_000_000)
+        p.choose(16_000_000)
+        assertEquals(2_000_000, p.current)
+        p.setThermalCap(1_000_000)
+        p.choose(16_000_000)
+        assertEquals("A hot phone too", 1_000_000, p.current)
+    }
 }

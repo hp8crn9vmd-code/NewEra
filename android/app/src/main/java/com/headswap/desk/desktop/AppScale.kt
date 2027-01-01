@@ -19,7 +19,7 @@ enum class AppScale(val title: String, val percent: Int, val detail: String = ""
             percent == 100 -> normal
             // A larger surface at the same density, drawn smaller: stays sharp, and no density an app is not made for.
             percent < 100 -> {
-                val scale = minOf(100.0 / percent, MAX_WIDTH.toDouble() / normal[0], MAX_HEIGHT.toDouble() / normal[1])
+                val scale = minOf(100.0 / percent, MAX_LONG.toDouble() / maxOf(normal[0], normal[1]), MAX_SHORT.toDouble() / minOf(normal[0], normal[1]))
                 intArrayOf((normal[0] * scale).roundToInt(), (normal[1] * scale).roundToInt(), normal[2])
             }
             else -> intArrayOf(normal[0], normal[1], (normal[2] * percent / 100.0).roundToInt().coerceAtMost(MAX_DENSITY))
@@ -27,8 +27,8 @@ enum class AppScale(val title: String, val percent: Int, val detail: String = ""
     }
 
     companion object {
-        private const val MAX_WIDTH = 3840
-        private const val MAX_HEIGHT = 2160
+        private const val MAX_LONG = 3840
+        private const val MAX_SHORT = 2160
         private const val MAX_DENSITY = 640
 
         fun geometry(scale: AppScale?, width: Int, height: Int, screenDpi: Int): IntArray =

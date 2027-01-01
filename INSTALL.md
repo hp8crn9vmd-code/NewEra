@@ -79,7 +79,7 @@ On **Android Desktop**, the dock is on the left. To add an app, press and hold i
 
 **Back** goes one step back in the open app. The **red cross** closes the app. **Home** shows all apps and leaves the app open; Back then returns to it. [NewEra Launcher](docs/NEWERA_LAUNCHER.md) has the same buttons in a bar at the bottom, with the open apps after them. To put an app on its Home page, hold it in the app list and choose **Add to Home**.
 
-The **phone** opens NewEra Phone: favorites, recent calls, contacts, the keypad and the voicemail. An incoming call shows above the map with **Answer** and **Decline**. Names and recent calls need the permission **Contacts and recent calls**; they stay on your phone and NewEra stores nothing of them. CarLife and CarLink carry no calls, so turn on Bluetooth and pair the car once with **Phone calls** switched on. NewEra offers it on its home page and on the phone page in the car.
+**Calls.** Open the phone app of your phone on the car screen; it works there like every other app. CarLife and CarLink carry no calls, so turn on Bluetooth and pair the car once with **Phone calls** switched on: **Calls in the car** on the home page of NewEra leads there. An incoming call is shown by the car itself and by your phone, and the map stays in front. NewEra reads no contacts and no list of calls.
 
 The **microphone** writes what you say into the open app: into its search, or into the message box of a conversation, which you then send yourself. Allow it on the phone under **Settings → Sound → Voice search**. See [Voice search](docs/NEWERA_LAUNCHER.md#voice-search).
 
@@ -125,7 +125,7 @@ The home screen has two cards: the Drive Reserve with the hours that are left, a
 | **Permissions** | What NewEra needs, and what some features need. A green check means that access is granted. **Allow everything** grants what is missing in one go once NewEra is activated over Wi-Fi |
 | **Picture** | Resolution, interface size, video quality, a size for each app |
 | **Sound** | Playing in the car, resuming music, sound and picture in sync, the equalizer |
-| **Phone calls** | Which phone app opens in the car, answering and ending calls, contacts and recent calls, Bluetooth for calls |
+| **Calls and Bluetooth** | Who takes the calls of the phone, Bluetooth, the pause of the sound during a call |
 | **Phone screen** | What the car screen does when the phone is locked; whether, how and when the phone turns off while connected |
 | **Instrument cluster** | What the car shows right now, a sample turn, navigation prompts and street names |
 | **Updates** | The installed version, what's new, checking and installing |

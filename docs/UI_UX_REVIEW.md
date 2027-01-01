@@ -133,6 +133,19 @@ Every page was drawn again at the usual size and on a small phone with large tex
 | A tap on the page with all apps did nothing, and on its first opening icons could stand in the wrong place | The list receives the tap, and counts its columns before it draws. Tests touch every place through the window |
 | Buttons of 48 to 56 dp. At 128 DPI that is 38 to 45 pixels | 72 dp, and the whole launcher is drawn larger on screens with a low density |
 | Questions were gray boxes of Android | The same sheets as in the phone app |
+
+Changed in 0.0.67, after drivers said that the cards jump, that Close is far away and hard to see, and that apps vanish from the bar:
+
+| Weakness | Change |
+|---|---|
+| Cards grew and moved whenever an app came or went, so the hand learned no place | Nine places of one size that never move. A free one is an outline with a plus that chooses an app |
+| Close stood at the far end and only now and then; Back came and went | Home, Back and Close together on the side of the driver, always there, dim without a task. Close is red on a plate of its own |
+| The bar on Home left out the apps that had a card | It shows every open app on every page |
+| Back on the first page of an app could uncover another app | It leads Home |
+| The light of an app on its card was hardly seen | Two colors of the icon light the card, dark enough for white text |
+| Sizes could be changed only on the phone, without seeing the car | **Screen and size** in the car, and every change is seen at once, the bar included |
+| Upright apps stood as a strip in the middle of a wide screen | They fill their window while they are on the car screen |
+| A film stood above the bar | It gets the whole screen and gives it back. A tab brings the bar at any time |
 | Cards in the colors of the apps were of different brightness, and yellow or orange ones looked muddy | Every card is equally dark, and the color is quieter |
 | The bar was a box with its own gradient and corners at the edge of the screen | It stands on the ground of the page and ends where the cards end |
 | Searching in an app meant typing on its small keyboard | A microphone in the bar that writes into the search or the message box of the open app |

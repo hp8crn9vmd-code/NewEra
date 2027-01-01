@@ -25,7 +25,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 - **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, large cards for your apps and a bar with the open apps at the bottom.
 - **Voice search in the open app.** Tap the microphone and speak: NewEra finds the search or the message box of the app and writes there. Messages are sent only when you tap Send.
-- **A phone made for the car.** Favorites, recent calls, contacts, a keypad and the voicemail on the car screen, and answering with one tap while the map stays in front. Or use the phone app of your phone. The voice of a call goes over Bluetooth. See [NewEra Phone](docs/PROJECTED_PHONE_UI_REVIEW.md#newera-phone).
+- **Calls.** The phone app of your phone opens in the car like every other app. The voice of a call goes over Bluetooth, and NewEra says whether it is your car that takes it. See [Calls](docs/PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
 - **One way to connect.** Plug in the cable and tap **Connect**: NewEra recognises CarLife and CarLink by itself. CarLink asks once for the PIN on the car screen. CarLink has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless head unit.
 - **Sound in the car.** Music, navigation prompts, videos and games play through the car's speakers, with an equalizer, automatic audio/video sync and an optional manual offset.
@@ -50,7 +50,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 | Car screen | What appears on the head unit | What to install on the phone |
 | --- | --- | --- |
 | **Android Desktop** | All apps in a grid, and a dock with your apps, music, Back, voice search and Home on the left | NewEra |
-| **NewEra Launcher** | Up to six cards that fill the page: the map, the phone and apps of your choice. A bar at the bottom shows the open apps and the clock and stays below the open app | NewEra |
+| **NewEra Launcher** | Nine cards of one size: the map, the phone and apps of your choice. A bar at the bottom has Home, Back and Close, the open apps and the clock, and stays below the open app | NewEra |
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 
@@ -60,7 +60,7 @@ Every car screen is included. More about the launcher: [NewEra Launcher](docs/NE
 
 NewEra needs time in the **Drive Reserve** to start a connection. It begins with 6 hours, once, which run from the first trip on, whether or not you drive. A video on the phone adds 6 hours, up to 30. Without the internet or a video to watch you can take 2 hours in advance when less than 2 are left. The next video then adds 4 hours instead of 6. Before that video there are no more than 2 in 24 hours. A trip that has begun is never cut off, and after a stop of less than an hour it starts again, for 3 hours even with no time left. The count belongs to the phone: it goes on when NewEra is removed and installed again.
 
-Ads appear only on the phone, never in the car, and only after you allowed them. More, including what the ad service receives: [docs/ADS.md](docs/ADS.md).
+Ads appear only on the phone, never in the car, and only after you allowed them. They come from Unity LevelPlay, and a banner can also come from Adsterra. More, including what the ad service receives: [docs/ADS.md](docs/ADS.md).
 
 New installs use **Android Desktop** at the size the car asks for, and the interface follows it (128 DPI at 1280 × 720). Updates keep your car screen and settings.
 

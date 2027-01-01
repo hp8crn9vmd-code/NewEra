@@ -265,6 +265,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
         val remote = service
         val binder = serviceBinder
         var nativeClosed = nativeHasStopped()
+        AppFill.tidy(context)
         if (remote != null && binder?.isBinderAlive == true && serviceDied.count != 0L) {
             try { bounded(8) { remote.stop() }; nativeClosed = true }
             catch (e: Exception) {

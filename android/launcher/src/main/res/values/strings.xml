@@ -25,6 +25,7 @@
     <string name="nl_dock_this_app">The app</string>
     <string name="nl_dock_not_closed">%1$s could not be closed</string>
     <string name="nl_dock_apps">Apps</string>
+    <string name="nl_dock_screen">Screen and size</string>
     <string name="nl_dock_notifications">Notifications</string>
 
     <!-- Apps -->
@@ -78,11 +79,9 @@
     <string name="nl_on">On</string>
     <string name="nl_off">Off</string>
 
-    <!-- Home: up to six cards -->
-    <string name="nl_phone">Phone</string>
-    <string name="nl_phone_choose">Choose the phone app</string>
-    <string name="nl_phone_not_ready">Phone controls are available when the car screen is ready</string>
-    <string name="nl_home_empty">Hold an app in the app list to add it to Home</string>
+    <!-- Home: nine cards of one size -->
+    <string name="nl_card_add_here">Add an app here</string>
+    <string name="nl_card_choose">Choose an app for this place</string>
     <string name="nl_card_options">options</string>
     <string name="nl_card_open">Open now</string>
     <string name="nl_card_add">Add to Home</string>

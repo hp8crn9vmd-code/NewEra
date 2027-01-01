@@ -49,6 +49,7 @@ object AdsConfigProbe {
             val app = probe.targetContext.applicationContext
             val started = CountDownLatch(1)
             var start = "no answer"
+            result.putString("heldBefore", ProviderHold.of(probe.uiAutomation))
             val page = probe.startActivitySync(Intent(app, DexSetupActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             probe.runOnMainSync {
@@ -67,6 +68,7 @@ object AdsConfigProbe {
                 probe.runOnMainSync { LevelPlayPrivacySettings.setGDPRConsent(personal); LevelPlayPrivacySettings.setCCPA(!personal) }
                 val kind = if (personal) "personal" else "general"
                 result.putString("banner-$kind", (1..3).joinToString("; ") { if (it > 1) Thread.sleep(3_000); banner(probe, page) })
+                result.putString("held-$kind", ProviderHold.of(probe.uiAutomation))
                 log().forEachIndexed { index, line -> result.putString("$kind%03d".format(index), line) }
                 probe.waitForIdleSync()
             }

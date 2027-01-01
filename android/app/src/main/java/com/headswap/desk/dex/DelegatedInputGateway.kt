@@ -93,11 +93,21 @@ internal class DelegatedInputGateway(context: Context,
         liveDisplayIds = registry.registeredDisplayIds()
     }
 
-    override fun registerChild(parentId: Int, displayId: Int, token: IBinder, width: Int, height: Int) =
+    override fun registerChild(parentId: Int, displayId: Int, token: IBinder, width: Int, height: Int) {
         registerChild(parentId, displayId, token, width, height, fullscreen = false)
+        keepShape(displayId)
+    }
 
-    override fun registerFullscreenChild(parentId: Int, displayId: Int, token: IBinder, width: Int, height: Int) =
+    override fun registerFullscreenChild(parentId: Int, displayId: Int, token: IBinder, width: Int, height: Int) {
         registerChild(parentId, displayId, token, width, height, fullscreen = true)
+        keepShape(displayId)
+    }
+
+    /** Never with the lock of the gateway: whoever borrows a permission may be waiting for it. */
+    private fun keepShape(displayId: Int) {
+        runCatching { DelegatedDesktopInstrumentation.lending(listOf(AppFill.SHAPE_PERMISSION)) { AppFill.keepShape(displayId, displayOwnerUid(displayId)) } }
+            .onFailure { AppLog.i("APP SHAPES: display $displayId may turn with an app: ${(it.cause ?: it).javaClass.simpleName}", false) }
+    }
 
     @Synchronized private fun registerChild(parentId: Int, displayId: Int, token: IBinder, width: Int, height: Int, fullscreen: Boolean) {
         requireActive(); requireTrustedDisplay(parentId); requireTrustedDisplay(displayId)

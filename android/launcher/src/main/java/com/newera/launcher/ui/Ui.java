@@ -232,6 +232,29 @@ public final class Ui {
                 new Square(fill, margin), new Square(rounded(0xffffffff, radius), margin));
     }
 
+    /**
+     * The button that ends something: a red plate, seen at a glance and like no other button. While there is nothing to
+     * end it is a quiet outline at the same place.
+     */
+    public static Drawable endControl(Context context) {
+        float radius = dp(context, 16);
+        boolean night = com.newera.launcher.core.Palette.NIGHT.id().equals(palette.id());
+        int red = mix(palette.bg(), com.newera.launcher.core.Palette.DANGER_FILL, night ? .78f : 1f);
+        GradientDrawable plate = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{mix(red, 0xffffffff, .10f), red});
+        plate.setCornerRadius(radius);
+        GradientDrawable chosen = (GradientDrawable) plate.getConstantState().newDrawable().mutate();
+        chosen.setStroke(dp(context, 3), palette.accent());
+        GradientDrawable idle = rounded(0, radius);
+        idle.setStroke(Math.max(1, dp(context, 1)), mix(palette.surface(), palette.outline(), .45f));
+        android.graphics.drawable.StateListDrawable fill = new android.graphics.drawable.StateListDrawable();
+        fill.addState(new int[]{-android.R.attr.state_enabled}, idle);
+        fill.addState(new int[]{android.R.attr.state_focused}, chosen);
+        fill.addState(new int[]{}, plate);
+        int margin = dp(context, 11);
+        return new RippleDrawable(ColorStateList.valueOf(0x55ffffff), new Square(fill, margin), new Square(rounded(0xffffffff, radius), margin));
+    }
+
     /** Shows the tile that the knob or a keyboard chose. For a finger the tile itself answers. */
     public static Drawable tileSelector(Context context) {
         android.graphics.drawable.StateListDrawable selector = new android.graphics.drawable.StateListDrawable();

@@ -67,6 +67,28 @@ internal class AppHandover {
         now != null && !now.isEmpty && (now.owner == app || (now.shown != null && now.shown == receivers[app]))
 }
 
+/**
+ * Back on the first page of an app ends the app or moves it behind. Android then shows whatever lay below it on that
+ * display: an app that was opened earlier, or nothing. The driver asked for neither, so the car screen goes to its
+ * own pages, and the app stays one of the open ones.
+ */
+internal object PaneBack {
+    const val POLL_MS = 90L
+    /** Apps save and close something first. Later than this nobody expects the page to change any more. */
+    const val PATIENCE_MS = 1_500L
+
+    /**
+     * [before]: what was in front when Back was pressed. [standsIn]: the page in front now belongs to the chosen app, as
+     * after Back in a browser that the app itself had opened. Whatever is unknown never takes an app away.
+     */
+    fun left(before: FrontTask?, now: FrontTask?, standsIn: Boolean): Boolean = when {
+        now == null -> false
+        now.isEmpty -> true
+        before == null || before.isEmpty || before.taskId == now.taskId -> false
+        else -> !standsIn
+    }
+}
+
 /** What is in front while a launcher with its own app pages is selected. */
 internal object DashboardTarget {
     /**

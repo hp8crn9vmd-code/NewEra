@@ -10,11 +10,15 @@ public final class AdaptiveWorkspace {
     /**
      * @param density     density the launcher draws with
      * @param hostDensity density of the display, which limits the dock ({@link DashboardGeometry#MAX_DOCK_DP})
+     * @param percent     the size of the bar that the person chose
      */
-    public static int dockPx(int height, float density, float hostDensity) {
+    public static int dockPx(int height, float density, float hostDensity, int percent) {
         if (height <= 0 || !valid(density) || !valid(hostDensity)) throw new IllegalArgumentException("Invalid viewport");
-        return DashboardGeometry.clampDock(Math.round(dockDp(height, density) * density), height, hostDensity);
+        return DashboardGeometry.clampDock(Math.round(dockDp(height, density) * density * barPercent(percent) / 100f), height, hostDensity);
     }
+
+    /** Within what a hand still hits and the apps can spare. */
+    public static int barPercent(int percent) { return percent <= 0 ? 100 : Math.max(75, Math.min(140, percent)); }
 
     public static int dockDp(int height, float density) { return height / density < 440 ? COMPACT_DOCK_DP : DEFAULT_DOCK_DP; }
 

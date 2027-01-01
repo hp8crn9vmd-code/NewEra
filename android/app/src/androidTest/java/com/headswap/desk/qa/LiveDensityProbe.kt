@@ -32,6 +32,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 
 /** "Interface size" on a running car screen: the car page and the app in it take the new size, and the app stays open. */
 internal object LiveDensityProbe {
@@ -71,8 +72,10 @@ internal object LiveDensityProbe {
                 val end = SystemClock.elapsedRealtime() + 12_000
                 while (true) {
                     val activity = monitor.lastActivity as? AndroidDesktopActivity
-                    if (activity != null && !activity.isDestroyed && activity.resources.configuration.densityDpi == density) return activity.also { pages.addIfAbsent(it) }
-                    check(SystemClock.elapsedRealtime() < end) { "$what: the car page has ${activity?.resources?.configuration?.densityDpi} DPI instead of $density" }
+                    // The page draws itself larger where a screen has few dots. What counts is the density of the screen that it got.
+                    val now = activity?.let { ((field(it, "hostDensity") as Float) * 160).roundToInt() }
+                    if (activity != null && !activity.isDestroyed && now == density) return activity.also { pages.addIfAbsent(it) }
+                    check(SystemClock.elapsedRealtime() < end) { "$what: the car page has $now DPI instead of $density" }
                     SystemClock.sleep(50)
                 }
             }

@@ -10,12 +10,14 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.headswap.desk.R
+import com.headswap.desk.reserve.Adsterra
 import com.headswap.desk.reserve.BannerPolicy
 import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReserveOfferPolicy
 import com.headswap.desk.reserve.ReserveOfferPolicy.Act
 import com.headswap.desk.reserve.ReservePolicy
+import com.headswap.desk.reserve.WebBanner
 import com.headswap.desk.ui.InterfaceDesign
 import com.newera.launcher.ui.Sheet
 import com.unity3d.mediation.LevelPlayAdError
@@ -59,7 +61,13 @@ internal class ReservePanel(
     private var bannerLoaded = false
     private var bannerShown = false
     private var bannerFailures = 0
-    private val dropLater = Runnable { dropBanner() }
+    /** The banner of Adsterra, while the service has none. One of the two is on the page, never both. */
+    private var spare: WebBanner? = null
+    private var spareLoaded = false
+    private var spareAgainAt = 0L
+    /** Whoever closes the question without an answer is not asked again before the page is opened anew. */
+    private var asked = false
+    private val dropLater = Runnable { dropSpare(); dropBanner() }
 
     /** What can be done now. The main button shows it when there is no time left. */
     var offer = look()
@@ -84,10 +92,17 @@ internal class ReservePanel(
     }
 
     /** The page ends where the banner begins, so nothing is covered. */
-    private fun showBanner(on: Boolean) {
-        if (bannerShown != on) banner?.let { if (on) it.resumeAutoRefresh() else it.pauseAutoRefresh() }
-        bannerShown = on
-        slot.visibility = if (on) View.VISIBLE else if (banner != null) View.INVISIBLE else View.GONE
+    private fun showBanner(free: Boolean) {
+        val own = free && bannerLoaded
+        banner?.let {
+            if (bannerShown != own) if (own) it.resumeAutoRefresh() else it.pauseAutoRefresh()
+            it.visibility = if (own) View.VISIBLE else View.INVISIBLE
+        }
+        bannerShown = own
+        val other = free && !own && spareLoaded
+        spare?.show(other)
+        val on = own || other
+        slot.visibility = if (on) View.VISIBLE else if (banner != null || spare != null) View.INVISIBLE else View.GONE
         val page = page ?: return
         val params = page.layoutParams as FrameLayout.LayoutParams
         val room = if (on) ui.dp(BannerPolicy.HEIGHT_DP) + slot.paddingTop else 0
@@ -97,7 +112,7 @@ internal class ReservePanel(
     fun resume() { slot.removeCallbacks(dropLater); active = true; resumedAt = SystemClock.elapsedRealtime(); DriveReserve.forget(host); refresh() }
     /** The ad stays for a quick return: a new one costs the service another search, and often there is none. */
     fun pause() { active = false; showBanner(false); slot.postDelayed(dropLater, BannerPolicy.KEEP_MS) }
-    fun close() { slot.removeCallbacks(dropLater); dropBanner() }
+    fun close() { slot.removeCallbacks(dropLater); dropSpare(); dropBanner() }
 
     private fun free() = active && !host.isFinishing && !host.isDestroyed && parked() && !DriveReserve.showing &&
         host.display?.displayId == Display.DEFAULT_DISPLAY
@@ -119,8 +134,11 @@ internal class ReservePanel(
         show(place, parked())
         if (shown != offer) { shown = offer; say(offer) }
         when {
-            connected() || !PhoneAds.allowed(host) -> dropBanner()
-            free && PhoneAds.ready -> loadBanner()
+            connected() || !PhoneAds.allowed(host) -> { dropSpare(); dropBanner() }
+            free -> {
+                if (PhoneAds.ready) loadBanner() else showBanner(true)
+                if (BannerPolicy.spare(PhoneAds.ready, PhoneAds.banner, PhoneAds.video)) loadSpare()
+            }
             else -> showBanner(false)
         }
     }
@@ -159,18 +177,67 @@ internal class ReservePanel(
         val old = banner ?: return
         banner = null
         bannerLoaded = false
-        showBanner(false)
-        slot.removeAllViews()
+        slot.removeView(old)
+        showBanner(free())
         old.destroy()
         PhoneAds.bannerGone()
+    }
+
+    private fun dropSpare() {
+        val old = spare ?: return
+        spare = null
+        spareLoaded = false
+        PhoneAds.spare = false
+        slot.removeView(old)
+        showBanner(free())
+        old.close()
+    }
+
+    private fun loadSpare() {
+        val now = SystemClock.elapsedRealtime()
+        if (spare != null || now < spareAgainAt || !Adsterra.offered()) return
+        when (PhoneAds.adsterra(host)) { null -> return askAboutAdsterra(); false -> return; true -> Unit }
+        val page = page ?: return
+        if (!BannerPolicy.fits((page.parent as View).width / host.resources.displayMetrics.density)) return
+        spareAgainAt = now + BannerPolicy.SPARE_MS
+        try {
+            lateinit var view: WebBanner
+            view = WebBanner(host, Adsterra.page, PhoneAds.personal(host), { free() }) { came ->
+                if (spare === view) {
+                    PhoneAds.spareSaid(if (came) "ready" else "none")
+                    spareLoaded = came
+                    PhoneAds.spare = came
+                    if (came) showBanner(free()) else dropSpare()
+                }
+            }
+            spare = view
+            view.visibility = View.INVISIBLE
+            slot.addView(view, FrameLayout.LayoutParams(ui.dp(BannerPolicy.WIDTH_DP), ui.dp(BannerPolicy.HEIGHT_DP), Gravity.CENTER_HORIZONTAL))
+            showBanner(free())
+            PhoneAds.spareSaid("asked")
+        } catch (e: Exception) { PhoneAds.spareSaid("no web page here"); dropSpare() } // Android's WebView can be missing or turned off.
+    }
+
+    /** Once, and only for whoever allowed ads when Adsterra was not among the networks. */
+    private fun askAboutAdsterra() {
+        if (asked || PhonePairingService.active) return
+        asked = true
+        Sheet.Builder(host).setTitle("One more ad network")
+            .setMessage("When the other networks have no banner, one from Adsterra can take its place at the bottom of the home page. It is never shown in the car.\n\n" +
+                "Adsterra then receives the phone's network address and the kind of phone and browser. You can change this under Settings, Drive Reserve.")
+            .setPositiveButton("Allow") { _, _ -> PhoneAds.adsterra(host, true) }
+            .setNegativeButton("Not now") { _, _ -> PhoneAds.adsterra(host, false) }
+            .setNeutralButton("Privacy policy") { _, _ -> open(host, Adsterra.PRIVACY) }.show()
     }
 
     private fun loadBanner() {
         val now = SystemClock.elapsedRealtime()
         banner?.let {
-            if (bannerLoaded) showBanner(true) else if (BannerPolicy.silent(false, now - bannerSince)) noBanner(null, "no answer")
+            showBanner(true)
+            if (BannerPolicy.silent(bannerLoaded, now - bannerSince)) noBanner(null, "no answer")
             return
         }
+        showBanner(true)
         val page = page ?: return
         if (now < bannerAgainAt) return
         if (!BannerPolicy.fits((page.parent as View).width / host.resources.displayMetrics.density)) return noBanner(null, "the screen is too narrow")
@@ -185,6 +252,7 @@ internal class ReservePanel(
                         bannerLoaded = true
                         bannerFailures = 0
                         PhoneAds.bannerReady(adInfo.adNetwork)
+                        dropSpare()
                         if (free()) showBanner(true) else view.pauseAutoRefresh()
                     }
                 }
@@ -196,8 +264,9 @@ internal class ReservePanel(
                 override fun onAdCollapsed(adInfo: LevelPlayAdInfo) = Unit
                 override fun onAdLeftApplication(adInfo: LevelPlayAdInfo) = Unit
             })
-            slot.visibility = View.INVISIBLE
+            view.visibility = View.INVISIBLE
             slot.addView(view, FrameLayout.LayoutParams(ui.dp(BannerPolicy.WIDTH_DP), ui.dp(BannerPolicy.HEIGHT_DP), Gravity.CENTER_HORIZONTAL))
+            showBanner(true)
             view.loadAd()
             PhoneAds.bannerAsked()
         } catch (e: Exception) { noBanner(null, e.toString()) }
@@ -221,12 +290,12 @@ internal class ReservePanel(
             Sheet.Builder(host).setTitle("Ads on this phone")
                 .setMessage("Videos recharge the Drive Reserve, and a small banner appears at the bottom of the home page. Neither is ever shown in the car.\n\n$WHAT_IS_SENT\n\n" +
                     "Without ads no hours are added. You can turn them off at any time under Settings, Drive Reserve. The hours you have stay.")
-                .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); answered(); askForPersonalAds(host, answered) }
+                .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); PhoneAds.adsterra(host, true); answered(); askForPersonalAds(host, answered) }
                 .setNegativeButton("Not now", null)
                 .setNeutralButton("Privacy policies") { _, _ -> choosePolicy(host) }.show()
         }
 
-        const val WHAT_IS_SENT = "The ads come from Unity LevelPlay and its networks ironSource, Unity Ads and InMobi. They receive technical data such as the model of the phone, its advertising ID " +
+        const val WHAT_IS_SENT = "The ads come from Unity LevelPlay and its networks ironSource, Unity Ads and InMobi, and some banners from Adsterra. They receive technical data such as the model of the phone, its advertising ID " +
             "and its network address."
 
         fun whatIsSent(personal: Boolean) = "$WHAT_IS_SENT " + if (personal) "You allowed them to use your interests for the choice of ads."
@@ -243,8 +312,8 @@ internal class ReservePanel(
 
         fun choosePolicy(host: Activity) {
             Sheet.Builder(host).setTitle("Privacy policies").setMessage("ironSource and Unity Ads belong to Unity.")
-                .setPositiveButton("Unity") { _, _ -> open(host, UNITY) }.setNeutralButton("InMobi") { _, _ -> open(host, INMOBI) }
-                .setNegativeButton("Close", null).show()
+                .setPositiveButton("Unity") { _, _ -> open(host, UNITY) }.setNegativeButton("InMobi") { _, _ -> open(host, INMOBI) }
+                .setNeutralButton("Adsterra") { _, _ -> open(host, Adsterra.PRIVACY) }.show()
         }
 
         private fun open(host: Activity, page: String) {

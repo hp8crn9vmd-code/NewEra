@@ -7,7 +7,7 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class HomeCardsTest {
-    private static final String A = "a/A", B = "b/B", C = "c/C";
+    private static final String A = "a/A", B = "b/B", C = "c/C", EMPTY = "\n".repeat(HomeCards.SIZE - 1);
 
     @Test public void aCardKeepsItsPlace() {
         HomeCards cards = new HomeCards();
@@ -30,19 +30,29 @@ public class HomeCardsTest {
     }
 
     @Test public void unreadableTextIsAnEmptyCard() {
-        HomeCards cards = HomeCards.decode("bad\na/A\na/A\nb b/B\nc/C");
+        HomeCards cards = HomeCards.decode("bad\na/A\na/A\nb b/B\n\n\n\nc/C");
         assertNull(cards.get(0));
-        assertFalse(cards.contains(C));
         assertTrue(cards.contains(A));
         assertNull(cards.get(3));
-        assertEquals("\n\n\n", HomeCards.decode(null).encode());
-        assertEquals("\n\n\n", HomeCards.decode("").encode());
+        assertFalse("There is no eighth place", cards.contains(C));
+        assertEquals(EMPTY, HomeCards.decode(null).encode());
+        assertEquals(EMPTY, HomeCards.decode("").encode());
     }
 
     /** The dock of 0.0.42 held up to six apps, perhaps also the map. */
     @Test public void theAppsOfTheOldDockMoveOver() {
         HomeCards cards = HomeCards.of(List.of("map/M", A, "", B, A, C, "d/D", "e/E"), List.of("map/M"));
-        assertEquals("a/A\nb/B\nc/C\nd/D", cards.encode());
-        assertEquals("\n\n\n", HomeCards.of(List.of(""), List.of()).encode());
+        assertEquals("a/A\nb/B\nc/C\nd/D\ne/E\n\n", cards.encode());
+        assertEquals(EMPTY, HomeCards.of(List.of(""), List.of()).encode());
+    }
+
+    /** Four cards were stored up to 0.0.66. They stay where they are, and the places that came are free. */
+    @Test public void theCardsOfAnEarlierVersionStay() {
+        HomeCards cards = HomeCards.decode("a/A\n\nb/B\nc/C");
+        assertEquals(A, cards.get(0));
+        assertNull(cards.get(1));
+        assertEquals(B, cards.get(2));
+        assertEquals(C, cards.get(3));
+        for (int added = 4; added < HomeCards.SIZE; added++) assertNull(cards.get(added));
     }
 }

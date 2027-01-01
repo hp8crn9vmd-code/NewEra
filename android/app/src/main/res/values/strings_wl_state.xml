@@ -12,6 +12,12 @@
     <string name="wl_hint_text">Connect the phone to the car\'s Wi-Fi or turn on the hotspot. Tap to open Wi-Fi.</string>
     <string name="wl_bt_hint_title">Reconnect the car\'s Bluetooth</string>
     <string name="wl_bt_hint_text">The car is connected over Bluetooth but hasn\'t opened wireless CarLife. Turn the phone\'s Bluetooth off and back on.</string>
+    <string name="wl_state_bt_off">turn on Bluetooth on the phone, the car finds it that way</string>
+    <string name="wl_bt_off_title">Turn on Bluetooth on the phone</string>
+    <string name="wl_bt_off_text">The head unit finds this phone over Bluetooth. NewEra goes on by itself once it is on. Tap to open Bluetooth.</string>
+    <string name="wl_near_title">Your car is near</string>
+    <string name="wl_near_text">Android did not let NewEra start by itself. Tap to connect.</string>
+    <string name="wl_near_channel">Car nearby</string>
     <string name="wl_state_wifi_off">turn on Wi-Fi on the phone (no need to join a network) and turn off the hotspot</string>
     <string name="wl_wifi_off_title">Turn on Wi-Fi on the phone</string>
     <string name="wl_wifi_off_text">The car connects over Wi-Fi Direct: turn on Wi-Fi (no need to join a network) and turn off the hotspot. Tap to open Wi-Fi.</string>

@@ -22,9 +22,9 @@ START = f"{PACKAGE}/com.headswap.desk.dex.DexSetupActivity"
 RELEASES = "https://github.com/hp8crn9vmd-code/NewEra/releases/download"
 RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
-PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
+PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "live-picture", "app-shapes", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
-          "activation-flow", "settings", "phone-pages", "car-phone", "ads-start", "unity-ads"]
+          "activation-flow", "settings", "phone-pages", "phone-app", "bluetooth", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.
 ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
 PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
@@ -176,10 +176,13 @@ def prepare():
     shell(f"am start -W -n {START}")
     time.sleep(4)
     shell(f"am force-stop {PACKAGE}")
-    owner = shell(f"stat -c %u /data/data/{PACKAGE}")
-    shell(f"mkdir -p {PREFS.rsplit('/', 1)[0]}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>"
-          f"<map><boolean name=\"initial_setup_auto_pending\" value=\"false\" /><boolean name=\"initial_setup_completed\" value=\"true\" />"
-          f"</map>' > {PREFS}; chown {owner}:{owner} {PREFS}; chmod 660 {PREFS}")
+    if shell("id -u") == "0":
+        owner = shell(f"stat -c %u /data/data/{PACKAGE}")
+        shell(f"mkdir -p {PREFS.rsplit('/', 1)[0]}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>"
+              f"<map><boolean name=\"initial_setup_auto_pending\" value=\"false\" /><boolean name=\"initial_setup_completed\" value=\"true\" />"
+              f"</map>' > {PREFS}; chown {owner}:{owner} {PREFS}; chmod 660 {PREFS}")
+    else:
+        print("    a system that is locked like a phone in a shop: the first setup stays open")
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
     close_message_of_another_app()
 
@@ -342,12 +345,38 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "car-phone", "ads-config", "car-lock-facts", "live-density", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "bluetooth", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)
     return passed, text
+
+
+EMULATOR_MEMORY = []
+
+
+def watch_emulator():
+    """Notes every five seconds how much memory of this computer the emulator holds."""
+    def note():
+        while True:
+            said = subprocess.run(["ps", "-eo", "rss,args"], capture_output=True).stdout.decode(errors="replace")
+            EMULATOR_MEMORY.append(sum(int(line.split()[0]) for line in said.splitlines() if "qemu-system" in line) // 1024)
+            time.sleep(5)
+    threading.Thread(target=note, daemon=True).start()
+
+
+def emulator_ended():
+    """A probe without an answer may have lost its whole phone. Then this computer knows why, and Android does not."""
+    if adb("get-state", check=False) == "device":
+        return
+    print("    The emulator itself has ended, so no probe after this one can run.")
+    print(f"    Its memory in MB, every five seconds: {EMULATOR_MEMORY[-40:]}")
+    for command in (["free", "-m"], ["sudo", "-n", "dmesg", "--ctime"], ["find", "/tmp/android-runner", "-name", "*.dmp", "-size", "+0"]):
+        said = subprocess.run(command, capture_output=True, timeout=20).stdout.decode(errors="replace").splitlines()
+        if "dmesg" in command:
+            said = [line for line in said if re.search(r"(?i)oom|out of memory|killed|segfault|trap|qemu", line)]
+        print("\n".join("    " + line[:230] for line in said[-12:]), flush=True)
 
 
 def tap_build_number():
@@ -433,17 +462,6 @@ def drive_time(args):
     return first and second and kept == before != "null", f"{text}\n\n{more}"
 
 
-def save_contacts():
-    """People for the phone of the car screen: one is a favorite, one has an Arabic name."""
-    data, item = "content://com.android.contacts/data", "vnd.android.cursor.item"
-    for name, number, star in (("Sara Ahmad", "050 123 4567", 1), ("\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u062a\u064a\u0628\u064a", "+966559998877", 0), ("Omar Khaled", "0503334445", 0)):
-        shell(f"content insert --uri content://com.android.contacts/raw_contacts --bind starred:i:{star}")
-        row = max(map(int, re.findall(r"_id=(\d+)", shell("content query --uri content://com.android.contacts/raw_contacts --projection _id"))))
-        shell(f"content insert --uri {data} --bind raw_contact_id:i:{row} --bind mimetype:s:{item}/name --bind data1:s:'{name}'")
-        shell(f"content insert --uri {data} --bind raw_contact_id:i:{row} --bind mimetype:s:{item}/phone_v2 --bind data1:s:'{number}' --bind data2:i:2")
-    print("    contacts: " + shell(f"content query --uri {data}/phones --projection display_name:data1:starred", check=False).replace("\n", "; ")[:400])
-
-
 def emulated_modem():
     """Makes the calls a probe asks for. Only the console of the emulator can, and that is outside of Android."""
     done = threading.Event()
@@ -522,13 +540,12 @@ def probes(args, out):
     # The browser opens a page at once, without its welcome.
     shell("echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line; "
           "chmod 644 /data/local/tmp/chrome-command-line", check=False)
-    if not args.probe or "car-phone" in args.probe:
-        save_contacts()
     # NewEra gets a shell, not root, and its helpers refuse anything else.
     adb("unroot", check=False)
     time.sleep(2)
     adb("wait-for-device")
     results = {}
+    watch_emulator()
     android = int(shell("getprop ro.build.version.sdk"))
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
@@ -537,14 +554,14 @@ def probes(args, out):
             results[name] = modem_alone()
             print(f"{'PASS' if results[name] else 'FAIL'}  {name}", flush=True)
             continue
-        if name == "car-phone":
+        if name == "phone-app":
             hang_up()
-        modem = emulated_modem() if name == "car-phone" else None
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-phone", "car-lock-facts") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
+        modem = emulated_modem() if name == "phone-app" else None
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "phone-app", "car-lock-facts", "app-shapes", "live-picture") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
         if modem:
             modem.set()
             for picture in shell(f"ls /sdcard/Android/data/{PACKAGE}/files/", check=False).split():
-                if re.fullmatch(r"car-phone-[\w-]+\.png", picture):
+                if re.fullmatch(r"phone-app-[\w-]+\.png", picture):
                     adb("pull", f"/sdcard/Android/data/{PACKAGE}/files/{picture}", out / picture, check=False)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
@@ -557,6 +574,8 @@ def probes(args, out):
         if "banner=none" in text:
             told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]
             print("\n".join("    " + line[:330] for line in told[-25:]))
+        if not passed:
+            emulator_ended()
         if not passed:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|Keyguard\w*|SystemUI\w*|MediaRouter\w*|WindowManager) *:", line)][-40:]
@@ -603,7 +622,7 @@ def rights():
         "battery": PACKAGE in shell("cmd deviceidle whitelist", check=False),
         "updates": may_install(),
         "nearby": "android.permission.BLUETOOTH_CONNECT: granted=true" in permissions,
-        "calls": all(f"android.permission.{name}: granted=true" in permissions for name in ("READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS")),
+        "calls": "android.permission.READ_PHONE_STATE: granted=true" in permissions,
         "microphone": "android.permission.RECORD_AUDIO: granted=true" in permissions,
     }
 
@@ -904,6 +923,17 @@ def activation(args, out):
     return end(15)
 
 
+def settled():
+    """A system that has just started may end its connection once more. It counts from five answers in a row."""
+    answers = 0
+    for _ in range(90):
+        answers = answers + 1 if adb("shell", "getprop sys.boot_completed", check=False) == "1" else 0
+        if answers == 5:
+            return
+        time.sleep(1)
+    raise RuntimeError("The emulator does not answer")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=["update", "offer", "measure", "probes", "activation"])
@@ -917,6 +947,7 @@ def main():
     parser.add_argument("--automatic", action="store_true", help="activation: NewEra reads the code itself")
     parser.add_argument("--out", type=Path, default=Path("device-check"))
     args = parser.parse_args()
+    settled()
     if shell("getprop ro.kernel.qemu") != "1":
         parser.error("Only for a disposable Android emulator")
     args.out.mkdir(parents=True, exist_ok=True)

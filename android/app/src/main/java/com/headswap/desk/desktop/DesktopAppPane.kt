@@ -243,10 +243,13 @@ internal class DesktopAppPane(
                 output.handle = EmbeddedSessionRegistry.create(uid, output.surface, output.token,
                     parent, next.width, next.height, next.density, ownDesktop = ownDesktopProfile,
                     fullscreen = fullscreenDriveDeck, guidanceVisibility = guidanceVisibility)
+                if (PaneGroundActivity.NEEDED && !fullscreenDriveDeck && component == null)
+                    runCatching { EmbeddedSessionRegistry.launchGround(activity, output.handle) }.onFailure { Log.w(TAG, "No ground below the apps", it) }
             } else if (previous != next) {
                 EmbeddedSessionRegistry.resize(uid, output.handle, next.width, next.height, next.density)
             }
             output.buffer = next
+            if (component == null) EmbeddedSessionRegistry.letFill(activity, output.handle, pkg)
         } catch (error: Exception) {
             if (previous != null) output.texture.setDefaultBufferSize(previous.width, previous.height)
             throw error
@@ -372,6 +375,7 @@ internal class DesktopAppPane(
 
     private fun front(output: Output): FrontTask? =
         runCatching { EmbeddedSessionRegistry.front(output.handle) }.getOrNull()
+            ?.let { if (PaneGroundActivity.isIt(activity, it)) FrontTask.NOTHING else it }
 
     private fun state(output: Output, entry: DesktopAppCatalog.Entry): Int? =
         runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
@@ -489,6 +493,19 @@ internal class DesktopAppPane(
             delay, TimeUnit.MILLISECONDS)
     }
 
+    private val looking = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** The page in front of the open app, told on the main thread. Never holds up the touches of the driver. */
+    fun look(done: (FrontTask?) -> Unit) {
+        val output = current ?: return
+        val serial = request
+        if (!showsApp || output.handle <= 0 || !looking.compareAndSet(false, true)) return
+        looks.execute {
+            val now = try { if (output.retired) null else front(output) } finally { looking.set(false) }
+            main.post { if (!output.retired && request == serial) done(now) }
+        }
+    }
+
     /** The app in this window for the voice input, as long as nothing else has taken its place. */
     fun voiceScreen(): com.headswap.desk.voice.VoiceScreen? {
         val entry = wanted ?: return null
@@ -513,19 +530,25 @@ internal class DesktopAppPane(
         work.execute {
             if (output.retired || output.handle <= 0) return@execute
             runCatching {
+                val before = front(output)
                 EmbeddedSessionRegistry.back(uid, output.handle)
-                // Back at an app's root can remove its last task, leaving the child display empty.
-                work.schedule({
-                    if (!output.retired) {
-                        val state = state(output, entry)
-                        val gone = state == 0 && (fullscreenDriveDeck || !handover.standsIn(entry.packageName, front(output)))
-                        if (gone || (fullscreenDriveDeck && state == 1)) {
-                            main.post { if (!output.retired && request == serial) home() }
-                        }
-                    }
+                if (fullscreenDriveDeck) work.schedule({
+                    if (!output.retired && state(output, entry) in 0..1) main.post { if (!output.retired && request == serial) home() }
                 }, 500, TimeUnit.MILLISECONDS)
+                else work.schedule({ awaitBack(output, entry, serial, before, SystemClock.elapsedRealtime(), seen = false) },
+                    PaneBack.POLL_MS, TimeUnit.MILLISECONDS)
             }.onFailure { Log.w(TAG, "Desktop Back failed", it) }
         }
+    }
+
+    /** [seen]: the app had left at the look before this one. One look alone may fall between two pages. */
+    private fun awaitBack(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, before: FrontTask?, since: Long, seen: Boolean) {
+        if (output.retired || request != serial || output.handle <= 0) return
+        val now = front(output)
+        val left = PaneBack.left(before, now, handover.standsIn(entry.packageName, now))
+        if (left && seen) { main.post { if (!output.retired && request == serial) home() }; return }
+        if (!left && SystemClock.elapsedRealtime() - since > PaneBack.PATIENCE_MS) return
+        work.schedule({ awaitBack(output, entry, serial, before, since, left) }, PaneBack.POLL_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun forwardTouch(event: MotionEvent): Boolean {
@@ -572,6 +595,7 @@ internal class DesktopAppPane(
         val work = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "headswap-desktop-pane").apply { isDaemon = true }
         }
+        val looks = Executors.newSingleThreadExecutor { r -> Thread(r, "headswap-desktop-look").apply { isDaemon = true } }
         val TOUCH_ACTIONS = setOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_MOVE,
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP)
     }

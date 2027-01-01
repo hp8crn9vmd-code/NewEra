@@ -1,6 +1,9 @@
 package com.headswap.desk.dex
 
 import com.headswap.desk.ui.drawBehindBars
+import com.headswap.desk.link.bt.BluetoothSwitch
+import com.headswap.desk.link.bt.CarCallPolicy
+import com.headswap.desk.link.bt.CarCalls
 import com.headswap.desk.link.ReceiverAudioCalibration
 import android.Manifest
 import android.app.Activity
@@ -36,15 +39,13 @@ import com.headswap.desk.R
 import com.headswap.desk.BridgeService
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.DesktopEncoderSupport
+import com.headswap.desk.link.LivePicture
+import com.headswap.desk.aa.DesktopGeometryPolicy
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.aa.InterfaceSize
 import com.headswap.desk.aa.PictureQuality
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.OldData
-import com.headswap.desk.phone.CarCallService
-import com.headswap.desk.phone.CarPhone
-import com.headswap.desk.phone.HandsFree
-import com.headswap.desk.phone.PhoneChoice
 import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.component.DesktopComponentEntry
 import com.headswap.desk.component.DesktopComponents
@@ -95,11 +96,8 @@ open class DexSetupActivity : Activity() {
     private lateinit var carCallsRow: DesktopSetupViews.Row
     private lateinit var callsStatus: DesktopSetupViews.Status
     private lateinit var callsBluetoothRow: DesktopSetupViews.Row
-    private lateinit var phoneAppRow: DesktopSetupViews.Row
     private lateinit var callsRow: DesktopSetupViews.Row
-    private lateinit var phoneListsRow: DesktopSetupViews.Row
-    private lateinit var callsCard: DesktopSetupViews.Card
-    private var stopWatchingBluetooth: (() -> Unit)? = null
+    private val calls by lazy { CarCalls(this) { renderCarCalls() } }
     /** Read when the page is entered and after a change: Android has to be asked for each of them. */
     private var missingGrants: List<PhoneGrantPolicy.Grant> = emptyList()
     private var grantsWerePossible = false
@@ -237,6 +235,8 @@ open class DexSetupActivity : Activity() {
     private val wizardStep get() = this is DesktopWizardActivationActivity
     private var wizardProfileAvailable = false
     private lateinit var autoMusicChoice: DesktopSetupViews.Toggle
+    private lateinit var fullscreenChoice: DesktopSetupViews.Toggle
+    private lateinit var barChoice: DesktopSetupViews.Row
     private lateinit var accessChoice: DesktopSetupViews.Row
     private lateinit var adbOptions: Button
     private var manualAdbOpen = false
@@ -301,8 +301,6 @@ open class DexSetupActivity : Activity() {
         const val EXTRA_COMPUTER_ACTIVATION = "com.headswap.desk.COMPUTER_ACTIVATION"
         const val EXTRA_SHOW_PERMISSIONS = "com.headswap.desk.SHOW_PERMISSIONS"
         const val EXTRA_RETURN_TO_SETUP = "com.headswap.desk.RETURN_TO_SETUP"
-        /** From the phone page of the car screen: allow calls, contacts and recent calls. */
-        const val EXTRA_ALLOW_PHONE = "com.headswap.desk.ALLOW_PHONE"
         private const val REQUEST_NETWORK = 2
         private const val REQUEST_PAIRING_NOTIFICATIONS = 21
         private const val ASK_AGAIN_MS = 700L
@@ -517,7 +515,7 @@ open class DexSetupActivity : Activity() {
         completeInitialSetupIfReady()
         launchInitialSetup = savedInstanceState == null && prefs.initialSetupAutoPending &&
             !prefs.initialSetupCompleted && !intent.getBooleanExtra(EXTRA_SHOW_ACTIVATION, false) &&
-            !intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false) && !intent.getBooleanExtra(EXTRA_ALLOW_PHONE, false) &&
+            !intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false) &&
             !intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)
         prefs.enabled = true
         setupRequested = savedInstanceState?.getBoolean("setup_requested") == true || intent.getBooleanExtra(EXTRA_SHOW_ACTIVATION, false)
@@ -527,7 +525,6 @@ open class DexSetupActivity : Activity() {
         settingsNavigator.restore(savedInstanceState)
         if (savedInstanceState == null) {
             if (intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false)) openPermissionSettings()
-            else if (intent.getBooleanExtra(EXTRA_ALLOW_PHONE, false)) homePage.post { allowPhone() }
             else if (setupRequested) openActivationSetup()
         }
         if (savedInstanceState != null && homePage.visibility == View.VISIBLE) {
@@ -557,7 +554,6 @@ open class DexSetupActivity : Activity() {
             openActivationSetup()
         }
         if (intent.getBooleanExtra(EXTRA_SHOW_PERMISSIONS, false)) openPermissionSettings()
-        if (intent.getBooleanExtra(EXTRA_ALLOW_PHONE, false)) allowPhone()
         if (intent.getBooleanExtra(EXTRA_COMPUTER_ACTIVATION, false)) showComputerActivationHelp()
         if (intent.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED && visible) usbAttached()
     }
@@ -623,14 +619,14 @@ open class DexSetupActivity : Activity() {
         phoneIdle.onStart()
         reservePanel?.resume()
         renderAutoConnect()
-        if (stopWatchingBluetooth == null) stopWatchingBluetooth = HandsFree.watch(this) { renderCarCalls() }
+        calls.start()
+        askAboutThePicture()
     }
 
 
 
     override fun onPause() {
-        stopWatchingBluetooth?.invoke()
-        stopWatchingBluetooth = null
+        calls.stop()
         reservePanel?.pause()
         phoneIdle.onStop()
         super.onPause()
@@ -939,7 +935,7 @@ open class DexSetupActivity : Activity() {
         carScreenNote = ui.text(page, "", 13f).apply { setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0) }
         carScreenCard = ui.card(page)
         // The car screen follows these settings at once, so they stay available during a connection.
-        launcherSettingsButton = ui.navigation(carScreenCard.rows, "Arrange this screen", "The six cards and the colors", R.drawable.ic_palette) {
+        launcherSettingsButton = ui.navigation(carScreenCard.rows, "Arrange this screen", "The nine cards and the colors", R.drawable.ic_palette) {
             startActivity(Intent(this, LauncherSettingsActivity::class.java))
         }
     }
@@ -962,7 +958,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildAppSettings() {
-        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock, "drive time hours recharge video banner", "Ads on this phone", "Privacy")) { renderAccessControls() }
+        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock, "drive time hours recharge video banner", "Ads on this phone", "Banner from Adsterra", "Privacy")) { renderAccessControls() }
         updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh, "version apk install download release", "Check automatically")) { renderAccessControls() }
         helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_help, "diagnostics check problem logs questions troubleshooting answers setup again", "Send log", "Run setup again"),
             fix = ::fix, open = ::openPage, setup = {
@@ -1052,20 +1048,20 @@ open class DexSetupActivity : Activity() {
 
     private fun buildDisplaySettings() {
         val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_video, "display bitrate density dpi text frames",
-            "Resolution", "Interface size (DPI)", "Video quality", "App scaling")
+            "Resolution", "Interface size (DPI)", "Bar size", "App scaling", "Full-screen apps", "Video quality")
         videoCard = ui.card(page)
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {
-            if (!accessChoiceLocked()) {
+            if (pictureChangeable()) {
                 val values = DesktopResolution.offered(prefs.desktopResolution, DesktopEncoderSupport::encodes)
                 ui.choose("Resolution", values.map {
                     DesktopSetupViews.Option(it.title, if (it == DesktopResolution.CUSTOM && prefs.desktopResolution == it)
                         prefs.desktopResolutionLabel else it.detail)
                 }, values.indexOf(prefs.desktopResolution),
                     "A size that matches the car screen looks sharpest. The car stretches any other size.") { index ->
-                    if (!accessChoiceLocked()) {
+                    if (pictureChangeable()) {
                         if (values[index] == DesktopResolution.CUSTOM) showCustomResolution()
-                        else prefs.desktopResolution = values[index]
+                        else changeResolution { it.desktopResolution = values[index] }
                     }
                     renderAccessControls()
                 }
@@ -1088,23 +1084,33 @@ open class DexSetupActivity : Activity() {
                 }
             }
         }
+        barChoice = ui.choice(rows, "Bar size") {
+            val values = com.headswap.desk.desktop.BarSize.entries
+            ui.choose("Bar size", values.map { DesktopSetupViews.Option(it.title, "${it.percent} %") }, values.indexOf(prefs.barSize),
+                "The bar with Home, Back and Close on the car screen. While the car is connected it changes at once.") { index ->
+                prefs.barSize = values[index]
+                com.headswap.desk.embed.EmbeddedSessionRegistry.barChanged()
+                renderAccessControls()
+            }
+        }
+        dpiAppsButton = ui.navigation(rows, "App scaling") {
+            startActivity(Intent(this, DpiCorrectionActivity::class.java))
+        }
+        fullscreenChoice = ui.toggle(rows, "Full-screen apps", prefs.fullscreenApps,
+            if (Build.VERSION.SDK_INT >= 36) "The bar hides while a film fills the screen"
+            else "Hold the open app in the bar, then Full screen. From Android 16 a film does it by itself") { prefs.fullscreenApps = it }
         fpsChoice = ui.choice(rows, "Video quality") {
-            if (!accessChoiceLocked()) {
+            if (qualityChangeable()) {
                 val values = PictureQuality.entries
                 val chosen = PictureQuality.of(prefs.desktopBitrateMbps)
                 ui.choose("Video quality", values.map { DesktopSetupViews.Option(it.title, it.detail) } +
                     DesktopSetupViews.Option("Other value…", if (chosen == null) "${prefs.desktopBitrateMbps} Mbps" else ""),
                     if (chosen == null) values.size else values.indexOf(chosen),
                     "NewEra lowers it by itself while the connection is weak.") { index ->
-                    if (!accessChoiceLocked()) {
-                        if (index == values.size) showCustomBitrate() else prefs.desktopBitrateMbps = values[index].mbps
-                    }
+                    if (qualityChangeable()) { if (index == values.size) showCustomBitrate() else changeQuality(values[index].mbps) }
                     renderAccessControls()
                 }
             }
-        }
-        dpiAppsButton = ui.navigation(rows, "App scaling") {
-            startActivity(Intent(this, DpiCorrectionActivity::class.java))
         }
     }
 
@@ -1175,92 +1181,63 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildCallSettings() {
-        val page = settingsNavigator.subpage("calls", "Phone calls", "", R.drawable.phone_answer,
-            "bluetooth hands-free handsfree speaker microphone dialer contacts recent missed favorites call log dial answer end phone app default names",
-            "Bluetooth", "Phone app in the car", "Phone call permissions", "Contacts and recent calls")
+        val page = settingsNavigator.subpage("calls", "Calls and Bluetooth", "", R.drawable.ic_bluetooth,
+            "phone calls bluetooth hands-free handsfree speaker microphone dialer dial answer end phone app headphones car pair connect",
+            "Bluetooth", "Phone call permission")
         callsStatus = ui.status(ui.section(page))
-        callsCard = ui.card(page)
-        callsBluetoothRow = ui.navigation(callsCard.rows, "Bluetooth", icon = R.drawable.ic_bluetooth) { connectCalls(explain = false) }
-        phoneAppRow = ui.choice(callsCard.rows, "Phone app in the car", R.drawable.phone_answer) { choosePhoneApp() }
+        callsBluetoothRow = ui.navigation(ui.card(page).rows, "Bluetooth", icon = R.drawable.ic_bluetooth) { connectCalls(explain = false) }
         val access = ui.card(page)
-        callsRow = ui.navigation(access.rows, "Phone call permissions") { requestCarPhonePermissions(PhoneChoice.calls) }
-        phoneListsRow = ui.navigation(access.rows, "Contacts and recent calls") { requestCarPhonePermissions(PhoneChoice.lists) }
-        access.footer("Names, numbers and recent calls stay on this phone. NewEra shows them on the car screen and sends them nowhere. It deletes a call only when you say so there.")
+        callsRow = ui.navigation(access.rows, "Phone call permission") { requestCallPermission() }
+        access.footer("To call from the car, open the phone app of your phone there, like every other app. NewEra reads no contacts and no list of calls.")
     }
 
     private fun renderCarCalls() {
         if (!::carCallsRow.isInitialized) return
-        val state = HandsFree.status(this)
-        carCalls.visible(!wizardStep && !setupRemaining && state.state != HandsFree.State.NONE)
-        carCallsRow.summary(when (state.state) {
-            HandsFree.State.OFF -> "Bluetooth is off. Tap to turn it on"
-            HandsFree.State.ALONE -> "Your car is not connected. Tap to choose it under Bluetooth"
-            else -> if (state.name.isEmpty()) "Connected over Bluetooth" else "Connected to ${state.name}"
+        val now = calls.status
+        carCalls.visible(!wizardStep && !setupRemaining && now.state != CarCallPolicy.State.NONE)
+        carCallsRow.summary(when (now.state) {
+            CarCallPolicy.State.OFF -> "Bluetooth is off. Tap to turn it on"
+            CarCallPolicy.State.ALONE -> "Your car is not connected. Tap to choose it under Bluetooth"
+            CarCallPolicy.State.OTHER -> "Calls use ${now.name}. Tap if that is not your car"
+            else -> if (now.name.isEmpty()) "Connected over Bluetooth" else "Connected to ${now.name}"
         })
         // The pages of the settings are built after the home page.
-        if (!settingsShown || !::phoneListsRow.isInitialized) return
-        when (state.state) {
-            HandsFree.State.NONE -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "No Bluetooth", "This phone cannot bring calls to the car.")
-            HandsFree.State.OFF -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Calls stay on the phone",
+        if (!settingsShown || !::callsRow.isInitialized) return
+        when (now.state) {
+            CarCallPolicy.State.NONE -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "No Bluetooth", "This phone cannot bring calls to the car.")
+            CarCallPolicy.State.OFF -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Bluetooth is off",
                 "The voice of a call reaches the car over Bluetooth only, also while NewEra is connected with the cable.")
-            HandsFree.State.ALONE -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Your car is not connected for calls",
-                "Pair it once under Bluetooth and turn on “Phone calls” there. After that it connects by itself.")
-            HandsFree.State.CONNECTED -> callsStatus.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "Calls use the car",
-                "You hear and speak through ${state.name.ifEmpty { "the car" }}.")
+            CarCallPolicy.State.ALONE -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Your car is not connected for calls",
+                "Pair it once under Bluetooth and leave “Phone calls” switched on for it there. After that it connects by itself.")
+            CarCallPolicy.State.OTHER -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Calls use ${now.name}",
+                "Android does not describe it as a car. If it is yours, nothing is missing. If it is a headset, a watch or a speaker, connect your car under Bluetooth.")
+            CarCallPolicy.State.CAR -> callsStatus.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "Calls use the car",
+                "You hear and speak through ${now.name.ifEmpty { "the car" }}.")
         }
-        callsBluetoothRow.visible(state.state != HandsFree.State.NONE)
-        callsBluetoothRow.summary(if (state.state == HandsFree.State.OFF) "Off. Tap to turn it on" else "Choose your car")
-        val own = PhoneChoice.ownApp(this)
-        phoneAppRow.summary(if (prefs.ownPhoneApp && own != null) own else "NewEra Phone")
-        callsRow.summary(when (PhoneChoice.allowed(this, PhoneChoice.calls)) {
-            PhoneChoice.calls.size -> if (CarCallService.allowed(this)) "Allowed" else "Allowed. Mute, hold and keypad follow with the next activation"
-            0 -> "Not allowed yet. Calls stay on the phone"
-            else -> "Allowed in part. Tap to allow the rest"
-        })
-        phoneListsRow.summary(when (PhoneChoice.allowed(this, PhoneChoice.lists)) {
-            PhoneChoice.lists.size -> "Allowed"
-            0 -> "Not allowed yet. The car shows numbers without names"
-            else -> "Allowed in part. Tap to allow the rest"
-        })
-        settingsNavigator.summary("calls", when (state.state) {
-            HandsFree.State.OFF -> "Bluetooth is off"
-            HandsFree.State.CONNECTED -> if (state.name.isEmpty()) "Through the car" else "Through ${state.name}"
-            HandsFree.State.ALONE -> "Car not connected over Bluetooth"
-            HandsFree.State.NONE -> "On the phone"
+        callsBluetoothRow.visible(now.state != CarCallPolicy.State.NONE)
+        callsBluetoothRow.summary(if (now.state == CarCallPolicy.State.OFF) "Off. Tap to turn it on" else "Choose your car")
+        callsRow.summary(if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
+            "Allowed. The sound of your apps pauses during a call" else "Not allowed yet. The sound of your apps goes on during a call")
+        settingsNavigator.summary("calls", when (now.state) {
+            CarCallPolicy.State.OFF -> "Bluetooth is off"
+            CarCallPolicy.State.CAR, CarCallPolicy.State.OTHER -> if (now.name.isEmpty()) "Through the car" else "Through ${now.name}"
+            CarCallPolicy.State.ALONE -> "Car not connected over Bluetooth"
+            CarCallPolicy.State.NONE -> "On the phone"
         })
     }
 
     /** What is missing for calls in the car, in one tap. Android itself asks before it turns Bluetooth on. */
     private fun connectCalls(explain: Boolean) {
-        when (HandsFree.status(this).state) {
-            HandsFree.State.OFF -> if (!HandsFree.mayAsk(this)) requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH)
-                else if (@Suppress("DEPRECATION") runCatching { startActivityForResult(HandsFree.turnOn(), REQUEST_BLUETOOTH) }.isFailure) openBluetoothSettings()
-            HandsFree.State.ALONE -> openBluetoothSettings()
+        when (calls.status.state) {
+            CarCallPolicy.State.OFF -> if (!BluetoothSwitch.mayAsk(this)) requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH)
+                else if (!BluetoothSwitch.ask(this, REQUEST_BLUETOOTH)) openBluetoothSettings()
+            CarCallPolicy.State.ALONE -> openBluetoothSettings()
             else -> if (explain) openPage("calls") else openBluetoothSettings()
         }
     }
 
     private fun openBluetoothSettings() {
         if (runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }.isFailure) runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-    }
-
-    private fun choosePhoneApp() {
-        val own = PhoneChoice.ownApp(this)
-        val options = listOfNotNull(DesktopSetupViews.Option("NewEra Phone", "Recent calls, favorites, contacts and keypad, made for the car"),
-            own?.let { DesktopSetupViews.Option(it, "The phone app of this phone. It opens in the car like any other app") })
-        ui.choose("Phone app in the car", options, if (prefs.ownPhoneApp && own != null) 1 else 0,
-            "Your phone keeps its own phone app. This choice is only about the car screen.") { index ->
-            prefs.ownPhoneApp = index == 1
-            sendBroadcast(Intent(CarPhone.CHOICE_CHANGED).setPackage(packageName))
-            renderCarCalls()
-        }
-    }
-
-    /** From the phone page of the car screen. */
-    private fun allowPhone() {
-        intent.removeExtra(EXTRA_ALLOW_PHONE)
-        openPage("calls")
-        requestCarPhonePermissions(PhoneChoice.calls + PhoneChoice.lists)
     }
 
     private fun explainLaterLock() {
@@ -1501,11 +1478,59 @@ open class DexSetupActivity : Activity() {
         selectAll()
     }
 
+    /** While the car shows the picture, another size of it is taken at once. Not in CarLink: there the head unit decides. */
+    private fun pictureChangeable() = !accessChoiceLocked() || CarLifeState.running && LivePicture.takesSize
+    private fun qualityChangeable() = !accessChoiceLocked() || CarLifeState.running && LivePicture.takesQuality
+
+    private fun changeQuality(mbps: Int) {
+        prefs.desktopBitrateMbps = mbps
+        LivePicture.quality(mbps)
+    }
+
+    private fun changeResolution(change: (DexPrefs) -> Unit) {
+        val own = DexPrefs(applicationContext) // The way back must work after this page is gone.
+        val (resolution, width, height) = Triple(own.desktopResolution, own.customDesktopWidth, own.customDesktopHeight)
+        change(own)
+        if (!CarLifeState.running || !LivePicture.takesSize) return
+        val shown = CarLifeState.videoMode ?: return
+        val next = CarScreen.chosen(own, clusterPrefs)
+        LivePicture.size(own.desktopVideoSelection())
+        if (next.width == shown.outW && next.height == shown.outH) return
+        LivePicture.tryOut {
+            own.restoreResolution(resolution, width, height)
+            LivePicture.size(own.desktopVideoSelection())
+        }
+        askAboutThePicture()
+    }
+
+    private var pictureQuestion: Sheet? = null
+    private val pictureCountdown = object : Runnable {
+        override fun run() {
+            val sheet = pictureQuestion ?: return
+            if (!LivePicture.onTrial) { sheet.dismiss(); renderAccessControls(); return }
+            sheet.setMessage("It changes now. If the car shows nothing, do nothing: the last size comes back in ${LivePicture.secondsLeft} s.")
+            main.postDelayed(this, 250)
+        }
+    }
+
+    /** See [LivePicture]. Comes again when this page does. */
+    private fun askAboutThePicture() {
+        if (!LivePicture.onTrial || pictureQuestion?.isShowing == true) return
+        pictureQuestion = Sheet.Builder(this).setTitle("Does the car show the new picture?").setMessage("It changes now.")
+            .setPositiveButton("Yes, keep it") { _, _ -> LivePicture.keep() }
+            .setNegativeButton("Change back") { _, _ -> LivePicture.revert() }
+            .setCancelable(false)
+            .setOnDismissListener { pictureQuestion = null; main.removeCallbacks(pictureCountdown); if (!isDestroyed) renderAccessControls() }
+            .show()
+        main.post(pictureCountdown)
+    }
+
     private fun showCustomResolution() {
         val width = numberField("Width, pixels", prefs.customDesktopWidth, 5)
         val height = numberField("Height, pixels", prefs.customDesktopHeight, 5)
         val fields = ui.dialogColumn().apply {
-            ui.text(this, "Width 640–1920, height 480–1080. Landscape, even values. The size must be supported by the phone and the head unit.")
+            ui.text(this, "Wide or upright: the longer side ${DesktopGeometryPolicy.MIN_LONG}–${DesktopGeometryPolicy.MAX_LONG}, the shorter one " +
+                "${DesktopGeometryPolicy.MIN_SHORT}–${DesktopGeometryPolicy.MAX_SHORT}, both even. With the numbers of your car's screen, the picture fills it.")
             addView(width)
             addView(height)
         }
@@ -1513,18 +1538,22 @@ open class DexSetupActivity : Activity() {
             .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
             dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
-                if (accessChoiceLocked()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
+                if (!pictureChangeable()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
                 val w = width.text.toString().toIntOrNull()
                 val h = height.text.toString().toIntOrNull()
-                if (w == null || w !in 640..1920 || w % 2 != 0) {
-                    width.error = "Enter an even width from 640 to 1920"; return@setOnClickListener
+                val sides = DesktopGeometryPolicy.MIN_SHORT..DesktopGeometryPolicy.MAX_LONG
+                for ((field, side) in listOf(width to w, height to h)) if (side == null || side !in sides || side % 2 != 0) {
+                    field.error = "Enter an even number from ${sides.first} to ${sides.last}"; return@setOnClickListener
                 }
-                if (h == null || h !in 480..1080 || h % 2 != 0 || h > w) {
-                    height.error = "Even height 480–1080, not greater than the width"; return@setOnClickListener
+                if (w == null || h == null) return@setOnClickListener
+                if (!DesktopGeometryPolicy.accepts(w, h)) {
+                    height.error = "The longer side ${DesktopGeometryPolicy.MIN_LONG}–${DesktopGeometryPolicy.MAX_LONG}, the shorter one " +
+                        "${DesktopGeometryPolicy.MIN_SHORT}–${DesktopGeometryPolicy.MAX_SHORT}"; return@setOnClickListener
                 }
-                runCatching { prefs.setCustomDesktopSize(w, h) }
-                    .onSuccess { dialog.dismiss(); renderAccessControls() }
-                    .onFailure { height.error = it.message ?: "Size not supported" }
+                if (!DesktopEncoderSupport.encodes(w, h)) { height.error = "This phone cannot send a picture of this size"; return@setOnClickListener }
+                dialog.dismiss()
+                changeResolution { it.setCustomDesktopSize(w, h) }
+                renderAccessControls()
             }
         }
         dialog.show()
@@ -1540,12 +1569,12 @@ open class DexSetupActivity : Activity() {
             .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
             dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
-                if (accessChoiceLocked()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
+                if (!qualityChangeable()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
                 val mbps = value.text.toString().trim().toIntOrNull()
                 if (mbps == null || mbps !in 1..20) {
                     value.error = "Enter a whole number from 1 to 20"; return@setOnClickListener
                 }
-                prefs.desktopBitrateMbps = mbps
+                changeQuality(mbps)
                 dialog.dismiss()
                 renderAccessControls()
             }
@@ -1554,24 +1583,47 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun showCustomDensity() {
-        val value = numberField("DPI", prefs.desktopDensity.takeIf { it > 0 } ?: 160, 4)
-        val fields = ui.dialogColumn().apply {
-            ui.text(this, "From 96 to 640 DPI. A higher number means larger text and buttons. Now it is ${CarScreen.of(prefs, clusterPrefs).dpi}. The phone keeps its own size.")
-            addView(value)
+        val now = CarScreen.of(prefs, clusterPrefs).dpi
+        val before = prefs.desktopDensity to prefs.interfaceSize
+        val value = numberField("DPI", prefs.desktopDensity.takeIf { it > 0 } ?: now, 4)
+        fun entered() = value.text.toString().toIntOrNull()?.takeIf { it in DesktopGeometryPolicy.MIN_DENSITY..DesktopGeometryPolicy.MAX_DENSITY }
+        val apply = Runnable { entered()?.let { if (sizeChangeable() && it != prefs.desktopDensity) { prefs.desktopDensity = it; sizeChanged(); renderAccessControls() } } }
+        fun step(larger: Boolean) {
+            value.error = null
+            value.setText(com.headswap.desk.desktop.SizeSteps.dpi(value.text.toString().toIntOrNull() ?: now, larger).toString())
+            value.setSelection(value.text.length)
+            // Several quick taps are one change on the car screen.
+            main.removeCallbacks(apply)
+            main.postDelayed(apply, 350)
         }
+        val fields = ui.dialogColumn().apply {
+            ui.text(this, "From 96 to 640 DPI. A higher number means larger text and buttons. Now it is $now. The phone keeps its own size. " +
+                "While the car is connected, each tap shows there at once.")
+            addView(LinearLayout(context).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                ui.iconButton(this, R.drawable.desktop_minus, "Smaller") { step(false) }
+                addView(value, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(8); marginEnd = ui.dp(8) })
+                ui.iconButton(this, com.newera.launcher.R.drawable.nl_plus, "Larger") { step(true) }
+            })
+        }
+        var kept = false
         val dialog = Sheet.Builder(this).setTitle("Custom interface size")
-            .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
+            .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null)
+            .setOnDismissListener {
+                main.removeCallbacks(apply)
+                if (!kept && (prefs.desktopDensity to prefs.interfaceSize) != before) {
+                    if (before.first > 0) prefs.desktopDensity = before.first else prefs.interfaceSize = before.second
+                    sizeChanged()
+                }
+                if (!isDestroyed) renderAccessControls()
+            }.create()
         dialog.setOnShowListener {
             dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
-                if (!sizeChangeable()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
-                val dpi = value.text.toString().toIntOrNull()
-                if (dpi == null || dpi !in 96..640) {
-                    value.error = "Enter a number from 96 to 640"; return@setOnClickListener
-                }
-                prefs.desktopDensity = dpi
-                sizeChanged()
+                if (entered() == null) { value.error = "Enter a number from 96 to 640"; return@setOnClickListener }
+                main.removeCallbacks(apply)
+                apply.run()
+                kept = true
                 dialog.dismiss()
-                renderAccessControls()
             }
         }
         dialog.show()
@@ -1582,6 +1634,7 @@ open class DexSetupActivity : Activity() {
 
     private fun sizeChanged() {
         if (!CarLifeState.running || !com.headswap.desk.embed.EmbeddedSessionRegistry.takesDensity) return
+        LivePicture.size(prefs.desktopVideoSelection()) // Another shape of the picture later keeps this size of text.
         com.headswap.desk.embed.EmbeddedSessionRegistry.changeDensity(CarScreen.of(prefs, clusterPrefs).dpi) { changed ->
             if (!changed) runOnUiThread {
                 if (!isDestroyed) android.widget.Toast.makeText(this, "The new size applies from the next connection", android.widget.Toast.LENGTH_LONG).show()
@@ -2321,10 +2374,12 @@ open class DexSetupActivity : Activity() {
         finishAccessCard.visible(!wizardStep && DelegatedDesktopAccess.ownsActivation)
         finishComputerAccess.enabled = enabled && DelegatedDesktopAccess.ownsActivation
 
-        resolutionChoice.enabled = enabled && desktop
+        resolutionChoice.enabled = desktop && pictureChangeable()
         val resizable = desktop && sizeChangeable()
         densityChoice.enabled = enabled || resizable
-        fpsChoice.enabled = enabled && desktop
+        fpsChoice.enabled = desktop && qualityChangeable()
+        barChoice.enabled = desktop
+        barChoice.summary(prefs.barSize.title)
         dpiAppsButton.enabled = desktop
         resolutionChoice.summary(when {
             !desktop -> "1280 × 720"
@@ -2334,14 +2389,16 @@ open class DexSetupActivity : Activity() {
         densityChoice.summary(if (prefs.desktopDensity > 0) prefs.interfaceSizeLabel else "${prefs.interfaceSizeLabel} · ${carScreen.dpi} DPI")
         fpsChoice.summary(if (desktop) PictureQuality.label(prefs.desktopBitrateMbps) else "Set by Samsung DeX")
         dpiAppsButton.summary(prefs.appScales.size.let { if (it == 0) "A size of its own for single apps" else if (it == 1) "1 app" else "$it apps" })
-        videoCard.footer(if (!enabled && resizable) "Interface size and app scaling change at once. Disconnect to change the rest."
-            else note.ifEmpty { if (desktop) "Changes apply from the next connection."
+        videoCard.footer(if (!enabled && desktop && pictureChangeable()) "The car is connected: each change shows there at once."
+            else if (!enabled && resizable) "These change in the car at once. This head unit chooses the resolution itself."
+            else note.ifEmpty { if (desktop) "While the car is connected, each change shows there at once."
             else "Samsung DeX over Wi-Fi debugging has a fixed size. With Shizuku you can choose it." })
 
         applyingAccessChoice = true
         try {
             usbAudioChoice.control.isChecked = prefs.usbPlaybackAudio
             panelControlChoice.control.isChecked = prefs.desktopPanelControl
+            fullscreenChoice.control.isChecked = prefs.fullscreenApps
         } finally { applyingAccessChoice = false }
         usbAudioChoice.setEnabled(enabled && prefs.useDelegated)
         usbAudioChoice.summary(when {
@@ -3018,17 +3075,13 @@ open class DexSetupActivity : Activity() {
         }
     }
 
-    /** Says first what for. Android asks afterwards, once for each group. */
-    private fun requestCarPhonePermissions(wanted: Array<String>) {
-        val missing = wanted.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
-        if (missing.isEmpty()) { PermissionAnswer.openSettings(this); return }
-        val calls = missing.any { it in PhoneChoice.calls }
-        val lists = missing.any { it in PhoneChoice.lists }
-        Sheet.Builder(this).setTitle(if (calls) "Phone calls in the car" else "Contacts and recent calls")
-            .setMessage(listOfNotNull("Phone: NewEra shows a call on the car screen, answers and ends it, and calls the number you choose there.".takeIf { calls },
-                "Contacts and call log: the car shows names, favorites and recent calls. They stay on this phone.".takeIf { lists }).joinToString("\n\n"))
+    /** Says first what for. Android asks afterwards. */
+    private fun requestCallPermission() {
+        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) { PermissionAnswer.openSettings(this); return }
+        Sheet.Builder(this).setTitle("Phone calls")
+            .setMessage("NewEra learns from Android that a call goes on. It pauses the sound of your apps in the car and tells the head unit about the call. It never learns who calls.")
             .setNegativeButton("Not now", null)
-            .setPositiveButton("Allow") { _, _ -> requestPermissions(missing.toTypedArray(), REQUEST_PHONE_CALLS) }.show()
+            .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), REQUEST_PHONE_CALLS) }.show()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -3040,7 +3093,6 @@ open class DexSetupActivity : Activity() {
             return
         }
         if (requestCode == REQUEST_PHONE_CALLS) {
-            sendBroadcast(Intent(CarPhone.PERMISSIONS_CHANGED).setPackage(packageName))
             refreshGrants()
             renderCarCalls()
             // Android stops asking after two refusals, and its own page is the only way left.
@@ -3051,7 +3103,7 @@ open class DexSetupActivity : Activity() {
             return
         }
         if (requestCode == REQUEST_BLUETOOTH) {
-            if (HandsFree.mayAsk(this)) connectCalls(explain = false) else if (!PermissionAnswer.interrupted(grantResults)) openBluetoothSettings()
+            if (BluetoothSwitch.mayAsk(this)) connectCalls(explain = false) else if (!PermissionAnswer.interrupted(grantResults)) openBluetoothSettings()
             return
         }
         if (requestCode == REQUEST_SETTINGS_NOTIFICATIONS) {
