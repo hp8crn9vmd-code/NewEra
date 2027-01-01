@@ -176,10 +176,13 @@ def prepare():
     shell(f"am start -W -n {START}")
     time.sleep(4)
     shell(f"am force-stop {PACKAGE}")
-    owner = shell(f"stat -c %u /data/data/{PACKAGE}")
-    shell(f"mkdir -p {PREFS.rsplit('/', 1)[0]}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>"
-          f"<map><boolean name=\"initial_setup_auto_pending\" value=\"false\" /><boolean name=\"initial_setup_completed\" value=\"true\" />"
-          f"</map>' > {PREFS}; chown {owner}:{owner} {PREFS}; chmod 660 {PREFS}")
+    if shell("id -u") == "0":
+        owner = shell(f"stat -c %u /data/data/{PACKAGE}")
+        shell(f"mkdir -p {PREFS.rsplit('/', 1)[0]}; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>"
+              f"<map><boolean name=\"initial_setup_auto_pending\" value=\"false\" /><boolean name=\"initial_setup_completed\" value=\"true\" />"
+              f"</map>' > {PREFS}; chown {owner}:{owner} {PREFS}; chmod 660 {PREFS}")
+    else:
+        print("    a system that is locked like a phone in a shop: the first setup stays open")
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
     close_message_of_another_app()
 
