@@ -126,25 +126,38 @@ internal object AppShapesProbe {
                         result.putInt("display of the app", id)
                         result.putString("command ignore", shell("cmd window set-ignore-orientation-request -d $id true") + " / " + shell("cmd window get-ignore-orientation-request -d $id"))
                         stop()
-                        for (name in listOf("Upright", "UprightLate", "UprightFixed", "Wide")) { measure("ignoring", name) { open(name) }; stop() }
-
-                        fun direct(name: String, mode: Int) {
-                            val options = ActivityOptions.makeBasic().setLaunchDisplayId(id).toBundle().apply { if (mode != 0) putInt("android.activity.windowingMode", mode) }
-                            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                                .setComponent(ComponentName(TEST, "com.headswap.desk.qa.ShapeFixture$$name")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
+                        // What the shell may do on this system, and so NewEra with the rights of the activation.
+                        result.putString("build", Build.TYPE + " " + Build.VERSION.SDK_INT + ", the apps of this check can be debugged: " +
+                            (context.packageManager.getApplicationInfo(TEST, 0).flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0))
+                        result.putString("rights of the shell", shell("dumpsys package com.android.shell").lines().map { it.trim() }
+                            .filter { line -> listOf("COMPAT_CHANGE", "SET_ORIENTATION", "INSTALL_PACKAGES", "DEVICE_CONFIG").any { it in line } && "granted" in line }.joinToString())
+                        fun lent(vararg rights: String, work: () -> Any?): String {
+                            automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
+                                DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION, "android.permission.DUMP", *rights)
+                            return runCatching { "done ${work()}" }.getOrElse { (it.cause ?: it).toString().take(300) }
                         }
-                        // The pane only shows its display while an app is open in it.
-                        open("Free"); SystemClock.sleep(1_200)
-                        for (name in listOf("Upright", "UprightLate", "UprightFixed", "Wide", "Immersive")) { measure("multi-window, ignoring", name) { direct(name, 6) }; stop(); open("Free"); SystemClock.sleep(900) }
-                        shell("cmd window set-ignore-orientation-request -d $id false")
-                        for (name in listOf("Upright", "UprightLate", "UprightFixed")) { measure("multi-window", name) { direct(name, 6) }; stop(); open("Free"); SystemClock.sleep(900) }
-
-                        // Android's own switches for one app. Android 13 has none of them.
-                        shell("cmd window set-ignore-orientation-request -d $id true")
-                        stop()
-                        for (change in listOf("265464455", "265451093", "310816437")) result.putString("override $change", shell("am compat enable $change $TEST"))
-                        for (name in listOf("Upright", "UprightLate", "UprightFixed")) { measure("overridden, ignoring", name) { open(name) }; stop() }
-                        for (change in listOf("265464455", "265451093", "310816437")) shell("am compat reset $change $TEST")
+                        val three = listOf("Upright", "UprightLate", "UprightFixed", "Wide")
+                        result.putString("call ignore", lent("android.permission.SET_ORIENTATION") {
+                            service("window", "android.view.IWindowManager").let { (type, it) -> type.getMethod("setIgnoreOrientationRequest", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).invoke(it, id, true) } })
+                        for ((way, changes) in listOf("nosensor" to listOf(265451093L, 265464455L), "to user" to listOf(310816437L), "to user, resizable" to listOf(310816437L, 174042936L))) {
+                            result.putString("call $way", lent("android.permission.OVERRIDE_COMPAT_CHANGE_CONFIG_ON_RELEASE_BUILD") { compat(changes, true) })
+                            for (name in three) { measure("call $way", name) { open(name) }; stop() }
+                            result.putString("call off $way", lent("android.permission.OVERRIDE_COMPAT_CHANGE_CONFIG_ON_RELEASE_BUILD") { compat(changes, false) })
+                        }
+                        measure("afterwards", "Upright") { open("Upright") }; stop()
+                        fun aspect(value: Int) = lent("android.permission.INSTALL_PACKAGES") {
+                            service("package", "android.content.pm.IPackageManager").let { (type, it) -> type.getMethod("setUserMinAspectRatio", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(it, TEST, 0, value) } }
+                        result.putString("call aspect", aspect(6))
+                        for (name in three.take(3)) { measure("aspect", name) { open(name) }; stop() }
+                        result.putString("command aspect", shell("cmd window set-letterbox-style --isUserAppAspectRatioSettingsEnabled true --isUserAppAspectRatioFullscreenEnabled true"))
+                        for (name in three.take(3)) { measure("aspect allowed", name) { open(name) }; stop() }
+                        aspect(0)
+                        result.putString("command letterbox", shell("cmd window set-letterbox-style --aspectRatio 1.01"))
+                        measure("letterbox", "Upright") { open("Upright") }; stop()
+                        shell("cmd window reset-letterbox-style")
+                        result.putString("command device config", shell("device_config put app_compat_overrides $TEST 265464455:::true,265451093:::true") + " / " + shell("device_config get app_compat_overrides $TEST"))
+                        measure("device config", "Upright") { open("Upright") }; stop()
+                        shell("device_config delete app_compat_overrides $TEST")
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
                         service.stop(); EmbeddedSessionRegistry.producerStopped(owner)
@@ -164,6 +177,25 @@ internal object AppShapesProbe {
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun service(name: String, type: String): Pair<Class<*>, Any> {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, name)
+        return Class.forName(type) to checkNotNull(Class.forName("$type\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder))
+    }
+
+    /** Android's own switches for one app, on the way that is open for published apps too. */
+    private fun compat(changes: List<Long>, on: Boolean) {
+        val (type, platform) = service("platform_compat", "com.android.internal.compat.IPlatformCompat")
+        if (on) {
+            val builder = Class.forName("android.app.compat.PackageOverride\$Builder")
+            val one = builder.getMethod("build").invoke(builder.getMethod("setEnabled", Boolean::class.javaPrimitiveType).invoke(builder.getConstructor().newInstance(), true))
+            val config = Class.forName("com.android.internal.compat.CompatibilityOverrideConfig")
+            type.getMethod("putOverridesOnReleaseBuilds", config, String::class.java).invoke(platform, config.getConstructor(Map::class.java).newInstance(changes.associateWith { one }), TEST)
+        } else {
+            val config = Class.forName("com.android.internal.compat.CompatibilityOverridesToRemoveConfig")
+            type.getMethod("removeOverridesOnReleaseBuilds", config, String::class.java).invoke(platform, config.getConstructor(Set::class.java).newInstance(changes.toSet()), TEST)
+        }
     }
 
     /** The place of the app's color in the picture that goes to the car. */

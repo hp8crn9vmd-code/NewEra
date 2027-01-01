@@ -23,6 +23,9 @@ on:
       api:
         description: For these probes, a list of Android versions such as ["34", "36"]
         required: false
+      target:
+        description: For these probes, google_apis_playstore for a system that is locked like a phone in a shop
+        required: false
 
 permissions:
   contents: read
@@ -100,6 +103,7 @@ jobs:
     with:
       name: probe-${{ matrix.what }}
       api: ${{ inputs.api || '["33", "35", "37.0"]' }}
+      target: ${{ inputs.target || 'google_apis' }}
       command: probes --apk apks/${{ matrix.what }}.apk --tests apks/${{ matrix.what }}-tests.apk --probe ${{ inputs.probe }}
 
   check:
