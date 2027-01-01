@@ -108,7 +108,8 @@ internal object PhonePagesProbe {
             onUi(test) { root.row("Back").performClick(); root.row("Back").performClick() }
 
             shell(ui, "svc wifi enable")
-            await("Wi-Fi to be back", 60_000) { WirelessDebugging.onWifi(context) }
+            // Twice in forty runs the emulator stayed without a network. What Android says about it tells that from a fault of NewEra.
+            await("Wi-Fi to be back", 60_000, { "Android says: ${shell(ui, "cmd wifi status").lines().map(String::trim).filter(String::isNotEmpty).joinToString(" / ").take(600)}" }) { WirelessDebugging.onWifi(context) }
             await("the activation to go on by itself", 8_000) { "not connected to Wi-Fi" !in PhonePairingService.snapshot.message }
             check(PhonePairingService.active) { "The activation ended instead: ${PhonePairingService.snapshot.message}" }
             result.putString("wifiCameBack", "the activation went on by itself")
