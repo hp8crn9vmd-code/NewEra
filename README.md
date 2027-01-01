@@ -15,6 +15,14 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/hp8crn9vmd-code/NewEra/releases/latest"><strong>Download the latest version</strong></a> ·
+  <a href="INSTALL.md">Install</a> ·
+  <a href="CHANGELOG.md">What changed</a> ·
+  <a href="docs/README.md">Documents</a> ·
+  <a href="https://github.com/hp8crn9vmd-code/NewEra/issues/new/choose">Report a fault</a>
+</p>
+
 ---
 
 NewEra projects a full Android desktop from your phone onto a factory head unit that supports **Baidu CarLife** or **ICCOA CarLink**, and recognises by itself which one it is. The head unit gets its own desktop. Touches on the car screen go back to the phone. The phone keeps its own home screen. It works over USB and, with compatible head units, over Wi-Fi.
@@ -39,11 +47,11 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 ## Screenshots
 
-| Android Desktop home screen | Pinning an app to the dock |
+| Android Desktop | NewEra Launcher |
 | --- | --- |
-| [![App list on the head unit](docs/screenshots/08-hu-sidebar.png)](docs/screenshots/08-hu-sidebar.png) | [![Pinning an app](docs/screenshots/09-hu-pin.png)](docs/screenshots/09-hu-pin.png) |
+| [![Android Desktop with six apps](docs/ui/android-desktop.png)](docs/ui/android-desktop.png) | [![Home of NewEra Launcher](docs/ui/launcher-home.png)](docs/ui/launcher-home.png) |
 
-[All phone and head unit screenshots](docs/screenshots)
+The pages on the phone: [home and settings](docs/ui/phone.png), [more pages](docs/ui/phone-pages.png). Pictures from earlier versions: [docs/screenshots](docs/screenshots).
 
 ## Car screens
 
@@ -109,7 +117,11 @@ To sign a release locally, put `storeFile`, `storePassword`, `keyAlias` and `key
 
 Independent launchers appear in the list under **Settings → Car screen**. They run on the Android Desktop engine, while the parent display, system navigation, input and CarLife stay with NewEra. Authors build and sign their own APKs.
 
-[How NewEra works](docs/ARCHITECTURE.md) · [Developer guide](sdk/desktop-panel-v1/DEVELOPER-GUIDE.md) · [SDK reference](sdk/desktop-panel-v1/README.md) · [API boundaries](docs/DESKTOP-COMPONENT-API.md)
+[How to connect your own app](docs/COMPONENTS.md) · [Developer guide](sdk/desktop-panel-v1/DEVELOPER-GUIDE.md) · [SDK reference](sdk/desktop-panel-v1/README.md) · [API boundaries](docs/DESKTOP-COMPONENT-API.md)
+
+## Contributing
+
+Reports from real cars help most. [CONTRIBUTING.md](CONTRIBUTING.md) says how to report a fault and what holds for changes, [How NewEra works](docs/ARCHITECTURE.md) is the map of the code, and [SECURITY.md](SECURITY.md) tells where a weakness belongs.
 
 ## Credits
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Installing and activating
+    url: https://github.com/hp8crn9vmd-code/NewEra/blob/main/INSTALL.md
+    about: The whole way from the first start to the first drive.
+  - name: A weakness in security
+    url: https://github.com/hp8crn9vmd-code/NewEra/blob/main/SECURITY.md
+    about: Please do not describe it in public. Here is how to tell us.

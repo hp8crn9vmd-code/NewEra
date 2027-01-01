@@ -33,7 +33,7 @@ An arbitrary app must support standard DPAD. Coordinate clicks on known buttons 
 
 ## Voice button
 
-The voice button of the car starts the [voice search](NEWERA_LAUNCHER.md#voice-search) of the car screen, like the microphone in the dock. Where the car screen cannot listen, the button is swallowed, so that no app receives it as a search key. Earlier versions looked for a voice entry of the Yandex apps ("Alice"). It did not work in the car and was removed.
+The voice button of the car starts the [voice search](../NEWERA_LAUNCHER.md#voice-search) of the car screen, like the microphone in the dock. Where the car screen cannot listen, the button is swallowed, so that no app receives it as a search key. Earlier versions looked for a voice entry of the Yandex apps ("Alice"). It did not work in the car and was removed.
 
 ## Checks
 

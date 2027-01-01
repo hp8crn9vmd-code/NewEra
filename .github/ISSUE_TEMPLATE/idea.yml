@@ -1,0 +1,19 @@
+name: An idea
+description: Something NewEra should do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to do that does not work today?
+      description: Describe the moment in the car, not only the button.
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it look?
+      description: A sketch or a picture helps.
+  - type: input
+    id: car
+    attributes:
+      label: Car and head unit, if it matters

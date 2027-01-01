@@ -1,6 +1,6 @@
 # Building NewEra
 
-NewEra **0.0.4 (versionCode 60)** is based on **HeadSwap Desktop 0.6.13 (versionCode 56)** DriveDeck and CarBridge are no longer offered; the built-in Android Desktop is the default. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
+NewEra is based on **HeadSwap Desktop 0.6.13 (versionCode 56)**. Its own version stands in `android/app/build.gradle.kts`. DriveDeck and CarBridge are no longer offered; the built-in Android Desktop is the default. [What changed in each version](CHANGELOG.md).
 
 Building the APK requires JDK 17 or newer (CI uses JDK 21) and the Android SDK with API 37 and Build Tools 36.0.0. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. Gradle downloads dependencies on the first run. The repository includes Gradle Wrapper 9.8.0.
 

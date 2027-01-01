@@ -36,6 +36,6 @@ A regular example for HeadSwap Desktop 0.4.1 with an Android `MAIN/LAUNCHER` fil
 4. Draw your own UI inside the Activity. The component can rearrange its own elements. Choosing an app from the list goes to the host through the verified session. System Back and Home, launching the chosen task, the display and the transport stay under the host's control. Your own 70/30 layout does not create a second Android window and gives no access to controlling other apps or media sessions.
 5. The user installs the APK, checks the package/certificate and selects it through "Profile" on the home screen. Release compatible updates with the same package, class, mode ID and certificate.
 
-The demo panel was written specifically for this example. The published standalone CarBridge v0.43 APK does not declare such an adapter. [Plan for the CarBridge author](../../docs/CARBRIDGE-PILOT.md).
+The demo panel was written specifically for this example. The published standalone CarBridge v0.43 APK does not declare such an adapter. [Plan for the CarBridge author](../../docs/history/CARBRIDGE-PILOT.md).
 
 The music example and the author's CarBridge profile are installed separately. The Gradle variant name `carbridgePreview` and the old package are kept so the existing example can be updated. The "CarBridge" entry on the home screen refers to the package with a valid `MODE_ID=carbridge`.
