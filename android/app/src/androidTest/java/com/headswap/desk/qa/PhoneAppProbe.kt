@@ -126,6 +126,11 @@ internal object PhoneAppProbe {
                         val telecom = context.getSystemService(android.telecom.TelecomManager::class.java)
                         val dialer = checkNotNull(telecom.defaultDialerPackage) { "This system has no phone app" }
                         fun shown() = read(test) { page().let { field(it, "visible") == true && it.window.decorView.isShown && !it.isDestroyed } }
+                        /** What Android knows of the call: whether it rings, was taken or is gone, and who decides about the sound. */
+                        fun call() = "mode=${audio.mode} inCall=${telecom.isInCall} " + (shell(automation, "dumpsys telecom").lines()
+                            .filter { Regex("state=|mCallAudioManager|State history|Active dialing|Ringing calls|Foreground call|CallAudioModeStateMachine|current state", RegexOption.IGNORE_CASE).containsMatchIn(it) }.take(14) +
+                            shell(automation, "dumpsys audio").lines().filter { "mode owner" in it.lowercase() || "Requested mode" in it || "Actual mode" in it }.take(4))
+                            .joinToString(" / ") { it.trim().take(150) }
                         /** Covered for a moment is allowed. Left without the page is not. Says how often it was covered. */
                         fun stays(what: String, millis: Long): Int {
                             val end = SystemClock.elapsedRealtime() + millis
@@ -165,15 +170,16 @@ internal object PhoneAppProbe {
                         // Somebody calls while the list of apps is in front, and the call is taken with the button of the car or the phone.
                         fun take(where: String) {
                             modem("call:$CALLER")
-                            await("the phone to ring", 15_000, { "mode=${audio.mode}" }) { audio.mode == android.media.AudioManager.MODE_RINGTONE || telecom.isInCall }
+                            await("the phone to ring", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_RINGTONE || telecom.isInCall }
                             val ringing = stays("ringing, $where", 3_000)
+                            step("before the answer mode=${audio.mode} inCall=${telecom.isInCall}")
                             shell(automation, "input keyevent KEYCODE_CALL")
-                            await("the call", 15_000, { "mode=${audio.mode}" }) { audio.mode == android.media.AudioManager.MODE_IN_CALL }
+                            await("the call", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_IN_CALL }
                             val talking = stays("a call, $where", 7_000)
                             picture("2-call-${where.replace(' ', '-')}")
                             shell(automation, "input keyevent KEYCODE_ENDCALL")
                             modem("cancel:$CALLER")
-                            await("the end", 15_000, { "mode=${audio.mode}" }) { audio.mode == android.media.AudioManager.MODE_NORMAL }
+                            await("the end", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_NORMAL }
                             stays("the end, $where", 2_000)
                             result.putString(where, "covered while ringing: $ringing, during the call: $talking")
                             SystemClock.sleep(1_500)

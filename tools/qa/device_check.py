@@ -580,6 +580,11 @@ def probes(args, out):
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|Keyguard\w*|SystemUI\w*|MediaRouter\w*|WindowManager) *:", line)][-40:]
             print("\n".join("    " + line[:230] for line in crash + told))
+        if not passed and name == "phone-app":
+            # Only Android's own words say whether the call rang, was answered or had ended. The number is made up.
+            heard = re.compile(r"(?i) (Telecom\w*|AS\.\w+|MediaFocusControl|TelephonyConnection\w*|GsmCdma\w+|InCallController|PhoneWindowManager) *:")
+            calls = [line for line in log.splitlines() if heard.search(line) or "setMode" in line or "KEYCODE_CALL" in line]
+            print("\n".join("    " + line[:260] for line in calls[-160:]))
     if not args.probe:
         shell("logcat -c", check=False)
         results["wireless-pairing"], text = pairing(Screen(out))
