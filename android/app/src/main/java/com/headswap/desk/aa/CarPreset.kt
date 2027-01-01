@@ -49,8 +49,8 @@ enum class CarPreset(val title: String, val settings: CarSettings = CarSettings(
     HYUNDAI_ELANTRA_7("Hyundai Elantra, 7th generation before the facelift", KOREAN.copy(picture = SMALL_WIDE)),
     /** HSAE, upright screen: 1280×480 runs fast (h86). */
     HYUNDAI_IX35_2021("Hyundai ix35 2021", KOREAN.copy(picture = SMALL_WIDE)),
-    /** Upright 960×1280 (h670). NewEra's car screens are landscape, so only the sound is set. */
-    HYUNDAI_TUCSON_NX4C("Hyundai Tucson NX4c", KOREAN),
+    /** Upright, 960×1280 with the climate controls over the last 130 lines: 960×1152 is not stretched (h670). */
+    HYUNDAI_TUCSON_NX4C("Hyundai Tucson NX4c", KOREAN.copy(picture = CarPicture(960, 1152))),
     JETTA_VS("Jetta VS5 / VS7 (Baidu CarLife)"),
     KIA_K3_2023("Kia K3 2023", KOREAN),
     KIA_SPORTAGE_ACE("Kia Sportage Ace", KOREAN),

@@ -783,6 +783,7 @@ class CarLifeSession(
         com.headswap.desk.aa.HeadUnitScreen.of(rw, rh, rf)?.let { onScreen(headUnitChannel, it) }
         WLog.ev(WLog.HS, "VIDEO_ENCODER_INIT", "size" to "${rw}x$rh", "fps" to rf)
         if (videoInited && pendingW > 0) {
+            if (followScreen(rw, rh)) return
             // like VideoMsgHandler (:84-88): a repeated INIT -> only INIT_DONE with the previous size
             AppLog.i("== repeated INIT, answering INIT_DONE ${pendingW}x$pendingH fps=$pendingFps")
             sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(pendingW, pendingH, pendingFps))
@@ -819,6 +820,37 @@ class CarLifeSession(
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             // the session is already closing
         }
+    }
+
+    private var followed = 0
+
+    /**
+     * The head unit asks again, now for another shape: CarLife has gone from a window to the whole screen or back. The
+     * desktop gets the new size and fills it, as after a new connection. A head unit that keeps asking is not followed
+     * for ever, and the same shape in another size changes nothing: it only repeats its question.
+     */
+    private fun followScreen(width: Int, height: Int): Boolean {
+        val selection = cfg.desktopVideo ?: return false
+        if (followed >= MAX_FOLLOWED) return false
+        val next = selection.follow(width, height, encodes) ?: return false
+        followed++
+        val was = "${pendingW}x$pendingH"
+        mode = next
+        if (!bridge.resizeDesktopVideo(this, next, selection.densityFor(next))) AppLog.i("== the desktop cannot change its size now", false)
+        CarLifeState.videoMode = next
+        synchronized(videoLock) {
+            pendingW = next.outW
+            pendingH = next.outH
+            csdPending = true
+        }
+        chosen = "${next.outW}x${next.outH} (the HU asked for another shape than $was)"
+        AppLog.i("== HU asks for another shape: $was -> $chosen")
+        // The waiting picture has the old size.
+        val waiting = synchronized(srcLock) { source.also { source = null } }
+        if (waiting != null) Thread({ waiting.stop() }, "cl-placeholder-stop").start()
+        sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(pendingW, pendingH, pendingFps))
+        if (carlifeStarted && bannerText != null) startOrUpdatePlaceholder()
+        return true
     }
 
     private var desayLogged = false
@@ -1879,6 +1911,8 @@ class CarLifeSession(
     }
 
     companion object {
+        /** Changes of the shape of the screen in one connection. More is a head unit that does not settle. */
+        private const val MAX_FOLLOWED = 8
         const val FPS = HeadSwapHandshake.DEFAULT_FPS
 
         /** action&255 touch values that the bridge translates to AA: DOWN, UP, MOVE, POINTER_DOWN, POINTER_UP. */

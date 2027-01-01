@@ -2921,6 +2921,23 @@ class AaBridgeCore(
         densityOverride = density
     }
 
+    /**
+     * The head unit wants another shape during its connection. The display and its encoder are made anew in the same order
+     * as after a reconnection: the old ones close first. false: the picture has ended, or is not this session's own.
+     */
+    @Synchronized fun resizeDesktopVideo(owner: CarlifeLink, mode: VideoGeometry, density: Int): Boolean {
+        require(DesktopVideoGeometry.matchesNative(mode))
+        DesktopGeometryPolicy.requireDensity(density)
+        if (link !== owner || desktopVideoError != null || desktopSurfaceStopped) return false
+        if (transcoder != null && !desktopSurfaceEnabled) return false
+        videoMode = mode
+        densityOverride = density
+        cancelTouch()
+        stopTranscoderAsync()
+        if (carlifeStarted && desktopSurfaceEnabled) startTranscoder()
+        return true
+    }
+
     /** Caller holds the core monitor; source work is deferred to the ordered lifecycle worker. */
     private fun startDesktopSurfaceEncoder() {
         if (desktopSurfaceStopped || desktopVideoError != null) return
