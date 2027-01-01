@@ -78,6 +78,8 @@ class PhonePairingService : Service() {
     @Volatile private var readPort: Int? = null
     /** Elapsed time of the last accepted pairing; a fresh pairing never asks for another code at once. */
     @Volatile private var pairedAt = -1L
+    /** How often the key of that pairing has been tried beside the question for a new code. */
+    private var lateKeyTries = 0
     /** Since when the saved pairing gets no answer. Trying it again in between does not begin the wait anew. */
     private var savedSilentSince = -1L
     /** Once per activation: Wireless debugging was on, nothing answered, and NewEra switched it off and on. */
@@ -350,7 +352,8 @@ class PhonePairingService : Service() {
                             if (error.reason !in setOf(DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED))
                                 waitForSavedConnectionOrCode()
                             else if (PhonePairingPromptPolicy.keyStillBeingStored(sincePairing())) Thread.sleep(500)
-                            else pairWithNotification("Android no longer accepts the saved pairing.")
+                            else pairWithNotification(if (pairedAt < 0) "Android no longer accepts the saved pairing."
+                                else "Android has not kept this pairing.", reminded = lateKeyTries > 0)
                         error is DesktopPreparationException && error.canPair && !dispatched ->
                             waitForSavedConnectionOrCode()
                         else -> throw error
@@ -547,7 +550,8 @@ class PhonePairingService : Service() {
         throw DesktopPreparationException("Wireless debugging didn't appear. Turn it on and repeat activation; the saved pairing was not removed.")
     }
 
-    private fun pairWithNotification(initialProblem: String? = null, initialCode: String? = null) {
+    /** [reminded]: the question stands there already, and only the key of the last code was tried once more. */
+    private fun pairWithNotification(initialProblem: String? = null, initialCode: String? = null, reminded: Boolean = false) {
         if (unattended) {
             // The page then shows the code as the step that is left, and NewEra gets a new one when it is opened.
             DexPrefs(this).apply { hasPaired = false; newCodeNeeded = true }
@@ -556,13 +560,15 @@ class PhonePairingService : Service() {
         val deadline = SystemClock.elapsedRealtime() + CODE_TIMEOUT_MS
         var problem: String? = initialProblem
         var suppliedCode = initialCode
-        if (initialProblem != null) openPageForReader()
+        var ask = !reminded
+        if (initialProblem != null && ask) openPageForReader()
         while (true) {
             checkActive()
             if (SystemClock.elapsedRealtime() >= deadline) throw DesktopPreparationException("Code entry timed out. Repeat activation.")
             awaitWifi()
             if (suppliedCode == null) {
-                showCode(problem)
+                showCode(problem, again = problem != null && ask)
+                ask = true
                 val shownAt = SystemClock.elapsedRealtime()
                 while (suppliedCode == null && SystemClock.elapsedRealtime() < deadline) {
                     checkActive()
@@ -570,6 +576,12 @@ class PhonePairingService : Service() {
                     ensureDiscovery()
                     followStage()
                     suppliedCode = codeGate?.takeCode()
+                    // Not while Android shows its window: the search for the key would disturb the one for the window.
+                    if (suppliedCode == null && pairing == null && PhonePairingPromptPolicy.tryLateKey(sincePairing(), lateKeyTries)) {
+                        lateKeyTries++
+                        AppLog.i("PHONE pairing: the key of the last code is tried again, try $lateKeyTries", false)
+                        return
+                    }
                     if (suppliedCode == null) Thread.sleep(PhonePairingPromptPolicy.lookAgainMs(SystemClock.elapsedRealtime() - shownAt))
                 }
             }
@@ -594,6 +606,7 @@ class PhonePairingService : Service() {
                     } finally { pairingRequest = null }
                 }
                 pairedAt = SystemClock.elapsedRealtime()
+                lateKeyTries = 0
                 savedSilentSince = -1
                 DexPrefs(this).offerGrants = true
                 postAttempt { notifications.cancel(CODE_ID) }

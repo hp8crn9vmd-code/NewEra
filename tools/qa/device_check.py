@@ -666,6 +666,16 @@ def like_a_phone():
         settled()
 
 
+def what_debugging_did(always=True):
+    """How Android took the code, and how often it refused the key afterwards: its own words beside those of NewEra."""
+    refused = shell("logcat -d -s NewEra:*", check=False).count("reason=AUTHORIZATION_REJECTED")
+    print(f"    the key was refused {refused} times after the code")
+    if always or refused > 4:
+        lines = shell("logcat -b all -d -v time", check=False).splitlines()
+        told = [line for line in lines if re.search(r"(?i)[ /]adbd|AdbDebugging|AdbKeyStore|AdbService|PHONE (pairing|activation)|operation=pair", line)]
+        print("\n".join("    " + re.sub(r"\b\d{6}\b", "(code)", line)[:230] for line in told[-90:]))
+
+
 def keeps_a_port():
     """Android 17: the number of the port at which debugging answers without a network."""
     port = shell("getprop service.adb.tcp.port", check=False).strip()
@@ -766,6 +776,7 @@ def by_itself(args, screen, step, until, places, what_android_did):
     print(f"    from the service to an activated NewEra: {took:.0f} s, the screen lock {locks} times, the network {questions} times")
     if not step("NewEra read the code, entered it and is active", end == "ready", end or "no end"):
         screen.show("where-it-stopped")
+        what_debugging_did()
         what_android_did()
         return
     stayed(step, before)
@@ -975,7 +986,7 @@ def activation(args, out):
     print(f"    from the code to an activated NewEra: {took} s")
     if took is not None:
         took = until(lambda: PACKAGE in front(), 20)
-    step("Activated, NewEra is back", took is not None and activated() == "ready", f"after {took} s, {front()}, {activated()}")
+    what_debugging_did(always=not step("Activated, NewEra is back", took is not None and activated() == "ready", f"after {took} s, {front()}, {activated()}"))
     stayed(step, before)
     took = until(lambda: all(rights().values()), 60)
     asked = any(node[0].startswith("Allow everything") for node in screen.show("activated"))

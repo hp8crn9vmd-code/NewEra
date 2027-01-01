@@ -172,4 +172,13 @@ class PhonePairingPromptPolicyTest {
         org.junit.Assert.assertFalse("the key was removed in Android", PhonePairingPromptPolicy.keyStillBeingStored(15_000L))
         org.junit.Assert.assertFalse("a pairing of an earlier day", PhonePairingPromptPolicy.keyStillBeingStored(Long.MAX_VALUE))
     }
+
+    /** Seen once on Android 15: fifteen seconds of refusals after an accepted code, and nothing tried that key again. */
+    @Test fun aKeyThatIsStoredLateIsFoundBesideTheQuestionForANewCode() {
+        assertFalse("the silent tries come first", PhonePairingPromptPolicy.tryLateKey(15_000L, 0))
+        assertTrue(PhonePairingPromptPolicy.tryLateKey(20_000L, 0))
+        assertFalse(PhonePairingPromptPolicy.tryLateKey(20_000L, 1))
+        assertEquals("not without an end", 6, generateSequence(0) { it + 1 }.takeWhile { PhonePairingPromptPolicy.tryLateKey(600_000L, it) }.count())
+        assertFalse("there was no pairing in this activation", PhonePairingPromptPolicy.tryLateKey(Long.MAX_VALUE, 0))
+    }
 }
