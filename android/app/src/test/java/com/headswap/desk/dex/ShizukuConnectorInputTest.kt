@@ -35,6 +35,7 @@ class ShizukuConnectorInputTest {
             override fun start(surface: Surface?, lifetimeToken: IBinder?, density: Int) = error("Unexpected display creation")
             override fun startDesktopSized(surface: Surface?, lifetimeToken: IBinder?, width: Int, height: Int, density: Int, mode: Int) = error("Unexpected display creation")
             override fun startDesktop(surface: Surface?, lifetimeToken: IBinder?, density: Int, mode: Int) = error("Unexpected display creation")
+            override fun setDesktopDensity(density: Int) = error("Unexpected change of the size")
             override fun showDesktop() = error("Unexpected desktop navigation")
             override fun resetHardwareInput() = error("Unexpected hardware sequence reset")
             override fun routeHostBack(parentDisplayId: Int, modal: Boolean): Boolean = error("Unexpected host Back")

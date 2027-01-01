@@ -242,6 +242,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var panelControlChoice: DesktopSetupViews.Toggle
     private lateinit var phoneScreenCard: DesktopSetupViews.Card
     private lateinit var phoneSleep: DesktopSetupViews.Status
+    private lateinit var phoneLockCard: DesktopSetupViews.Card
     private lateinit var dpiAppsButton: DesktopSetupViews.Row
     private lateinit var code: EditText
     private lateinit var host: EditText
@@ -302,6 +303,11 @@ open class DexSetupActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             if (!visible) return
+            if (endingComputerAccess && !DelegatedDesktopAccess.ownsActivation) {
+                endingComputerAccess = false
+                showState("Access ended", "Activate NewEra again before the next drive.")
+                renderAccessControls()
+            }
             reservePanel?.refresh()
             phoneIdle.refresh()
 
@@ -787,7 +793,7 @@ open class DexSetupActivity : Activity() {
             finish()
         }
         finishAccessCard = ui.card(activation)
-        finishComputerAccess = ui.action(finishAccessCard.rows, "End access", "Takes the access back and closes NewEra") {
+        finishComputerAccess = ui.action(finishAccessCard.rows, "End access", "Takes back what the activation gave NewEra") {
             finishActivationForBackendChange()
         }
         activationRepairSection = ui.section(activation).apply { visibility = View.GONE }
@@ -937,6 +943,28 @@ open class DexSetupActivity : Activity() {
                 setupResumeScheduled = false
                 startActivity(Intent(this, DesktopOnboardingActivity::class.java))
             }, sendLog = { LogShare.shareLog(this) })
+        settingsNavigator.action("defaults", "Restore default settings", "The settings that NewEra recommends", R.drawable.ic_restore,
+            "reset default original factory best recommended undo") { restoreDefaults() }
+    }
+
+    private fun restoreDefaults() {
+        if (accessChoiceLocked()) {
+            Sheet.Builder(this).setTitle("Restore default settings")
+                .setMessage(lockedNote(false).ifEmpty { "Disconnect the car first." }).setPositiveButton("OK", null).show()
+            return
+        }
+        Sheet.Builder(this).setTitle("Restore default settings?")
+            .setMessage(DefaultSettings.CHANGES + "\n\n" + DefaultSettings.STAYS)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Restore") { _, _ ->
+                if (!accessChoiceLocked()) {
+                    DefaultSettings.restore(this)
+                    AppLog.i("SETTINGS restored to the defaults", false)
+                    phoneIdle.refresh()
+                    recreate() // Every switch of the page shows its new state.
+                    android.widget.Toast.makeText(this, "Default settings restored", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }.show()
     }
 
     private fun openPage(id: String) {
@@ -997,7 +1025,7 @@ open class DexSetupActivity : Activity() {
 
     private fun buildDisplaySettings() {
         val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_video, "display bitrate density dpi text frames",
-            "Resolution", "Interface size", "Video quality", "App scaling")
+            "Resolution", "Interface size (DPI)", "Video quality", "App scaling")
         videoCard = ui.card(page)
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {
@@ -1016,16 +1044,18 @@ open class DexSetupActivity : Activity() {
                 }
             }
         }
-        densityChoice = ui.choice(rows, "Interface size") {
-            if (!accessChoiceLocked()) {
+        densityChoice = ui.choice(rows, "Interface size (DPI)") {
+            if (sizeChangeable()) {
                 val values = InterfaceSize.entries
                 val own = prefs.desktopDensity.takeIf { it > 0 }
-                ui.choose("Interface size", values.map { DesktopSetupViews.Option(it.title, it.detail) } +
+                val screen = CarScreen.of(prefs, clusterPrefs)
+                ui.choose("Interface size (DPI)", values.map {
+                    DesktopSetupViews.Option(it.title, listOf("${screen.dpi(it)} DPI", it.detail).filter(String::isNotEmpty).joinToString(" · ")) } +
                     DesktopSetupViews.Option("Other size…", own?.let { "$it DPI" }.orEmpty()),
                     if (own != null) values.size else values.indexOf(prefs.interfaceSize),
-                    "The size of text and buttons on the car screen. The phone keeps its own size.") { index ->
-                    if (!accessChoiceLocked()) {
-                        if (index == values.size) showCustomDensity() else prefs.interfaceSize = values[index]
+                    "The size of text and buttons on the car screen. The phone keeps its own size. While the car is connected it changes at once.") { index ->
+                    if (sizeChangeable()) {
+                        if (index == values.size) showCustomDensity() else { prefs.interfaceSize = values[index]; sizeChanged() }
                     }
                     renderAccessControls()
                 }
@@ -1070,8 +1100,10 @@ open class DexSetupActivity : Activity() {
         renderVoiceSearch()
 
 
-        val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device, "brightness idle timeout sleep dim curtain lock locked dark black battery", "Turn off while connected")
+        val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device, "brightness idle timeout sleep dim curtain lock locked dark black battery pin power button", "Turn off while connected")
         phoneSleep = ui.status(ui.section(phone))
+        phoneLockCard = ui.card(phone)
+        ui.navigation(phoneLockCard.rows, "Apps go on when locked", "One switch in Android's lock settings") { explainLaterLock() }
         phoneScreenCard = ui.card(phone)
         panelControlChoice = ui.toggle(phoneScreenCard.rows, "Turn off while connected", prefs.desktopPanelControl,
             "Saves the battery. Double-tap the phone to wake it") { checked ->
@@ -1114,6 +1146,14 @@ open class DexSetupActivity : Activity() {
             openNotificationSettings(Intent(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS), Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS,
                 "Open app notification settings on the phone and allow notifications for your navigation app.")
         }) { renderAccessControls() }
+    }
+
+    private fun explainLaterLock() {
+        Sheet.Builder(this).setTitle("Apps go on when you lock the phone").setMessage(PhoneSleepText.LATER)
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Open settings") { _, _ ->
+                if (runCatching { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.isFailure) runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }.show()
     }
 
     private fun idleLabel(timeout: PhoneIdleTimeout) = if (timeout == PhoneIdleTimeout.SYSTEM) timeout.label else "After ${timeout.label}"
@@ -1321,8 +1361,8 @@ open class DexSetupActivity : Activity() {
 
     private fun showBackendHandoff(next: DesktopAccessMode) {
         Sheet.Builder(this).setTitle("Switching to ${accessLabel(next)}")
-            .setMessage("First end the current activation. NewEra will close and release the desktop service. Then open the app and choose again.")
-            .setPositiveButton("End access and close") { _, _ -> finishActivationForBackendChange() }
+            .setMessage("First end the current activation. NewEra releases the desktop service. Then choose again.")
+            .setPositiveButton("End access") { _, _ -> finishActivationForBackendChange() }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -1334,7 +1374,7 @@ open class DexSetupActivity : Activity() {
             cancelContinuation()
             val recovery = if (IndependentRecoveryAccess.hasManagedState(this))
                 " NewEra's own additional debugging will be closed if its owner is verified. If the restore isn't confirmed, a message about unfinished setup will remain on the next launch." else ""
-            showState("Ending NewEra access…", "The app will close after the desktop is released.$recovery", busy = true)
+            showState("Ending NewEra access…", "The desktop is being released.$recovery", busy = true)
             renderAccessControls()
         }
     }
@@ -1401,24 +1441,37 @@ open class DexSetupActivity : Activity() {
     private fun showCustomDensity() {
         val value = numberField("DPI", prefs.desktopDensity.takeIf { it > 0 } ?: 160, 4)
         val fields = ui.dialogColumn().apply {
-            ui.text(this, "From 96 to 640 DPI. A higher number means a larger interface. This setting only affects the head unit desktop.")
+            ui.text(this, "From 96 to 640 DPI. A higher number means larger text and buttons. Now it is ${CarScreen.of(prefs, clusterPrefs).dpi}. The phone keeps its own size.")
             addView(value)
         }
         val dialog = Sheet.Builder(this).setTitle("Custom interface size")
             .setView(fields).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dialog.setOnShowListener {
             dialog.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener {
-                if (accessChoiceLocked()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
+                if (!sizeChangeable()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
                 val dpi = value.text.toString().toIntOrNull()
                 if (dpi == null || dpi !in 96..640) {
                     value.error = "Enter a number from 96 to 640"; return@setOnClickListener
                 }
                 prefs.desktopDensity = dpi
+                sizeChanged()
                 dialog.dismiss()
                 renderAccessControls()
             }
         }
         dialog.show()
+    }
+
+    /** Text and buttons can take another size on a running car screen. Everything else about the picture belongs to one connection. */
+    private fun sizeChangeable() = !accessChoiceLocked() || CarLifeState.running && com.headswap.desk.embed.EmbeddedSessionRegistry.takesDensity
+
+    private fun sizeChanged() {
+        if (!CarLifeState.running || !com.headswap.desk.embed.EmbeddedSessionRegistry.takesDensity) return
+        com.headswap.desk.embed.EmbeddedSessionRegistry.changeDensity(CarScreen.of(prefs, clusterPrefs).dpi) { changed ->
+            if (!changed) runOnUiThread {
+                if (!isDestroyed) android.widget.Toast.makeText(this, "The new size applies from the next connection", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun beginShizuku(explicit: Boolean) {
@@ -1875,7 +1928,7 @@ open class DexSetupActivity : Activity() {
         when (status.phase) {
             PhoneActivationStatus.Phase.PENDING -> {
                 phoneLaunchCommitted = true
-                showState("Enabling NewEra access…", "Wait for the restart and the activation result.", busy = true)
+                showState("Enabling NewEra access…", "Android is giving NewEra its access. This takes a few seconds.", busy = true)
                 return true
             }
             PhoneActivationStatus.Phase.FAILED -> if (force || phoneStatusSeen != key || phoneLaunchCommitted) {
@@ -2137,6 +2190,7 @@ open class DexSetupActivity : Activity() {
 
     private fun renderSettingsControls(desktop: Boolean, enabled: Boolean, activationInProgress: Boolean) {
         val note = lockedNote(enabled)
+        val carScreen = CarScreen.of(prefs, clusterPrefs)
         if (desktop) setup.visibility = View.GONE
         adbOptions.visibility = if (desktop) View.GONE else View.VISIBLE
         adbAdvanced.visibility = if (!desktop && manualAdbOpen) View.VISIBLE else View.GONE
@@ -2153,17 +2207,20 @@ open class DexSetupActivity : Activity() {
         finishComputerAccess.enabled = enabled && DelegatedDesktopAccess.ownsActivation
 
         resolutionChoice.enabled = enabled && desktop
-        densityChoice.enabled = enabled
+        val resizable = desktop && sizeChangeable()
+        densityChoice.enabled = enabled || resizable
         fpsChoice.enabled = enabled && desktop
         dpiAppsButton.enabled = desktop
         resolutionChoice.summary(when {
             !desktop -> "1280 × 720"
-            else -> prefs.desktopResolutionLabel + inUse()
+            else -> prefs.desktopResolutionLabel + inUse().ifEmpty {
+                if (prefs.desktopResolution == DesktopResolution.AUTO) carScreen.let { " · ${it.width} × ${it.height}" } else "" }
         })
-        densityChoice.summary(prefs.interfaceSizeLabel)
+        densityChoice.summary(if (prefs.desktopDensity > 0) prefs.interfaceSizeLabel else "${prefs.interfaceSizeLabel} · ${carScreen.dpi} DPI")
         fpsChoice.summary(if (desktop) PictureQuality.label(prefs.desktopBitrateMbps) else "Set by Samsung DeX")
         dpiAppsButton.summary(prefs.appScales.size.let { if (it == 0) "A size of its own for single apps" else if (it == 1) "1 app" else "$it apps" })
-        videoCard.footer(note.ifEmpty { if (desktop) "Changes apply from the next connection."
+        videoCard.footer(if (!enabled && resizable) "Interface size and app scaling change at once. Disconnect to change the rest."
+            else note.ifEmpty { if (desktop) "Changes apply from the next connection."
             else "Samsung DeX over Wi-Fi debugging has a fixed size. With Shizuku you can choose it." })
 
         applyingAccessChoice = true
@@ -2194,6 +2251,7 @@ open class DexSetupActivity : Activity() {
         audioCard.footer(note.ifEmpty { if (prefs.useDelegated && DesktopAudioAccess.hasPermission(this)) "Playing in the car changes with the next activation." else "" })
 
         PhoneSleepText.of(prefs.carLock).let { phoneSleep.show(R.drawable.ic_screen, DesktopSetupViews.Tone.PROGRESS, it.title, it.detail) }
+        phoneLockCard.visible(PhoneSleepText.appsWait(prefs.carLock, getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure))
         panelControlChoice.setEnabled(enabled && desktop)
         val controlled = desktop && prefs.desktopPanelControl
         idleModeChoice.visible(controlled)
@@ -2400,7 +2458,7 @@ open class DexSetupActivity : Activity() {
         if (!BridgeService.alive && !wizardStep && !DriveReserve.allowed(this)) { showIdle(); return }
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, prefs.accessMode)) {
             if (explicit) showBackendHandoff(prefs.accessMode)
-            else showState("End the previous activation", "Tap “End access” under Settings → Activation. Then open NewEra again to connect with ${accessLabel(prefs.accessMode)}.")
+            else showState("End the previous activation", "Tap “End access” under Settings → Activation. Then connect with ${accessLabel(prefs.accessMode)}.")
             return
         }
         Actions.observeUsbConnection(this)

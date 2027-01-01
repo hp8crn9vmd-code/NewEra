@@ -254,6 +254,11 @@ class DexPrefs(context: Context) {
                 prefs.getStringSet("dpi_correction_packages", null).orEmpty().associateWith { AppScale.FINER } else emptyMap()
         set(value) { prefs.edit().putStringSet("app_scales", AppScale.store(value)).apply() }
 
+    /** Removes the choices of [DefaultSettings], those of older versions included: they would come back as the choice of today. */
+    internal fun restoreDefaults() {
+        prefs.edit().apply { CHOICES.forEach(::remove) }.apply()
+    }
+
     /** UI hint only; a successful live probe is still required before starting projection. */
     var hasPaired: Boolean
         get() = prefs.getBoolean("has_paired", pairingPort > 0 || connectPort > 0)
@@ -270,6 +275,14 @@ class DexPrefs(context: Context) {
     var connectPort: Int
         get() = prefs.getInt("connect_port", 0)
         set(value) { require(value == 0 || value in 1..65535); prefs.edit().putInt("connect_port", value).apply() }
+
+    internal companion object {
+        val CHOICES = listOf(
+            "desktop_resolution", "desktop_custom_size", "desktop_scale", "desktop_density", "shizuku_density", "density",
+            "desktop_bitrate_mbps", "desktop_fps", "app_scales", "dpi_correction_packages", "compact_map_symbols",
+            "desktop_panel_control", "phone_screen_mode", "phone_idle_mode", "phone_idle_timer_enabled", "phone_idle_timeout",
+            "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "hu_notifications_enabled")
+    }
 }
 
 object DexState {

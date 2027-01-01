@@ -12,6 +12,7 @@ import com.headswap.desk.aa.CarPicture
 import com.headswap.desk.aa.CarPreset
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.aa.HeadUnitId
+import com.headswap.desk.aa.HeadUnitScreen
 import com.headswap.desk.aa.MusicRate
 import java.time.Instant
 import java.time.LocalDate
@@ -26,7 +27,7 @@ import java.util.Locale
 internal object YourCarText {
     data class View(val title: String, val detail: String, val summary: String, val chosen: Boolean)
 
-    fun of(choices: CarChoices, last: HeadUnitId?, today: LocalDate, zone: ZoneId): View {
+    fun of(choices: CarChoices, last: HeadUnitId?, today: LocalDate, zone: ZoneId, screen: HeadUnitScreen? = null): View {
         val choice = choices.of(last?.channel)
         val seen = last?.let { "Last connected ${day(it.atMs, today, zone)}." }
         fun view(title: String, detail: String, summary: String = title, chosen: Boolean = false) =
@@ -38,9 +39,13 @@ internal object YourCarText {
             last == null -> view("No car yet", "Connect it, or choose it now.", "Not chosen")
             choice.inUse(last.channel) != null -> view("Head unit recognised",
                 "NewEra has settings for it. Which car you have, only you can say.", "Head unit recognised")
+            screen != null -> view("Car screen recognised", "${screen(screen)}. NewEra fits the picture to it by itself. If your car is on the list, choose it to add its other settings.",
+                "Screen ${screen.width} × ${screen.height}")
             else -> view("Which car is it?", "NewEra does not guess. If yours is on the list, choose it to use its settings.", "Not chosen")
         }
     }
+
+    fun screen(value: HeadUnitScreen) = "${value.width} × ${value.height}" + if (value.fps > 0) ", ${value.fps} frames a second" else ""
 
     private fun day(atMs: Long, today: LocalDate, zone: ZoneId): String {
         val day = Instant.ofEpochMilli(atMs).atZone(zone).toLocalDate()
@@ -79,18 +84,26 @@ internal class YourCarPage(private val activity: Activity, private val ui: Deskt
     private val colors: DesktopSetupViews.Row
     private val volume: DesktopSetupViews.Row
     private val hint: android.widget.TextView
+    private val screen: DesktopSetupViews.Row
+    private val sent: DesktopSetupViews.Row
+    private val size: DesktopSetupViews.Row
+    private val screenCard: DesktopSetupViews.Card
 
     init {
         val live = ui.section(page)
         status = ui.status(live)
         button = with(ui) { button(live, "Choose your car") { choose() }.underStatus() }
+        screenCard = ui.card(page, "Screen of the car")
+        screen = ui.info(screenCard.rows, "The head unit asks for")
+        sent = ui.info(screenCard.rows, "The picture it gets")
+        size = ui.info(screenCard.rows, "Text and buttons")
         card = ui.card(page, "What NewEra does in it")
         picture = ui.info(card.rows, "Picture")
         music = ui.info(card.rows, "Music")
         colors = ui.info(card.rows, "Colors")
         volume = ui.info(card.rows, "Volume")
         hint = ui.text(page, "With your car chosen, NewEra uses the picture size, the frames and the sound that work best in it. " +
-            "Without it, NewEra asks the head unit and changes nothing else.", 13f).apply { setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0) }
+            "Without it, NewEra goes by what the head unit says about its screen.", 13f).apply { setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0) }
     }
 
     private fun choose() {
@@ -113,7 +126,16 @@ internal class YourCarPage(private val activity: Activity, private val ui: Deskt
     fun render(dex: DexPrefs): String {
         val choices = prefs.cars
         val last = prefs.lastHeadUnit
-        val view = YourCarText.of(choices, last, LocalDate.now(), ZoneId.systemDefault())
+        val now = CarScreen.of(dex, prefs)
+        val view = YourCarText.of(choices, last, LocalDate.now(), ZoneId.systemDefault(), now.seen)
+        screen.summary(now.seen?.let(YourCarText::screen) ?: if (last == null) "NewEra reads it at the first connection" else "Nothing in particular")
+        sent.summary("${now.width} × ${now.height}" + when {
+            now.running -> ", now"
+            dex.desktopResolution != DesktopResolution.AUTO -> ", your choice under Picture"
+            last == null -> ", until a car says otherwise"
+            else -> ", from the next connection"
+        })
+        size.summary("${now.dpi} DPI, " + if (dex.desktopDensity > 0) "your own number" else dex.interfaceSize.title.lowercase())
         status.show(R.drawable.ic_car, if (view.chosen) DesktopSetupViews.Tone.SUCCESS else DesktopSetupViews.Tone.NEUTRAL, view.title, view.detail)
         val label = if (view.chosen) "Change" else "Choose your car"
         if (button.text.toString() != label) button.text = label

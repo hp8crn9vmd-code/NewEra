@@ -37,6 +37,18 @@ class AaPrefs(ctx: Context) {
             sp.edit().putString("lastHuChannel", value?.channel).putLong("lastHuAt", value?.atMs ?: 0L).apply()
         }
 
+    /** What each head unit said about its screen. The name keeps it out of the log, like the other values of a head unit. */
+    var screens: HeadUnitScreens
+        get() = HeadUnitScreens.parse(sp.getString("lastHuScreens", null))
+        set(value) { sp.edit().putString("lastHuScreens", value.stored).apply() }
+
+    /** Everything but the car: which one it is, what its head unit said, and the own values of the equalizer. */
+    internal fun restoreDefaults() {
+        sp.edit().apply { sp.all.keys.filterNot { it.startsWith("car") || it.startsWith("lastHu") || it.startsWith("eqCustom") }.forEach(::remove) }.apply()
+        EqLive.settings = eq
+        carVolume = CarVolume.MAX
+    }
+
     /** Track, cover and progress from AA -> MEDIA_INFO / MEDIA_PROGRESS_BAR. Read on connection. */
     val metaMusic: Boolean
         get() = sp.getBoolean("metaMusic", true)

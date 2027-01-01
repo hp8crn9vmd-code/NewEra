@@ -209,6 +209,15 @@ class PairingPaceTest {
         assertTrue(pace.helpless(24_400))
     }
 
+    /** Android's window took 20 seconds on a busy phone. The reader read it, and nobody should have been asked for the digits. */
+    @Test fun aSlowPhoneGetsTheWholeTimeForEveryStage() {
+        val pace = pace()
+        assertTrue(pace.mayTap(Touch.PAIR, 5_000))
+        pace.moved(19_000)
+        assertFalse(pace.helpless(19_000 + PairingPace.PATIENCE_MS))
+        assertTrue(pace.helpless(19_001 + PairingPace.PATIENCE_MS))
+    }
+
     @Test fun nothingOpensOverTheQuestionAboutTheNetwork() {
         val pace = pace()
         assertTrue(pace.mayTap(Touch.SWITCH, 1_000))

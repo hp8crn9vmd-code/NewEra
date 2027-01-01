@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.SecureRandom
 
-/** A pending request survives the deliberate main-process restart, never supplies privileges. */
+/** A pending request survives a new start of the main process, never supplies privileges. */
 object PhoneActivationStatus {
     enum class Phase { IDLE, PENDING, READY, FAILED }
     data class Snapshot(val phase: Phase, val message: String, val startedElapsedMs: Long = 0,
@@ -42,7 +42,7 @@ object PhoneActivationStatus {
             return Snapshot(Phase.FAILED, result.optString("message", "Activation not completed").take(640), started, activationBinding = binding)
         if (!PhoneActivationPolicy.isPending(started, SystemClock.elapsedRealtime()))
             return Snapshot(Phase.FAILED, "The launch attempt ended without confirmation. Turn on wireless debugging and try again.", started, activationBinding = binding)
-        return Snapshot(Phase.PENDING, "Enabling access on the phone… NewEra may reopen.",
+        return Snapshot(Phase.PENDING, "Enabling access on the phone…",
             started, started + PhoneActivationPolicy.DEADLINE_MS, binding)
     }
 
@@ -67,10 +67,11 @@ object PhoneActivationStatus {
     @Synchronized internal fun begin(context: Context, audio: Boolean, screen: Boolean, quiet: Boolean = false): Request {
         check(read(context).phase != Phase.PENDING) { "The previous activation is still in progress" }
         val token = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val stay = HiddenAccess.open
         val started = SystemClock.elapsedRealtime()
         val request = JSONObject().put("protocol", PhoneActivationPolicy.PROTOCOL).put("versionCode", BuildConfig.VERSION_CODE).put("token", token)
             .put("uid", Process.myUid()).put("bootCount", bootCount(context)).put("startedElapsedMs", started)
-            .put("audio", audio).put("screen", screen).put("quiet", quiet)
+            .put("audio", audio).put("screen", screen).put("quiet", quiet).put("stay", stay)
         deletePriorResult(context)
         write(context, PhoneActivationPolicy.REQUEST, request)
         return Request(token, started, audio, screen)

@@ -1132,6 +1132,7 @@ class BridgeService : Service() {
                     prefs.cars = prefs.cars.connected(channel)
                     prefs.lastHeadUnit = HeadUnitId(channel, System.currentTimeMillis())
                 },
+                onScreen = { channel, screen -> AaPrefs(this).let { it.screens = it.screens.with(channel, screen) } },
                 onClosed = closed).also { created = it }
         }
 
@@ -1189,7 +1190,7 @@ class BridgeService : Service() {
             metaMusic = clusterTransport && aaPrefs.metaMusic, metaNavi = clusterTransport && aaPrefs.metaNavi,
             metaNaviStreetNames = aaPrefs.metaNaviStreetNames,
             naviField6 = aaPrefs.naviField6, desktopVideo = desktopVideo,
-            desktopBitrateBps = dexPrefs.desktopBitrateMbps * 1_000_000,
+            desktopBitrateBps = dexPrefs.desktopBitrateMbps * 1_000_000, screens = aaPrefs.screens,
             receiverAudio = if (desktopVideo != null && !CarLinkKind.owns(kind)) com.headswap.desk.link.ReceiverAudioCalibration(this, kind) else null,
         )
         MetaRelay.PROGRESS_UNIT = if (aaPrefs.progressSeconds) 1 else 1000

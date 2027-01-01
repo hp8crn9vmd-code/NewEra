@@ -14,7 +14,7 @@ class DesktopVideoSelectionTest {
         assertEquals(1280 to 720, next.outW to next.outH)
     }
     @Test fun invalidOrMissingInitLocksSafe720FallbackEvenIfValidInitArrivesLater() {
-        for ((w, h) in listOf(0 to 0, -2 to 720, 1281 to 720, 720 to 1280, 2560 to 600)) {
+        for ((w, h) in listOf(0 to 0, -2 to 720, 1281 to 720, 720 to 1280, 96 to 54)) {
             val selection = DesktopVideoSelection(DesktopResolution.AUTO, 0)
             val fallback = selection.resolve(w, h)
             assertEquals(1280 to 720, fallback.outW to fallback.outH)
@@ -27,10 +27,54 @@ class DesktopVideoSelectionTest {
             assertEquals(given, mode.outW to mode.outH)
         }
     }
+    @Test fun everyShapeOfScreenKeepsItsShapeOrTheNearestOne() {
+        for ((asked, given) in listOf((800 to 400) to (960 to 480), (854 to 480) to (854 to 480), (2560 to 600) to (1920 to 480),
+            (1920 to 384) to (1920 to 480), (400 to 240) to (800 to 480), (1025 to 601) to (1024 to 600), (3840 to 1080) to (1920 to 540))) {
+            val fit = checkNotNull(DesktopGeometryPolicy.fit(asked.first, asked.second))
+            assertEquals("$asked", given, fit.width to fit.height)
+            assertTrue(DesktopGeometryPolicy.accepts(fit.width, fit.height))
+        }
+        for ((w, h) in listOf(720 to 1280, 0 to 0, 100 to 100, -5 to 600)) assertNull(DesktopGeometryPolicy.fit(w, h))
+        for (w in 240..4000 step 37) for (h in 240..w step 41)
+            DesktopGeometryPolicy.fit(w, h)!!.let { assertTrue("$w x $h: $it", DesktopGeometryPolicy.accepts(it.width, it.height)) }
+    }
+    @Test fun aPhoneThatCannotEncodeTheScreenGetsItsShapeInAnEasierSize() {
+        fun resolve(w: Int, h: Int, widest: Int) = DesktopVideoSelection(DesktopResolution.AUTO, 0)
+            .resolve(w, h) { width, height -> width <= widest && width % 16 == 0 && height % 16 == 0 }.let { it.outW to it.outH }
+        assertEquals(1280 to 480, resolve(1920, 720, 1280))
+        assertEquals(1280 to 560, resolve(2240, 976, 1280))
+        assertEquals(1600 to 608, resolve(1920, 720, 1600))
+    }
+    @Test fun aScreenThatWasSeenBeforeHelpsWhenTheHeadUnitSaysNothing() {
+        val seen = HeadUnitScreen(1920, 720, 30)
+        fun resolve(w: Int, h: Int, car: CarPicture? = null) = DesktopVideoSelection(DesktopResolution.AUTO, 0).resolve(w, h, car, seen).let { it.outW to it.outH }
+        assertEquals(1920 to 720, resolve(0, 0))
+        assertEquals("what it says now comes first", 1024 to 600, resolve(1024, 600))
+        assertEquals("the car comes before both", 1280 to 480, resolve(0, 0, CarPicture(1280, 480)))
+        assertEquals("the person comes before all", 800 to 480, DesktopVideoSelection(DesktopResolution.R800_480, 0).resolve(0, 0, null, seen).let { it.outW to it.outH })
+    }
+    @Test fun screensAreRememberedForEachHeadUnit() {
+        val wide = HeadUnitScreen(1920, 720, 30)
+        val small = HeadUnitScreen(800, 480, 0)
+        val both = HeadUnitScreens().with("20-08 2122", wide).with(null, small)
+        val stored = HeadUnitScreens.parse(both.stored)
+        assertEquals(both, stored)
+        assertEquals(wide, stored.of("20082122"))
+        assertEquals(small, stored.of(null))
+        assertNull(stored.of("1"))
+        assertEquals(small, stored.with("20082122", small).of("20082122"))
+        assertEquals(HeadUnitScreens(), HeadUnitScreens.parse(null))
+        assertEquals("a broken line is left out", wide, HeadUnitScreens.parse("7:axb@3,,x,8:1920x720@30,9:0x0@1").of("8"))
+        val many = (1..40).fold(HeadUnitScreens()) { screens, unit -> screens.with("$unit", wide) }
+        assertNull(many.of("1"))
+        assertEquals(wide, many.of("40"))
+        assertEquals(12, many.stored.split(',').size)
+        assertNull(HeadUnitScreen.of(0, 0, 30))
+    }
     @Test fun aKnownCarComesBeforeTheRequestAndAfterThePerson() {
         val car = CarPicture(1920, 720)
         fun resolve(resolution: DesktopResolution, encodes: (Int, Int) -> Boolean = { _, _ -> true }) =
-            DesktopVideoSelection(resolution, 0).resolve(1280, 480, car, encodes).let { it.outW to it.outH }
+            DesktopVideoSelection(resolution, 0).resolve(1280, 480, car, encodes = encodes).let { it.outW to it.outH }
         assertEquals(1920 to 720, resolve(DesktopResolution.AUTO))
         assertEquals(800 to 480, resolve(DesktopResolution.R800_480))
         assertEquals("the phone cannot encode the car's size", 1280 to 480, resolve(DesktopResolution.AUTO) { w, _ -> w <= 1280 })

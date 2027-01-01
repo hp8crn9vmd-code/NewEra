@@ -31,7 +31,7 @@ class DpiCorrectionActivity : Activity() {
         val page = ui.page()
         setContentView(ui.phoneScroll(this, page))
         ui.pageHeader(page, "App scaling") { finish() }
-        apps = ui.card(page, footer = "The other apps keep the interface size of the car screen. A change applies when the app is opened again.")
+        apps = ui.card(page, footer = "The other apps keep the interface size of the car screen. A change applies at once, also while the car is connected.")
         apps.block.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         render()
     }

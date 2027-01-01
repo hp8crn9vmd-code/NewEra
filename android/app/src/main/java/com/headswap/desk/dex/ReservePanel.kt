@@ -221,13 +221,25 @@ internal class ReservePanel(
             Sheet.Builder(host).setTitle("Ads on this phone")
                 .setMessage("Videos recharge the Drive Reserve, and a small banner appears at the bottom of the home page. Neither is ever shown in the car.\n\n$WHAT_IS_SENT\n\n" +
                     "Without ads no hours are added. You can turn them off at any time under Settings, Drive Reserve. The hours you have stay.")
-                .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); answered() }
+                .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); answered(); askForPersonalAds(host, answered) }
                 .setNegativeButton("Not now", null)
                 .setNeutralButton("Privacy policies") { _, _ -> choosePolicy(host) }.show()
         }
 
         const val WHAT_IS_SENT = "The ads come from Unity LevelPlay and its networks ironSource, Unity Ads and InMobi. They receive technical data such as the model of the phone, its advertising ID " +
-            "and its network address. NewEra tells them not to use your interests."
+            "and its network address."
+
+        fun whatIsSent(personal: Boolean) = "$WHAT_IS_SENT " + if (personal) "You allowed them to use your interests for the choice of ads."
+            else "NewEra tells them not to use your interests."
+
+        /** Its own question: ads come without it too, only less often. */
+        private fun askForPersonalAds(host: Activity, answered: () -> Unit) {
+            Sheet.Builder(host).setTitle("Personal ads?")
+                .setMessage("With them the networks choose ads by your interests, for which they use the phone's advertising ID. More networks answer, so a video or a banner comes more often.\n\n" +
+                    "You can change this at any time under Settings, Drive Reserve.")
+                .setPositiveButton("Allow") { _, _ -> PhoneAds.personal(host, true); answered() }
+                .setNegativeButton("General ads only", null).show()
+        }
 
         fun choosePolicy(host: Activity) {
             Sheet.Builder(host).setTitle("Privacy policies").setMessage("ironSource and Unity Ads belong to Unity.")

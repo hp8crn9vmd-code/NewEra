@@ -62,15 +62,28 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
     private var requestScreen = false
     private var requestHudApi = false
     private var activationToken: String? = null
+    /** NewEra was running and goes on, so the end of the activation is not the end of its process either. */
+    private var stays = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         requestAudio = DesktopAudioPolicy.requestFromArgument(arguments?.getString(DesktopAudioPolicy.ACTIVATION_ARGUMENT))
         requestScreen = DelegatedPanelAccess.requestFromArgument(arguments?.getString(DelegatedPanelAccess.ACTIVATION_ARGUMENT))
         activationToken = arguments?.getString("headswap_activation_token")
+        stays = arguments?.getString(ManualAccessPolicy.STAY_ARGUMENT) == "true"
         // Base-only manual activation verifies the saved HUD preference and listener access
         // in the launcher. Full activation and direct instrumentation check them here as before.
         requestHudApi = arguments?.getString(ManualAccessPolicy.HUD_ARGUMENT) != "false"
         start()
+    }
+
+    /**
+     * [finish] first asks the shell that started the activation, and that one is gone by then: the answer is an error, and
+     * only the end of the whole process would take the permissions back. Android's own end of an activation does it alone.
+     */
+    private fun finishAlone(code: Int, result: Bundle) {
+        val type = Class.forName("android.app.ActivityThread")
+        type.getDeclaredMethod("finishInstrumentation", Int::class.javaPrimitiveType, Bundle::class.java).apply { isAccessible = true }
+            .invoke(type.getMethod("currentActivityThread").invoke(null), code, result)
     }
 
     // The SDK IntDef omits FLAG_DONT_USE_ACCESSIBILITY; this public flag was verified
@@ -119,7 +132,8 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             check(DexPrefs(context).desktopMode != DesktopModePolicy.SAMSUNG_DEX) {
                 "To grant NewEra access, choose the Android Desktop or DriveDeck profile"
             }
-            AppLog.i("ACTIVATION start: audio=$requestAudio screen=$requestScreen", false)
+            check(!stays || HiddenAccess.open) { "Android holds back what the car screen needs" }
+            AppLog.i("ACTIVATION start: audio=$requestAudio screen=$requestScreen stays=$stays", false)
             automation = checkNotNull(getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY or
                 UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES))
             check(!requestAudio || DexPrefs(context).usbPlaybackAudio) {
@@ -257,7 +271,10 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
             val result = Bundle().apply {
                 failureReason?.let { putString("headswap_access", "failed"); putString("headswap_access_error", it) }
             }
-            try { finish(if (ready && failureReason == null) Activity.RESULT_OK else Activity.RESULT_CANCELED, result) }
+            val code = if (ready && failureReason == null) Activity.RESULT_OK else Activity.RESULT_CANCELED
+            if (stays && runCatching { finishAlone(code, result) }
+                    .onFailure { Log.w(DelegatedDesktopAccess.LOG_TAG, "Android did not take the end of the activation", it) }.isSuccess) return
+            try { finish(code, result) }
             catch (error: Throwable) {
                 // UiAutomation's original shell binder may be gone. Target death then
                 // makes ActivityManager finish instrumentation and remove its delegate.

@@ -74,6 +74,8 @@ class SessionConfig(
     val naviField6: NaviField6 = NaviField6.BOTH,
     val desktopVideo: DesktopVideoSelection? = null,
     val desktopBitrateBps: Int = DesktopVideoQuality.BITRATE_CEILING_BPS,
+    /** The screens of the head units that were connected before, for one that does not say its size this time. */
+    val screens: com.headswap.desk.aa.HeadUnitScreens = com.headswap.desk.aa.HeadUnitScreens(),
     val receiverAudio: com.headswap.desk.link.ReceiverAudioCalibration? = null,
 )
 
@@ -98,6 +100,7 @@ class CarLifeSession(
     private val encodes: (Int, Int) -> Boolean = com.headswap.desk.aa.DesktopEncoderSupport::encodes,
     /** The firmware channel of the head unit, once per session. */
     private val onHeadUnit: (channel: String?) -> Unit = {},
+    private val onScreen: (channel: String?, screen: com.headswap.desk.aa.HeadUnitScreen) -> Unit = { _, _ -> },
     deviceInfoProvider: (() -> DeviceInfo)? = null,
     private val onClosed: (String) -> Unit,
 ) : com.headswap.desk.link.HeadUnitSession, VideoSource.Listener, CarlifeLink {
@@ -760,7 +763,7 @@ class CarLifeSession(
 
     private fun resolveDesktopGeometry(width: Int = 0, height: Int = 0) {
         val selection = cfg.desktopVideo ?: return
-        mode = selection.resolve(width, height, bridge.car?.settings?.picture, encodes)
+        mode = selection.resolve(width, height, bridge.car?.settings?.picture, cfg.screens.of(headUnitChannel), encodes)
         bridge.configureDesktopVideo(this, mode, selection.densityFor(mode))
         CarLifeState.videoMode = mode
     }
@@ -777,6 +780,7 @@ class CarLifeSession(
         requested = "${rw}x$rh fps=$rf"
         AppLog.i("== HU REQUESTS RESOLUTION: ${rw}x$rh fps=$rf")
         reportHeadUnit(null)
+        com.headswap.desk.aa.HeadUnitScreen.of(rw, rh, rf)?.let { onScreen(headUnitChannel, it) }
         WLog.ev(WLog.HS, "VIDEO_ENCODER_INIT", "size" to "${rw}x$rh", "fps" to rf)
         if (videoInited && pendingW > 0) {
             // like VideoMsgHandler (:84-88): a repeated INIT -> only INIT_DONE with the previous size
@@ -1199,11 +1203,13 @@ class CarLifeSession(
     }
 
     private var headUnitReported = false
+    @Volatile private var headUnitChannel: String? = null
 
     /** With the channel as soon as it comes; without it when the head unit asks for video, for the few that send none. */
     private fun reportHeadUnit(channel: String?) {
         if (headUnitReported) return
         headUnitReported = true
+        headUnitChannel = channel
         onHeadUnit(channel)
     }
 

@@ -31,6 +31,7 @@ internal class DesktopSettingsNavigator(
     }
     private class Section(val card: DesktopSetupViews.Card, val pages: MutableList<Page> = mutableListOf())
     private val pages = linkedMapOf<String, Page>()
+    private val actions = mutableSetOf<String>()
     private val sections = mutableListOf<Section>()
     private val positions = mutableMapOf<String, Int>()
     private val history = mutableListOf<String?>()
@@ -115,6 +116,16 @@ internal class DesktopSettingsNavigator(
         pages[id] = page
         section.pages += page
         return body
+    }
+
+    /** A row of the list that does one thing instead of leading to a page. The search finds it too. */
+    fun action(id: String, title: String, summary: String, icon: Int, keywords: String, action: () -> Unit): DesktopSetupViews.Row {
+        check(id.isNotEmpty() && id !in pages && id !in actions)
+        val section = sections.last()
+        val row = ui.action(section.card.rows, title, summary, icon, action)
+        actions += id
+        section.pages += Page(title, content, row, SettingsSearch.terms("$title $keywords"), emptyList()).apply { this.summary = summary }
+        return row
     }
 
     fun summary(id: String, text: String) {

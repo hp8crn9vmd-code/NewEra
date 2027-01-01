@@ -254,6 +254,9 @@ class AndroidDesktopActivity : Activity() {
     private var roles: Map<String, DesktopAppCatalog.Role> = emptyMap()
     private var launching: DesktopAppCatalog.Entry? = null
     private var openKey: String? = null
+    /** The app that was open before this page was started again. */
+    private var reopen: String? = null
+    private val sizesChanged = { main.post { if (visible && ownsDisplay()) { pane.refreshBuffer(); musicPane.refreshBuffer() } }; Unit }
     /** The app that Home has left open. Back on the app page leads to it. */
     private var leftKey: String? = null
     private var leavingKey: String? = null
@@ -332,6 +335,7 @@ class AndroidDesktopActivity : Activity() {
         CarPage.opened(this)
         AppLog.init(this)
         autoOpenPanel = savedInstanceState?.getBoolean("auto_open_panel", true) ?: true
+        reopen = savedInstanceState?.getString("open_app")
         buildView()
         stopObserving = DesktopComponents.observeSelection(this, ::panelChoiceChanged)
         registerReceiver(phoneRequests, IntentFilter().apply {
@@ -350,7 +354,10 @@ class AndroidDesktopActivity : Activity() {
 
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
-        state.putBoolean("auto_open_panel", autoOpenPanel)
+        // Another size of text and buttons starts this page again. What was open comes back.
+        state.putBoolean("auto_open_panel", autoOpenPanel || dashboard)
+        // One that is just opening, or that waits here for its turn, comes back as well.
+        if (!dashboard && ::pane.isInitialized) state.putString("open_app", if (pane.showsApp) launching?.key ?: openKey else reopen)
     }
 
     override fun onResume() {
@@ -359,6 +366,7 @@ class AndroidDesktopActivity : Activity() {
         if (currentDisplayId() <= 0) { finish(); return }
         visible = true
         DesktopHardwareUi.register(currentDisplayId(), hardwareUi)
+        EmbeddedSessionRegistry.sizesChanged = sizesChanged
         if (musicSource == null) musicSource = ClusterMediaSource(this) { nowPlaying = it; updateMusic() }.also { it.start() }
         if (dashboard) updateTargetGuidance()
         if (!ownsDisplay()) {
@@ -385,6 +393,7 @@ class AndroidDesktopActivity : Activity() {
         musicSource?.close()
         musicSource = null
         DesktopHardwareUi.unregister(currentDisplayId(), hardwareUi)
+        if (EmbeddedSessionRegistry.sizesChanged === sizesChanged) EmbeddedSessionRegistry.sizesChanged = null
         knobFocus.touch()
         paintKnobFocus()
         if (dashboard) targetGuidance.show(false)
@@ -1052,6 +1061,10 @@ class AndroidDesktopActivity : Activity() {
         updateCatalogEmpty()
         catalogRetry.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
         updateStatus()
+        reopen?.let { key ->
+            reopen = null
+            if (openKey == null && launching == null) entries.firstOrNull { it.key == key }?.let(::launchApp)
+        }
     }
 
     private fun refreshPins() {

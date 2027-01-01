@@ -15,7 +15,7 @@ import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.TimeUnit;
 
-/** Short-lived shell entry, detached before am instrument restarts the in-app ADB client. */
+/** Short-lived shell entry, detached from the in-app ADB client, whose process am instrument may start anew. */
 @Keep
 public final class PhoneActivationLauncher {
     private PhoneActivationLauncher() { }
@@ -42,6 +42,7 @@ public final class PhoneActivationLauncher {
             List<String> options = new ArrayList<>();
             if (audio) options.add("--audio");
             if (screen) options.add("--screen");
+            if (request.optBoolean("stay")) options.add("--stay");
             BoundedOutput captured = new BoundedOutput();
             PrintStream previousOut = System.out, previousErr = System.err;
             Timer timer = new Timer("headswap-phone-deadline", true);
@@ -63,13 +64,13 @@ public final class PhoneActivationLauncher {
             boolean ready = !phase.equals("FAILED");
             writeStatus(uid, token, phase, !ready ? PhoneActivationPolicy.failureMessage(output)
                 : phase.equals(PhoneActivationPolicy.READY_WITHOUT_PANEL) ? PhoneActivationPolicy.PANEL_MESSAGE : "Access enabled on the phone");
-            if (!ready && !quiet) openSetup(); // Failure must be visible even when instrumentation restarted the old UI.
+            if (!ready && !quiet) ManualAccessLauncher.showApp(); // Failure must be visible even when Android ended the old page.
             exit = ready ? 0 : 1;
         } catch (Exception failure) {
             if (uid >= 10000 && PhoneActivationPolicy.validToken(token)) {
                 try { writeStatus(uid, token, "FAILED", "Couldn't finish launching on the phone. Check wireless debugging and try again."); }
                 catch (Exception ignored) { }
-                if (!quiet) openSetup();
+                if (!quiet) ManualAccessLauncher.showApp();
             }
         }
         System.exit(exit);
@@ -105,12 +106,6 @@ public final class PhoneActivationLauncher {
     }
 
     private static String[] shell(List<String> arguments) { return arguments.toArray(new String[0]); }
-
-    private static void openSetup() {
-        ManualAccessLauncher.closeShade();
-        try { command(null, "am", "start", "--user", "current", "--display", "0", "-n", ManualAccessPolicy.ACTIVITY); }
-        catch (Exception ignored) { }
-    }
 
     private static String command(byte[] input, String... arguments) throws Exception {
         java.lang.Process process = new ProcessBuilder(arguments).redirectErrorStream(true).start();

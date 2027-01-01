@@ -123,6 +123,15 @@ class WirelessDebuggingPolicyTest {
         assertTrue(PhoneGrantPolicy.withActivation(emptyList(), setOf("OVERLAY")).isEmpty())
     }
 
+    /** Calls need three permissions, and each one alone is no help: a call that is shown has to be answered as well. */
+    @Test fun callsAreAllowedAsOne() {
+        assertEquals(listOf("READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS"),
+            PhoneGrantPolicy.commands(Grant.CALLS, 10_123).map { it.substringAfterLast('.') })
+        val missing = listOf(Grant.CALLS, Grant.NOTIFICATIONS, Grant.MICROPHONE)
+        assertTrue("nobody has agreed yet", PhoneGrantPolicy.withActivation(missing, emptySet()).isEmpty())
+        assertEquals(missing, PhoneGrantPolicy.withActivation(missing, missing.map { it.name }.toSet()))
+    }
+
     @Test fun whatIsAllowedIsSaidBefore() {
         Grant.entries.forEach { assertTrue(it.name, it.title.isNotBlank() && it.reason.isNotBlank()) }
         assertTrue("the changed limit of 7 days is part of the question", "7 days" in Grant.STAY_ACTIVATED.reason)

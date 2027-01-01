@@ -56,6 +56,20 @@ class ReserveOfferPolicyTest {
         for (code in listOf(null, 508, 509, 626, 1024, 1058)) assertEquals(Video.NONE, ReserveOfferPolicy.missing(code, online = true))
     }
 
+    /** The sheet begins with what is, and only blames the choice of the person where that can be the reason. */
+    @Test fun aMissingAdIsExplained() {
+        fun why(video: Video, banner: Banner, personal: Boolean = false) = ReserveOfferPolicy.why(video, banner, personal)
+        val none = Banner.NONE
+        assertTrue("personal ads" in why(Video.NONE, none))
+        assertFalse("personal ads" in why(Video.NONE, none, personal = true))
+        assertTrue("online again" in why(Video.OFFLINE, none))
+        assertTrue("Everything works" in why(Video.READY, Banner.READY))
+        for (video in Video.entries) for (banner in Banner.entries) for (personal in listOf(true, false)) {
+            val text = why(video, banner, personal)
+            assertTrue(text, text.startsWith(ReserveOfferPolicy.state(video, banner)) && text.endsWith("."))
+        }
+    }
+
     @Test fun theLogHoldsNoIdentifiers() {
         val clean = ReserveOfferPolicy.clean("No fill for 3f2a9c1e-77aa-4c11-9d1e-000011112222 at https://ads.example.com/x?id=1  (509)")
         assertEquals("No fill for … at … (509)", clean)

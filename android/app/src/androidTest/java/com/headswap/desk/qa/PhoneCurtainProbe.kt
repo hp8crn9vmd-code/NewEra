@@ -64,21 +64,40 @@ internal object PhoneCurtainProbe {
             }
             awaitColor(capture, Color.RED)
             test.waitForIdleSync()
+            val opened = SystemClock.elapsedRealtime()
+            while (!phone.hasWindowFocus()) {
+                check(SystemClock.elapsedRealtime() - opened < 5_000) { "Phone fixture is not focused" }
+                SystemClock.sleep(50)
+            }
+            // As after a key of the phone: outside the touch mode Android marks what has the focus.
+            test.setInTouchMode(false)
+            test.waitForIdleSync()
             main(test) {
-                check(phone.hasWindowFocus()) { "Phone fixture is not focused" }
                 controller!!.onStart()
                 check(controller!!.showNow(manualCurtain = true) && controller!!.isCurtainVisible)
                 picture.setBackgroundColor(Color.GREEN)
             }
             awaitColor(capture, Color.GREEN)
-            check(phonePixel(phone) == Color.BLACK) { "Phone window did not turn black" }
+            // The frame of the phone may come a moment after the one of the other display.
+            val dark = SystemClock.elapsedRealtime()
+            while (true) {
+                val seen = phonePixel(phone)
+                if (seen == Color.BLACK) break
+                check(SystemClock.elapsedRealtime() - dark < 2_000) { "Phone window did not turn black: ${seen?.let { "#%08x".format(it) } ?: "no frame"}" }
+                SystemClock.sleep(25)
+            }
+            result.putLong("darkAfterMs", SystemClock.elapsedRealtime() - dark)
             main(test) {
                 controller!!.dismiss()
                 check(!controller!!.isCurtainVisible)
                 picture.setBackgroundColor(Color.BLUE)
             }
             awaitColor(capture, Color.BLUE)
-            check(phonePixel(phone) != Color.BLACK) { "Phone window did not restore" }
+            val light = SystemClock.elapsedRealtime()
+            while (phonePixel(phone).let { it == null || it == Color.BLACK }) {
+                check(SystemClock.elapsedRealtime() - light < 2_000) { "Phone window did not restore" }
+                SystemClock.sleep(25)
+            }
             result.putString("phone", "primary window black during curtain, restored after dismissal")
             result.putString("projection", "independent virtual display kept rendering RED, GREEN while dimmed, BLUE after restore")
         } catch (error: Throwable) {
@@ -107,7 +126,8 @@ internal object PhoneCurtainProbe {
         error("Missing expected color on isolated secondary display")
     }
 
-    private fun phonePixel(activity: Activity): Int {
+    /** null: the window has no frame at the moment, as right after its layout has changed. */
+    private fun phonePixel(activity: Activity): Int? {
         val view = activity.window.decorView
         val x = view.width / 2; val y = view.height / 2
         val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
@@ -115,7 +135,9 @@ internal object PhoneCurtainProbe {
         var status = PixelCopy.ERROR_UNKNOWN
         PixelCopy.request(activity.window, Rect(x, y, x + 1, y + 1), bitmap,
             { status = it; done.countDown() }, Handler(Looper.getMainLooper()))
-        check(done.await(3, TimeUnit.SECONDS) && status == PixelCopy.SUCCESS)
+        check(done.await(3, TimeUnit.SECONDS)) { "Android did not answer for the phone window" }
+        if (status == PixelCopy.ERROR_SOURCE_NO_DATA) return null
+        check(status == PixelCopy.SUCCESS) { "No look at the phone window: $status" }
         return bitmap.getPixel(0, 0)
     }
 

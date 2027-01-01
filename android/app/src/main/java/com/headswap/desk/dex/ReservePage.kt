@@ -14,7 +14,10 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
     private val status = ui.status(ui.section(page))
     private val ads: DesktopSetupViews.Toggle
     private val card: DesktopSetupViews.Card
+    private val personal: DesktopSetupViews.Toggle
+    private val why: DesktopSetupViews.Row
     private var shown = PhoneAds.allowed(activity)
+    private var shownPersonal = PhoneAds.personal(activity)
 
     init {
         val hour = ReservePolicy.HOUR
@@ -28,10 +31,31 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         ads = ui.toggle(card.rows, "Ads on this phone", shown, "Videos and a small banner. Never in the car", R.drawable.ic_video) { on ->
             if (on != PhoneAds.allowed(activity)) { PhoneAds.allow(activity, on); shown = on; changed() }
         }
+        personal = ui.toggle(card.rows, "Personal ads", shownPersonal, "More networks answer, so an ad comes more often", R.drawable.ic_bolt) { on ->
+            if (on != PhoneAds.personal(activity)) { PhoneAds.personal(activity, on); shownPersonal = on; changed() }
+        }
+        why = ui.navigation(card.rows, "Why is there no ad?", "", R.drawable.ic_info) { explain() }
         ui.navigation(card.rows, "Privacy", "What the ad service receives", R.drawable.ic_shield) {
-            Sheet.Builder(activity).setTitle("Privacy").setMessage(ReservePanel.WHAT_IS_SENT)
+            Sheet.Builder(activity).setTitle("Privacy").setMessage(ReservePanel.whatIsSent(PhoneAds.personal(activity)))
                 .setPositiveButton("Privacy policies") { _, _ -> ReservePanel.choosePolicy(activity) }.setNegativeButton("Close", null).show()
         }
+    }
+
+    private fun explain() {
+        Sheet.Builder(activity).setTitle("Why is there no ad?")
+            .setMessage(ReserveOfferPolicy.why(PhoneAds.video, PhoneAds.banner, PhoneAds.personal(activity)))
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Test the networks") { _, _ -> test() }.show()
+    }
+
+    /** For the person who runs the ads: which networks this app has, and a test ad from each. */
+    private fun test() {
+        val message = when (PhoneAds.openTestPage(activity)) {
+            PhoneAds.TestPage.OPENED -> return
+            PhoneAds.TestPage.NEXT_START -> "The test page is ready after the next start: swipe NewEra out of the list of recent apps, open it, wait a moment on the home page, and tap here again."
+            PhoneAds.TestPage.NOT_YET -> "The ad service is still starting. Open the home page for a moment, then tap here again."
+        }
+        Sheet.Builder(activity).setTitle("Test the networks").setMessage(message).setPositiveButton("OK", null).show()
     }
 
     /** Returns the short form for the list of settings. */
@@ -42,6 +66,10 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
             DriveReserve.owed(activity).let { if (it > 0) "${ReservePolicy.text(it)} in advance come off your next videos." else "Recharge it on the home page." })
         val allowed = PhoneAds.allowed(activity)
         if (shown != allowed) { shown = allowed; ads.control.isChecked = allowed }
+        val own = PhoneAds.personal(activity)
+        if (shownPersonal != own) { shownPersonal = own; personal.control.isChecked = own }
+        personal.visible(allowed)
+        why.visible(allowed)
         card.footer(if (allowed) ReserveOfferPolicy.state(PhoneAds.video, PhoneAds.banner) else "")
         return text
     }

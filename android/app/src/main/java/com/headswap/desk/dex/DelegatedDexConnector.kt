@@ -229,7 +229,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
                 DexState.displayId = id
                 if (desktopMode != DesktopModePolicy.SAMSUNG_DEX) {
                     EmbeddedSessionRegistry.activate(this, remote, id, this.input, desktopMode, density, prefs.appScales,
-                        nativeLifetime = nativeProducer ?: checkNotNull(serviceBinder))
+                        nativeLifetime = nativeProducer ?: checkNotNull(serviceBinder), densityChanged = { core.densityOverride = it })
                 }
             }
             status("Desktop ${input.width}×${input.height} ready, waiting for video…")

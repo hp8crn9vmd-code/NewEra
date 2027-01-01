@@ -32,6 +32,10 @@ class ReceiverAudioCalibration(context: Context, private val kind: String) {
         }
         private fun own(p: SharedPreferences, key: String): Int? =
             if (p.contains("delay.$key")) p.getInt("delay.$key", 0).coerceIn(-MAX_MS, MAX_MS) else null
+        /** Every head unit is measured again instead of using what the person set. */
+        fun restoreAutomatic(c: Context) = prefs(c).let { p ->
+            p.edit().apply { p.all.keys.filter { it.startsWith("delay.") }.forEach(::remove) }.apply()
+        }
         fun set(c: Context, target: Selection, value: Int?) {
             require(value == null || value in -MAX_MS..MAX_MS)
             prefs(c).edit().apply { if (value == null) remove("delay.${target.key}") else putInt("delay.${target.key}", value) }.apply()

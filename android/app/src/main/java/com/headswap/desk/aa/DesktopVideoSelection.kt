@@ -13,13 +13,27 @@ object DesktopGeometryPolicy {
     fun accepts(width: Int, height: Int): Boolean =
         width in MIN_WIDTH..MAX_WIDTH && height in MIN_HEIGHT..MAX_HEIGHT &&
             width >= height && width % 2 == 0 && height % 2 == 0
-    /** The same shape within the limits, for a head unit with a screen larger than one desktop (VW CNS3: 2240×976). */
+    /**
+     * The shape of the car's screen within the limits: a larger screen (VW CNS3: 2240×976) gets a smaller picture, a small
+     * one (800×400) a larger one, and a very wide one (2560×600) the widest there is. The head unit scales it to its screen,
+     * so only the shape decides whether circles stay round. null for an upright or an unreadable screen.
+     */
     fun fit(width: Int, height: Int): CarPicture? {
-        if (width <= 0 || height <= 0) return null
-        val scale = minOf(1.0, MAX_WIDTH.toDouble() / width, MAX_HEIGHT.toDouble() / height)
-        fun even(value: Int) = if (scale == 1.0) value else (value * scale).toInt() / 2 * 2
-        return CarPicture(even(width), even(height)).takeIf { accepts(it.width, it.height) }
+        if (width < SMALLEST || height < SMALLEST || width < height) return null
+        val down = minOf(1.0, MAX_WIDTH.toDouble() / width, MAX_HEIGHT.toDouble() / height)
+        val up = maxOf(1.0, MIN_WIDTH / (width * down), MIN_HEIGHT / (height * down))
+        val scale = down * minOf(up, MAX_WIDTH / (width * down))
+        fun even(value: Int) = (value * scale + 1e-6).toInt() / 2 * 2
+        return CarPicture(even(width).coerceIn(MIN_WIDTH, MAX_WIDTH), even(height).coerceIn(MIN_HEIGHT, MAX_HEIGHT))
+            .takeIf { accepts(it.width, it.height) }
     }
+    /** The same shape in sizes that nearly every phone encodes: both sides in whole blocks of 16. */
+    fun easier(picture: CarPicture): List<CarPicture> = listOf(1600, 1280, 960).filter { it < picture.width }.mapNotNull { width ->
+        val height = (picture.height.toDouble() * width / picture.width / 16).roundToInt() * 16
+        CarPicture(width, height).takeIf { accepts(width, height) }
+    }
+    /** A smaller number is no screen of a car. */
+    private const val SMALLEST = 240
     fun requireDimensions(width: Int, height: Int) {
         require(accepts(width, height)) {
             "Landscape size ${MIN_WIDTH}–${MAX_WIDTH} × ${MIN_HEIGHT}–${MAX_HEIGHT} with even sides required"
@@ -105,14 +119,16 @@ class DesktopVideoSelection(val resolution: DesktopResolution, val densityOverri
     fun initialGeometry() = if (resolution == DesktopResolution.CUSTOM) NativeDesktopGeometry(customWidth, customHeight)
         else NativeDesktopGeometry(resolution.width, resolution.height)
     /**
-     * The person's size, else the size known for the [car], else what the head unit asks for. An automatic size that this
-     * phone does not encode ([encodes]) is passed over: it would be no picture at all.
+     * The person's size, else the size known for the [car], else what the head unit asks for, else what it asked for last
+     * time ([seen]). An automatic size that this phone does not encode ([encodes]) would be no picture at all: then the same
+     * shape in an easier size takes its place.
      */
-    @Synchronized fun resolve(width: Int = 0, height: Int = 0, car: CarPicture? = null,
+    @Synchronized fun resolve(width: Int = 0, height: Int = 0, car: CarPicture? = null, seen: HeadUnitScreen? = null,
         encodes: (Int, Int) -> Boolean = { _, _ -> true }): NativeDesktopGeometry = selected ?: run {
-        val fitting = if (resolution == DesktopResolution.AUTO) listOfNotNull(car, DesktopGeometryPolicy.fit(width, height))
-            else emptyList()
-        val result = fitting.firstOrNull { DesktopGeometryPolicy.accepts(it.width, it.height) && encodes(it.width, it.height) }
+        val fitting = if (resolution == DesktopResolution.AUTO) listOfNotNull(car, DesktopGeometryPolicy.fit(width, height)
+            ?: seen?.let { DesktopGeometryPolicy.fit(it.width, it.height) }) else emptyList()
+        val result = (fitting + fitting.flatMap(DesktopGeometryPolicy::easier))
+            .firstOrNull { DesktopGeometryPolicy.accepts(it.width, it.height) && encodes(it.width, it.height) }
             ?.let { NativeDesktopGeometry(it.width, it.height) } ?: initialGeometry()
         selected = result
         result

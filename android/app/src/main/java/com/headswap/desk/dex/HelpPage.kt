@@ -69,8 +69,12 @@ internal object HelpAnswers {
     val all = listOf(
         Answer("Nothing appears on the car screen",
             "1. Use the car's USB port for phone projection and a cable that carries data.\n2. Unlock the phone and answer its question about USB.\n" +
-                "3. Open CarLife or CarLink on the car screen.\n4. Tap Disconnect in NewEra, then Connect.\n\nIf the car picture goes dark together with the phone, " +
-                "choose “${PhoneIdleMode.CURTAIN.label}” on the page Phone screen.", "phone-display", "Phone screen"),
+                "3. Open CarLife or CarLink on the car screen.\n4. Tap Disconnect in NewEra, then Connect.", "connection", "Connection"),
+        Answer("The car screen goes dark or waits when the phone is locked",
+            "NewEra keeps the car screen on, also when the phone is locked. The page Phone screen says how your phone does it.\n\n" +
+                "• The picture goes dark together with the phone: choose “${PhoneIdleMode.CURTAIN.label}” there.\n" +
+                "• With a PIN the apps wait, and the car shows a clock: “Apps go on when locked” leads to the one switch of Android that changes it.",
+            "phone-display", "Phone screen"),
         Answer("An app doesn't open or stays black",
             "Films and banking apps often protect their picture. Android then shows it only on the phone, and NewEra can't change that.\n\n" +
                 "If another app doesn't open, try it once in the car and send the log. It holds the name of the app and the reason.", LOG),
@@ -78,7 +82,7 @@ internal object HelpAnswers {
             "Turn on “Play in the car” and activate NewEra once more: sound starts with the activation. Then turn up the volume of the car and of the phone.\n\n" +
                 "Calls stay on the phone.", "audio", "Sound"),
         Answer("Text and buttons are too small or too large",
-            "Interface size changes everything on the car screen. App scaling changes a single app.", "video", "Picture"),
+            "Interface size (DPI) changes everything on the car screen, also while the car is connected. App scaling changes a single app.", "video", "Picture"),
         Answer("The picture stutters or isn't sharp",
             "A resolution that matches the car screen looks sharpest. If the picture stutters, choose the video quality “${com.headswap.desk.aa.PictureQuality.SMOOTH.title}”.",
             "video", "Picture"),

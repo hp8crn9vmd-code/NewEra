@@ -93,6 +93,10 @@ internal class DesktopPermissionList(private val activity: Activity, private val
             row(more, access.title, RestrictedSettings.granted(activity, access), reason, required = false) { RestrictedSettings.request(activity, access) }
         held(RestrictedSettings.Access.NOTIFICATIONS, "Navigation prompts on the instrument cluster and HUD")
         held(RestrictedSettings.Access.OVERLAY, "Darkens the phone over any app while the car shows NewEra")
+        row(more, "Automatic pairing", AutomaticPairing.standsBy(activity),
+            "Reads the pairing code through Accessibility. It is on only while a code is needed", required = false) {
+            AutomaticPairing.allow(activity)
+        }
         val battery = DesktopOnboardingActivity.batteryExempt(activity)
         row(more, "Unrestricted battery", battery, "Keeps the connection alive in the background", required = false) {
             if (battery) settings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details(pkg))

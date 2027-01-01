@@ -24,6 +24,8 @@ internal class PhoneCurtainView(context: Context, description: String, private v
         setBackgroundColor(Color.BLACK)
         isClickable = true
         isFocusableInTouchMode = true
+        // After a key press Android marks what has the focus: a veil of 12 % white over the whole black page.
+        defaultFocusHighlightEnabled = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         contentDescription = description
     }

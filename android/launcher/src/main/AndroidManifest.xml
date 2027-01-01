@@ -18,6 +18,7 @@
         <activity
             android:name="com.newera.launcher.LauncherActivity"
             android:allowTaskReparenting="false"
+            android:configChanges="assetsPaths|colorMode|keyboard|keyboardHidden|navigation|touchscreen"
             android:documentLaunchMode="none"
             android:excludeFromRecents="true"
             android:exported="false"

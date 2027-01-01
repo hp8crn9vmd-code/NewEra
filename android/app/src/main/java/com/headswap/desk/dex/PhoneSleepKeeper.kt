@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -76,20 +77,35 @@ internal enum class CarLock {
 internal object PhoneSleepText {
     data class View(val title: String, val detail: String)
 
-    fun of(lock: CarLock?): View = View("The car screen stays on", when (lock) {
+    /** Android lays a clock over every screen that it locks. Up to this version it has a ground of its own, and no page is seen behind it. */
+    private const val LAST_BEHIND_CLOCK = Build.VERSION_CODES.VANILLA_ICE_CREAM
+
+    fun of(lock: CarLock?, sdk: Int = Build.VERSION.SDK_INT): View = View("The car screen stays on", when (lock) {
         null -> "Lock the phone or let its screen time out: the car goes on. The next connection shows how this phone does it."
         CarLock.APART -> "Lock the phone or let its screen time out: the car goes on. This phone keeps the two screens apart."
         CarLock.TOGETHER -> "This phone darkens both screens together, so NewEra keeps it awake behind a black page. The phone is locked, the car goes on, " +
             "and a double tap shows the phone again."
         CarLock.LOCKS -> "This phone darkens both screens together, so NewEra keeps it awake while the car is connected and its screen does not time out. " +
-            "If you lock a phone with a PIN yourself, the car screen may wait until you unlock it."
+            "If you lock a phone with a PIN yourself, the apps on the car screen wait until you unlock it. Until then the car shows " +
+            (if (sdk <= LAST_BEHIND_CLOCK) "only the clock of Android's lock." else "the page of NewEra with the clock of Android's lock over it.")
     })
+
+    /** Only where Android's lock covers the car as well, and only where it asks for something. */
+    fun appsWait(lock: CarLock?, secure: Boolean): Boolean = secure && (lock == CarLock.LOCKS || lock == CarLock.TOGETHER)
+
+    const val LATER = "With a PIN, Android covers the apps on the car screen as soon as you press the power button. One switch changes that:\n\n" +
+        "1. Open the security settings.\n2. Tap the gear beside “Screen lock”. On Samsung: Lock screen → Secure lock settings.\n" +
+        "3. Turn off “Power button instantly locks”. On Samsung: “Lock instantly with Side key”.\n\n" +
+        "While the car is connected the phone is then black, but not locked: a double tap opens it without the PIN. After the drive it locks itself again."
 }
 
 /**
  * Some phones, above all older ones and many of Samsung, put the car display into the power group of the phone: when the
  * phone is locked or its screen times out, the car goes dark as well. On those phones NewEra keeps the phone awake behind
  * a black page of its own. The phone is locked like always, and the power button or a double tap brings its screen back.
+ * An app that is not made for it does not go on over a lock with a PIN; that is for the person to decide ([PhoneSleepText.LATER]).
+ * SystemUI then lays a window with a clock over every public display that it may lock. Up to Android 15 the page of NewEra
+ * is not seen behind it. It spares private displays, but there no keyboard can open.
  * On all others this only watches: the state of the car display, and the picture that the car gets ([PictureTrial]). Up
  * to Android 15 a virtual display says that it is on while it sleeps, and some firmware promises more than it keeps.
  *
@@ -372,11 +388,22 @@ class PhoneSleepCoverActivity : Activity() {
         }
     }
 
+    /**
+     * The power button stops this page as well; then the next press decides. And while the phone wakes up, a slow one stops
+     * the page once more and starts it again at once: only a page that stays away was left.
+     */
+    private val gone = Runnable { if (getSystemService(PowerManager::class.java).isInteractive) PhoneSleepCover.left(this) }
+
+    override fun onStart() {
+        super.onStart()
+        window.decorView.removeCallbacks(gone)
+    }
+
     override fun onStop() {
-        // The power button stops this page as well; then the next press decides.
-        if (getSystemService(PowerManager::class.java).isInteractive && !isChangingConfigurations) PhoneSleepCover.left(this)
+        if (!isChangingConfigurations) window.decorView.postDelayed(gone, 700)
         super.onStop()
     }
 
-    override fun onDestroy() { PhoneSleepCover.left(this); super.onDestroy() }
+    /** Android may still start this page again. The next one takes its place then ([PhoneSleepCover.opened]). */
+    override fun onDestroy() { if (!isChangingConfigurations) PhoneSleepCover.left(this); super.onDestroy() }
 }
