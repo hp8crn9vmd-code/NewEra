@@ -121,17 +121,28 @@ internal object DesktopKnobProbe {
                             }
                             verifyWirelessDashboard(test, activity, service, parent, automation, delivery, result)
                         } else {
+                        fun selected(): String? = field(activity, "knobFocus").let { it as DesktopKnobFocus }.selected
+                        fun rotate(delta: Int) { onMain(test) { check(DesktopHardwareUi.rotate(parent, delta)) } }
+                        fun key(code: Int) { onMain(test) { check(DesktopHardwareUi.key(parent, code)) } }
+                        fun toHome() {
+                            rotate(1)
+                            repeat(64) { if (selected() != "home") rotate(1) }
+                            check(selected() == "home")
+                        }
+                        // The desktop is empty. Its dots move, and the last button of the bar leads to all apps.
+                        val dots = field(activity, "dots") as View
+                        await { dots.isShown && (field(activity, "entries") as List<*>).size >= 12 }
+                        onMain(test) { check(findGrid(activity.window.decorView)?.isShown == false) { "The apps stand on the desktop" } }
+                        toHome()
+                        key(23)
                         var grid: GridView? = null
                         await {
                             onMain(test) { grid = findGrid(activity.window.decorView) }
                             grid?.let { it.isShown && it.count >= 12 && it.childCount > 0 } == true
                         }
                         val catalog = checkNotNull(grid)
-                        fun selected(): String? = field(activity, "knobFocus").let { it as DesktopKnobFocus }.selected
-                        fun rotate(delta: Int) { onMain(test) { check(DesktopHardwareUi.rotate(parent, delta)) } }
-                        fun key(code: Int) { onMain(test) { check(DesktopHardwareUi.key(parent, code)) } }
-                        rotate(1)
                         val first = selected()
+                        check(first?.startsWith("app:") == true) { "The list does not begin with an app: $first" }
                         rotate(1)
                         check(first != selected()) { "One detent did not move to next app" }
                         val count = catalog.count
@@ -202,7 +213,7 @@ internal object DesktopKnobProbe {
                             result.putBoolean("singleBackReachesDisplayedChildWithoutIme", true)
                         }
                         service.showDesktop()
-                        await { catalog.isShown }
+                        await { dots.isShown && !catalog.isShown }
                         if (!rawBack) {
                             onMain(test) { check(!actualBack.dispatch()) { "Old Back was redirected after Home" } }
                             result.putBoolean("staleHostBackRejectedAfterHome", true)
@@ -211,15 +222,16 @@ internal object DesktopKnobProbe {
                             await { activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0 }
                             result.putBoolean("catalogHomeReclaimsParentFocus", true)
                         }
-                        rotate(1)
-                        // Traverse from the retained last app to every rail/control, including Home.
-                        repeat(64) {
-                            if (selected() != "home") rotate(1)
-                        }
-                        check(selected() == "home")
+                        // Traverse every rail/control to the last one, in and out of the list.
+                        toHome()
                         key(23)
-                        check(catalog.isShown)
+                        await { catalog.isShown }
+                        toHome()
+                        SystemClock.sleep(400)
+                        key(23)
+                        await { dots.isShown && !catalog.isShown }
                         result.putBoolean("sidebarHomeReachable", true)
+                        carryAnApp(test, activity, service, catalog, result)
                         }
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
@@ -248,6 +260,43 @@ internal object DesktopKnobProbe {
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    /** With a finger: from the list to the last place of the desktop, on to the first one, and off it again. */
+    private fun carryAnApp(test: Instrumentation, activity: Activity, service: IDexUserService, catalog: GridView, result: Bundle) {
+        val board = field(activity, "board") as ViewGroup
+        fun call(name: String) = onMain(test) { activity.javaClass.getDeclaredMethod(name).apply { isAccessible = true }.invoke(activity) }
+        fun centre(view: View): FloatArray { val at = IntArray(2); view.getLocationOnScreen(at); return floatArrayOf(at[0] + view.width / 2f, at[1] + view.height / 2f) }
+        fun send(action: Int, at: FloatArray) = service.injectTouchPoints(action, 0, intArrayOf(0), floatArrayOf(at[0]), floatArrayOf(at[1]))
+        fun standing() = (0 until board.childCount).filter { board.getChildAt(it).isShown }
+        fun carry(from: FloatArray, to: () -> FloatArray, underWay: () -> Unit) {
+            send(0, from)
+            SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 350L)
+            send(2, floatArrayOf(from[0] + 40, from[1]))
+            await { board.isShown && standing().size == board.childCount }
+            underWay()
+            val end = to()
+            for (step in 1..6) { send(2, floatArrayOf(from[0] + (end[0] - from[0]) * step / 6, from[1] + (end[1] - from[1]) * step / 6)); SystemClock.sleep(30) }
+            send(1, end)
+        }
+        check(standing().isEmpty()) { "Something stands on the desktop" }
+        call("showApps")
+        await { catalog.isShown && catalog.childCount > 0 }
+        SystemClock.sleep(400)
+        val name = catalog.getChildAt(0).contentDescription.toString()
+        carry(centre(catalog.getChildAt(0)), { centre(board.getChildAt(5)) }) { check(!catalog.isShown) { "The list hides the desktop" } }
+        await { standing() == listOf(5) }
+        check(board.getChildAt(5).contentDescription == name) { "Another app was put there" }
+        carry(centre(board.getChildAt(5)), { centre(board.getChildAt(0)) }) {}
+        await { standing() == listOf(0) }
+        result.putBoolean("appsAreCarriedOverTheDesktop", true)
+        // Held without a movement there is a menu.
+        val at = centre(board.getChildAt(0))
+        send(0, at); SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 350L); send(1, at)
+        await { (fieldOrNull(activity, "pinMenu") as Sheet?)?.isShowing == true }
+        onMain(test) { (field(activity, "pinMenu") as Sheet).rows().first().performClick() }
+        await { standing().isEmpty() }
+        result.putBoolean("anAppLeavesTheDesktop", true)
     }
 
     private fun verifyWirelessDashboard(test: Instrumentation, activity: Activity, service: IDexUserService,

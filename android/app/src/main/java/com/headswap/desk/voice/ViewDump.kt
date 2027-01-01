@@ -5,18 +5,29 @@ package com.headswap.desk.voice
  * author gave to a view. It holds no text of the screen, and no hint or kind of input either.
  */
 internal object ViewDump {
-    /** The views of the activity of [task] that the driver uses. null if the text has none. */
-    fun root(text: CharSequence, task: Int): FieldFinder.Node? {
+    /** What one activity shows, and where it stands on the display. An app can show two of them side by side. */
+    class Page(val root: FieldFinder.Node, val left: Int, val top: Int)
+
+    /** The pages of [task] that the driver uses. [complete]: false if the text broke off, and its last page with it. */
+    fun pages(text: CharSequence, task: Int, complete: Boolean = true): List<Page> {
+        val pages = ArrayList<Page>()
         var here = false
         // null: this activity has not said yet whether it is in front. Others of the same app may lie below it.
         var resumed: Boolean? = false
+        var place = 0 to 0
         var base = -1
         val path = ArrayList<View?>()
         var root: View? = null
-        for (line in text.lineSequence()) {
+        // The last line may be cut in the middle, and would then seem to stand somewhere else.
+        val whole = if (complete) text else text.subSequence(0, text.lastIndexOf('\n').coerceAtLeast(0))
+        for (line in whole.lineSequence()) {
             val start = line.indexOfFirst { it != ' ' }
+            if (base >= 0 && start <= base) {
+                root?.let { pages += Page(it, place.first, place.second) }
+                base = -1; root = null; resumed = false
+                path.clear()
+            }
             if (base >= 0) {
-                if (start <= base) break
                 val depth = (start - base) / 2 - 1
                 if (depth < 0 || depth > path.size) continue
                 while (path.size > depth) path.removeAt(path.lastIndex)
@@ -31,12 +42,26 @@ internal object ViewDump {
             when {
                 header != null -> here = header.groupValues[1].toIntOrNull() == task
                 !here -> Unit
-                line.startsWith("  ACTIVITY ") -> resumed = null
+                line.startsWith("  ACTIVITY ") -> { resumed = null; place = 0 to 0 }
                 resumed == null && line.startsWith("mResumed=", start.coerceAtLeast(0)) -> resumed = line.startsWith("mResumed=true", start)
+                resumed == true && line.startsWith("mCurrentConfig=", start.coerceAtLeast(0)) -> BOUNDS.find(line)?.destructured?.let { (left, top) ->
+                    place = (left.toIntOrNull() ?: 0) to (top.toIntOrNull() ?: 0) }
                 resumed == true && line.endsWith("View Hierarchy:") -> base = start
             }
         }
-        return root
+        if (complete) root?.let { pages += Page(it, place.first, place.second) }
+        return pages
+    }
+
+    /** The text fields and buttons of all pages in the pixels of the display. null if the text has no page, or broke off before it showed any of them. */
+    fun fields(text: CharSequence, task: Int, complete: Boolean = true): List<ScreenField>? {
+        val pages = pages(text, task, complete)
+        if (pages.isEmpty()) return null
+        return FieldFinder.merge(pages.mapNotNull { page ->
+            val inside = (0 until page.root.childCount).mapNotNull(page.root::child)
+            FieldFinder.find(page.root, maxOf(page.root.width, inside.maxOfOrNull { it.left + it.width } ?: 0),
+                maxOf(page.root.height, inside.maxOfOrNull { it.top + it.height } ?: 0))?.map { it.moved(page.left, page.top) }
+        }.ifEmpty { return null }).takeIf { complete || it.isNotEmpty() }
     }
 
     private fun view(line: String, decor: Boolean): View? {
@@ -76,6 +101,7 @@ internal object ViewDump {
             children.any { it.left < 0 || it.top < 0 || it.right > width || it.bottom > height }
     }
 
+    private val BOUNDS = Regex("winConfig=\\{ ?mBounds=Rect\\((-?\\d+), (-?\\d+) - ")
     private val TASK = Regex("^TASK .* id=(\\d+) userId=")
     private val VIEW = Regex("^([\\w.$]+)\\{[0-9a-f]+ ([VIG.][F.][E.][D.][H.][V.][C.][L.][X.]) (\\S{8}) (-?\\d+),(-?\\d+)-(-?\\d+),(-?\\d+)")
     private val ID = Regex("[\\w.]+:id/(\\w+)")

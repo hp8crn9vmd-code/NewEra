@@ -1,6 +1,16 @@
-# Android Desktop UI / UX review — 0.0.23
+# Android Desktop UI / UX review
+
+Begun with 0.0.23. What is written here without a version holds for the current one.
 
 [Current review of both projected screens and call controls](PROJECTED_PHONE_UI_REVIEW.md).
+
+## The desktop
+
+Since 0.0.68 the car shows an empty desktop first: a black ground with dots, and the dock. The list of apps comes with the last button of the dock, by voice, or with the knob.
+
+**The dots** have no order. Each has a place, a size, a light and a way of its own, and wanders slowly and never the same way twice (`DotDrift`). Their color follows the time of day (`DotSky`). They rest, with one picture every two seconds, when an app is in front, when Android's animations are off, in battery saver, when the phone is hot, and with **Settings → Car screen → Moving background** off.
+
+**Six apps** can stand on the desktop (`DesktopSpots`, `DesktopBoard`). Hold an app in the list and carry it there, or let go and choose **Add to desktop**. On the desktop, hold an app and carry it to any of the six places; two apps change places. They stand side by side until somebody puts one beside a free place. The same gesture still pins an app to the dock. Nothing else is on the desktop, and it is empty until the person fills it.
 
 ## Catalog and search
 

@@ -244,6 +244,7 @@ open class DexSetupActivity : Activity() {
     private var wizardProfileAvailable = false
     private lateinit var autoMusicChoice: DesktopSetupViews.Toggle
     private lateinit var fullscreenChoice: DesktopSetupViews.Toggle
+    private lateinit var movingChoice: DesktopSetupViews.Toggle
     private lateinit var barChoice: DesktopSetupViews.Row
     private lateinit var accessChoice: DesktopSetupViews.Row
     private lateinit var adbOptions: Button
@@ -1112,6 +1113,8 @@ open class DexSetupActivity : Activity() {
         fullscreenChoice = ui.toggle(rows, "Full-screen apps", prefs.fullscreenApps,
             if (Build.VERSION.SDK_INT >= 36) "The bar hides while a film fills the screen"
             else "Hold the open app in the bar, then Full screen. From Android 16 a film does it by itself") { prefs.fullscreenApps = it }
+        movingChoice = ui.toggle(rows, "Moving background", prefs.movingDesktop,
+            "On Android Desktop. Its dots move slowly and take their colors from the time of day") { prefs.movingDesktop = it }
         fpsChoice = ui.choice(rows, "Video quality") {
             if (qualityChangeable()) {
                 val values = PictureQuality.entries
@@ -2448,6 +2451,7 @@ open class DexSetupActivity : Activity() {
             usbAudioChoice.control.isChecked = prefs.usbPlaybackAudio
             panelControlChoice.control.isChecked = prefs.desktopPanelControl
             fullscreenChoice.control.isChecked = prefs.fullscreenApps
+            movingChoice.control.isChecked = prefs.movingDesktop
         } finally { applyingAccessChoice = false }
         usbAudioChoice.setEnabled(enabled && prefs.useDelegated)
         usbAudioChoice.summary(when {

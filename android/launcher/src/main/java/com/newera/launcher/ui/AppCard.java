@@ -23,7 +23,7 @@ public final class AppCard extends ViewGroup {
     private final TextView name;
     private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private AppEntry app;
-    private boolean open;
+    private boolean open, moving;
     private boolean horizontal, anchored;
     private int inset, gap;
 
@@ -70,6 +70,21 @@ public final class AppCard extends ViewGroup {
         open = value;
         setStateDescription(value ? getContext().getString(R.string.nl_card_open) : null);
         invalidate();
+    }
+
+    /**
+     * @param self this card waits for its new place, and steps back
+     * @param aimed another app is carried over this one
+     */
+    void setMoving(boolean self, boolean aimed) {
+        if (moving != self) {
+            moving = self;
+            animate().cancel();
+            float size = self ? .92f : 1f;
+            if (Ui.motionReduced() || !isShown()) { setScaleX(size); setScaleY(size); }
+            else animate().scaleX(size).scaleY(size).setDuration(140);
+        }
+        setForeground(self || aimed ? Ui.markRing(getContext(), Ui.CARD_RADIUS_DP) : Ui.focusRing(getContext(), Ui.CARD_RADIUS_DP));
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

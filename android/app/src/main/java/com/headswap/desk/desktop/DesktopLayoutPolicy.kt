@@ -71,10 +71,10 @@ internal object DesktopLayoutPolicy {
         return open.filterNot { it in pinned }.mapNotNull(known::get)
     }
 
-    /** Free places in the dock below the pinned and the open apps. They are for changing from one app to another:
-     * on the app page every app is already in sight, and no app is shown twice. */
-    fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int, appOpen: Boolean): Int =
-        if (itemHeight <= 0 || !appOpen) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)
+    /** Free places in the dock below the pinned and the open apps. The desktop itself is empty, so the dock offers the
+     * apps that the driver is likely to want, and offers the same over every page: nothing there moves with a page. */
+    fun suggestions(dockHeight: Int, itemHeight: Int, pinned: Int): Int =
+        if (itemHeight <= 0) 0 else (dockHeight / itemHeight - pinned).coerceIn(0, MAX_SUGGESTIONS)
 
     /** The music button must leave room for Back, Close, Home and at least one app; more apps scroll. */
     fun railMusic(height: Int, itemHeight: Int, clockHeight: Int): Boolean = height - clockHeight >= itemHeight * 5
@@ -86,11 +86,19 @@ internal object DesktopLayoutPolicy {
     fun latinDigits(text: CharSequence): String =
         text.map { if (it.isDigit()) Character.forDigit(Character.digit(it, 10), 10) else it }.joinToString("")
 
-    /** Exactly one visible occurrence of a component when the dock is available. The full
-     * admitted catalog remains unchanged, and dashboard mode shows all apps as its dock is hidden. */
-    fun visibleApps(catalog: List<DesktopAppCatalog.Entry>, pins: List<DesktopAppCatalog.Entry>,
-        dockVisible: Boolean): List<DesktopAppCatalog.Entry> {
-        val pinned = if (dockVisible) pins.mapTo(HashSet()) { it.key } else emptySet()
-        return catalog.distinctBy { it.key }.filterNot { it.key in pinned }
+    /** One of the six places of the empty desktop: three in a row on a wide screen, two on an upright one. */
+    data class Spot(val left: Int, val top: Int, val width: Int, val height: Int)
+
+    private fun spotColumns(width: Int, height: Int) = if (width >= height) 3 else 2
+
+    fun spot(place: Int, width: Int, height: Int): Spot {
+        val columns = spotColumns(width, height); val rows = DesktopSpots.COUNT / columns
+        return Spot(place % columns * width / columns, place / columns * height / rows, width / columns, height / rows)
+    }
+
+    fun spotAt(x: Float, y: Float, width: Int, height: Int): Int {
+        if (x < 0 || y < 0 || x >= width || y >= height) return -1
+        val columns = spotColumns(width, height); val rows = DesktopSpots.COUNT / columns
+        return (y * rows / height).toInt().coerceAtMost(rows - 1) * columns + (x * columns / width).toInt().coerceAtMost(columns - 1)
     }
 }

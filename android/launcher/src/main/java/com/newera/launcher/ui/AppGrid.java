@@ -21,7 +21,7 @@ final class AppGrid extends GridView {
     private TileGrid size;
     private int width, fullHeight;
 
-    AppGrid(Context context, IconCache icons, Consumer<AppEntry> open, Consumer<AppEntry> hold) {
+    AppGrid(Context context, IconCache icons, Consumer<AppEntry> open, java.util.function.BiConsumer<AppEntry, View> hold) {
         super(context);
         this.icons = icons;
         size = AppTile.grid(context, 1, 1);
@@ -33,7 +33,7 @@ final class AppGrid extends GridView {
         Ui.thinScrollBar(this, Ui.palette());
         setSelector(Ui.tileSelector(context));
         setOnItemClickListener((parent, view, position, id) -> open.accept(tiles.getItem(position)));
-        setOnItemLongClickListener((parent, view, position, id) -> { hold.accept(tiles.getItem(position)); return true; });
+        setOnItemLongClickListener((parent, view, position, id) -> { hold.accept(tiles.getItem(position), view); return true; });
         setOnScrollListener(new OnScrollListener() {
             @Override public void onScroll(AbsListView view, int first, int count, int total) { }
             @Override public void onScrollStateChanged(AbsListView view, int state) {
@@ -45,12 +45,6 @@ final class AppGrid extends GridView {
     void show(List<AppEntry> apps) {
         tiles.items = apps;
         tiles.notifyDataSetChanged();
-    }
-
-    /** The page has another height from now on, not only while a keyboard is there. */
-    void fitAgain() {
-        fullHeight = 0;
-        requestLayout();
     }
 
     /** The columns are known before the grid measures its tiles. Later it would keep tiles of the old width. */

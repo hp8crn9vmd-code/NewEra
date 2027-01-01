@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.newera.launcher.core.CardGrid;
 import com.newera.launcher.core.HomeCards;
 import com.newera.launcher.ui.HomePage;
 
@@ -14,7 +15,7 @@ import java.util.List;
 public final class Prefs {
     private static final String FILE = "launcher";
     private static final String CLOCK_24H = "clock_24h", NAVIGATION = "navigation_app",
-            PHONE = "phone_app", CARDS = "home_cards", FIRST = "first_cards";
+            PHONE = "phone_app", CARDS = "home_cards", FIRST = "first_cards", GAPS = "home_gaps";
     /** Up to 0.0.42: the apps of the dock, which are the cards of Home now. */
     private static final String FAVORITES = "favorites";
     private static final int OLD_WIDGET_HOST = 0x0db10;
@@ -61,7 +62,7 @@ public final class Prefs {
     public boolean navigationChosen() { return prefs.contains(NAVIGATION); }
     public boolean phoneChosen() { return prefs.contains(PHONE); }
 
-    /** The app of a card, counted as on {@link HomePage}: the map, the phone, then the seven of the user. */
+    /** The app of a card, counted as on {@link HomePage}: at first the map, the phone, then the seven of the user. */
     public String card(int card) {
         if (card >= HomePage.FIRST_FREE) return cards().get(card - HomePage.FIRST_FREE);
         ComponentName app = card == HomePage.MAP ? navigationApp() : phoneApp();
@@ -80,6 +81,63 @@ public final class Prefs {
             edit.putString(role(card), app == null ? "" : app);
         }
         edit.putString(CARDS, cards.encode()).apply();
+    }
+
+    private com.newera.launcher.core.HomeOrder home() {
+        List<String> places = new ArrayList<>();
+        for (int place = 0; place < CardGrid.CARDS; place++) places.add(card(CardGrid.at(place)));
+        return new com.newera.launcher.core.HomeOrder(places);
+    }
+
+    /** @param wanted a free place between two apps is there because the person wants it */
+    private void store(com.newera.launcher.core.HomeOrder home, boolean wanted) {
+        if (!wanted) home.closeGaps();
+        HomeCards cards = new HomeCards();
+        SharedPreferences.Editor edit = prefs.edit().putBoolean(GAPS, wanted && home.gaps());
+        for (int place = 0; place < CardGrid.CARDS; place++) {
+            int card = CardGrid.at(place);
+            String app = home.at(place);
+            if (card >= HomePage.FIRST_FREE) cards.set(card - HomePage.FIRST_FREE, app);
+            else if (!java.util.Objects.equals(app, card(card))) edit.putString(role(card), app == null ? "" : app);
+        }
+        edit.putString(CARDS, cards.encode()).apply();
+    }
+
+    private boolean gapsWanted() { return prefs.getBoolean(GAPS, false); }
+
+    /** The driver has put the app there with their own hand, so it stays there, also beside a free place. */
+    public void dropOnHome(String app, int card) {
+        var home = home();
+        home.drop(app, CardGrid.place(card));
+        store(home, true);
+    }
+
+    /** On the first free place. False if there is none. */
+    public boolean addToHome(String app) {
+        var home = home();
+        if (!home.add(app)) return false;
+        store(home, gapsWanted());
+        return true;
+    }
+
+    /** This app, or null for none, instead of what stands there. */
+    public void chooseForHome(String app, int card) {
+        var home = home();
+        int place = CardGrid.place(card);
+        boolean wasFree = home.at(place) == null;
+        home.set(place, app);
+        store(home, gapsWanted() || app != null && wasFree && home.gaps());
+    }
+
+    public void takeFromHome(String app) {
+        var home = home();
+        home.remove(app);
+        store(home, gapsWanted());
+    }
+
+    /** Nobody has asked for the free places between the apps: they come from an earlier version, or an app is gone. */
+    public void closeGaps() {
+        if (!gapsWanted() && home().gaps()) store(home(), false);
     }
 
     /** True once, on a phone that never had the launcher: then a few apps of the phone get a card. */

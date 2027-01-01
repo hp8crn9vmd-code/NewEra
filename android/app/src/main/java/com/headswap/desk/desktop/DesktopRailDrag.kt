@@ -17,9 +17,19 @@ import kotlin.math.roundToInt
 internal class DesktopRailDrag(
     private val root: View,
     private val rail: ListView,
+    private val board: Board,
     private val onDrop: (DesktopAppCatalog.Entry, Int) -> Unit,
     private val onMenu: (View, DesktopAppCatalog.Entry) -> Unit,
 ) {
+    /** The empty desktop. It comes into sight as soon as the finger sets off with an app. */
+    interface Board {
+        fun carry(entry: DesktopAppCatalog.Entry)
+        /** The finger is over this point of the window, or over the dock, or beside both. */
+        fun aim(x: Float, y: Float, overDock: Boolean)
+        fun drop(entry: DesktopAppCatalog.Entry, x: Float, y: Float)
+        fun end()
+    }
+
     private data class Drag(val card: View, val entry: DesktopAppCatalog.Entry, val shadow: Drawable,
                             var moved: Boolean = false, var cancelledChild: Boolean = false)
 
@@ -77,7 +87,10 @@ internal class DesktopRailDrag(
         if (event.pointerCount != 1 || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             cancel(); return true
         }
-        if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) active.moved = true
+        if (!active.moved && (abs(event.x - downX) > slop || abs(event.y - downY) > slop)) {
+            active.moved = true
+            board.carry(active.entry)
+        }
         rail.getLocationInWindow(railLocation)
         val x = event.x - railLocation[0]
         val y = event.y - railLocation[1]
@@ -86,6 +99,7 @@ internal class DesktopRailDrag(
             MotionEvent.ACTION_MOVE -> {
                 drawShadow(active.shadow, event.x, event.y)
                 highlight(inside)
+                if (active.moved) board.aim(event.x, event.y, inside)
                 rail.removeCallbacks(scroll)
                 scrollBy = when {
                     !inside -> 0
@@ -99,6 +113,7 @@ internal class DesktopRailDrag(
                 cancel()
                 if (inside) onDrop(active.entry, insertionAt(x, y))
                 else if (!active.moved) onMenu(active.card, active.entry)
+                else board.drop(active.entry, event.x, event.y)
             }
         }
         return true
@@ -109,6 +124,7 @@ internal class DesktopRailDrag(
         drag?.let {
             root.overlay.remove(it.shadow)
             rail.setBackgroundColor(Color.TRANSPARENT)
+            if (it.moved) board.end()
         }
         drag = null
         rail.removeCallbacks(scroll)

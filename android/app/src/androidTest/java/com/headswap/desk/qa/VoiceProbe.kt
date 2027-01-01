@@ -103,6 +103,25 @@ internal object VoiceProbe {
                 finally { automation.adoptShellPermissionIdentity(*always.toTypedArray()) }
                 result.putString("words", "searched, written, sent only on demand; password untouched")
 
+                // An assistant sees nothing here. The list of views does.
+                open("Quiet")
+                result.putString("quietPage", kinds())
+                said = VoiceDelivery(screen).deliver(WORDS)
+                await("message in a page without assistants", ::page) { shows("Quiet box=[$WORDS] done=[] password=[]") }
+                check(said == VoiceDelivery.Result.MESSAGE) { "quiet message: $said" }
+
+                // And here there are no views. The keyboard knows that there is a place for words.
+                open("Drawn")
+                EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_DOWN, WIDTH / 2f, HEIGHT / 2f)
+                EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, WIDTH / 2f, HEIGHT / 2f)
+                SystemClock.sleep(500)
+                result.putString("drawnPage", kinds())
+                result.putString("keyboard", shell(automation, "dumpsys input_method").lines().map(String::trim)
+                    .filter { Regex("urClient=|DisplayId|inputType=|packageName=|EditorInfo").containsMatchIn(it) }.take(24).joinToString(" | "))
+                said = VoiceDelivery(screen).deliver(WORDS)
+                await("words in a drawn page", ::page) { shows("Drawn box=[$WORDS] done=[$WORDS] password=[]") }
+                check(said == VoiceDelivery.Result.SEARCHED) { "drawn search: $said" }
+
                 // What the usual apps of this system show. For the record: they differ between systems.
                 shell(automation, "am set-debug-app --persistent com.android.chrome")
                 shell(automation, "pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS")

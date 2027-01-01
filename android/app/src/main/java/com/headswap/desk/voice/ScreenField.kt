@@ -17,7 +17,11 @@ internal data class ScreenField(val kind: Kind, val left: Int, val top: Int, val
 
     val centerX get() = (left + right) / 2
     val centerY get() = (top + bottom) / 2
+    /** Known from the keyboard alone: it has the focus already, and nobody knows where it stands. */
+    val placeless get() = left == 0 && top == 0 && right == 1 && bottom == 1
     val writable get() = kind == Kind.SEARCH || kind == Kind.MESSAGE || kind == Kind.TEXT
+
+    fun moved(x: Int, y: Int) = if (x == 0 && y == 0) this else copy(left = left + x, top = top + y, right = right + x, bottom = bottom + y)
 
     fun samePlace(other: ScreenField) = kind == other.kind && kotlin.math.abs(centerX - other.centerX) < 24 &&
         kotlin.math.abs(centerY - other.centerY) < 24

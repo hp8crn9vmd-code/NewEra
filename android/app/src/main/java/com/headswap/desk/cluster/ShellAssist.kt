@@ -40,12 +40,23 @@ internal object ShellAssist {
     /** The visible app in front on this display. */
     fun front(display: Int, user: Int, requireOwnership: () -> Unit): Target? = top(display, user, { true }, requireOwnership)
 
-    private fun top(display: Int, user: Int, accepts: (String) -> Boolean, requireOwnership: () -> Unit): Target? {
+    /** How wide the task in front is, in pixels. 0 if Android does not say. */
+    fun width(display: Int, user: Int, requireOwnership: () -> Unit): Int = runCatching {
+        val info = info(display, requireOwnership)
+        val config = info?.javaClass?.getField("configuration")?.get(info) as? android.content.res.Configuration
+        if (config == null || info.javaClass.getField("userId").getInt(info) != user) 0 else config.screenWidthDp * config.densityDpi / 160
+    }.getOrDefault(0)
+
+    private fun info(display: Int, requireOwnership: () -> Unit): ActivityManager.RunningTaskInfo? {
         requireOwnership()
         // The service filters by display; it returns just the top task, without intent extras. Android 13 cannot filter.
         val all = (tasks?.invoke(manager, 1, false, false, display) ?: tasksOfAllDisplays.invoke(manager, 100, false, false)) as List<*>
-        val info = all.firstOrNull { it is ActivityManager.RunningTaskInfo && it.javaClass.getField("displayId").getInt(it) == display }
-            as? ActivityManager.RunningTaskInfo ?: return null
+        return all.firstOrNull { it is ActivityManager.RunningTaskInfo && it.javaClass.getField("displayId").getInt(it) == display }
+            as? ActivityManager.RunningTaskInfo
+    }
+
+    private fun top(display: Int, user: Int, accepts: (String) -> Boolean, requireOwnership: () -> Unit): Target? {
+        val info = info(display, requireOwnership) ?: return null
         val component = info.topActivity ?: return null
         if (!accepts(component.packageName) || info.taskId < 0 ||
             info.javaClass.getField("displayId").getInt(info) != display ||

@@ -56,6 +56,9 @@ class DexUserService private constructor(private val context: Context, private v
     }
     private val observations = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, ArrayBlockingQueue(2),
         java.util.concurrent.ThreadFactory { r -> Thread(r, "headswap-task-placement").apply { isDaemon = true } })
+    /** Reading a page for the voice input can take seconds. Where an app opens must not wait for that. */
+    private val pages = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, ArrayBlockingQueue(1),
+        java.util.concurrent.ThreadFactory { r -> Thread(r, "newera-page").apply { isDaemon = true } })
     private val inputTurn = DesktopInputTurn(START_TIMEOUT_MS)
     /** Keys whose press was lost: their release must not arrive alone. Binder threads. */
     private val lostKeys = java.util.Collections.synchronizedSet(HashSet<Int>())
@@ -634,7 +637,7 @@ class DexUserService private constructor(private val context: Context, private v
         val read = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
             checkNotNull(runtime).childFieldsQuery(checkNotNull(requireChild(childToken).second.display).display.displayId)
         } ?: return null
-        return DesktopReadDeadline.call({ observations.execute(it); true }, FIELDS_TIMEOUT_MS, { null }, read)
+        return DesktopReadDeadline.call({ pages.execute(it); true }, FIELDS_TIMEOUT_MS, { null }, read)
     }
 
     override fun closeChildApp(childToken: IBinder): String? {
@@ -771,6 +774,7 @@ class DexUserService private constructor(private val context: Context, private v
         check(caller == clientUid || caller == 2000 || caller == 0) { "Unauthorized UserService call" }
         try { stopOwned() } finally {
             observations.shutdownNow()
+            pages.shutdownNow()
             worker.quitSafely()
             // Official Shizuku destroy contract terminates this dedicated UserService process.
             restorePanelBeforeExit()
@@ -783,7 +787,7 @@ class DexUserService private constructor(private val context: Context, private v
         check(delegated) { "Shizuku ends this mode" }
         DelegatedDesktopPolicy.requireOwner(Process.myUid(), clientUid, Binder.getCallingUid())
         delegatedShutdown.close {
-            try { stopOwned() } finally { observations.shutdownNow(); worker.quitSafely() }
+            try { stopOwned() } finally { observations.shutdownNow(); pages.shutdownNow(); worker.quitSafely() }
         }
     }
 
@@ -1313,7 +1317,8 @@ class DexUserService private constructor(private val context: Context, private v
         private const val STOP_TIMEOUT_MS = 5_000L
         private const val INPUT_TIMEOUT_MS = 2_000L
         private const val CLOSE_TIMEOUT_MS = 4_000L
-        private const val FIELDS_TIMEOUT_MS = 1_900L
+        /** All ways of [com.headswap.desk.voice.ShellFields], one after the other. */
+        private const val FIELDS_TIMEOUT_MS = 7_500L
         private const val COMMAND_TIMEOUT_MS = 4_000L
         private fun unwrap(error: Throwable): Throwable = if (error is InvocationTargetException && error.cause != null) unwrap(error.cause!!) else error
     }

@@ -100,4 +100,46 @@ class VoiceDeliveryTest {
         assertTrue(runCatching { VoiceDelivery(app).deliver("x") }.isFailure)
         assertNull(app.clip)
     }
+
+    /** "No text field" would not be true: nobody knows what the page has. */
+    @Test fun aPageThatCannotBeReadIsNotCalledEmpty() {
+        assertEquals(Result.UNREADABLE, App(null).say())
+        assertEquals(Result.NO_PLACE, App(emptyList()).say())
+        assertEquals("Two fields and none chosen", Result.CHOOSE, App(listOf(field(Kind.TEXT), field(Kind.TEXT, 200))).say())
+    }
+
+    @Test fun whatWasSeenWhileTheDriverSpokeHelpsOut() {
+        val app = App(null, onTap = {})
+        assertEquals(Result.MESSAGE, VoiceDelivery(app, listOf(field(Kind.MESSAGE))).deliver("hello"))
+        assertEquals(listOf("tap MESSAGE", "END", "paste hello"), app.log)
+    }
+
+    /** Nothing is tapped then: the keyboard writes there already. */
+    @Test fun aFieldWithoutAPlaceIsWrittenToWithoutATap() {
+        val app = App(listOf(ScreenField(Kind.SEARCH, 0, 0, 1, 1, focused = true)))
+        assertEquals(Result.SEARCHED, app.say("coffee"))
+        assertEquals(listOf("SELECT_ALL", "paste coffee", "ENTER"), app.log)
+    }
+
+    @Test fun aSearchLosesTheWordsAroundItAndAMessageKeepsThem() {
+        val search = App(listOf(field(Kind.SEARCH)), onTap = focusing())
+        search.say("search for coffee")
+        assertTrue("paste coffee" in search.log)
+        val chat = App(listOf(field(Kind.MESSAGE)), onTap = focusing())
+        chat.say("search for coffee")
+        assertTrue("paste search for coffee" in chat.log)
+    }
+
+    @Test fun anAppThatHasJustStartedIsWaitedFor() {
+        var now = 0L; var looks = 0
+        val app = object : VoiceScreen by App(null) {
+            override fun fields() = if (++looks < 4) null else listOf(field(Kind.SEARCH, focused = true))
+            override fun pause(millis: Long) { now += millis }
+        }
+        VoiceDelivery(app, clock = { now }).awaitPage(4_000)
+        assertEquals(4, looks)
+        looks = -1_000
+        VoiceDelivery(app, clock = { now }).awaitPage(4_000)
+        assertTrue("It does not wait for ever", looks < -985)
+    }
 }

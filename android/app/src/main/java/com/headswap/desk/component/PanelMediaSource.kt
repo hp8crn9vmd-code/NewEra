@@ -73,6 +73,16 @@ internal class PanelMediaSource(private val app: Context) {
         return true
     }
 
+    /**
+     * For spoken words. While the driver spoke, the player made room for the voice and may go on by itself a moment later,
+     * so what it does right now decides nothing: it is told what to do in any case.
+     */
+    fun play(on: Boolean): Boolean {
+        val controls = player()?.transportControls ?: return false
+        if (on) controls.play() else controls.pause()
+        return true
+    }
+
     private fun thumbnail(source: Bitmap): Bitmap? {
         if (source.isRecycled || source.width <= 0 || source.height <= 0 || source.config == Bitmap.Config.HARDWARE) return null
         val ratio = minOf(1.0, ProfileNowPlaying.MAX_ART_EDGE.toDouble() / maxOf(source.width, source.height))

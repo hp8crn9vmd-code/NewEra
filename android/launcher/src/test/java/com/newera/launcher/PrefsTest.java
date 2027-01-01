@@ -80,19 +80,65 @@ public class PrefsTest {
         FirstChoices.apply(context, prefs, List.of());
         FirstChoices.apply(context, prefs, apps);
         List<String> cards = new ArrayList<>();
-        for (int card = HomePage.FIRST_FREE; card < CardGrid.CARDS; card++) cards.add(String.valueOf(prefs.card(card)).split("/")[0]);
-        assertEquals(List.of("com.spotify.music", "com.whatsapp", "com.google.android.youtube", "null", "null", "null", "null"), cards);
-        prefs.setCard(HomePage.FIRST_FREE, null);
+        for (int place = 0; place < CardGrid.CARDS; place++) cards.add(String.valueOf(prefs.card(CardGrid.at(place))).split("/")[0]);
+        assertEquals("Side by side", List.of("com.spotify.music", "com.whatsapp", "com.google.android.youtube", "null", "null", "null", "null", "null", "null"), cards);
+        prefs.takeFromHome(prefs.card(CardGrid.at(0)));
         FirstChoices.apply(context, prefs, apps);
-        assertNull("Taken off, it does not come back", prefs.card(HomePage.FIRST_FREE));
+        for (int card = 0; card < CardGrid.CARDS; card++)
+            assertFalse("Taken off, it does not come back", String.valueOf(prefs.card(card)).startsWith("com.spotify.music"));
     }
 
     @Test public void whoHasCardsAlreadyGetsNoOthers() {
         prefs.raw().edit().putString("home_cards", "a/A\n\nb/B\n").commit();
         prefs.tidy();
         FirstChoices.apply(context, prefs, List.of(new AppEntry(new ComponentName("com.spotify.music", "Main"), "Spotify")));
-        assertEquals("a/A", prefs.card(HomePage.FIRST_FREE));
-        assertNull(prefs.card(HomePage.FIRST_FREE + 1));
-        assertEquals("b/B", prefs.card(HomePage.FIRST_FREE + 2));
+        assertEquals("Only these two, and no hole between them", "ab.......", home());
+    }
+
+    private String home() {
+        StringBuilder out = new StringBuilder();
+        for (int place = 0; place < CardGrid.CARDS; place++) {
+            String app = prefs.card(CardGrid.at(place));
+            out.append(app == null ? "." : app.substring(0, 1));
+        }
+        return out.toString();
+    }
+
+    /** Nobody wants a hole between two apps, unless they have made it. */
+    @Test public void appsCloseUpUntilTheDriverArrangesThem() {
+        for (String app : new String[]{"a/A", "b/B", "c/C", "d/D"}) assertTrue(prefs.addToHome(app));
+        assertEquals("abcd.....", home());
+        prefs.takeFromHome("b/B");
+        assertEquals("acd......", home());
+        prefs.dropOnHome("a/A", CardGrid.at(8));
+        assertEquals(".cd.....a", home());
+        prefs.closeGaps();
+        assertEquals("As they put it", ".cd.....a", home());
+        prefs.takeFromHome("c/C");
+        assertEquals("Their arrangement stays", "..d.....a", home());
+        prefs.addToHome("e/E");
+        prefs.addToHome("f/F");
+        prefs.dropOnHome("a/A", CardGrid.at(3));
+        assertEquals("No hole is left", "efda.....", home());
+        prefs.takeFromHome("f/F");
+        assertEquals("So they close up again", "eda......", home());
+    }
+
+    @Test public void holesOfAnEarlierVersionClose() {
+        prefs.setCard(HomePage.PHONE, "phone/P");
+        prefs.setCard(HomePage.FIRST_FREE + 3, "x/X");
+        assertEquals("...p.x...", home());
+        prefs.closeGaps();
+        assertEquals("px.......", home());
+    }
+
+    @Test public void thePhoneChoosesAnAppForAPlace() {
+        for (String app : new String[]{"a/A", "b/B", "c/C"}) prefs.addToHome(app);
+        prefs.chooseForHome("x/X", CardGrid.at(1));
+        assertEquals("axc......", home());
+        prefs.chooseForHome(null, CardGrid.at(0));
+        assertEquals("xc.......", home());
+        prefs.chooseForHome("y/Y", CardGrid.at(4));
+        assertEquals("xc..y....", home());
     }
 }

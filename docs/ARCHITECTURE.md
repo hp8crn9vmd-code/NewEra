@@ -19,11 +19,11 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | Package | Task |
 |---|---|
 | root | `BridgeService` owns a connection from start to end. `CarLifeSession` speaks CarLife with one head unit |
-| `link` | `LivePicture` hands a new size or quality to the running connection. Transports: USB (`StreamTransport`), Wi-Fi (`MultiSocketTransport`), finding the car (`link/car`), Bluetooth (`link/bt`: `CarlifeBtProbe` waits for the head unit, `CarCalls` knows who takes the calls), CarLink (`link/carlink`) |
+| `link` | `LivePicture` hands a new size or quality to the running connection. Transports: USB (`StreamTransport`), Wi-Fi (`MultiSocketTransport`), finding the car (`link/car`), Bluetooth (`link/bt`: `CarlifeBtProbe` waits for the head unit, `CarReach` connects the paired car, `CarCalls` knows who takes the calls), CarLink (`link/carlink`) |
 | `aa` | `AaBridge` joins the desktop with the head unit: video, sound, touch, music data, and the peculiarities of head units. `AaTranscoder` encodes the picture. `BitratePolicy` fits it to the connection |
 | `dex` | Activation, and the helper processes that own the car's display (`DexUserService`, `DelegatedDexConnector`, `ShizukuDexConnector`) |
-| `desktop` | The Android Desktop screen in the car. It is also the page under NewEra Launcher. `FullscreenRoom` decides when the bar makes room, `ScreenSheet` changes the sizes from the car |
-| `voice` | Voice search in the open app |
+| `desktop` | The Android Desktop screen in the car. It is also the page under NewEra Launcher. `FullscreenRoom` decides when the bar makes room, `ScreenSheet` changes the sizes from the car. `DotField` draws the empty desktop, `DesktopSpots` knows the six apps on it |
+| `voice` | Voice search in the open app, and what the driver asks of NewEra itself (`SpokenCommand`) |
 | `component`, `embed` | Panels of other apps inside the desktop |
 | `notify`, `cluster` | Navigation hints, notifications, data for the instrument cluster |
 | `diag` | How the last connections went, and what that says about a fault. No car, phone or person is in it |
@@ -73,7 +73,9 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - Codes of the ad service belong in the log, not on a page.
 - Passwords, network names, keys and the list of apps never reach the log. Neither do names, numbers and calls: the name of a Bluetooth device is the only one, and its address is cut.
 - NewEra has no phone app of its own. The phone app of Android opens in the car like every other app, and stands in a bar only while it is open. NewEra reads no contacts and no calls; all it learns is whether a call goes on (`PhoneCalls`), so that the sound of the apps pauses and the head unit knows.
-- The voice of a call goes over Bluetooth, straight between the car and Android. NewEra never touches that connection.
+- The voice of a call goes over Bluetooth, straight between the car and Android. NewEra only makes that connection where the car does not (`CarReach`), with the rights of its activation, and never hears what goes over it. It calls only paired devices: the one that the head unit named, the chosen one, the last one, or one that says of itself that it is a car. It takes nobody's headphones away, and a link that somebody ends by hand stays ended (`CarReachPolicy`).
+- A sentence is a command only if it is one word for word (`SpokenCommand`). In a conversation it belongs to the message. “The app has no text field” is said only when the app was read; otherwise the line says that it was not.
+- Nobody moves the apps on Home or on the desktop but the person. They close up until the person puts one beside a free place (`HomeOrder`).
 - The page of a call never takes the car page away. Android shows it on the display that was touched last, and that can be the one under the apps of the car. While a call rings or is held, NewEra brings its page back (`CallCover`), and the open app stays. After four times in a minute the phone wins, so that two pages do not fight.
 - While NewEra waits for a wireless head unit it listens as long as Bluetooth is on, and again at once when it comes back (`CarlifeBtProbe.listen`). A listener that Android ends comes back after a pause that grows. The newest connection of a head unit counts; only the chosen car gives way to nobody (`BtListenPolicy`).
 - Headphones, a speaker or a watch are never called the car. The car is the chosen one, or what says of itself that it is one (`BtKind`). The wait for a car ends only when it is not connected any more, not when one of its links goes (`BridgeService.checkAutoOff`).
@@ -116,6 +118,8 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
 | NewEra does not get to the pairing code by itself | The lines `PHONE pairing reader` in the log, `PairingPage` (what it recognises), `PairingPace` (when it gives up) |
 | The car does not find the phone over Bluetooth | The lines `listen`, `listen-dead`, `wait`, `refuse` and `adapter` of `bt` in the log. `device_check.py probes --probe bluetooth` switches Bluetooth off and on during the wait |
+| The car is paired, but Bluetooth does not connect | The lines `reach` of `bt` in the log, `CarReachPolicy` |
+| “didn't say where it takes words”, or the words land in the wrong field | The lines `VOICE` in the log, `ShellFields`, `FieldFinder`. `device_check.py probes --probe voice` shows pages of every kind |
 | A call is not heard in the car | **Settings → Calls and Bluetooth** says who takes the calls (`CarCallPolicy`) |
 | The page of a call covers the car screen | `a call of the phone app lay on the car page` in the log. `device_check.py probes --probe phone-app` opens the phone app in the car and takes real calls of the emulator. `modem-alone` shows what its modem does without NewEra |
 | The activation waits, or takes long | The lines `PHONE activation` and `PHONE loopback` in the log, `PhonePairingService`, `ManualAccessLauncher` |

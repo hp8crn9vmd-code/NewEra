@@ -58,7 +58,8 @@ internal object BluetoothProbe {
                 val since = SystemClock.elapsedRealtime()
                 await("the listeners again", 15_000, { "${listeners()} $told" }) { listeners() == all }
                 result.putString("back $round", "after ${SystemClock.elapsedRealtime() - since} ms")
-                check(told.last()) { "Nobody was told that Bluetooth is on: $told" }
+                // A listener that Android had ended may be back before the word that Bluetooth is on.
+                await("the word that Bluetooth is on", 10_000, { "$told" }) { told.lastOrNull() == true }
                 await("the page again", 10_000, { "${calls.status}" }) { calls.status.state == CarCallPolicy.State.ALONE }
             }
 

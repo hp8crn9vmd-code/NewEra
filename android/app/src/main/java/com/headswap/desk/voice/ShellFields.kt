@@ -13,11 +13,15 @@ import com.headswap.desk.dex.ShellDisplayIme
 /** Reads the text fields of the app in front on an owned HU display. Runs only when the driver speaks. */
 internal object ShellFields {
     /** Longer than for navigation prompts: a browser needs a while to describe its page. */
-    private const val TIMEOUT_MS = 1_500L
+    private const val ASSIST_MS = 1_800L
+    /** The whole list of views is long, and an app with much to do writes it slowly. */
+    private const val DUMP_MS = 3_500L
+    private const val KEYBOARD_MS = 1_200L
+    private const val PART_PERCENT = 90
 
     /** What the activated app process borrows for it. The Shizuku service has it already. */
-    val permissions: List<String> get() = if (ShellAssist.available) listOf(CarLifeForegroundGuidance.TASK_ASSIST_PERMISSION)
-        else listOf(Manifest.permission.DUMP, Manifest.permission.PACKAGE_USAGE_STATS)
+    val permissions: List<String> get() = listOfNotNull(CarLifeForegroundGuidance.TASK_ASSIST_PERMISSION.takeIf { ShellAssist.available },
+        Manifest.permission.DUMP, Manifest.permission.PACKAGE_USAGE_STATS)
 
     /** In the Shizuku service, which created the display itself. */
     fun read(displayId: Int, userId: Int): IntArray? =
@@ -29,18 +33,30 @@ internal object ShellFields {
         return fields(displayId, userId, BuildConfig.APPLICATION_ID, requireOwnership)
     }
 
-    private fun fields(displayId: Int, userId: Int, caller: String, requireOwnership: () -> Unit): IntArray? =
-        if (ShellAssist.available) ShellAssist.read(displayId, userId, caller, TIMEOUT_MS, { true }, requireOwnership) { structure, _ ->
+    /**
+     * Each way of asking has apps that it does not reach: a window that hides its content from assistants, a page that is
+     * drawn and not built of views, an app that is busy. So the next one is asked as long as no place for words is known.
+     */
+    private fun fields(displayId: Int, userId: Int, caller: String, requireOwnership: () -> Unit): IntArray? {
+        var seen: List<ScreenField>? = null
+        fun enough() = seen.orEmpty().any { it.writable }
+        // Two pages of one app can stand side by side. An assistant hears of one of them only.
+        var beside = false
+        if (ShellAssist.available) seen = ShellAssist.read(displayId, userId, caller, ASSIST_MS, { true }, requireOwnership) { structure, _ ->
+            val covered = (0 until structure.windowNodeCount).map(structure::getWindowNodeAt).filter { it.displayId == displayId }.maxOfOrNull { it.width } ?: 0
+            beside = covered > 0 && covered * 100 < ShellAssist.width(displayId, userId, requireOwnership) * PART_PERCENT
             fields(structure, displayId)
-        } else ShellActivityDump.read(displayId, userId, TIMEOUT_MS, requireOwnership) { text, task ->
-            ViewDump.root(text, task)?.let { root ->
-                val pages = (0 until root.childCount).mapNotNull(root::child)
-                FieldFinder.find(root, maxOf(root.width, pages.maxOfOrNull { it.left + it.width } ?: 0),
-                    maxOf(root.height, pages.maxOfOrNull { it.top + it.height } ?: 0))?.let(ScreenField::encode)
-            }
         }
+        if (seen.isNullOrEmpty() || beside && seen.orEmpty().none { it.writable && (it.focused || it.kind == ScreenField.Kind.MESSAGE) }) ShellActivityDump.read(displayId, userId, DUMP_MS, requireOwnership) { text, complete, task ->
+            ViewDump.fields(text, task, complete)
+        }?.let { all -> seen = FieldFinder.merge(listOf(seen.orEmpty().filter { one -> all.none(one::samePlace) }, all).filter { it.isNotEmpty() }.ifEmpty { listOf(emptyList()) }) }
+        if (!enough()) ShellAssist.front(displayId, userId, requireOwnership)?.let { front ->
+            ShellActivityDump.keyboard(KEYBOARD_MS)?.let { EditorDump.field(it, displayId, front.pkg) }
+        }?.let { seen = listOf(it) + seen.orEmpty() }
+        return seen?.let(ScreenField::encode)
+    }
 
-    private fun fields(structure: AssistStructure, displayId: Int): IntArray? {
+    private fun fields(structure: AssistStructure, displayId: Int): List<ScreenField>? {
         val windows = (0 until structure.windowNodeCount).map(structure::getWindowNodeAt).filter { it.displayId == displayId }
         if (windows.isEmpty()) return null
         val width = windows.maxOf { it.left + it.width }
@@ -48,9 +64,9 @@ internal object ShellFields {
         // A dialog comes after the page that it covers. The page counts only if the dialog takes no words.
         for (window in windows.asReversed()) {
             val found = FieldFinder.find(ViewNode(window.rootViewNode, window.left, window.top), width, height) ?: return null
-            if (found.isNotEmpty()) return ScreenField.encode(found)
+            if (found.isNotEmpty()) return found
         }
-        return IntArray(0)
+        return emptyList()
     }
 
     private class ViewNode(private val node: AssistStructure.ViewNode, private val x: Int = 0, private val y: Int = 0) : FieldFinder.Node {

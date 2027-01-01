@@ -84,7 +84,15 @@ internal object HelpAnswers {
         Answer("Calls are not heard in the car",
             "The cable carries the picture and the sound of your apps. The voice of a call reaches the car over Bluetooth only.\n\n" +
                 "1. Tap “Calls in the car” on the home page and turn on Bluetooth.\n2. Pair your car once, and leave “Phone calls” switched on for it in Android's Bluetooth settings.\n" +
-                "3. If a call is still heard on the phone, choose the car as its sound output in your phone app.", "calls", "Calls and Bluetooth"),
+                "3. If a call is still heard on the phone, choose the car as its sound output in your phone app.\n\n" +
+                "Once paired, NewEra connects the car by itself whenever its screen is used.", "calls", "Calls and Bluetooth"),
+        Answer("How do I arrange my apps?",
+            "Hold an app in the list of apps and carry it to its place. NewEra Launcher has nine places, Android Desktop has six. Hold it there to carry it on, or to take it off.",
+            "car-screen", "Car screen"),
+        Answer("What can I say to the microphone?",
+            "• With an app open, your words go into its search or its message. Say “Send” or tap it to send a message.\n" +
+                "• “Open WhatsApp”, “Play Fairuz on YouTube”, “Take me to the airport”.\n• “Home screen”, “Back”, “Close”, “All apps”.\n• “Play”, “Pause”, “Next song”, “Previous song”.\n\n" +
+                "English and Arabic both work. If NewEra doesn't find the text field of an app, tap the field and speak again.", "audio", "Sound"),
         Answer("How do I call from the car?",
             "Open the phone app of your phone on the car screen. It works there like every other app.\n\n" +
                 "An incoming call is shown by the car itself when the phone is connected to it over Bluetooth, and by your phone. NewEra reads no contacts and no list of calls.", "calls", "Calls and Bluetooth"),

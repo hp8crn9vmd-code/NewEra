@@ -47,6 +47,7 @@ import com.newera.launcher.host.HostLink;
 import com.newera.launcher.settings.Prefs;
 import com.newera.launcher.ui.AppDrawer;
 import com.newera.launcher.ui.DockBar;
+import com.newera.launcher.ui.DragLayer;
 import com.newera.launcher.ui.HomePage;
 import com.newera.launcher.ui.Sheet;
 import com.newera.launcher.ui.Ui;
@@ -63,7 +64,7 @@ import java.util.List;
  * Everything else on screen belongs to this Activity.
  */
 public final class LauncherActivity extends Activity implements DockBar.Actions,
-        HomePage.Actions, SharedPreferences.OnSharedPreferenceChangeListener {
+        HomePage.Actions, DragLayer.Target, SharedPreferences.OnSharedPreferenceChangeListener {
     private enum Page { HOME, APPS }
 
     private static final long LAYOUT_RETRY_MS = 650, NOTIFICATION_POLL_MS = 1000;
@@ -83,14 +84,14 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     /** The size of the bar in percent. It comes with every start, and by itself when the person changes it. */
     public static final String ACTION_BAR = "com.newera.app.LAUNCHER_BAR", EXTRA_BAR = "bar_percent";
     /** What the driver said while no app was open: one of the apps, or words to search for. */
-    public static final String ACTION_VOICE = "com.newera.app.LAUNCHER_VOICE", EXTRA_APP = "app", EXTRA_WORDS = "words";
+    public static final String ACTION_VOICE = "com.newera.app.LAUNCHER_VOICE", EXTRA_APP = "app", EXTRA_WORDS = "words", EXTRA_DO = "do";
     private final com.newera.launcher.core.BackFallbackGate backFallback = new com.newera.launcher.core.BackFallbackGate();
     private final Runnable layoutRetry = this::publishLayout, notificationPoll = this::readNotifications;
 
     private Prefs prefs;
     private IconCache icons;
     private LinearLayout root, workspace;
-    private FrameLayout mainArea;
+    private DragLayer mainArea;
     private HomePage home;
     private AppDrawer drawer;
     private DockBar dock;
@@ -104,10 +105,9 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private final OpenApps openApps = new OpenApps();
     private CatalogIndex<AppEntry> catalog = CatalogIndex.of(List.of(), app -> app.key);
     private Page page = Page.HOME;
+    private static final long GONE_MS = 30_000;
     private boolean started, resumed, ready, target;
     private int barPercent = 100;
-    /** The free place of Home that the next tap on the page with all apps fills, or -1. */
-    private int placeToFill = -1;
     private ComponentName current;
     private ComponentName second;
     private boolean splitRequested, splitPending, splitConfirmed;
@@ -354,9 +354,9 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         workspace.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         root.addView(workspace, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        mainArea = new FrameLayout(this);
         home = new HomePage(this, icons, this);
-        drawer = new AppDrawer(this, icons, this::chooseApp, this::holdApp);
+        mainArea = new DragLayer(this, home, this);
+        drawer = new AppDrawer(this, icons, this::open, this::holdApp);
         drawer.onSearchChanged(this::refreshDock);
         mainArea.addView(home, new FrameLayout.LayoutParams(-1, -1));
         mainArea.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
@@ -804,8 +804,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         backFallback.invalidate();
         if (next != Page.APPS || target) drawer.dismissSearchInput();
         page = next;
-        placeToFill = -1;
-        drawer.setTitle(null);
+        home.stopMoving();
+        if (next != Page.HOME) mainArea.cancel();
         Ui.visible(home, next == Page.HOME);
         Ui.visible(drawer, next == Page.APPS);
         Ui.visible(divider, next == Page.APPS && catalogApplied != null);
@@ -856,9 +856,25 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         drawer.setApps(catalog.entries());
         refreshCards();
         refreshDock();
+        main.removeCallbacks(forgetGone);
+        main.postDelayed(forgetGone, GONE_MS);
     }
 
-    /** An app that is not installed any more leaves its card empty. The choice stays: the app may only be updated now. */
+    /** An app that is not on the phone any more gives up its place. Not at once: it may only be updated now. */
+    private final Runnable forgetGone = () -> {
+        for (int card = 0; card < CardGrid.CARDS; card++) {
+            String key = prefs.card(card);
+            ComponentName app = key == null || catalog.find(key) != null ? null : ComponentName.unflattenFromString(key);
+            if (app != null && !installed(app.getPackageName())) prefs.takeFromHome(key);
+        }
+    };
+
+    private boolean installed(String name) {
+        try { getPackageManager().getPackageInfo(name, 0); return true; }
+        catch (android.content.pm.PackageManager.NameNotFoundException gone) { return false; }
+    }
+
+    /** An app that is not installed any more leaves its card empty. The choice stays for now, see {@link #forgetGone}. */
     private void refreshCards() {
         if (!appsLoaded) return;
         List<AppEntry> apps = new ArrayList<>();
@@ -900,9 +916,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 boolean live = backFallback.complete(ticket,session,workspaceTicket,splitOperation);
                 if (live && !ok && started && resumed && target && !launchRequests.pending() && !splitPending) home();
             });
-        } else if (page != Page.HOME && !drawer.closeSearch()) {
-            showPage(Page.HOME);
-        }
+        } else if (page == Page.HOME) home.stopMoving();
+        else if (!drawer.closeSearch()) showPage(Page.HOME);
     }
 
     @Override @SuppressWarnings("deprecation") public void onBackPressed() { back(); }
@@ -969,20 +984,17 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         else open(app);
     }
 
-    /** A free place was tapped: the page with all apps opens, and the next tap puts one there. */
-    @Override public void fillCard(int card) {
-        if (!appsLoaded || target || cardApp(card) != null) return;
-        apps();
-        placeToFill = card;
-        drawer.setTitle(getString(R.string.nl_card_choose));
+    @Override public void moveCard(int card, int to) {
+        AppEntry app = cardApp(card);
+        if (!appsLoaded || target || app == null) return;
+        prefs.dropOnHome(app.key, to);
     }
 
-    /** A tap on the page with all apps. */
-    private void chooseApp(AppEntry app) {
-        int place = placeToFill;
-        if (place < 0) { open(app); return; }
-        home();
-        putOnHome(app, place);
+    @Override public void dragStarted() { if (page != Page.HOME) home(); }
+
+    @Override public void dropped(AppEntry app, int card) {
+        if (card < 0 || target || catalog.find(app.key) == null) return;
+        prefs.dropOnHome(app.key, card);
     }
 
     /** Where an app stands on Home, or -1. */
@@ -991,10 +1003,21 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         return -1;
     }
 
-    @Override public void holdCard(int card) {
+    @Override public void holdCard(int card, View view) {
         AppEntry app = cardApp(card);
         if (!appsLoaded || target || app == null) return;
-        appMenu(app.label, R.string.nl_card_remove, R.drawable.nl_close, () -> takeFromHome(card, app.label));
+        mainArea.hold(app, view, card, () -> cardMenu(card, app));
+    }
+
+    private void cardMenu(int card, AppEntry app) {
+        new Sheet.Builder(this).setTitle(app.label)
+                .setItems(List.of(menuItem(R.string.nl_card_move, R.drawable.nl_move), menuItem(R.string.nl_card_remove, R.drawable.nl_close)),
+                        (dialog, index) -> {
+                            if (index == 1) { takeFromHome(app); return; }
+                            home.move(card);
+                            toast(getString(R.string.nl_card_moving, app.label));
+                        })
+                .setNegativeButton(R.string.nl_action_cancel, null).show();
     }
 
     private Sheet.Item menuItem(int title, int icon) {
@@ -1003,11 +1026,13 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         return new Sheet.Item(getString(title), "").picture(picture, 28, 28);
     }
 
-    /** From the page with all apps. */
-    private void holdApp(AppEntry app) {
-        if (placeToFill >= 0) { chooseApp(app); return; }
-        int card = cardOf(app);
-        if (card >= 0) appMenu(app.label, R.string.nl_card_remove, R.drawable.nl_close, () -> takeFromHome(card, app.label));
+    /** From the page with all apps. Beside an open app there is no Home that it could be carried to. */
+    private void holdApp(AppEntry app, View view) {
+        if (target) listMenu(app); else mainArea.hold(app, view, -1, () -> listMenu(app));
+    }
+
+    private void listMenu(AppEntry app) {
+        if (cardOf(app) >= 0) appMenu(app.label, R.string.nl_card_remove, R.drawable.nl_close, () -> takeFromHome(app));
         else appMenu(app.label, R.string.nl_card_add, R.drawable.nl_home, () -> putOnHome(app));
     }
 
@@ -1017,17 +1042,16 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 .setNegativeButton(R.string.nl_action_cancel, null).show();
     }
 
-    private void takeFromHome(int card, String name) {
-        prefs.setCard(card, null);
-        toast(getString(R.string.nl_card_removed, name));
+    private void takeFromHome(AppEntry app) {
+        prefs.takeFromHome(app.key);
+        toast(getString(R.string.nl_card_removed, app.label));
     }
 
-    /** The first place that is free. The places of the map and the phone come last. */
+    /** On the first place that is free. */
     private void putOnHome(AppEntry app) {
-        for (int i = 0; i < CardGrid.CARDS; i++) {
-            int card = (i + HomePage.FIRST_FREE) % CardGrid.CARDS;
-            if (cardApp(card) == null) { putOnHome(app, card); return; }
-        }
+        if (prefs.addToHome(app.key)) { toast(getString(R.string.nl_card_added, app.label)); return; }
+        // Also a card whose app is gone for the moment can be taken.
+        for (int card = 0; card < CardGrid.CARDS; card++) if (cardApp(card) == null) { putOnHome(app, card); return; }
         List<String> names = new ArrayList<>();
         for (int card = 0; card < CardGrid.CARDS; card++) names.add(cardApp(card).label);
         new Sheet.Builder(this).setTitle(getString(R.string.nl_card_replace, app.label))
@@ -1036,7 +1060,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     private void putOnHome(AppEntry app, int card) {
-        prefs.setCard(card, app.key);
+        prefs.chooseForHome(app.key, card);
         toast(getString(R.string.nl_card_added, app.label));
     }
 
@@ -1048,6 +1072,14 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private final BroadcastReceiver voiceAnswers = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (!started || !appsLoaded) return;
+            String act = intent.getStringExtra(EXTRA_DO);
+            if (act != null) switch (act) {
+                case "HOME" -> home();
+                case "APPS" -> apps();
+                case "BACK" -> back();
+                case "CLOSE" -> closeApp();
+                default -> {}
+            }
             AppEntry app = catalog.find(intent.getStringExtra(EXTRA_APP));
             String words = intent.getStringExtra(EXTRA_WORDS);
             if (app != null) open(app);

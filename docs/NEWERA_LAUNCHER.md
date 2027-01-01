@@ -6,7 +6,7 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 
 ## What it shows
 
-- **Home:** nine places of the same size, one app on each. The map is at the top left with the phone below it, where a driver on the left reaches them first. A card never moves or changes its size when another app comes or goes. A free place shows a thin outline with a plus: a tap on it chooses the app. A small dot marks an app that is open.
+- **Home:** nine places of the same size, one app on each. The apps stand side by side, without a hole between them, until the driver arranges them: then each one stays where it was put, also beside a free place. Nothing but the apps is on the page. A small dot marks an app that is open.
 - **Bar:** where to go (Home, Back, and the red cross that closes the open app), what to say (the microphone), and the apps (the phone, then all open apps, on every page). At the other end stand **More** and the clock where there is room. This is the only clock.
 - **Apps:** every app NewEra can open, on whole rows that fill the page.
 
@@ -34,13 +34,15 @@ A fine line stands between the groups. No button ever moves or vanishes: one tha
 
 **Screen and size** stands behind **More** and behind the app in front when it is held. It gives the open app the whole screen without the bar, and changes the size of that app, of the bar and of everything. Each tap is seen at once, because the sheet stands at the side. See [Sizes on the car screen](#sizes-on-the-car-screen).
 
-**To put an app on Home,** tap a free place, or hold the app on the page with the apps and choose **Add to Home**. If all nine places are taken, the launcher asks which app it should replace. To take it off, hold it on Home or in the list and choose **Remove from Home**. An app never has two cards.
+**To put an app on Home,** hold it on the page with the apps. Then either move the finger: Home comes into sight, the free places show, and the app stays where you let go. Or let go at once and choose **Add to Home**: it takes the first free place. If all nine places are taken, the launcher asks which app it should replace.
 
-The map and the phone start with Android's defaults. To put a different app on a card, choose it on the phone under **Settings → Car screen → Arrange this screen**. The apps that stood in the dock up to 0.0.42 move to Home.
+**To arrange Home,** hold an app and carry it to another place, as on the home screen of Android. If an app stands there already, the two change places. Whoever lets go beside Home has changed nothing. Held without a movement, an app shows **Move to another place**, which also works with the knob of the car, and **Remove from Home**. An app never has two cards. The rules are in `HomeOrder`, the gesture is in `DragLayer`.
+
+Home starts with the map and the phone app of Android and a few useful apps of the phone. The places can also be filled on the phone under **Settings → Car screen → Arrange this screen**. An app that is removed from the phone gives up its place after half a minute, so an update does not cost it.
 
 The phone app of your phone opens in the car like every other app, and stands in the bar only while it is open. The voice of a call reaches the car over Bluetooth only: tap **Calls in the car** on the home page of NewEra and pair the car once with **Phone calls** switched on. See [Calls since 0.0.67](PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
 
-The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the nine cards, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
+The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the nine places, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
 
 ## How it looks
 
@@ -65,14 +67,25 @@ The microphone in the bar writes what the driver says into the open app. Android
 | On the screen | What happens with the words |
 |---|---|
 | A search field, or a browser's address bar | They replace what stands there, and the search starts |
-| Only a search button | NewEra taps it, waits for the field and searches |
+| Only a search button | NewEra taps it, waits for the field and searches. “Search for a café” looks for the café |
 | A conversation | They are added to the message box. Nothing is sent until the driver taps **Send** in the panel |
 | Another text field | They are written there. Of several fields, the one that the driver has tapped |
 | A password or a code | Never touched, and never reported to NewEra's window. Up to Android 15 it is known only by the name that the author gave to it |
 
-Navigation apps are asked through Android's own way for places first (`geo:`), and other apps through the search that their author published. If the app shows no place for words, a line says so.
+Navigation apps are asked through Android's own way for places first (`geo:`), and other apps through the search that their author published. If the app shows no place for words, a line says so. If Android did not tell what the app shows, the line says that instead, and a tap on the text field helps.
 
-**“Open WhatsApp”** changes to that app also while another one is open, if the words are exactly that. In a conversation they are part of the message.
+**What NewEra does itself,** in the languages of its drivers, English and Arabic above all (`SpokenCommand`):
+
+| Words | What happens |
+|---|---|
+| “Open WhatsApp” | Changes to that app, also while another one is open |
+| “Play Fairuz on YouTube”, “search for shoes in Chrome” | Opens the app, waits until it is ready and searches there |
+| “Take me to the airport” | Searches for the place in the navigation app |
+| “Home screen”, “back”, “close”, “all apps” | The same as the buttons of the bar |
+| “Play”, “pause”, “next song”, “previous song” | The music that plays |
+| “Send”, after a message | Sends it |
+
+Only a sentence that is exactly one of these counts. In a conversation all words but “Send” are part of the message, unless they begin with “NewEra, …”.
 
 **On Home and in the app list,** the words are the name of an app, in English or in the language of the phone: “WhatsApp”, “open maps”. If no app has that name, the list shows what matches. To type instead, hold the microphone in the app list.
 
@@ -80,12 +93,15 @@ Navigation apps are asked through Android's own way for places first (`geo:`), a
 
 **What it reads.** While the driver speaks and right after, NewEra asks Android what the app in front on its own car display shows, and never at another time. The permission for it is only lent for that moment (`DelegatedDesktopInstrumentation.lending`). Only the kind and place of the fields leave the activated process (`FieldFinder`, `ScreenField`), no text.
 
-- **Android 16 and later** describe the screen as they do for assistants: with the hints, the labels and the kind of keyboard of each field (`ShellAssist`).
-- **Android 13 to 15** leave the views out of that description. There NewEra reads the list of views that Android writes for `dumpsys activity` (`ShellActivityDump`, `ViewDump`). It has no text, no hint and no kind of keyboard, so a field is known only by the name that the author gave to it. A field with a name that says nothing counts as another text field, and a window that lies above the page is not in the list.
+Android is asked in up to three ways (`ShellFields`). Each has apps that it does not reach, so the next one follows as long as no place for words is known:
+
+1. **The description for assistants,** from Android 16 on (`ShellAssist`): with the hints, the labels and the kind of keyboard of each field. Some apps hide themselves from it, and Android 13 to 15 leave the views out.
+2. **The list of views** that Android writes for `dumpsys activity` (`ShellActivityDump`, `ViewDump`). It has no text, no hint and no kind of keyboard, so a field is known only by the name that the author gave to it. A field with a name that says nothing counts as another text field, and a window that lies above the page is not in the list. Of an app with two panes side by side both are read.
+3. **The field that the keyboard writes into** at the moment (`EditorDump`). It also knows a field in a page that is drawn and not built of views, once the driver has tapped it.
 
 The words go through the clipboard, marked as sensitive. It is cleared ten seconds later, because a slow phone may need that long to hand them over; what was in it before is lost. NewEra stores neither sound nor words. The speech service may use the internet under its own terms.
 
-**Limits.** Apps that protect their picture say nothing about their screen. Some apps built with newer toolkits do not say where their fields are, above all up to Android 15; then only the published search works. Which apps work has to be tested on a phone.
+**Limits.** Apps that protect their picture say nothing about their screen. Some apps built with newer toolkits do not say where their fields are, above all up to Android 15; then the driver has to tap the field first, or the published search is used. Which apps work has to be tested on a phone.
 
 ## Opening apps
 
@@ -117,7 +133,7 @@ Head units often have a low density: at 1280 × 720 and 128 DPI, the default of 
 
 ## Data on the phone
 
-The launcher stores which app stands on which card. The open apps are kept in memory only and are forgotten when the car is disconnected or the launcher ends. Nothing is sent: the launcher asks for no permission and makes no connection to the internet. The microphone belongs to NewEra, and the launcher never receives sound. The first start after 0.0.42 deletes what earlier versions stored: the list of the apps opened last, the town for the weather, and the Android widgets.
+The launcher stores which app stands on which place. The open apps are kept in memory only and are forgotten when the car is disconnected or the launcher ends. Nothing is sent: the launcher asks for no permission and makes no connection to the internet. The microphone belongs to NewEra, and the launcher never receives sound. The first start after 0.0.42 deletes what earlier versions stored: the list of the apps opened last, the town for the weather, and the Android widgets.
 
 ## English only
 

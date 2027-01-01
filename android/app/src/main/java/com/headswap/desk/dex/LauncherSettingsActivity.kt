@@ -16,9 +16,10 @@ import com.newera.launcher.core.Palette
 import com.newera.launcher.settings.FirstChoices
 import com.newera.launcher.settings.Prefs
 import com.newera.launcher.ui.EnglishUi
-import com.newera.launcher.ui.HomePage
 import java.util.concurrent.Executors
-import com.newera.launcher.R as LauncherR
+
+/** In reading order, as they stand on the car screen. */
+private val PLACES = listOf("Top left", "Top center", "Top right", "Middle left", "Center", "Middle right", "Bottom left", "Bottom center", "Bottom right")
 
 /**
  * What NewEra Launcher shows on the car screen, set on the phone. The car screen follows at once: both write the
@@ -42,7 +43,7 @@ class LauncherSettingsActivity : Activity() {
         val page = ui.page()
         setContentView(ui.phoneScroll(this, page))
         ui.pageHeader(page, "NewEra Launcher") { finish() }
-        home = ui.card(page, "Home page", "Nine cards on the car screen, all of one size. In the car, tap a free place to put an app there, or hold a card to take it off.")
+        home = ui.card(page, "Home page", "The nine places of Home on the car screen. In the car, hold an app and carry it to any place, from Home or from the list of apps. Hold it without moving to take it off.")
         look = ui.card(page, "Look")
         render()
         worker.execute {
@@ -71,7 +72,7 @@ class LauncherSettingsActivity : Activity() {
 
     private fun render() {
         for (card in listOf(home, look)) card.rows.removeAllViews()
-        for (card in 0 until CardGrid.CARDS) cardRow(card)
+        for (place in PLACES.indices) cardRow(CardGrid.at(place), PLACES[place])
 
         ui.choice(look.rows, "Theme") {
             val all = Palette.ALL
@@ -91,29 +92,16 @@ class LauncherSettingsActivity : Activity() {
 
     private fun themeName(palette: Palette) = if (palette == Palette.NIGHT) "Night" else "Dark"
 
-    private fun cardRow(card: Int) {
-        val role = when (card) {
-            HomePage.MAP -> "Map"
-            HomePage.PHONE -> "Phone"
-            else -> "Card ${card + 1}"
-        }
+    private fun cardRow(card: Int, place: String) {
         val app = prefs.card(card)?.let(::entry)
-        val pick = { choose(role) { prefs.setCard(card, it); render() } }
-        val unset = when (card) {
-            HomePage.MAP -> LauncherR.drawable.nl_map
-            HomePage.PHONE -> LauncherR.drawable.nl_phone
-            else -> R.drawable.ic_plus
-        }
-        val row = ui.app(home.rows, role, icon = app?.let { icon(it.key) } ?: symbol(unset)) { pick() }
-        row.summary(when {
-            installed == null || app?.label.equals(role, ignoreCase = true) -> ""
-            else -> app?.label ?: "Empty"
-        })
+        val pick = { choose(place) { prefs.chooseForHome(it, card); render() } }
+        val row = ui.app(home.rows, place, icon = app?.let { icon(it.key) } ?: symbol(R.drawable.ic_plus)) { pick() }
+        row.summary(if (installed == null) "" else app?.label ?: "Free")
         row.enabled = installed != null
     }
 
     private fun choose(title: String, pick: (String?) -> Unit) {
         val apps = installed.orEmpty().map { app -> AppPicker.App(app.key, app.label) { icon(app.key) } }
-        AppPicker.show(this, ui, title, apps, "Leave empty") { app -> pick(app?.key) }
+        AppPicker.show(this, ui, title, apps, "No app") { app -> pick(app?.key) }
     }
 }

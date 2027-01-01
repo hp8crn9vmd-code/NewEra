@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -17,6 +18,7 @@ import android.widget.TextView
 import com.headswap.desk.AppLog
 import com.headswap.desk.dex.DexPrefs
 import com.headswap.desk.voice.ScreenField
+import com.headswap.desk.voice.SpokenCommand
 import com.headswap.desk.voice.VoiceDelivery
 import com.headswap.desk.voice.VoiceEar
 import com.headswap.desk.voice.VoiceLanguage
@@ -36,13 +38,13 @@ internal class DesktopVoice(
     private val ready: () -> Boolean,
     /** The app that the driver sees, or null on Home and in the app list. */
     private val target: () -> Target?,
-    /** Words for NewEra itself, such as "open WhatsApp". True if it has followed them. */
-    private val command: (String) -> Boolean,
+    /** Words for NewEra itself, such as "open WhatsApp": what was understood, and what else it may have been. True if it has followed them. */
+    private val command: (List<String>) -> Boolean,
     /** Words that no open app can take. */
-    private val withoutApp: (String) -> Unit,
+    private val withoutApp: (List<String>) -> Unit,
     private val tell: (String) -> Unit,
 ) : VoiceEar.Events {
-    class Target(val label: String, val screen: VoiceScreen)
+    class Target(val key: String?, val label: String, val screen: VoiceScreen)
     private enum class State { OFF, LISTENING, WRITING, UNSENT }
 
     private val colors = Palette.DARK.forProjection()
@@ -51,6 +53,8 @@ internal class DesktopVoice(
     private val ear = VoiceEar(activity, this)
     private var state = State.OFF
     private var run = 0
+    /** What the app showed while the driver spoke. */
+    private var seen: List<ScreenField>? = null
     private var aim: Target? = null
     private val hideUnsent = Runnable { if (state == State.UNSENT) close() }
 
@@ -91,18 +95,60 @@ internal class DesktopVoice(
         close()
         if (!ready()) return
         aim = target()
+        seen = null
         conversation = false
         state = State.LISTENING
         val mine = ++run
-        show(aim?.let { it.label } ?: "Say an app or what to look for", words = false)
+        invited = aim?.label ?: "Say the name of an app"
+        show("One moment", words = false)
         ear.listen(VoiceLanguage.spoken(DexPrefs(activity).voiceLanguage, VoiceEar.phoneLanguages()))
         if (state != State.LISTENING) return
         // While the driver speaks: what does this app take?
         aim?.let { app -> worker.execute {
-            val kind = runCatching { app.screen.fields()?.let(VoiceRoute::pick)?.kind }.getOrNull()
-            main.post { if (run == mine) conversation = kind == ScreenField.Kind.MESSAGE
-                if (run == mine && state == State.LISTENING && !heardWords) show(invitation(kind, app.label), words = false) }
+            val fields = runCatching { app.screen.fields() }.getOrNull()
+            val kind = fields?.let(VoiceRoute::pick)?.kind
+            main.post {
+                if (run != mine) return@post
+                seen = fields
+                conversation = kind == ScreenField.Kind.MESSAGE
+                invited = invitation(kind, app.label)
+                if (state == State.LISTENING && listening && !heardWords) show(invited, words = false)
+            }
         } }
+    }
+
+    override fun recording() {
+        if (state != State.LISTENING || listening) return
+        listening = true
+        if (!heardWords) show(invited, words = false)
+    }
+
+    /** Writes [words] into an app that is just being opened, as soon as it shows a place for them. */
+    fun writeWhenOpen(key: String, label: String, words: String) {
+        close()
+        state = State.WRITING
+        val mine = ++run
+        show(words, words = true)
+        val until = SystemClock.elapsedRealtime() + OPENING_MS
+        fun look() {
+            if (run != mine) return
+            val app = target()?.takeIf { it.key == key }
+            when {
+                !ready() -> close()
+                app != null -> worker.execute {
+                    val result = runCatching { VoiceDelivery(app.screen).apply { awaitPage(FIRST_PAGE_MS) }.deliver(words) }.getOrNull()
+                    main.post {
+                        if (run != mine) return@post
+                        // The first page of many apps is only a picture. The one with the search follows.
+                        if (result in NOT_YET && SystemClock.elapsedRealtime() < until) main.postDelayed(::look, AGAIN_MS)
+                        else delivered(app, words, result)
+                    }
+                }
+                SystemClock.elapsedRealtime() < until -> main.postDelayed(::look, AGAIN_MS)
+                else -> { close(); tell("$label didn't open in time. Try again") }
+            }
+        }
+        main.postDelayed(::look, AGAIN_MS)
     }
 
     fun close() {
@@ -110,6 +156,8 @@ internal class DesktopVoice(
         main.removeCallbacks(hideUnsent)
         state = State.OFF
         aim = null
+        seen = null
+        listening = false
         ear.stop()
         view.visibility = View.GONE
     }
@@ -130,12 +178,15 @@ internal class DesktopVoice(
 
     private var heardWords = false
     private var conversation = false
+    /** The phone records. Until then the panel asks for a moment, so that no word gets lost. */
+    private var listening = false
+    private var invited = ""
 
     private fun show(message: String, words: Boolean) {
         heardWords = words
         text.text = message
         text.setTextColor(if (words) colors.text() else colors.textMuted())
-        wave.busy = state == State.WRITING
+        wave.busy = state == State.WRITING || state == State.LISTENING && !listening
         send.visibility = if (state == State.UNSENT) View.VISIBLE else View.GONE
         cancel.visibility = if (state == State.WRITING) View.INVISIBLE else View.VISIBLE
         view.visibility = View.VISIBLE
@@ -143,19 +194,24 @@ internal class DesktopVoice(
 
     override fun level(value: Float) { wave.level = value }
 
-    override fun heard(words: String, complete: Boolean) {
+    override fun heard(words: String, complete: Boolean, others: List<String>) {
         if (state != State.LISTENING) return
-        if (!complete) { show(words, words = true); return }
+        if (!complete) { listening = true; show(words, words = true); return }
         val app = aim
         if (!ready()) { close(); return }
-        if (app == null) { close(); withoutApp(words); return }
-        // In a conversation the same words may be a message.
-        if (!conversation && command(words)) { close(); return }
+        val all = listOf(words) + others
+        if (app == null) { close(); withoutApp(all.map { SpokenCommand.addressed(it) ?: it }); return }
+        val meant = all.mapNotNull { SpokenCommand.addressed(it) }
+        if (conversation && meant.isEmpty()) {
+            // In a conversation the same words may be a message. Only "Send" is not one, as long as there is something to send.
+            if (SpokenCommand.send(words) && seen.orEmpty().any { it.kind == ScreenField.Kind.SEND }) { state = State.UNSENT; show(words, words = true); sendMessage(); return }
+        } else if (command(meant.ifEmpty { all })) { if (state == State.LISTENING) close(); return }
+        val earlier = seen
         state = State.WRITING
         val mine = ++run
         show(words, words = true)
         worker.execute {
-            val result = runCatching { VoiceDelivery(app.screen).deliver(words) }
+            val result = runCatching { VoiceDelivery(app.screen, earlier).deliver(words) }
                 .onFailure { AppLog.i("VOICE: the words did not reach the app: ${it.javaClass.simpleName}", false) }.getOrNull()
             main.post { if (run == mine) delivered(app, words, result) }
         }
@@ -170,6 +226,8 @@ internal class DesktopVoice(
             }
             VoiceDelivery.Result.SEARCHED, VoiceDelivery.Result.WRITTEN -> close()
             VoiceDelivery.Result.NO_PLACE -> { close(); tell("${app.label} shows no search and no text field here") }
+            VoiceDelivery.Result.CHOOSE -> { close(); tell("Tap the field in ${app.label} where the words belong, then speak again") }
+            VoiceDelivery.Result.UNREADABLE -> { close(); tell("${app.label} didn't say where it takes words. Tap its text field, then speak again") }
             null -> { close(); tell("“$words” didn't reach ${app.label}. Try again") }
         }
     }
@@ -236,6 +294,10 @@ internal class DesktopVoice(
 
     companion object {
         private const val UNSENT_MS = 20_000L
+        private const val OPENING_MS = 15_000L
+        private const val FIRST_PAGE_MS = 4_000L
+        private const val AGAIN_MS = 500L
+        private val NOT_YET = setOf(VoiceDelivery.Result.NO_PLACE, VoiceDelivery.Result.UNREADABLE)
 
         fun invitation(kind: ScreenField.Kind?, app: String) = when (kind) {
             ScreenField.Kind.SEARCH, ScreenField.Kind.SEARCH_BUTTON -> "Search in $app"

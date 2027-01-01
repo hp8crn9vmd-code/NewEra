@@ -205,6 +205,10 @@ class DexPrefs(context: Context) {
     var barSize: com.headswap.desk.desktop.BarSize
         get() = com.headswap.desk.desktop.BarSize.of(prefs.getInt("bar_size", 100))
         set(value) { prefs.edit().putInt("bar_size", value.percent).apply() }
+    /** The dots of the empty desktop move. Otherwise they only follow the time of day with their colors. */
+    var movingDesktop: Boolean
+        get() = prefs.getBoolean("moving_desktop", true)
+        set(value) { prefs.edit().putBoolean("moving_desktop", value).apply() }
     /** The bar of the car screen makes room while an app shows something on the whole screen. */
     var fullscreenApps: Boolean
         get() = prefs.getBoolean("fullscreen_apps", true)
@@ -298,7 +302,7 @@ class DexPrefs(context: Context) {
             "desktop_bitrate_mbps", "desktop_fps", "app_scales", "dpi_correction_packages", "compact_map_symbols",
             "desktop_panel_control", "phone_screen_mode", "phone_idle_mode", "phone_idle_timer_enabled", "phone_idle_timeout",
             "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "hu_notifications_enabled",
-            "fullscreen_apps", "bar_size", "car_bluetooth")
+            "fullscreen_apps", "bar_size", "car_bluetooth", "moving_desktop")
     }
 }
 

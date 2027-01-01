@@ -22,9 +22,12 @@ import android.speech.SpeechRecognizer
  */
 internal class VoiceEar(context: Context, private val events: Events) {
     interface Events {
+        /** The phone records now. Before that, words would be lost. */
+        fun recording()
         /** 0..1 */
         fun level(value: Float)
-        fun heard(words: String, complete: Boolean)
+        /** [others]: what else it may have been, the likeliest first. Only with the complete words. */
+        fun heard(words: String, complete: Boolean, others: List<String> = emptyList())
         fun failed(problem: Problem)
     }
 
@@ -48,7 +51,12 @@ internal class VoiceEar(context: Context, private val events: Events) {
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
-    private val giveUp = Runnable { finish { events.failed(Problem.SILENCE) } }
+    private var last = ""
+    private val giveUp = Runnable { last.let { words -> finish { if (words.isEmpty()) events.failed(Problem.SILENCE) else events.heard(words, true) } } }
+    /** On a loud road the service does not notice that the driver has finished. */
+    private val enough = Runnable { recognizer?.let { runCatching { it.stopListening() } } }
+    private var again: Runnable? = null
+    private var turns = VoiceTurns(emptyList(), false)
 
     fun listen(languages: List<String>) {
         stop()
@@ -61,24 +69,24 @@ internal class VoiceEar(context: Context, private val events: Events) {
         // Music would be recognized as words.
         audio.requestAudioFocus(focus)
         quiet = true
-        start(languages, choosing = languages.size > 1)
+        val online = SpeechRecognizer.isRecognitionAvailable(app)
+        turns = VoiceTurns(languages, online && SpeechRecognizer.isOnDeviceRecognitionAvailable(app))
+        main.postDelayed(giveUp, LONGEST_MS)
+        start(VoiceTurns.Turn(languages, choosing = languages.size > 1, onDevice = !online))
     }
 
     fun stop() = finish { }
 
-    private fun start(languages: List<String>, choosing: Boolean) {
+    private fun start(turn: VoiceTurns.Turn) {
         val mine = ++attempt
         val service = runCatching {
-            if (SpeechRecognizer.isRecognitionAvailable(app)) SpeechRecognizer.createSpeechRecognizer(app)
-            else SpeechRecognizer.createOnDeviceSpeechRecognizer(app)
+            if (turn.onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(app) else SpeechRecognizer.createSpeechRecognizer(app)
         }.getOrNull() ?: return finish { events.failed(Problem.NO_SERVICE) }
         recognizer = service
-        main.removeCallbacks(giveUp)
-        main.postDelayed(giveUp, LONGEST_MS)
+        last = ""
         service.setRecognitionListener(object : RecognitionListener {
-            private var last = ""
             private fun live() = attempt == mine && recognizer === service
-            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onReadyForSpeech(params: Bundle?) { if (live()) events.recording() }
             override fun onBeginningOfSpeech() = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() { if (live()) events.level(0f) }
@@ -87,32 +95,37 @@ internal class VoiceEar(context: Context, private val events: Events) {
             override fun onRmsChanged(rmsdB: Float) { if (live() && rmsdB.isFinite()) events.level(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
             override fun onPartialResults(results: Bundle?) {
                 val words = words(results)
-                if (live() && words.isNotEmpty()) { last = words; events.heard(words, false) }
+                if (!live() || words.isEmpty() || words == last) return
+                last = words
+                main.removeCallbacks(enough)
+                main.postDelayed(enough, QUIET_MS)
+                events.heard(words, false)
             }
             override fun onResults(results: Bundle?) {
                 if (!live()) return
-                val words = words(results).ifEmpty { last }
-                finish { if (words.isEmpty()) events.failed(Problem.SILENCE) else events.heard(words, true) }
+                val all = all(results)
+                val words = all.firstOrNull() ?: last
+                if (words.isEmpty()) return onError(SpeechRecognizer.ERROR_NO_MATCH)
+                finish { events.heard(words, true, all.filter { it != words }) }
             }
             override fun onError(error: Int) {
                 if (!live()) return
                 // Some services end with "no match" after they have already told the words.
-                if (last.isNotEmpty() && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
-                    finish { events.heard(last, true) }
+                val words = last
+                if (words.isNotEmpty() && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                    finish { events.heard(words, true) }
                     return
                 }
-                // An older service does not know how to choose between languages.
-                val unknown = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
-                    error == SpeechRecognizer.ERROR_CLIENT
-                if (choosing && unknown) {
+                turns.next(turn, error)?.let { next ->
                     release()
-                    start(languages, choosing = false)
+                    attempt++
+                    again = Runnable { again = null; start(next) }.also { main.postDelayed(it, next.pauseMs) }
                     return
                 }
                 finish { events.failed(problem(error)) }
             }
         })
-        runCatching { service.startListening(question(languages, choosing)) }
+        runCatching { service.startListening(question(turn.languages, turn.choosing)) }
             .onFailure { finish { events.failed(if (it is SecurityException) Problem.MICROPHONE else Problem.OTHER) } }
     }
 
@@ -120,7 +133,7 @@ internal class VoiceEar(context: Context, private val events: Events) {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, languages.first())
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, app.packageName)
         if (choosing && Build.VERSION.SDK_INT >= 34) {
             val all = ArrayList(languages)
@@ -131,7 +144,9 @@ internal class VoiceEar(context: Context, private val events: Events) {
         }
     }
 
-    private fun words(results: Bundle?) = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+    private fun all(results: Bundle?) = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+        .mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+    private fun words(results: Bundle?) = all(results).firstOrNull().orEmpty()
 
     private fun problem(error: Int) = when (error) {
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> Problem.MICROPHONE
@@ -143,7 +158,7 @@ internal class VoiceEar(context: Context, private val events: Events) {
     }
 
     private fun release() {
-        main.removeCallbacks(giveUp)
+        main.removeCallbacks(enough)
         recognizer?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
         recognizer = null
     }
@@ -153,12 +168,16 @@ internal class VoiceEar(context: Context, private val events: Events) {
         if (quiet) audio.abandonAudioFocusRequest(focus)
         quiet = false
         attempt++
+        main.removeCallbacks(giveUp)
+        again?.let(main::removeCallbacks)
+        again = null
         release()
         tell()
     }
 
     companion object {
         private const val LONGEST_MS = 20_000L
+        private const val QUIET_MS = 2_500L
 
         fun available(context: Context) = SpeechRecognizer.isRecognitionAvailable(context) ||
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)

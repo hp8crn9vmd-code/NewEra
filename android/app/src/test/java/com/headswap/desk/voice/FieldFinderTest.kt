@@ -89,8 +89,10 @@ class FieldFinderTest {
     }
 
     @Test fun aHugeScreenIsUnknownInsteadOfHalfRead() {
-        val many = Array(7000) { View("TextView", 0, 0, 100, 20, text = "$it") }
-        assertNull(FieldFinder.find(screen(*many), 1280, 640))
+        fun many(count: Int) = Array(count) { View("TextView", 0, 0, 100, 20, text = "$it") }
+        assertNull(FieldFinder.find(screen(*many(21_000)), 1280, 640))
+        val search = View("EditText", 100, 20, 800, 60, hint = "Search")
+        assertEquals("A long list is read", Kind.SEARCH, FieldFinder.find(screen(*many(7_000), search), 1280, 640)?.single()?.kind)
     }
 
     @Test fun onlyKindsAndPlacesTravel() {
