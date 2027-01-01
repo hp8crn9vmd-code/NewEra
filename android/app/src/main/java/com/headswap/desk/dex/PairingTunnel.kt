@@ -87,16 +87,17 @@ internal class PairingTunnel(
             // The library may leave something unread, and its end is a reset then. What it sent before still counts.
             val size = try { input.read(buffer) } catch (e: SocketTimeoutException) { throw e } catch (_: IOException) { -1 }
             if (size < 0) break
-            output.write(buffer, 0, size)
+            // Android ends its side as soon as it has the key, often with a reset. Why it did so is for the library to say.
+            try { output.write(buffer, 0, size) } catch (_: IOException) { break }
         }
-        android.shutdownOutput()
+        runCatching { android.shutdownOutput() }
     }
 
     private fun answer(android: Socket, library: Socket) = guarded {
         val input = android.getInputStream(); val output = library.getOutputStream(); val buffer = ByteArray(16 * 1024)
         var listens = true
         while (true) {
-            val size = input.read(buffer)
+            val size = try { input.read(buffer) } catch (e: SocketTimeoutException) { throw e } catch (_: IOException) { -1 }
             if (size < 0) break
             // Without a listener as well: Android has to be heard to its end, or the key on the way to it is lost.
             if (listens) try { output.write(buffer, 0, size) } catch (_: IOException) { listens = false }

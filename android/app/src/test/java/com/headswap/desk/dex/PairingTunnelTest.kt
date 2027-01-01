@@ -150,4 +150,20 @@ class PairingTunnelTest {
             assertFalse("a cancelled pairing ends the wait at once", cancelled.delivered(5_000))
         }
     }
+
+    /** Android closes with the key in its hands and the library's goodbye unread: a reset, and the usual end of a good pairing. */
+    @Test fun aResetFromAndroidIsItsEndAndNoFailure() {
+        ServerSocket(0, 1, loopback).use { target ->
+            PairingTunnel("127.0.0.1", target.localPort, operationTimeoutMs = 5_000).use { tunnel ->
+                Socket(loopback, tunnel.port).use { client ->
+                    val android = target.accept()
+                    client.getOutputStream().write(ByteArray(8_300))
+                    DataInputStream(android.getInputStream()).readFully(ByteArray(8_200))
+                    android.close()
+                }
+                assertTrue(tunnel.delivered(3_000))
+                assertNull(tunnel.failure)
+            }
+        }
+    }
 }
