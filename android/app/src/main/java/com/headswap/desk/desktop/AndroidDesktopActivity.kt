@@ -836,7 +836,7 @@ class AndroidDesktopActivity : Activity() {
             }
             addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB -> if (b - t != oldB - oldT) main.post { refreshDock(); revealOpenApp() } }
         }
-        railDrag = DesktopRailDrag(layout, rail, object : DesktopRailDrag.Board {
+        railDrag = DesktopRailDrag(layout, projectionColors, rail, object : DesktopRailDrag.Board {
             override fun carry(entry: DesktopAppCatalog.Entry) { showList(false); board.carry(entry.key) }
             override fun aim(x: Float, y: Float, overDock: Boolean) = board.aim(if (overDock) -1 else board.near(x, y))
             override fun drop(entry: DesktopAppCatalog.Entry, x: Float, y: Float) {
@@ -2023,6 +2023,12 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private inner class AppsAdapter : BaseAdapter() {
+        private fun rowNeedsTwoLines(position: Int, label: TextView): Boolean {
+            val columns = catalogSpec.columns.coerceAtLeast(1); val first = position / columns * columns
+            val room = dp(catalogSpec.columnWidth - 2 * catalogSpec.cardPadding)
+            return (first until minOf(first + columns, gridEntries.size)).any { label.paint.measureText(gridEntries[it].label) > room }
+        }
+
         override fun getCount(): Int = gridEntries.size
         override fun getItem(position: Int): DesktopAppCatalog.Entry = gridEntries[position]
         override fun getItemId(position: Int): Long = position.toLong()
@@ -2070,6 +2076,8 @@ class AndroidDesktopActivity : Activity() {
             setAppIcon(icon, entry)
             (card.tag as ProjectionGlass).setReflection(IconLight.of(icon.drawable))
             label.text = entry.label
+            // Names of a row start at the same height. Without a long one in it the row stands in the middle of its tiles.
+            card.gravity = (if (rowNeedsTwoLines(position, label)) Gravity.TOP else Gravity.CENTER_VERTICAL) or Gravity.CENTER_HORIZONTAL
             card.contentDescription = entry.label
             card.isActivated = entry.key == launching?.key
             paintKnob(card, "app:" + entry.key)

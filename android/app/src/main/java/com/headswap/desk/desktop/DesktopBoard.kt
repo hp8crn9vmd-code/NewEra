@@ -115,43 +115,43 @@ internal class DesktopBoard(context: Context, private val colors: Palette, priva
         setStroke(dp(2), this@DesktopBoard.colors.accent(), dp(dash).toFloat(), dp(dash).toFloat())
     }
 
+    private var places = DesktopLayoutPolicy.spots(1, 1, 0, 1, 1)
+
     /** The place nearest to this point of the window, or -1 beside the board. */
     fun near(windowX: Float, windowY: Float): Int {
         val at = IntArray(2)
         getLocationInWindow(at)
-        return DesktopLayoutPolicy.spotAt(windowX - at[0], windowY - at[1], width, height)
+        return places.at(windowX - at[0], windowY - at[1])
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        val width = MeasureSpec.getSize(widthSpec); val height = MeasureSpec.getSize(heightSpec)
-        val area = DesktopLayoutPolicy.spot(0, width, height)
-        val gap = dp(GAP_DP)
-        val w = minOf(area.width - gap, dp(MOST_WIDTH_DP)).coerceAtLeast(0)
-        val h = minOf(area.height - gap, dp(MOST_HEIGHT_DP)).coerceAtLeast(0)
-        val text = NAME_SP * resources.configuration.fontScale.coerceAtMost(1.3f)
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
+        places = DesktopLayoutPolicy.spots(measuredWidth, measuredHeight, dp(GAP_DP), dp(LEAST_DP), dp(MOST_DP))
+        val scale = resources.configuration.fontScale
         for (spot in spots) {
-            spot.name.textSize = text / resources.configuration.fontScale
-            val icon = minOf(dp(ICON_DP), w * 3 / 5, h - dp(10) - 3 * spot.name.lineHeight).coerceAtLeast(0)
+            spot.name.textSize = NAME_SP * scale.coerceAtMost(1.3f) / scale
+            // One line of the name always has its place, two where there is room.
+            val icon = minOf(dp(ICON_DP), places.width * 11 / 20, places.height - 2 * dp(PADDING_DP) - dp(10) - spot.name.lineHeight).coerceAtLeast(0)
+            spot.name.maxLines = if (places.height - 2 * dp(PADDING_DP) - dp(10) - icon >= 2 * spot.name.lineHeight) 2 else 1
             if (spot.icon.layoutParams.width != icon) spot.icon.layoutParams = LinearLayout.LayoutParams(icon, icon)
-            spot.setPadding(dp(8), 0, dp(8), 0)
-            spot.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            spot.setPadding(dp(8), dp(PADDING_DP), dp(8), dp(PADDING_DP))
+            spot.measure(MeasureSpec.makeMeasureSpec(places.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(places.height, MeasureSpec.EXACTLY))
         }
-        setMeasuredDimension(width, height)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = spots.forEachIndexed { place, spot ->
-        val area = DesktopLayoutPolicy.spot(place, r - l, b - t)
-        val x = area.left + (area.width - spot.measuredWidth) / 2; val y = area.top + (area.height - spot.measuredHeight) / 2
-        spot.layout(x, y, x + spot.measuredWidth, y + spot.measuredHeight)
+        val x = places.x(place); val y = places.y(place)
+        spot.layout(x, y, x + places.width, y + places.height)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
-        const val GAP_DP = 12
-        const val MOST_WIDTH_DP = 220
-        const val MOST_HEIGHT_DP = 220
-        const val ICON_DP = 112
+        const val GAP_DP = 20
+        const val LEAST_DP = 180
+        const val MOST_DP = 300
+        const val PADDING_DP = 10
+        const val ICON_DP = 128
         const val NAME_SP = 21f
     }
 }

@@ -3,19 +3,22 @@ package com.headswap.desk.desktop
 import com.headswap.desk.ui.InterfaceDesign
 import android.graphics.Color
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.AdapterView
 import android.widget.ListView
+import com.newera.launcher.core.Palette
+import com.newera.launcher.ui.IconLight
+import com.newera.launcher.ui.Ui
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** A gesture stays inside the HU window, including when the finger leaves its original grid cell. */
 internal class DesktopRailDrag(
     private val root: View,
+    private val colors: Palette,
     private val rail: ListView,
     private val board: Board,
     private val onDrop: (DesktopAppCatalog.Entry, Int) -> Unit,
@@ -54,12 +57,9 @@ internal class DesktopRailDrag(
     fun begin(card: View, entry: DesktopAppCatalog.Entry, image: Drawable) {
         // A keyboard or accessibility long click has no touch stream to transfer.
         if (!pointerDown) { onMenu(card, entry); return }
-        val background = GradientDrawable().apply {
-            setColor(InterfaceDesign.SURFACE_RAISED)
-            cornerRadius = dp(12).toFloat()
-        }
         val icon = image.constantState?.newDrawable(root.resources) ?: root.context.packageManager.defaultActivityIcon
-        val shadow = LayerDrawable(arrayOf(background, icon)).apply { setLayerInset(1, dp(7), dp(7), dp(7), dp(7)) }
+        val glass = Ui.projectionPanel(root.context, colors, InterfaceDesign.RADIUS_DP.toFloat()).apply { setReflection(IconLight.of(image)) }
+        val shadow = LayerDrawable(arrayOf(glass, icon)).apply { dp(CARRIED_DP * 2 / 11).let { setLayerInset(1, it, it, it, it) } }
         drag = Drag(card, entry, shadow)
         root.overlay.add(shadow)
         drawShadow(shadow, downX, downY)
@@ -140,9 +140,10 @@ internal class DesktopRailDrag(
 
     private fun drawShadow(shadow: Drawable, x: Float, y: Float) {
         root.getLocationInWindow(rootLocation)
-        val size = dp(52)
+        val size = dp(CARRIED_DP)
         val left = x.roundToInt() - rootLocation[0] - size / 2
-        val top = y.roundToInt() - rootLocation[1] - size
+        // Above the finger, which would hide it.
+        val top = y.roundToInt() - rootLocation[1] - size * 4 / 5
         shadow.setBounds(left, top, left + size, top + size)
     }
 
@@ -151,4 +152,6 @@ internal class DesktopRailDrag(
     }
 
     private fun dp(value: Int) = (value * density).roundToInt()
+
+    private companion object { const val CARRIED_DP = 88 }
 }

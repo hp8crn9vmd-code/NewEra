@@ -32,8 +32,9 @@ class DotDriftTest {
         for (i in all) {
             var fastest = 0f
             for (second in 0..300) fastest = maxOf(fastest, hypot(dots.x(i, second + 1f) - dots.x(i, second.toFloat()), dots.y(i, second + 1f) - dots.y(i, second.toFloat())))
-            assertTrue("Too fast: $fastest", fastest < step / 2)
-            assertTrue("It stands still", fastest > step / 40)
+            assertTrue("Too fast: $fastest", fastest < step / 4)
+            assertTrue("It stands still", fastest > step / 80)
+            assertTrue("Not calm: $fastest", fastest < step / 7)
             ways += ((dots.x(i, 10f) - dots.x(i, 0f)) * 100).toInt() * 31 + ((dots.y(i, 10f) - dots.y(i, 0f)) * 100).toInt()
         }
         assertTrue("${ways.size} ways of ${dots.count}", ways.size > dots.count * 9 / 10)
@@ -44,8 +45,8 @@ class DotDriftTest {
         assertTrue(all.any { dots.size(it) > .8f })
         for (i in all) for (second in 0..60) {
             val light = dots.light(i, second.toFloat())
-            assertTrue("$light", light in .15f..1.02f)
-            assertTrue(abs(dots.light(i, second + .066f) - light) < .03f)
+            assertTrue("$light", light in .2f..1.02f)
+            assertTrue(abs(dots.light(i, second + .066f) - light) < .006f)
         }
     }
 

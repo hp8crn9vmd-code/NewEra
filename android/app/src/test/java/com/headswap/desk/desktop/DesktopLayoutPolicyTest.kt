@@ -142,16 +142,24 @@ class DesktopLayoutPolicyTest {
         assertTrue(Contrast.ratio(InterfaceDesign.ACCENT, InterfaceDesign.BACKGROUND) >= 3.0)
     }
 
-    @Test fun sixPlacesFillTheDesktopAndTheFingerFindsEach() {
-        for ((width, height, columns) in listOf(Triple(924, 600, 3), Triple(700, 480, 3), Triple(620, 1280, 2), Triple(1820, 720, 3))) {
-            val places = List(DesktopSpots.COUNT) { DesktopLayoutPolicy.spot(it, width, height) }
-            assertEquals(columns, places.map { it.left }.distinct().size)
-            assertEquals(DesktopSpots.COUNT / columns, places.map { it.top }.distinct().size)
-            places.forEachIndexed { place, spot ->
-                assertEquals(place, DesktopLayoutPolicy.spotAt(spot.left + 3f, spot.top + 3f, width, height))
-                assertEquals(place, DesktopLayoutPolicy.spotAt(spot.left + spot.width - 3f, spot.top + spot.height - 3f, width, height))
+    @Test fun sixPlacesStandEvenlyAndTheFingerFindsEach() {
+        for ((width, height, columns) in listOf(Triple(924, 600, 3), Triple(700, 480, 3), Triple(620, 1280, 2), Triple(1820, 720, 3), Triple(560, 330, 3))) {
+            val spots = DesktopLayoutPolicy.spots(width, height, 20, 180, 300)
+            assertEquals(columns, spots.columns)
+            val last = DesktopSpots.COUNT - 1
+            assertTrue("They stand on the desktop", spots.x(0) >= 20 && spots.y(0) >= 20 && spots.x(last) + spots.width <= width - 20 && spots.y(last) + spots.height <= height - 20)
+            assertEquals("In the middle", spots.x(0).toFloat(), (width - spots.x(last) - spots.width).toFloat(), 1f)
+            assertEquals(spots.y(0).toFloat(), (height - spots.y(last) - spots.height).toFloat(), 1f)
+            assertEquals("The same distance on all sides", 20, spots.x(1) - spots.x(0) - spots.width)
+            assertEquals(20, spots.y(columns) - spots.y(0) - spots.height)
+            assertTrue("A target for the car", minOf(spots.width, spots.height) >= InterfaceDesign.CAR_TARGET_DP)
+            for (place in 0..last) {
+                assertEquals(place, spots.at(spots.x(place) + 2f, spots.y(place) + 2f))
+                assertEquals(place, spots.at(spots.x(place) + spots.width - 2f, spots.y(place) + spots.height - 2f))
             }
-            for ((x, y) in listOf(-1f to 5f, 5f to -1f, width + 1f to 5f, 5f to height + 1f)) assertEquals(-1, DesktopLayoutPolicy.spotAt(x, y, width, height))
+            assertEquals("Beside the group it is the nearest", 0, spots.at(1f, 1f))
+            assertEquals(last, spots.at(width - 1f, height - 1f))
+            for ((x, y) in listOf(-1f to 5f, 5f to -1f, width + 1f to 5f, 5f to height + 1f)) assertEquals(-1, spots.at(x, y))
         }
     }
 }

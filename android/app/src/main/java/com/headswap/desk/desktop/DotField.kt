@@ -109,7 +109,7 @@ internal class DotField(context: Context, private val colors: Palette, private v
         for (i in 0 until now.size / 3) {
             val x = now[3 * i]; val y = now[3 * i + 1]; val light = now[3 * i + 2]
             // The nearest ones glow.
-            if (dots!!.size(i) > GLOW_FROM) glow(canvas, x, y, size(i) * 2.6f, light * .30f)
+            if (dots!!.size(i) > GLOW_FROM) glow(canvas, x, y, size(i) * 3.2f, light * .24f)
             dot(canvas, x, y, size(i), light)
         }
     }
@@ -144,11 +144,33 @@ internal class DotField(context: Context, private val colors: Palette, private v
             val shown = reach.light(x, y); val seen = shown * now[3 * i + 2]
             if (seen < .03f) continue
             val inX = glass.left + reach.x(x); val inY = glass.top + reach.y(y)
-            glow(canvas, inX, inY, size(i) * 2.2f + 3 * density, seen * GLASS_GLOW)
+            glow(canvas, inX, inY, size(i) * 2.4f + 4 * density, seen * GLASS_GLOW)
             // Words bear a soft light behind them better than a bright point.
             dot(canvas, inX, inY, size(i) * .6f, seen * shown * GLASS_CORE)
         }
+        for (i in 0 until now.size / 3) if (dots!!.size(i) > GLINTS_FROM)
+            glints(canvas, glass, now[3 * i] - left + glass.left, now[3 * i + 1] - top + glass.top, now[3 * i + 2], wall)
         canvas.restore()
+    }
+
+    /** The bevel of the glass catches the light of a dot that passes it, on both sides of the edge alike. */
+    private fun glints(canvas: Canvas, glass: Rect, x: Float, y: Float, light: Float, wall: Boolean) {
+        val near = GLINT_DP * density; val round = minOf(glass.width(), glass.height()) * .2f
+        if (x < glass.left - near || x > glass.right + near || y < glass.top - near || y > glass.bottom + near) return
+        val alongX = x.coerceIn(glass.left + round, glass.right - round); val alongY = y.coerceIn(glass.top + round, glass.bottom - round)
+        val half = GLINT_ALONG_DP * density; val thick = 1.8f * density
+        fun glint(edgeX: Float, edgeY: Float, upright: Boolean) {
+            val nearness = 1 - hypot(x - edgeX, y - edgeY) / near
+            if (nearness <= 0) return
+            paint.alpha = (255 * light * nearness * nearness * GLASS_EDGE).toInt()
+            if (upright) spot.set(edgeX - thick, edgeY - half, edgeX + thick, edgeY + half) else spot.set(edgeX - half, edgeY - thick, edgeX + half, edgeY + thick)
+            canvas.drawBitmap(SOFT, null, spot, paint)
+        }
+        glint(glass.right.toFloat(), alongY, upright = true)
+        if (wall) return
+        glint(glass.left.toFloat(), alongY, upright = true)
+        glint(alongX, glass.top.toFloat(), upright = false)
+        glint(alongX, glass.bottom.toFloat(), upright = false)
     }
 
     /** This glass with the dots in it. [host] is the view that it is the background of. */
@@ -183,15 +205,20 @@ internal class DotField(context: Context, private val colors: Palette, private v
     override fun onDetachedFromWindow() { removeCallbacks(next); super.onDetachedFromWindow() }
 
     private companion object {
-        const val STEP_DP = 40f
-        const val SMALL_DP = 2f
-        const val LARGE_DP = 7.5f
-        const val GLOW_FROM = .5f
+        const val STEP_DP = 50f
+        const val SMALL_DP = 1.5f
+        const val LARGE_DP = 6f
+        const val GLOW_FROM = .35f
         const val AROUND_DP = 30f
-        const val QUIET = .6f
+        /** A dot this near to the edge of a glass shines on it, this far along it. */
+        const val GLINT_DP = 26f
+        const val GLINT_ALONG_DP = 24f
+        const val QUIET = .5f
         /** White text stays readable above the brightest light, see DotDriftTest. */
         const val GLASS_GLOW = DotDrift.GLASS_GLOW
         const val GLASS_CORE = DotDrift.GLASS_CORE
+        const val GLASS_EDGE = DotDrift.GLASS_EDGE
+        const val GLINTS_FROM = .12f
         /** Always the same sky, so that the desktop does not look different after each app. */
         const val SEED = 68
         const val FRAME_MS = 66L

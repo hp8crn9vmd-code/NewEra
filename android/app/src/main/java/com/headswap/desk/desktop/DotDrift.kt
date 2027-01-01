@@ -21,8 +21,8 @@ internal class DotDrift(width: Float, height: Float, step: Float, seed: Int) {
     private val homeX = FloatArray(count)
     private val homeY = FloatArray(count)
     /** 0 far away, 1 near. There are many far ones and few near ones. */
-    private val near = FloatArray(count) { random.nextFloat().pow(2.2f) }
-    private val reach = FloatArray(count) { step * (.4f + .7f * near[it]) }
+    private val near = FloatArray(count) { random.nextFloat().pow(2.6f) }
+    private val reach = FloatArray(count) { step * (.35f + .5f * near[it]) }
     private val turns = Array(TURNS) { turn -> FloatArray(count) { (2 * PI / between(SHORTEST_S[turn], LONGEST_S[turn])).toFloat() } }
     private val starts = Array(TURNS) { FloatArray(count) { between(0f, (2 * PI).toFloat()) } }
 
@@ -49,7 +49,7 @@ internal class DotDrift(width: Float, height: Float, step: Float, seed: Int) {
     fun y(dot: Int, seconds: Float) = homeY[dot] + reach[dot] * (.62f * wave(2, dot, seconds) + .38f * wave(3, dot, seconds))
     fun size(dot: Int) = near[dot]
     /** 0..1. It rises and falls slowly, in another rhythm for each dot. */
-    fun light(dot: Int, seconds: Float) = (.30f + .58f * near[dot]) * (1f + .36f * wave(4, dot, seconds)).coerceAtMost(1.14f)
+    fun light(dot: Int, seconds: Float) = (.26f + .62f * near[dot]) * (1f + .14f * wave(4, dot, seconds))
 
     /**
      * Where a dot is seen in a pane of glass, in the pixels of that pane. A wall stands at the left edge of the desktop and
@@ -84,9 +84,10 @@ internal class DotDrift(width: Float, height: Float, step: Float, seed: Int) {
     }
 
     companion object {
-        /** How bright a dot is in the glass: the soft light, and the small core in it. */
-        const val GLASS_GLOW = .36f
-        const val GLASS_CORE = .55f
+        /** How bright a dot is in the glass: the soft light, the small core in it, and the glint on the edge that it passes. */
+        const val GLASS_GLOW = .32f
+        const val GLASS_CORE = .45f
+        const val GLASS_EDGE = .75f
         /** The theme for the night is dimmer, and so are its dots and their reflections. */
         const val NIGHT = .6f
         const val RING_S = 1.6f
@@ -102,7 +103,7 @@ internal class DotDrift(width: Float, height: Float, step: Float, seed: Int) {
         private const val CANDIDATES = 8
         private const val TURNS = 5
         /** Across, down, and the light. The two parts of a way never end together, so it does not repeat. */
-        private val SHORTEST_S = floatArrayOf(26f, 12f, 29f, 13f, 7f)
-        private val LONGEST_S = floatArrayOf(58f, 24f, 61f, 25f, 19f)
+        private val SHORTEST_S = floatArrayOf(66f, 36f, 71f, 39f, 16f)
+        private val LONGEST_S = floatArrayOf(130f, 64f, 137f, 69f, 38f)
     }
 }

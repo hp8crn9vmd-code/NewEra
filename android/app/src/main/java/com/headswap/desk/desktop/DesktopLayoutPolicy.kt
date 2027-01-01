@@ -86,19 +86,27 @@ internal object DesktopLayoutPolicy {
     fun latinDigits(text: CharSequence): String =
         text.map { if (it.isDigit()) Character.forDigit(Character.digit(it, 10), 10) else it }.joinToString("")
 
-    /** One of the six places of the empty desktop: three in a row on a wide screen, two on an upright one. */
-    data class Spot(val left: Int, val top: Int, val width: Int, val height: Int)
+    /** The six places of the desktop: one group in the middle, with the same distance between all of them. */
+    class Spots(val columns: Int, val left: Int, val top: Int, val width: Int, val height: Int, val gap: Int, private val areaWidth: Int, private val areaHeight: Int) {
+        private val rows = DesktopSpots.COUNT / columns
+        fun x(place: Int) = left + place % columns * (width + gap)
+        fun y(place: Int) = top + place / columns * (height + gap)
 
-    private fun spotColumns(width: Int, height: Int) = if (width >= height) 3 else 2
-
-    fun spot(place: Int, width: Int, height: Int): Spot {
-        val columns = spotColumns(width, height); val rows = DesktopSpots.COUNT / columns
-        return Spot(place % columns * width / columns, place / columns * height / rows, width / columns, height / rows)
+        /** The nearest place, or -1 beside the desktop. */
+        fun at(x: Float, y: Float): Int {
+            if (x < 0 || y < 0 || x >= areaWidth || y >= areaHeight) return -1
+            fun cell(at: Float, from: Int, size: Int, count: Int) = kotlin.math.floor((at - from + gap / 2f) / (size + gap)).toInt().coerceIn(0, count - 1)
+            return cell(y, top, height, rows) * columns + cell(x, left, width, columns)
+        }
     }
 
-    fun spotAt(x: Float, y: Float, width: Int, height: Int): Int {
-        if (x < 0 || y < 0 || x >= width || y >= height) return -1
-        val columns = spotColumns(width, height); val rows = DesktopSpots.COUNT / columns
-        return (y * rows / height).toInt().coerceAtMost(rows - 1) * columns + (x * columns / width).toInt().coerceAtMost(columns - 1)
+    /** Three beside each other on a wide screen, two on an upright one. [least] and [most] limit the side of a plate. */
+    fun spots(width: Int, height: Int, gap: Int, least: Int, most: Int): Spots {
+        val columns = if (width >= height) 3 else 2; val rows = DesktopSpots.COUNT / columns
+        val limit = (minOf(width, height) * 2 / 5).coerceIn(least, most)
+        val w = minOf(limit, (width - (columns + 1) * gap) / columns).coerceAtLeast(1)
+        // No plate is much higher than wide, nor the other way round.
+        val h = minOf(limit, (height - (rows + 1) * gap) / rows, w * 6 / 5).coerceAtLeast(1)
+        return Spots(columns, (width - columns * w - (columns - 1) * gap) / 2, (height - rows * h - (rows - 1) * gap) / 2, w, h, gap, width, height)
     }
 }
