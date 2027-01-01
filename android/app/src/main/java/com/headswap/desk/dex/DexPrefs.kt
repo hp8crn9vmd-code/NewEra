@@ -205,7 +205,7 @@ class DexPrefs(context: Context) {
     var barSize: com.headswap.desk.desktop.BarSize
         get() = com.headswap.desk.desktop.BarSize.of(prefs.getInt("bar_size", 100))
         set(value) { prefs.edit().putInt("bar_size", value.percent).apply() }
-    /** The dots of the empty desktop move. Otherwise they only follow the time of day with their colors. */
+    /** The dots of Android Desktop move. Otherwise they stand still. */
     var movingDesktop: Boolean
         get() = prefs.getBoolean("moving_desktop", true)
         set(value) { prefs.edit().putBoolean("moving_desktop", value).apply() }

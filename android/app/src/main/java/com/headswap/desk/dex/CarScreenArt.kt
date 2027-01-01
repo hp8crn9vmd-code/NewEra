@@ -35,7 +35,7 @@ internal class CarScreenArt(val kind: Kind) : Drawable() {
                 for (dot in 0 until DOTS.count) {
                     val x = DOTS.x(dot, 0f); val y = DOTS.y(dot, 0f); val size = 1.4f + 3.6f * DOTS.size(dot)
                     if (x in 4f..118f && y in 3f..76f) canvas.part(33f + x - size / 2, 6f + y - size / 2, size, size,
-                        IconTint.tone(PANEL, APPS[if (x + y < 100) 0 else 2], DOTS.light(dot, 0f).toDouble().coerceIn(.3, .95)), size / 2)
+                        (DOTS.light(dot, 0f).coerceIn(.25f, .95f) * 255).toInt() shl 24 or 0xffffff, size / 2)
                 }
             }
             Kind.LAUNCHER -> {

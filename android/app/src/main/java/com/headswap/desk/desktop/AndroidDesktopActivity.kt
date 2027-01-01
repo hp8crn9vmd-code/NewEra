@@ -593,7 +593,7 @@ class AndroidDesktopActivity : Activity() {
         outline?.let { setStroke(dp(1).coerceAtLeast(1), it) }
     }
 
-    private fun touchSurface(dock: Boolean = false, glass: ProjectionGlass? = null): StateListDrawable {
+    private fun touchSurface(dock: Boolean = false, glass: android.graphics.drawable.Drawable? = null): StateListDrawable {
         fun active(outline: Int) = fill(projectionColors.surfaceHigh(), outline)
         val idle = if (dock) android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             else glass ?: Ui.projectionPanel(this, projectionColors, InterfaceDesign.RADIUS_DP.toFloat())
@@ -740,6 +740,9 @@ class AndroidDesktopActivity : Activity() {
             if (list && menu.isShown && android.animation.ValueAnimator.areAnimatorsEnabled()) { catalogPage.alpha = 0f; catalogPage.animate().alpha(1f).setDuration(LIST_FADE_MS) }
         }
         dots.visibility = if (dashboard) View.GONE else View.VISIBLE
+        dots.quiet = list
+        // Behind the list of a dashboard its own pages lie, and no dots.
+        catalogPage.setBackgroundColor(if (dashboard) projectionColors.bg() else Color.TRANSPARENT)
         board.visibility = if (list) View.GONE else View.VISIBLE
         val leadsToApps = menu.visibility == View.VISIBLE && !listOpen && !dashboard
         val label = if (leadsToApps) "All apps" else "Home"
@@ -809,9 +812,10 @@ class AndroidDesktopActivity : Activity() {
             resources.configuration.screenHeightDp.coerceAtLeast(1), resources.configuration.fontScale)
         val railWidth = geometry.width
         val buttonHeight = geometry.itemHeight
+        dots = DotField(this, projectionColors, ::dotsRest)
         sidebar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = InsetDrawable(Ui.projectionPanel(context, projectionColors, 22f), dp(4), dp(6), dp(4), dp(6))
+            background = InsetDrawable(dots.mirror(Ui.projectionPanel(context, projectionColors, 22f), this, wall = true), dp(4), dp(6), dp(4), dp(6))
             setPadding(dp(5), dp(RAIL_PAD_DP), dp(5), dp(RAIL_PAD_DP))
         }
         rail = ListView(this).apply {
@@ -960,7 +964,6 @@ class AndroidDesktopActivity : Activity() {
         appsWindow.addView(pane.view, FrameLayout.LayoutParams(-1, -1))
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(projectionColors.bg())
             isClickable = true // A tap beside an app must not reach the dots behind the list.
             clipToPadding = false
             isFocusableInTouchMode = true
@@ -1030,9 +1033,8 @@ class AndroidDesktopActivity : Activity() {
         }
         catalogArea.addView(catalogEmpty, FrameLayout.LayoutParams(-1, -1))
         body.addView(catalogArea, LinearLayout.LayoutParams(-1, 0, 1f))
-        dots = DotField(this, projectionColors.bg(), ::dotsRest)
         catalogPage = body
-        board = DesktopBoard(this, projectionColors, strong, { touchSurface(dock = true) }, ::setAppIcon, ::launchApp) { view, entry ->
+        board = DesktopBoard(this, projectionColors, strong, { view, glass -> touchSurface(glass = dots.mirror(glass, view)) }, ::setAppIcon, ::launchApp) { view, entry ->
             if (ownsDisplay()) railDrag.begin(view, entry, icons[entry.key] ?: packageManager.defaultActivityIcon)
         }
         menu = FrameLayout(this).apply {
@@ -2029,7 +2031,7 @@ class AndroidDesktopActivity : Activity() {
             val card = (convertView as? LinearLayout) ?: LinearLayout(this@AndroidDesktopActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 val glass = Ui.projectionPanel(context, projectionColors, InterfaceDesign.RADIUS_DP.toFloat())
-                background = touchSurface(glass = glass)
+                background = touchSurface(glass = dots.mirror(glass, this))
                 tag = glass
                 // All names start at the same height, also next to one that needs two lines.
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL

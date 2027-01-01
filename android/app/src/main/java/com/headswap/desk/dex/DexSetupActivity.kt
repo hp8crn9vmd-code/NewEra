@@ -1114,7 +1114,7 @@ open class DexSetupActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 36) "The bar hides while a film fills the screen"
             else "Hold the open app in the bar, then Full screen. From Android 16 a film does it by itself") { prefs.fullscreenApps = it }
         movingChoice = ui.toggle(rows, "Moving background", prefs.movingDesktop,
-            "On Android Desktop. Its dots move slowly and take their colors from the time of day") { prefs.movingDesktop = it }
+            "On Android Desktop. White dots drift slowly and are reflected in the glass of the dock and the apps") { prefs.movingDesktop = it }
         fpsChoice = ui.choice(rows, "Video quality") {
             if (qualityChangeable()) {
                 val values = PictureQuality.entries

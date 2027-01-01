@@ -14,14 +14,17 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.headswap.desk.ui.InterfaceDesign
 import com.newera.launcher.core.Palette
+import com.newera.launcher.ui.IconLight
+import com.newera.launcher.ui.ProjectionGlass
+import com.newera.launcher.ui.Ui
 import kotlin.math.roundToInt
 
 /**
- * The six places of the empty desktop: three beside each other on a wide screen, two on an upright one. Only the apps
- * are seen, above the dots. While the person carries an app, the free places show where it can go.
+ * The six places of the desktop: three beside each other on a wide screen, two on an upright one. An app stands on a plate
+ * of glass in which the dots are seen again. While the person carries an app, the free places show where it can go.
  */
 internal class DesktopBoard(context: Context, private val colors: Palette, private val strong: Typeface,
-    private val surface: () -> Drawable, private val picture: (ImageView, DesktopAppCatalog.Entry) -> Unit,
+    private val surface: (View, ProjectionGlass) -> Drawable, private val picture: (ImageView, DesktopAppCatalog.Entry) -> Unit,
     private val open: (DesktopAppCatalog.Entry) -> Unit, private val hold: (View, DesktopAppCatalog.Entry) -> Unit) : ViewGroup(context) {
 
     /** A place, with an app or as a frame. */
@@ -38,9 +41,16 @@ internal class DesktopBoard(context: Context, private val colors: Palette, priva
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
-            // A dot that passes behind a letter must not change it.
-            setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.BLACK)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        private val glass = Ui.projectionPanel(context, colors, InterfaceDesign.RADIUS_DP.toFloat())
+        val plate = surface(this, glass)
+        fun show(app: DesktopAppCatalog.Entry?) {
+            entry = app
+            name.text = app?.label
+            if (app == null) { icon.setImageDrawable(null); return }
+            picture(icon, app)
+            glass.setReflection(IconLight.of(icon.drawable))
         }
         init {
             orientation = VERTICAL
@@ -61,12 +71,7 @@ internal class DesktopBoard(context: Context, private val colors: Palette, priva
     val shown get() = spots.mapNotNull { spot -> spot.entry?.takeIf { it.key != carried }?.let { it to (spot as View) } }
 
     fun show(entries: List<DesktopAppCatalog.Entry?>) {
-        spots.forEachIndexed { place, spot ->
-            val entry = entries[place]
-            spot.entry = entry
-            spot.name.text = entry?.label
-            if (entry != null) picture(spot.icon, entry) else spot.icon.setImageDrawable(null)
-        }
+        spots.forEachIndexed { place, spot -> spot.show(entries[place]) }
         paint()
     }
 
@@ -99,7 +104,7 @@ internal class DesktopBoard(context: Context, private val colors: Palette, priva
         spot.background = when {
             carrying && place == aimed -> frame(colors.accentDim(), 0)
             carrying && entry == null -> frame(Color.TRANSPARENT, 8)
-            entry != null -> surface()
+            entry != null -> spot.plate
             else -> null
         }
     }

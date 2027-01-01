@@ -1,13 +1,14 @@
 package com.headswap.desk.desktop
 
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * The dots of the empty desktop: where each one is, how large and how bright. They stand in no order, and no two go the
+ * The dots of the desktop: where each one is, how large and how bright. They stand in no order, and no two go the
  * same way: each wanders around a place of its own, in its own rhythm. A near dot is larger, brighter and a little
  * faster than a far one. Plain numbers, without Android; all lengths in the unit of [step], the usual distance between two.
  */
@@ -50,12 +51,58 @@ internal class DotDrift(width: Float, height: Float, step: Float, seed: Int) {
     /** 0..1. It rises and falls slowly, in another rhythm for each dot. */
     fun light(dot: Int, seconds: Float) = (.30f + .58f * near[dot]) * (1f + .36f * wave(4, dot, seconds)).coerceAtMost(1.14f)
 
-    private companion object {
-        const val MOST = 700
-        const val CANDIDATES = 8
-        const val TURNS = 5
+    /**
+     * Where a dot is seen in a pane of glass, in the pixels of that pane. A wall stands at the left edge of the desktop and
+     * shows as much of it as it is wide, the other way round. A plate lies on the desktop and shows [around] more than itself.
+     */
+    class Mirror private constructor(private val width: Float, private val height: Float, private val fromX: Float, private val fromY: Float,
+        private val spanX: Float, private val spanY: Float, private val wall: Boolean, private val words: ClosedFloatingPointRange<Float>) {
+        private fun acrossOf(x: Float) = ((x - fromX) / spanX).let { if (wall) 1 - it else it }
+        fun x(x: Float) = acrossOf(x) * width
+        fun y(y: Float) = (y - fromY) / spanY * height
+
+        /** 1 in the middle, 0 outside. At the edges it fades, as the corners of the glass are round. */
+        fun light(x: Float, y: Float): Float {
+            val inX = x(x); val inY = y(y)
+            val edge = minOf(minOf(inX, width - inX), minOf(inY, height - inY)) / (minOf(width, height) * FADE)
+            val fade = if (edge <= 0f) 0f else if (edge >= 1f) 1f else edge * edge * (3 - 2 * edge)
+            // Weaker where words stand, and no step on the way there.
+            val off = maxOf(words.start - inY, inY - words.endInclusive, 0f) / (width * FADE)
+            return fade * (WORDS + (1 - WORDS) * off.coerceAtMost(1f))
+        }
+
+        companion object {
+            private const val FADE = .2f
+            /** How much of the light is left behind words. */
+            const val WORDS = .32f
+
+            /** The clock stands at the top of the dock, the name of an app in the lower half of its plate. */
+            fun of(left: Float, top: Float, width: Float, height: Float, around: Float, wall: Boolean) =
+                if (wall) Mirror(width, height, left + width, top, width * 1.4f, height, true, 0f..width * .7f)
+                else Mirror(width, height, left - around, top - around, width + 2 * around, height + 2 * around, false, height * .58f..height)
+        }
+    }
+
+    companion object {
+        /** How bright a dot is in the glass: the soft light, and the small core in it. */
+        const val GLASS_GLOW = .36f
+        const val GLASS_CORE = .55f
+        /** The theme for the night is dimmer, and so are its dots and their reflections. */
+        const val NIGHT = .6f
+        const val RING_S = 1.6f
+
+        /** The ring that runs from a finger, 0..1. [distance] in heights of the screen, [seconds] since the touch. */
+        fun ring(distance: Float, seconds: Float): Float {
+            if (seconds < 0f || seconds >= RING_S) return 0f
+            val off = (distance - seconds * .75f) / .09f
+            return exp(-off * off) * (1f - seconds / RING_S)
+        }
+
+        private const val MOST = 700
+        private const val CANDIDATES = 8
+        private const val TURNS = 5
         /** Across, down, and the light. The two parts of a way never end together, so it does not repeat. */
-        val SHORTEST_S = floatArrayOf(26f, 12f, 29f, 13f, 7f)
-        val LONGEST_S = floatArrayOf(58f, 24f, 61f, 25f, 19f)
+        private val SHORTEST_S = floatArrayOf(26f, 12f, 29f, 13f, 7f)
+        private val LONGEST_S = floatArrayOf(58f, 24f, 61f, 25f, 19f)
     }
 }

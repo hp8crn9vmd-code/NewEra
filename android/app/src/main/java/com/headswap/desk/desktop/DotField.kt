@@ -1,80 +1,117 @@
 package com.headswap.desk.desktop
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
+import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import java.util.Calendar
+import com.newera.launcher.core.Palette
+import com.newera.launcher.ui.ProjectionGlass
+import java.util.WeakHashMap
 import kotlin.math.hypot
 
 /**
- * The empty desktop: dots that drift calmly and without any order, in the colors of the time of day. Every frame goes
- * through the encoder to the car, so there are few of them, and none while an app or the app list covers the desktop,
- * while the phone is hot or saves power, or if the person wants no movement.
+ * The desktop: white dots that drift lightly and without any order, and that are seen again in the glass of the dock and
+ * of the apps ([Mirror]). Every frame goes through the encoder to the car, so there are few of them, and none at all while
+ * an app covers the desktop, while the phone is hot or saves power, or if the person wants no movement.
  */
-internal class DotField(context: Context, private val ground: Int, private val still: () -> Boolean) : View(context) {
+internal class DotField(context: Context, private val colors: Palette, private val still: () -> Boolean) : View(context) {
+    private val strength = if (colors.id() == Palette.NIGHT.id()) DotDrift.NIGHT else 1f
     private val power = context.getSystemService(PowerManager::class.java)
     private val density = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    private val next = Runnable { invalidate() }
-    /** How long the dots have moved, and when they were last drawn. While they rest or nobody sees them, no time passes. */
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = Color.WHITE; strokeCap = Paint.Cap.ROUND }
+    private val next = Runnable { step() }
+    private val glasses = WeakHashMap<View, Unit>()
+    /** How long the dots have moved. While they rest or nobody sees them, no time passes. */
     private var moved = 0L
-    private var drawn = 0L
+    private var before = 0L
     private var dots: DotDrift? = null
-    private var paintedMinute = -1
+    /** Where the dots are now, for the field and for every glass: x, y and light of each. */
+    private var now = FloatArray(0)
+    private var seen = false
     private var touchX = 0f
     private var touchY = 0f
     private var touched = Long.MIN_VALUE / 2
-    /** For pictures of the page: the minute of the day and the seconds of the movement. */
-    var fixed: Pair<Int, Float>? = null
+    private val mine = IntArray(2)
+    private val its = IntArray(2)
+    private val spot = RectF()
+
+    /** Behind the list of apps the dots are quieter: there are names to read. */
+    var quiet = false
+        set(value) { if (field != value) { field = value; refresh() } }
+
+    /** For pictures of the page: the seconds of the movement. */
+    var fixed: Float? = null
+        set(value) { field = value; refresh() }
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
         super.onSizeChanged(width, height, oldWidth, oldHeight)
         dots = if (width > 0 && height > 0) DotDrift(width.toFloat(), height.toFloat(), STEP_DP * density, SEED) else null
-        paintedMinute = -1
+        place()
     }
 
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(ground)
-        val dots = dots ?: return
-        val now = SystemClock.uptimeMillis()
-        val minute = fixed?.first ?: Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
-        if (minute != paintedMinute) {
-            paintedMinute = minute
-            val (first, second) = DotSky.colors(minute)
-            paint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), first, second, Shader.TileMode.CLAMP)
-        }
+    override fun onVisibilityAggregated(visible: Boolean) {
+        super.onVisibilityAggregated(visible)
+        seen = visible
+        removeCallbacks(next)
+        before = SystemClock.uptimeMillis()
+        if (visible) step() else showInGlass()
+    }
+
+    private fun step() {
+        val time = SystemClock.uptimeMillis()
         val rest = still() || power.isPowerSaveMode || power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-        if (!rest) moved += (now - drawn).coerceAtMost(LONGEST_STEP_MS)
-        drawn = now
-        val seconds = fixed?.second ?: (moved / 1000f)
-        val sinceTouch = (now - touched) / 1000f
-        val ring = sinceTouch in 0f..DotSky.RING_S
+        if (!rest) moved += (time - before).coerceIn(0, LONGEST_STEP_MS)
+        before = time
+        // Dots that rest need no new picture, and the encoder has nothing to do.
+        if (!rest || ringing(time)) refresh()
+        removeCallbacks(next)
+        if (seen && fixed == null) postDelayed(next, if (ringing(time)) RING_FRAME_MS else if (rest) STILL_MS else FRAME_MS)
+    }
+
+    private fun ringing(time: Long) = (time - touched) / 1000f in 0f..DotDrift.RING_S + .1f
+
+    private fun refresh() { place(); invalidate(); showInGlass() }
+
+    private fun showInGlass() { for (glass in glasses.keys) if (glass.isShown) glass.invalidate() }
+
+    private fun place() {
+        val dots = dots ?: return
+        if (now.size != 3 * dots.count) now = FloatArray(3 * dots.count)
+        val seconds = fixed ?: (moved / 1000f)
+        val sinceTouch = (SystemClock.uptimeMillis() - touched) / 1000f
         for (i in 0 until dots.count) {
             val x = dots.x(i, seconds); val y = dots.y(i, seconds)
-            var light = dots.light(i, seconds).coerceIn(0f, 1f)
-            if (ring) light = maxOf(light, DotSky.ring(hypot(x - touchX, y - touchY) / height, sinceTouch))
-            val size = (SMALL_DP + (LARGE_DP - SMALL_DP) * dots.size(i)) * density
-            // The nearest ones glow a little.
-            if (dots.size(i) > GLOW_FROM) dot(canvas, x, y, size * 3.4f, light * .13f)
-            dot(canvas, x, y, size, light)
+            val light = (dots.light(i, seconds) * strength * if (quiet) QUIET else 1f).coerceIn(0f, 1f)
+            now[3 * i] = x; now[3 * i + 1] = y
+            now[3 * i + 2] = maxOf(light, strength * DotDrift.ring(hypot(x - touchX, y - touchY) / height, sinceTouch))
         }
-        removeCallbacks(next)
-        if (fixed != null) return
-        // Without movement the colors still follow the time.
-        val pause = when {
-            ring -> RING_FRAME_MS
-            rest -> STILL_MS
-            else -> FRAME_MS
+    }
+
+    private fun size(dot: Int) = (SMALL_DP + (LARGE_DP - SMALL_DP) * dots!!.size(dot)) * density
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(colors.bg())
+        for (i in 0 until now.size / 3) {
+            val x = now[3 * i]; val y = now[3 * i + 1]; val light = now[3 * i + 2]
+            // The nearest ones glow.
+            if (dots!!.size(i) > GLOW_FROM) glow(canvas, x, y, size(i) * 2.6f, light * .30f)
+            dot(canvas, x, y, size(i), light)
         }
-        postDelayed(next, pause)
     }
 
     private fun dot(canvas: Canvas, x: Float, y: Float, size: Float, light: Float) {
@@ -83,11 +120,62 @@ internal class DotField(context: Context, private val ground: Int, private val s
         canvas.drawPoint(x, y, paint)
     }
 
-    /** A finger on the empty desktop sends one ring of light over the dots. It opens nothing. */
+    private fun glow(canvas: Canvas, x: Float, y: Float, radius: Float, light: Float) {
+        paint.alpha = (255 * light).toInt()
+        spot.set(x - radius, y - radius, x + radius, y + radius)
+        canvas.drawBitmap(SOFT, null, spot, paint)
+    }
+
+    /**
+     * What a pane of glass shows of the dots: soft lights, each with a small bright core. An upright wall beside the desktop,
+     * as the dock is one, shows them the other way round, so that a dot and its reflection meet at the edge. A plate on the
+     * desktop is a little convex and shows what is around it, closer together.
+     */
+    private fun reflect(canvas: Canvas, glass: Rect, host: View, wall: Boolean) {
+        if (!seen || !isShown) return
+        getLocationInWindow(mine); host.getLocationInWindow(its)
+        val left = glass.left + its[0] - mine[0]; val top = glass.top + its[1] - mine[1]
+        val around = AROUND_DP * density
+        val reach = DotDrift.Mirror.of(left.toFloat(), top.toFloat(), glass.width().toFloat(), glass.height().toFloat(), around, wall)
+        canvas.save()
+        canvas.clipRect(glass)
+        for (i in 0 until now.size / 3) {
+            val x = now[3 * i]; val y = now[3 * i + 1]
+            val shown = reach.light(x, y); val seen = shown * now[3 * i + 2]
+            if (seen < .03f) continue
+            val inX = glass.left + reach.x(x); val inY = glass.top + reach.y(y)
+            glow(canvas, inX, inY, size(i) * 2.2f + 3 * density, seen * GLASS_GLOW)
+            // Words bear a soft light behind them better than a bright point.
+            dot(canvas, inX, inY, size(i) * .6f, seen * shown * GLASS_CORE)
+        }
+        canvas.restore()
+    }
+
+    /** This glass with the dots in it. [host] is the view that it is the background of. */
+    fun mirror(glass: ProjectionGlass, host: View, wall: Boolean = false): Drawable {
+        glasses[host] = Unit
+        return Mirror(glass, host, wall)
+    }
+
+    private inner class Mirror(private val glass: ProjectionGlass, private val host: View, private val wall: Boolean) : Drawable(), Drawable.Callback {
+        init { glass.callback = this }
+        override fun onBoundsChange(bounds: Rect) { glass.bounds = bounds }
+        override fun draw(canvas: Canvas) { glass.draw(canvas); reflect(canvas, bounds, host, wall) }
+        override fun getOutline(outline: android.graphics.Outline) = glass.getOutline(outline)
+        override fun setAlpha(alpha: Int) { glass.alpha = alpha }
+        override fun setColorFilter(filter: ColorFilter?) { glass.colorFilter = filter }
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+        override fun invalidateDrawable(who: Drawable) = invalidateSelf()
+        override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) = scheduleSelf(what, `when`)
+        override fun unscheduleDrawable(who: Drawable, what: Runnable) = unscheduleSelf(what)
+    }
+
+    /** A finger on the free desktop sends one ring of light over the dots. It opens nothing. */
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && !still()) {
             touchX = event.x; touchY = event.y; touched = SystemClock.uptimeMillis()
-            invalidate()
+            step()
         }
         return false
     }
@@ -96,9 +184,14 @@ internal class DotField(context: Context, private val ground: Int, private val s
 
     private companion object {
         const val STEP_DP = 40f
-        const val SMALL_DP = 2.2f
-        const val LARGE_DP = 8.5f
-        const val GLOW_FROM = .55f
+        const val SMALL_DP = 2f
+        const val LARGE_DP = 7.5f
+        const val GLOW_FROM = .5f
+        const val AROUND_DP = 30f
+        const val QUIET = .6f
+        /** White text stays readable above the brightest light, see DotDriftTest. */
+        const val GLASS_GLOW = DotDrift.GLASS_GLOW
+        const val GLASS_CORE = DotDrift.GLASS_CORE
         /** Always the same sky, so that the desktop does not look different after each app. */
         const val SEED = 68
         const val FRAME_MS = 66L
@@ -107,5 +200,16 @@ internal class DotField(context: Context, private val ground: Int, private val s
         const val STILL_MS = 2_000L
         /** After a pause the dots go on from where they were. */
         const val LONGEST_STEP_MS = 120L
+
+        /** One soft light for all, drawn in every size. */
+        val SOFT: Bitmap by lazy {
+            val half = 32f
+            Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { picture ->
+                Canvas(picture).drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+                    shader = RadialGradient(half, half, half, intArrayOf(-1, 0x8cffffff.toInt(), 0x2effffff, 0x00ffffff),
+                        floatArrayOf(0f, .32f, .66f, 1f), Shader.TileMode.CLAMP)
+                })
+            }
+        }
     }
 }
