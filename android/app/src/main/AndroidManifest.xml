@@ -186,6 +186,11 @@
             android:taskAffinity="${applicationId}.notification.fullscreen"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen"
             android:theme="@style/Theme.Headswap.Dex" />
+        <activity android:name=".desktop.PaneGroundActivity" android:exported="false"
+            android:excludeFromRecents="true" android:resizeableActivity="true"
+            android:taskAffinity="${applicationId}.pane.ground"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|keyboard|navigation|touchscreen|uiMode"
+            android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".dex.DpiCorrectionActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".dex.EqualizerActivity" android:exported="false" android:theme="@style/Theme.Headswap.Dex" />
         <!-- Settings of NewEra Launcher on the phone. The process of the launcher, because both write them. -->

@@ -73,6 +73,7 @@ import com.newera.launcher.ui.ProjectionGlass
 import com.newera.launcher.ui.Sheet
 import com.newera.launcher.ui.Ui
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /** Own launcher for the session's second display. It never becomes the phone's HOME app. */
 class AndroidDesktopActivity : Activity() {
@@ -164,8 +165,6 @@ class AndroidDesktopActivity : Activity() {
     private lateinit var voiceButton: DesktopDockIcon
     private lateinit var voiceLine: View
     private lateinit var phoneLine: View
-    private lateinit var closeLine: View
-    private lateinit var dockLine: View
     private lateinit var backButton: DesktopDockIcon
     private lateinit var closeButton: DesktopDockIcon
     private lateinit var homeButton: DesktopDockIcon
@@ -260,13 +259,17 @@ class AndroidDesktopActivity : Activity() {
             return true
         }
     }
+    private var hostDensity = 1f
     private val pins by lazy { DesktopPins(this) }
     private var pinnedEntries: List<DesktopAppCatalog.Entry> = emptyList()
     private val usage by lazy { DesktopUsage(this) }
     private var suggestedEntries: List<DesktopAppCatalog.Entry> = emptyList()
+    private var openEntries: List<DesktopAppCatalog.Entry> = emptyList()
     /** Remembered over the app page, which shows no suggestions, so that an app keeps its place. */
     private var suggestedPlaces: List<String> = emptyList()
-    /** What the dock shows: the pinned apps, then the suggested ones while an app is open. */
+    /** The apps opened on this car screen, until one is closed. Home and Back take none of them away. */
+    private val openApps = com.newera.launcher.core.OpenApps()
+    /** What the dock shows: the pinned apps, the other open ones, then the suggested ones while an app is open. */
     private var dockEntries: List<DesktopAppCatalog.Entry> = emptyList()
     private var roles: Map<String, DesktopAppCatalog.Role> = emptyMap()
     private var launching: DesktopAppCatalog.Entry? = null
@@ -274,9 +277,6 @@ class AndroidDesktopActivity : Activity() {
     /** The app that was open before this page was started again. */
     private var reopen: String? = null
     private val sizesChanged = { main.post { if (visible && ownsDisplay()) { pane.refreshBuffer(); musicPane.refreshBuffer() } }; Unit }
-    /** The app that Home has left open. Back on the app page leads to it. */
-    private var leftKey: String? = null
-    private var leavingKey: String? = null
     private var musicSource: ClusterMediaSource? = null
     private val musicControl by lazy { PanelMediaSource(applicationContext) }
     private var nowPlaying: ClusterNowPlaying? = null
@@ -343,6 +343,18 @@ class AndroidDesktopActivity : Activity() {
         }
     }
 
+    /**
+     * A head unit with a low density makes everything small. This page draws itself larger there, as NewEra Launcher
+     * does, so that a button keeps the size of a fingertip. The open apps keep the density of the screen.
+     */
+    override fun attachBaseContext(base: Context) {
+        val screen = base.resources.configuration
+        hostDensity = base.resources.displayMetrics.density
+        val larger = com.newera.launcher.core.InterfaceScale.factor(screen.screenWidthDp, screen.screenHeightDp)
+        super.attachBaseContext(if (larger == 1f || screen.densityDpi <= 0) base else base.createConfigurationContext(
+            android.content.res.Configuration().apply { densityDpi = (screen.densityDpi * larger).roundToInt() }))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Shell may launch this Activity before the connector receives start()'s display ID.
@@ -353,6 +365,7 @@ class AndroidDesktopActivity : Activity() {
         AppLog.init(this)
         autoOpenPanel = savedInstanceState?.getBoolean("auto_open_panel", true) ?: true
         reopen = savedInstanceState?.getString("open_app")
+        savedInstanceState?.getStringArrayList("open_apps")?.forEach(openApps::opened)
         buildView()
         stopObserving = DesktopComponents.observeSelection(this, ::panelChoiceChanged)
         registerReceiver(phoneRequests, IntentFilter().apply {
@@ -376,6 +389,7 @@ class AndroidDesktopActivity : Activity() {
         // Another size of text and buttons starts this page again. What was open comes back.
         state.putBoolean("auto_open_panel", autoOpenPanel || dashboard)
         // One that is just opening, or that waits here for its turn, comes back as well.
+        state.putStringArrayList("open_apps", ArrayList(openApps.items()))
         if (!dashboard && ::pane.isInitialized) state.putString("open_app", if (pane.showsApp) launching?.key ?: openKey else reopen)
     }
 
@@ -616,17 +630,17 @@ class AndroidDesktopActivity : Activity() {
             val entry = dockEntries.getOrNull(rail.firstVisiblePosition + i)
             it.isActivated = key != null && entry?.key == key
             it.open = entry != null && entry.key == openKey
+            it.running = entry != null && entry.key in openApps.items()
         }
         homeButton.open = menu.visibility == View.VISIBLE && !carPhone.isOpen
         phoneButton.open = carPhone.isOpen
     }
 
     /**
-     * Groups from below, with a fine line between them: where to go (Home and Back), what to say (the microphone), the
-     * phone and the music, and as the last, away from Home and Back, the cross that closes the open app. It is there only
-     * with one. Back goes one step back in the open app, and on the app page to the app that was left open. Without Back,
-     * Home takes both places, so that no other button ever moves. The phone has a button only while nothing else on the
-     * screen leads to it. Its page is left like an app: with Back, with Home or with the cross.
+     * Groups from below, with a fine line between them: where to go (Home, Back and the red Close, which ends the open
+     * app), what to say (the microphone), the phone and the music. None of the three ever leaves its place, so the hand
+     * finds them without a look; one that has nothing to do is dim. Back goes one step back, in the open app or in the
+     * search. The phone has a button only while the dock has no other way to it. Its page is left like an app.
      */
     private fun placeControls() {
         val phonePage = ::menu.isInitialized && carPhone.isOpen
@@ -636,18 +650,11 @@ class AndroidDesktopActivity : Activity() {
         show(voiceButton, voiceAvailable || appPage)
         show(catalogVoice, dashboard && !catalogHeader.isSearching)
         show(voiceLine, voiceButton.visibility == View.VISIBLE)
-        show(backButton, !appPage || leftApp() != null)
-        show(closeButton, phonePage || !appPage && pane.showsApp)
-        show(closeLine, closeButton.visibility == View.VISIBLE)
-        show(dockLine, closeButton.visibility == View.VISIBLE)
-        val home = railGeometry().itemHeight * if (backButton.visibility == View.VISIBLE) 1 else 2
-        if (homeButton.layoutParams.height != home) homeButton.layoutParams = LinearLayout.LayoutParams(-1, home)
-        phoneButton.visibility = if (!phonePage && (if (appPage) entries else pinnedEntries).any { roles[it.packageName] == DesktopAppCatalog.Role.PHONE })
-            View.GONE else View.VISIBLE
+        backButton.active = !appPage || ::catalogHeader.isInitialized && catalogHeader.isSearching
+        closeButton.active = phonePage || !appPage && pane.showsApp
+        show(phoneButton, pinnedEntries.none { roles[it.packageName] == DesktopAppCatalog.Role.PHONE })
         show(phoneLine, phoneButton.visibility == View.VISIBLE)
     }
-
-    private fun leftApp() = leftKey?.let { key -> entries.firstOrNull { it.key == key } }
 
     /** What the clock and the buttons leave for the apps in the dock, also before the next layout. */
     private fun dockHeight(): Int {
@@ -748,12 +755,7 @@ class AndroidDesktopActivity : Activity() {
             sidebar.addView(it, LinearLayout.LayoutParams(dp(40), dp(1).coerceAtLeast(1) + 2 * room).apply { gravity = Gravity.CENTER_HORIZONTAL })
             if (room > 0) it.background = android.graphics.drawable.InsetDrawable(it.background, 0, room, 0, room)
         }
-        dockLine = line()
-        // The only button that ends something: in a color of its own, with room to its neighbor.
-        closeButton = navButton("Close app", com.newera.launcher.R.drawable.nl_close) { if (ownsDisplay()) { if (carPhone.isOpen) carPhone.close() else closeOpenApp() } }
-        closeButton.imageTintList = android.content.res.ColorStateList.valueOf(InterfaceDesign.DANGER)
-        sidebar.addView(closeButton, LinearLayout.LayoutParams(-1, buttonHeight))
-        closeLine = line(dp(4))
+        line()
         musicButton = navButton("Play music", com.newera.launcher.R.drawable.nl_play) { toggleMusic() }.apply {
             imageTintList = null
             dockInset(geometry, app = true).let { setPadding(it, it, it, it) }
@@ -766,9 +768,15 @@ class AndroidDesktopActivity : Activity() {
         voiceButton = microphone()
         sidebar.addView(voiceButton, LinearLayout.LayoutParams(-1, buttonHeight))
         voiceLine = line()
+        // The only button that ends something: a red plate like no other button.
+        closeButton = navButton("Close app", com.newera.launcher.R.drawable.nl_close) { if (ownsDisplay()) { if (carPhone.isOpen) carPhone.close() else closeOpenApp() } }
+        closeButton.imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+        closeButton.background = Ui.endControl(this)
+        sidebar.addView(closeButton, LinearLayout.LayoutParams(-1, buttonHeight))
         backButton = navButton("Back", com.newera.launcher.R.drawable.nl_back) { goBack() }
         sidebar.addView(backButton, LinearLayout.LayoutParams(-1, buttonHeight))
-        for (view in listOf(phoneLine, voiceButton, voiceLine, backButton, dockLine, closeButton, closeLine)) view.visibility = View.GONE
+        for (view in listOf(phoneLine, voiceButton, voiceLine)) view.visibility = View.GONE
+        for (button in listOf(closeButton, backButton)) button.active = false
         homeButton = navButton("Home", com.newera.launcher.R.drawable.nl_home) {
             if (ownsDisplay()) {
                 if (carPhone.isOpen) {
@@ -781,7 +789,6 @@ class AndroidDesktopActivity : Activity() {
                     grid.smoothScrollToPosition(0)
                 }
                 autoOpenPanel = false
-                leavingKey = if (menu.isShown) leftKey else openKey.takeIf { pane.showsApp }
                 pane.home()
             }
         }
@@ -830,9 +837,9 @@ class AndroidDesktopActivity : Activity() {
             if (!dashboard) panelPlaced = panelSession != null
             setChildInputFocus(true)
             menu.visibility = View.GONE
-            leftKey = null
             launching?.let {
                 openKey = it.key
+                openApps.opened(it.key)
                 usage.opened(it.key, localMinute())
             }
             launching = null
@@ -848,9 +855,6 @@ class AndroidDesktopActivity : Activity() {
             launching = null
             openingBehind = false
             openKey = null
-            // An app that ended by itself leaves nothing to go back to.
-            leftKey = leavingKey
-            leavingKey = null
             refreshDock()
             if (dashboard) { targetGuidance.show(false); layoutDashboard() }
             updateStatus()
@@ -1148,17 +1152,19 @@ class AndroidDesktopActivity : Activity() {
 
     private fun refreshDock(pinsChanged: Boolean = false) {
         placeControls()
+        openEntries = if (dashboard) emptyList() else DesktopLayoutPolicy.openApps(openApps.items(), entries, pinnedEntries)
+        val fixed = pinnedEntries + openEntries
         val places = if (dashboard) 0
-            else DesktopLayoutPolicy.suggestions(dockHeight(), railGeometry().itemHeight, pinnedEntries.size,
+            else DesktopLayoutPolicy.suggestions(dockHeight(), railGeometry().itemHeight, fixed.size,
                 appOpen = ::menu.isInitialized && menu.visibility != View.VISIBLE)
         suggestedEntries = if (places == 0) emptyList() else {
-            val next = usage.suggest(entries.map { it.key }, pinnedEntries.map { it.key },
-                DesktopAppCatalog.starters(entries, roles, pinnedEntries).map { it.key }, places, localMinute())
+            val next = usage.suggest(entries.map { it.key }, fixed.map { it.key },
+                DesktopAppCatalog.starters(entries, roles, fixed).map { it.key }, places, localMinute())
             suggestedPlaces = DesktopUsage.keepPlaces(suggestedPlaces, next)
             val available = entries.associateBy { it.key }
             suggestedPlaces.mapNotNull(available::get)
         }
-        val dock = pinnedEntries + suggestedEntries
+        val dock = fixed + suggestedEntries
         if (pinsChanged || dock != dockEntries) {
             dockEntries = dock
             railAdapter.notifyDataSetChanged()
@@ -1238,19 +1244,21 @@ class AndroidDesktopActivity : Activity() {
         else { if (dashboard) { showTarget(); pane.home() }; catalogHeader.search(words) }
     }
 
-    /** One step back in the open app. On the app page: the search ends, or the app that was left open comes back. */
+    /** One step back: in the phone, in the open app, or out of the search. It never opens another app. */
     private fun goBack() {
         if (!ownsDisplay()) return
         if (carPhone.isOpen) { carPhone.back(); return }
         if (menu.visibility != View.VISIBLE) pane.back()
-        else if (!catalogHeader.closeSearch()) leftApp()?.let { launchApp(it) }
+        else catalogHeader.closeSearch()
     }
 
     /** Like swiping the app away from the recent apps of the phone. The other open apps stay open. */
     private fun closeOpenApp() {
-        val label = entries.firstOrNull { it.key == openKey }?.let { "“${it.label}”" } ?: "The app"
+        val closing = openKey
+        val label = entries.firstOrNull { it.key == closing }?.let { "“${it.label}”" } ?: "The app"
         autoOpenPanel = false
         pane.closeShown { closed ->
+            if (closed && closing != null && openKey != closing && openApps.closed(closing)) refreshDock()
             // Not showError: another app may be opening already, and this message is not about it.
             if (!closed && visible && ownsDisplay()) showFeedback("$label could not be closed", InterfaceDesign.DANGER, 8_000)
         }
@@ -1305,6 +1313,8 @@ class AndroidDesktopActivity : Activity() {
                 position().let { if (it in 0 until pinnedEntries.lastIndex) pins.pin(entries, entry.key, it + 1) }
             })
             if (index >= 0) add(PinChoice("Remove from dock", com.newera.launcher.R.drawable.nl_close) { pins.remove(entries, entry.key) })
+            if (openEntries.any { it.key == entry.key } && entry.key != openKey)
+                add(PinChoice("Remove from dock", com.newera.launcher.R.drawable.nl_close) { openApps.closed(entry.key) })
             if (suggestedEntries.any { it.key == entry.key })
                 add(PinChoice("Don't suggest", com.newera.launcher.R.drawable.nl_close) { usage.reject(entry.key) })
         }
@@ -1521,7 +1531,7 @@ class AndroidDesktopActivity : Activity() {
         val width = workspace.width
         val height = workspace.height
         if (width <= 0 || height <= 0) return
-        val viewport = DashboardViewport.measure(width, height, musicVisible, targetVisible, dockHeightPx ?: dp(39), dp(96))
+        val viewport = DashboardViewport.measure(width, height, musicVisible, targetVisible, dockHeightPx ?: hostDp(39), hostDp(96))
         profileExposed = viewport.providerVisible
         placeFeedback(height - viewport.appHeight)
         val gravity = (if (musicOnRight) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP
@@ -1741,6 +1751,8 @@ class AndroidDesktopActivity : Activity() {
         if (entries.isEmpty()) showStatus(message, failure = true)
     }
 
+    /** In the density of the display, in which a launcher tells the height of its bar. */
+    private fun hostDp(value: Int): Int = (value * hostDensity + .5f).toInt()
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private inner class RailAdapter : BaseAdapter() {
@@ -1759,9 +1771,12 @@ class AndroidDesktopActivity : Activity() {
             if (icon.layoutParams?.height != height) icon.layoutParams = android.widget.AbsListView.LayoutParams(-1, height)
             val entry = getItem(position)
             setAppIcon(icon, entry)
-            icon.contentDescription = if (position < pinnedEntries.size) entry.label else "${entry.label}, suggested"
-            icon.startsSuggestions = position > 0 && position == pinnedEntries.size
+            val suggestedFrom = pinnedEntries.size + openEntries.size
+            val running = entry.key in openApps.items()
+            icon.contentDescription = when { position >= suggestedFrom -> "${entry.label}, suggested"; running -> "${entry.label}, open"; else -> entry.label }
+            icon.startsGroup = position > 0 && (position == suggestedFrom || position == pinnedEntries.size)
             icon.open = entry.key == openKey
+            icon.running = running
             icon.isActivated = entry.key == launching?.key
             paintKnob(icon, "rail:" + entry.key)
             // The ListView handles taps and scrolls; a tooltip would consume the row touch.

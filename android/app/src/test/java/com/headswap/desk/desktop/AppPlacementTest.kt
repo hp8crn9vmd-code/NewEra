@@ -93,4 +93,24 @@ class AppPlacementTest {
     @Test fun `another launcher still gets the app list of the host`() {
         assertTrue(DashboardTarget.visible(wanted = true, appOpen = false, ownPages = false, openingBehind = false))
     }
+
+    private val player = FrontTask(7, "app.player", "app.player", "app.player/.Main#1")
+    private val map = FrontTask(5, "app.map", "app.map", "app.map/.Map#1")
+
+    @Test fun `back on the first page leads to the pages of the car screen and not to the app below`() {
+        assertTrue(PaneBack.left(player, FrontTask.NOTHING, standsIn = false))
+        assertTrue(PaneBack.left(player, map, standsIn = false))
+    }
+
+    @Test fun `back inside an app stays in it`() {
+        assertFalse(PaneBack.left(player, player, standsIn = true))
+        assertFalse(PaneBack.left(player.copy(page = "app.player/.Song#2"), player, standsIn = true))
+        // The app had opened a browser, and Back returns from there.
+        assertFalse(PaneBack.left(FrontTask(9, "app.browser", "app.browser", "app.browser/.Tab#1"), player, standsIn = true))
+    }
+
+    @Test fun `what is unknown takes no app away`() {
+        assertFalse(PaneBack.left(player, null, standsIn = false))
+        assertFalse(PaneBack.left(null, map, standsIn = false))
+    }
 }

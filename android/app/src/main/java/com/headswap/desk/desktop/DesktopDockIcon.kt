@@ -7,15 +7,25 @@ import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import com.newera.launcher.core.Palette
 
-/** One place of the dock. A bar at the edge marks the open app, a thin line starts the suggested apps. */
+/**
+ * One place of the dock. A bar at the edge marks the app on the screen, a dot one that is open behind it, and a thin line
+ * starts the next group of apps.
+ */
 internal class DesktopDockIcon(context: Context) : ImageView(context) {
     var open = false
         set(value) { if (field != value) { field = value; invalidate() } }
-    var startsSuggestions = false
+    var running = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+    var startsGroup = false
         set(value) { if (field != value) { field = value; invalidate() } }
     /** A symbol over the picture, such as Pause over an album cover. */
     var symbol: Drawable? = null
         set(value) { if (field !== value) { field = value; invalidate() } }
+
+    /** Whether a button has something to do now. One without stays at its place, dim. */
+    var active: Boolean
+        get() = isEnabled
+        set(value) { isEnabled = value; imageAlpha = if (value) 255 else IDLE_ALPHA }
 
     private val colors = Palette.DARK.forProjection()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -32,17 +42,23 @@ internal class DesktopDockIcon(context: Context) : ImageView(context) {
             it.setBounds((width - size) / 2, (height - size) / 2, (width + size) / 2, (height + size) / 2)
             it.draw(canvas)
         }
+        if (running && !open) {
+            paint.color = colors.textMuted()
+            canvas.drawCircle(4 * density, height / 2f, 2.5f * density, paint)
+        }
         if (open) {
             paint.color = colors.accent()
             val bar = 4 * density
             val left = density
             canvas.drawRoundRect(left, height * .25f, left + bar, height * .75f, bar / 2, bar / 2, paint)
         }
-        if (startsSuggestions) {
+        if (startsGroup) {
             paint.color = colors.outline()
             canvas.drawRect(width * .26f, 0f, width * .74f, maxOf(1f, density), paint)
         }
     }
 
     override fun getAccessibilityClassName(): CharSequence = android.widget.Button::class.java.name
+
+    private companion object { const val IDLE_ALPHA = 76 }
 }

@@ -381,6 +381,13 @@ internal object EmbeddedSessionRegistry {
         }
     }
 
+    /** NewEra's own empty page below the apps of a window, see [com.headswap.desk.desktop.PaneGroundActivity]. */
+    fun launchGround(activity: Activity, handle: Int) {
+        launchHostChild(activity, handle, ComponentName(activity, com.headswap.desk.desktop.PaneGroundActivity::class.java), { _, _ -> }) {
+            Intent().addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        }
+    }
+
     /** A search that the driver spoke, through a door that the app in this window publishes for everybody. */
     fun launchQuery(activity: Activity, handle: Int, query: Intent, stillCurrent: () -> Boolean) {
         val target = checkNotNull(query.component)
