@@ -119,7 +119,7 @@ internal class CallDesk(context: Context, private val changed: (CallBoard) -> Un
          * who could be shown already; after that the call is shown with what is known.
          */
         fun patience(service: Boolean, log: Boolean, named: Boolean, since: Long): Long {
-            val most = when { service -> if (named) 1_200L else 2_500L; log && !named -> 500L; else -> 0L }
+            val most = when { service -> if (named) 1_200L else 2_500L; log && !named -> 1_000L; else -> 0L }
             return (most - since).coerceAtLeast(0)
         }
     }

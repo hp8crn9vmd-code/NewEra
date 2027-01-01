@@ -42,7 +42,7 @@ internal object CarPhoneProbe {
     private const val STRANGER = "0112223344"
     private const val WIDTH = 1280
     private const val HEIGHT = 720
-    private val WORTH = Regex("SWITCH_WAITING|HANGUP|LAST_CALL_FAIL|DISCONNECTED|ON_HOLD|onHold|holdCall|unholdCall|CarCall|PHONE call|AndroidRuntime", RegexOption.IGNORE_CASE)
+    private val WORTH = Regex("SWITCH_WAITING|HANGUP|LAST_CALL_FAIL|DialerCall.*DISCONN|holdCall|unholdCall|PHONE |DESKTOP |START u0|E AndroidRuntime|E/AndroidRuntime")
 
     @JvmStatic fun run(test: Instrumentation) {
         val result = Bundle()
@@ -62,8 +62,9 @@ internal object CarPhoneProbe {
             shell(automation, "cmd appops set $name MANAGE_ONGOING_CALLS allow")
             check(CarCallService.allowed(context)) { "Android does not let NewEra see the calls" }
             DexPrefs(context).ownPhoneApp = false
-            automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
+            fun asShell() = automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
                 DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION, "android.permission.DUMP")
+            asShell()
             DesktopComponents.clear(context)
             val lease = DelegatedDesktopAccess.begin {}
             vdm = VdmProbeHost.start(test, automation)
@@ -142,6 +143,9 @@ internal object CarPhoneProbe {
                             await("the modem to take $command", 15_000) { shell(automation, "settings get global newera_gsm").trim() == "null" }
                             step("modem $command")
                         }
+                        /** What is in front on each display. */
+                        fun scene() = shell(automation, "dumpsys activity activities").lines().map(String::trim)
+                            .filter { it.startsWith("Display #") || "ResumedActivity" in it || it.startsWith("* Hist") }.joinToString(" / ") { it.take(150) }.take(1500)
                         fun open() = onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("openPhone").apply { isAccessible = true }.invoke(page()) }
 
                         // Nothing of the phone lies above the map while nobody uses it.
@@ -234,7 +238,7 @@ internal object CarPhoneProbe {
                         press("Keypad")
                         for (key in "0501234567") press(key.toString())
                         press("Call")
-                        await("the call from the car", 20_000, { "${board()} ${words()} $steps" }) { board().front?.outgoing == true }
+                        await("the call from the car", 20_000, { "${board()} ${words()} car=$parent ${scene()}" }) { board().front?.outgoing == true }
                         await("its page", 8_000) { phone().isOpen && named("End call") != null }
                         check("Sara Ahmad" in words()) { "Whom? ${words()}" }
                         picture("8-calling")
@@ -276,11 +280,12 @@ internal object CarPhoneProbe {
                         result.putString("bluetooth after", "${HandsFree.status(context).state} ${phone().isOpen}")
                         onMain(test) { phone().close() }
 
-                        // The person wants the phone's own app instead.
+                        // The person wants the phone's own app instead. Opening an app in the car takes the rights of the shell again.
+                        asShell()
                         val own = PhoneChoice.ownPackage(context)
                         DexPrefs(context).ownPhoneApp = true
                         open()
-                        await("the phone's own app", 12_000, { "$own openKey=${field(page(), "openKey")}" }) { own != null && "${field(page(), "openKey")}".contains(own) }
+                        await("the phone's own app", 12_000, { "$own openKey=${field(page(), "openKey")} car=$parent ${scene()}" }) { own != null && "${field(page(), "openKey")}".contains(own) }
                         check(!phone().isOpen)
                         picture("11-own-app")
                         result.putString("own app", "$own (${PhoneChoice.ownApp(context)})")
