@@ -547,6 +547,8 @@ def probes(args, out):
         if "banner=none" in text:
             told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]
             print("\n".join("    " + line[:330] for line in told[-25:]))
+        if not passed and "emulator" not in adb("devices", check=False).split("attached")[-1]:
+            print("    The emulator itself has ended. This says nothing about NewEra, and nothing after it can be checked.", flush=True)
         if not passed:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|Keyguard\w*|SystemUI\w*|MediaRouter\w*|WindowManager) *:", line)][-40:]

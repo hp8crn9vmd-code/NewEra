@@ -59,6 +59,8 @@ internal object PhoneAppProbe {
             fun asShell() = automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
                 DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION,
                 DelegatedDesktopAccess.REMOVE_TASKS, "android.permission.DUMP")
+            // As after the activation.
+            shell(automation, "pm grant ${context.packageName} android.permission.READ_PHONE_STATE")
             asShell()
             DesktopComponents.clear(context)
             val lease = DelegatedDesktopAccess.begin {}
