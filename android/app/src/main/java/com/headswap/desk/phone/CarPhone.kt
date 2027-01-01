@@ -81,6 +81,8 @@ internal class CarPhone(
     /** When the page of a call went away only because something lay above the car page, such as Android's question about Bluetooth. */
     private var leftCallAt = NEVER
     private var placed = ""
+    /** When a call was placed or taken from the car. */
+    private var handledAt = NEVER
     var dialog: Sheet? = null
         private set
 
@@ -131,6 +133,12 @@ internal class CarPhone(
         page?.refreshHandsFree()
         render()
     }
+
+    /**
+     * True once if the car page was covered right after a call was placed or taken here. Then the call page of the phone's own
+     * app has opened on the car screen, because that was the one touched last. It belongs on the phone.
+     */
+    fun coveredByCall(): Boolean = (SystemClock.elapsedRealtime() - handledAt < CALL_STARTS_MS).also { handledAt = NEVER }
 
     fun destroy() { stop(); main.removeCallbacksAndMessages(null); data.close() }
 
@@ -322,6 +330,8 @@ internal class CarPhone(
         if (!started) { tell("The call could not start. Check calling permissions on your phone", true); return }
         if (code) { tell("The answer to this code shows on your phone", false); return }
         placedAt = SystemClock.elapsedRealtime()
+        // An emergency number still has to be confirmed there, wherever Android shows it.
+        handledAt = if (emergency(number)) NEVER else placedAt
         tell("Calling $placed…", false)
         main.removeCallbacks(unanswered)
         main.postDelayed(unanswered, CALL_STARTS_MS)
@@ -410,7 +420,7 @@ internal class CarPhone(
         return Caller(title, detail, known?.second?.kind.orEmpty(), known?.first, call.conference)
     }
 
-    override fun answer(call: CarCall) { if (!desk.answer(call)) tell("Answer on the phone. NewEra is not allowed to", true) }
+    override fun answer(call: CarCall) { handledAt = SystemClock.elapsedRealtime(); if (!desk.answer(call)) tell("Answer on the phone. NewEra is not allowed to", true) }
     override fun decline(call: CarCall) { if (!desk.decline(call)) tell("Decline on the phone. NewEra is not allowed to", true) }
     override fun end(call: CarCall) { if (!desk.end(call)) tell("End the call on the phone. NewEra is not allowed to", true) }
     override fun hold(call: CarCall, held: Boolean) = CarCallService.hold(call.id, held)

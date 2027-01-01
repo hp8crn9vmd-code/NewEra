@@ -121,6 +121,7 @@ class AndroidDesktopActivity : Activity() {
     private val carPhone by lazy { CarPhone(this, { visible && !isFinishing && !isDestroyed && ownsDisplay() && CarLifeState.running },
         { showHardwareDialog(it) }, ::phoneChanged) { text, failed ->
         showFeedback(text, if (failed) InterfaceDesign.DANGER else projectionColors.text(), if (failed) 8_000 else 5_000) } }
+    private var backFromCall = false
     private val phoneRequests = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!visible || !ownsDisplay()) return
@@ -382,6 +383,7 @@ class AndroidDesktopActivity : Activity() {
         super.onResume()
         if (!::grid.isInitialized) return
         if (currentDisplayId() <= 0) { finish(); return }
+        backFromCall = false // Its intent comes before this, or never.
         visible = true
         DesktopHardwareUi.register(currentDisplayId(), hardwareUi)
         EmbeddedSessionRegistry.sizesChanged = sizesChanged
@@ -423,6 +425,15 @@ class AndroidDesktopActivity : Activity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!::grid.isInitialized || isFinishing || isChangingConfigurations || !ownsDisplay() || !carPhone.coveredByCall()) return
+        val parent = currentDisplayId()
+        val proof = EmbeddedSessionRegistry.captureParent(parent) ?: return
+        backFromCall = EmbeddedSessionRegistry.requestHome(parent, proof)
+        AppLog.i("PHONE the call page of the phone lay on the car screen, back to the car page: $backFromCall", false)
+    }
+
     override fun onDestroy() {
         CarPage.closed(this)
         targetGuidance.close()
@@ -445,6 +456,8 @@ class AndroidDesktopActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Only the call page of the phone went away. The map and the call stay as they are.
+        if (backFromCall) { backFromCall = false; return }
         if (::pane.isInitialized && ownsDisplay()) { if (dashboard) revealProfile() else pane.home() }
     }
 
