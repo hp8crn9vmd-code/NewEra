@@ -79,6 +79,11 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private final Runnable appPoll = this::readAppStatus;
     private static final long APP_POLL_MS = 1000L;
     public static final String ACTION_OPEN_PHONE = "com.newera.app.OPEN_PROJECTED_PHONE";
+    /** To the page of NewEra Phone, which NewEra draws above this launcher: one of the four steps. */
+    public static final String ACTION_PHONE_STEP = "com.newera.app.PROJECTED_PHONE_STEP", EXTRA_STEP = "step",
+            PHONE_BACK = "back", PHONE_CLOSE = "close", PHONE_CHOICE = "choice", PHONE_STATE = "state";
+    /** From NewEra: whether that page is open, and whether the person wants the phone app of the phone instead. */
+    public static final String ACTION_PHONE = "com.newera.app.LAUNCHER_PHONE", EXTRA_OPEN = "open", EXTRA_OWN_PHONE = "own_phone_app";
     /** What the driver said while no app was open: one of the apps, or words to search for. */
     public static final String ACTION_VOICE = "com.newera.app.LAUNCHER_VOICE", EXTRA_APP = "app", EXTRA_WORDS = "words";
     private final com.newera.launcher.core.BackFallbackGate backFallback = new com.newera.launcher.core.BackFallbackGate();
@@ -103,6 +108,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private CatalogIndex<AppEntry> catalog = CatalogIndex.of(List.of(), app -> app.key);
     private Page page = Page.HOME;
     private boolean started, resumed, ready, target;
+    /** NewEra Phone lies above the launcher and the open app. {@link #ownPhone}: the person uses another phone app. */
+    private boolean phoneOpen, ownPhone;
     private ComponentName current;
     private ComponentName second;
     private boolean splitRequested, splitPending, splitConfirmed;
@@ -175,6 +182,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             resetInterruptedSplit = state.getBoolean("split_interrupted");
         }
         buildViews();
+        ownPhone = getIntent().getBooleanExtra(EXTRA_OWN_PHONE, false);
         connection = session = host.attach(ProfileSession.from(getIntent()));
         desiredEdge = host.canEdgeWorkspace() ? prefs.dockEdge() : -1;
         if (!host.canSplit()) { splitRequested = false; second = null; resetInterruptedSplit = false; }
@@ -189,6 +197,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         packages.addDataScheme("package");
         registerReceiver(catalogChanges,packages,Context.RECEIVER_EXPORTED);
         registerReceiver(voiceAnswers, new IntentFilter(ACTION_VOICE), Context.RECEIVER_NOT_EXPORTED);
+        registerReceiver(phoneState, new IntentFilter(ACTION_PHONE), Context.RECEIVER_NOT_EXPORTED);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -209,6 +218,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         drawer.cancelCatalogResize();
         super.onNewIntent(intent);
         setIntent(intent);
+        ownPhone = intent.getBooleanExtra(EXTRA_OWN_PHONE, false);
         connection = session = host.attach(ProfileSession.from(intent));
         workspaceTicket++;
         desiredEdge = host.canEdgeWorkspace() ? prefs.dockEdge() : -1;
@@ -248,6 +258,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         registerReceiver(clockTick, clockEvents);
         updateClock();
         startSession();
+        phoneStep(PHONE_STATE);
     }
 
     @Override protected void onResume() {
@@ -306,6 +317,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         prefs.raw().unregisterOnSharedPreferenceChangeListener(this);
         unregisterReceiver(catalogChanges);
         unregisterReceiver(voiceAnswers);
+        unregisterReceiver(phoneState);
         catalogLabels.clear();
         main.removeCallbacksAndMessages(null);
         host.close();
@@ -803,15 +815,16 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     /** The dock follows what is in front: a page of the launcher, or an open app. */
     private void refreshDock() {
         if (dock == null) return;
-        dock.setOnHome(page == Page.HOME && !target);
+        dock.setOnHome(page == Page.HOME && !target && !phoneOpen);
         List<AppEntry> beside = openBeside();
-        dock.showPhone(appsLoaded && !phoneInSight(beside));
+        dock.showPhone(appsLoaded && (phoneOpen || !phoneInSight(beside)));
+        dock.setPhoneInFront(phoneOpen);
         dock.showVoice(host.canVoiceSearch());
         dock.setSearching(drawer.searching());
         dock.setOpenApps(beside);
         markOpenCards();
-        dock.setFrontApp(target ? current : null);
-        dock.show(DockPresentation.controls(target, leftApp() != null, host.canCloseApp(), page == Page.APPS, host.canSplit(), dock.hasExtras()));
+        dock.setFrontApp(target && !phoneOpen ? current : null);
+        dock.show(DockPresentation.controls(target || phoneOpen, leftApp() != null, phoneOpen || host.canCloseApp(), page == Page.APPS, host.canSplit(), dock.hasExtras()));
     }
 
     /**
@@ -834,7 +847,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     /** Something else on the screen leads to the calls. */
     private boolean phoneInSight(List<AppEntry> inBar) {
         // Over an open app the button is always there, so that Back and the cross keep their places too.
-        if (target) return false;
+        if (target) return ownPhone && inBar.stream().anyMatch(this::isDialer);
         if (page == Page.HOME && projectedPhoneCard()) return true;
         for (AppEntry app : inBar) if (isDialer(app)) return true;
         for (AppEntry app : catalog.entries()) if (isDialer(app)) return page == Page.APPS || cardOf(app) >= 0;
@@ -871,14 +884,26 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         if (!appsLoaded) return;
         List<AppEntry> apps = new ArrayList<>();
         for (int card = 0; card < CardGrid.CARDS; card++) {
-            AppEntry app = catalog.find(prefs.card(card));
+            AppEntry app = cardApp(card);
             apps.add(card == HomePage.PHONE && usesProjectedPhone(app) ? null : app);
         }
         home.show(apps, projectedPhoneCard());
         markOpenCards();
     }
 
-    private boolean projectedPhoneCard() { return usesProjectedPhone(catalog.find(prefs.card(HomePage.PHONE))); }
+    private boolean projectedPhoneCard() { return usesProjectedPhone(cardApp(HomePage.PHONE)); }
+
+    /** What a card opens. The card of the phone needs no choice to open the phone app of the phone. */
+    private AppEntry cardApp(int card) {
+        AppEntry app = catalog.find(prefs.card(card));
+        return app == null && card == HomePage.PHONE && ownPhone && !prefs.phoneChosen() ? dialer() : app;
+    }
+
+    /** The phone app of the phone. null if it cannot be opened like an app; then NewEra Phone stays. */
+    private AppEntry dialer() {
+        for (AppEntry app : catalog.entries()) if (isDialer(app)) return app;
+        return null;
+    }
 
     private void markOpenCards() {
         home.showOpen(app -> openApps.items().contains(app.flattenToString()));
@@ -893,6 +918,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     // ---------------------------------------------------------------- dock actions
 
     @Override public void home() {
+        leavePhone();
         cancelWorkspaceRestoreByUser();
         invalidateSingleLaunch();
         catalogRequested=false;
@@ -904,6 +930,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     /** Back in the bar. On a page of the launcher it leads to the app that the driver came from. */
     @Override public void back() {
+        if (phoneOpen) { phoneStep(PHONE_BACK); return; }
         AppEntry left = leftApp();
         if (left == null) stepBack();
         else if (page != Page.APPS || !drawer.closeSearch()) open(left);
@@ -911,7 +938,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     /** Back of the car or the system. */
     private void stepBack() {
-        if (target) {
+        if (phoneOpen) phoneStep(PHONE_BACK);
+        else if (target) {
             if (!started || !resumed || launchRequests.pending() || splitPending || resetInterruptedSplit) return;
             var ticket = backFallback.begin(session, workspaceTicket, splitOperation);
             if (ticket == null) return;
@@ -928,6 +956,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     /** Ends the app that the driver sees. Home shows at once; the app leaves the bar when Android has ended it. */
     @Override public void closeApp() {
+        // What was there before is still behind it.
+        if (phoneOpen) { leavePhone(); return; }
         if (!target || !host.canCloseApp()) return;
         final int run = session;
         final AppEntry shown = current == null ? null : catalog.find(current.flattenToString());
@@ -946,6 +976,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override public void apps() {
+        leavePhone();
         invalidateSingleLaunch();
         if (host.canCatalogWorkspace() && target && current!=null && !splitRequested && !splitPending && ready) {
             if (!catalogRequested) toggleCatalog();
@@ -964,9 +995,35 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     private boolean isDialer(AppEntry app) { return app.component.getPackageName().equals(defaultDialerPackage); }
 
-    private boolean usesProjectedPhone(AppEntry app) { return app == null ? !prefs.phoneChosen() : isDialer(app); }
+    /** NewEra Phone opens: for the free card of the phone, and in the place of the phone app, unless the person prefers that one. */
+    private boolean usesProjectedPhone(AppEntry app) {
+        return app == null ? !prefs.phoneChosen() : isDialer(app) && !ownPhone;
+    }
+
+    private void phoneStep(String step) {
+        sendBroadcast(new Intent(ACTION_PHONE_STEP).setPackage(getPackageName()).putExtra(EXTRA_STEP, step));
+    }
+
+    private void leavePhone() {
+        if (!phoneOpen) return;
+        phoneOpen = false;
+        phoneStep(PHONE_CLOSE);
+        refreshDock();
+    }
+
+    private final BroadcastReceiver phoneState = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!started) return;
+            phoneOpen = intent.getBooleanExtra(EXTRA_OPEN, false);
+            boolean own = intent.getBooleanExtra(EXTRA_OWN_PHONE, false);
+            if (own != ownPhone) { ownPhone = own; refreshCards(); }
+            refreshDock();
+        }
+    };
 
     @Override public void phone() {
+        AppEntry own = ownPhone ? dialer() : null;
+        if (own != null) { open(own); return; }
         if (!started || !ready) {
             showStatus(R.string.nl_phone_not_ready);
             return;
@@ -976,7 +1033,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override public void openCard(int card) {
-        AppEntry app = catalog.find(prefs.card(card));
+        AppEntry app = cardApp(card);
         if (card == HomePage.PHONE && usesProjectedPhone(app)) { phone(); return; }
         if (!appsLoaded) return;
         if (app == null) return;
@@ -987,12 +1044,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     /** Where an app stands on Home, or -1. */
     private int cardOf(AppEntry app) {
         for (int card = 0; card < CardGrid.CARDS; card++) if (app.key.equals(prefs.card(card))) return card;
-        return isDialer(app) && projectedPhoneCard() ? HomePage.PHONE : -1;
+        return isDialer(app) && (projectedPhoneCard() || cardApp(HomePage.PHONE) == app) ? HomePage.PHONE : -1;
     }
 
     /** What stands on a card, null for an empty one. */
     private String cardName(int card) {
-        AppEntry app = catalog.find(prefs.card(card));
+        AppEntry app = cardApp(card);
         if (app != null) return app.label;
         return card == HomePage.PHONE && projectedPhoneCard() ? getString(R.string.nl_phone) : null;
     }
@@ -1000,7 +1057,23 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     @Override public void holdCard(int card) {
         String name = cardName(card);
         if (!appsLoaded || target || name == null) return;
-        appMenu(name, R.string.nl_card_remove, R.drawable.nl_close, () -> takeFromHome(card, name));
+        AppEntry app = cardApp(card);
+        if (projectedPhoneCard() && card == HomePage.PHONE || app != null && isDialer(app)) phoneMenu(name, card);
+        else appMenu(name, R.string.nl_card_remove, R.drawable.nl_close, () -> takeFromHome(card, name));
+    }
+
+    /** The card of the phone also leads to the choice between the two phone apps. */
+    private void phoneMenu(String name, int card) {
+        new Sheet.Builder(this).setTitle(name)
+                .setItems(List.of(menuItem(R.string.nl_phone_choose, R.drawable.nl_phone), menuItem(R.string.nl_card_remove, R.drawable.nl_close)),
+                        (dialog, index) -> { if (index == 0) phoneStep(PHONE_CHOICE); else takeFromHome(card, name); })
+                .setNegativeButton(R.string.nl_action_cancel, null).show();
+    }
+
+    private Sheet.Item menuItem(int title, int icon) {
+        android.graphics.drawable.Drawable picture = getDrawable(icon).mutate();
+        picture.setTint(Ui.palette().text());
+        return new Sheet.Item(getString(title), "").picture(picture, 28, 28);
     }
 
     /** From the page with all apps. */
@@ -1011,10 +1084,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     private void appMenu(String name, int title, int icon, Runnable action) {
-        android.graphics.drawable.Drawable picture = getDrawable(icon).mutate();
-        picture.setTint(Ui.palette().text());
         new Sheet.Builder(this).setTitle(name)
-                .setItems(List.of(new Sheet.Item(getString(title), "").picture(picture, 28, 28)), (dialog, index) -> action.run())
+                .setItems(List.of(menuItem(title, icon)), (dialog, index) -> action.run())
                 .setNegativeButton(R.string.nl_action_cancel, null).show();
     }
 
@@ -1062,6 +1133,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     @Override public void open(AppEntry app) {
         if (usesProjectedPhone(app)) { phone(); return; }
+        leavePhone();
         cancelWorkspaceRestoreByUser();
         if (splitRequested) launchSplitApp(ProfileContract.PANE_SECOND, app.component);
         else launch(app.component);

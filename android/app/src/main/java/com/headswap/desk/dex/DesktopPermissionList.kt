@@ -136,6 +136,9 @@ internal object PermissionWords {
         Manifest.permission.READ_PHONE_STATE to ("Phone state" to "Shows a call on the car screen"),
         Manifest.permission.CALL_PHONE to ("Place calls" to "Calls a number from the car screen"),
         Manifest.permission.ANSWER_PHONE_CALLS to ("Answer calls" to "Answers and ends calls from the car screen"),
+        Manifest.permission.READ_CONTACTS to ("Contacts" to "Shows names and favorites on the car screen"),
+        Manifest.permission.READ_CALL_LOG to ("Recent calls" to "Shows recent and missed calls on the car screen"),
+        Manifest.permission.WRITE_CALL_LOG to ("Delete calls" to "Deletes a recent call when you choose Edit on the car screen"),
         Manifest.permission.POST_NOTIFICATIONS to ("Notifications" to "Shows the activation and takes the code"),
     )
     fun known(permission: String) = permission in words

@@ -25,6 +25,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 - **A real desktop on the head unit.** Choose between Android Desktop, a grid of all apps with a dock on the left, and NewEra Launcher, large cards for your apps and a bar with the open apps at the bottom.
 - **Voice search in the open app.** Tap the microphone and speak: NewEra finds the search or the message box of the app and writes there. Messages are sent only when you tap Send.
+- **A phone made for the car.** Favorites, recent calls, contacts, a keypad and the voicemail on the car screen, and answering with one tap while the map stays in front. Or use the phone app of your phone. The voice of a call goes over Bluetooth. See [NewEra Phone](docs/PROJECTED_PHONE_UI_REVIEW.md#newera-phone).
 - **One way to connect.** Plug in the cable and tap **Connect**: NewEra recognises CarLife and CarLink by itself. CarLink asks once for the PIN on the car screen. CarLink has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless head unit.
 - **Sound in the car.** Music, navigation prompts, videos and games play through the car's speakers, with an equalizer, automatic audio/video sync and an optional manual offset.

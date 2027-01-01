@@ -79,6 +79,8 @@ On **Android Desktop**, the dock is on the left. To add an app, press and hold i
 
 **Back** goes one step back in the open app. The **red cross** closes the app. **Home** shows all apps and leaves the app open; Back then returns to it. [NewEra Launcher](docs/NEWERA_LAUNCHER.md) has the same buttons in a bar at the bottom, with the open apps after them. To put an app on its Home page, hold it in the app list and choose **Add to Home**.
 
+The **phone** opens NewEra Phone: favorites, recent calls, contacts, the keypad and the voicemail. An incoming call shows above the map with **Answer** and **Decline**. Names and recent calls need the permission **Contacts and recent calls**; they stay on your phone and NewEra stores nothing of them. CarLife and CarLink carry no calls, so turn on Bluetooth and pair the car once with **Phone calls** switched on. NewEra offers it on its home page and on the phone page in the car.
+
 The **microphone** writes what you say into the open app: into its search, or into the message box of a conversation, which you then send yourself. Allow it on the phone under **Settings → Sound → Voice search**. See [Voice search](docs/NEWERA_LAUNCHER.md#voice-search).
 
 After a normal cable disconnect, the app keeps its access. On Android 17, restoring the separate display service needs ADB to be available: either regular wireless debugging or the restoration-without-Wi-Fi option described above. After a phone reboot, an update or a force stop of NewEra, activate access again. A code is only needed if the previous pairing was lost.
@@ -123,6 +125,7 @@ The home screen has two cards: the Drive Reserve with the hours that are left, a
 | **Permissions** | What NewEra needs, and what some features need. A green check means that access is granted. **Allow everything** grants what is missing in one go once NewEra is activated over Wi-Fi |
 | **Picture** | Resolution, interface size, video quality, a size for each app |
 | **Sound** | Playing in the car, resuming music, sound and picture in sync, the equalizer |
+| **Phone calls** | Which phone app opens in the car, answering and ending calls, contacts and recent calls, Bluetooth for calls |
 | **Phone screen** | What the car screen does when the phone is locked; whether, how and when the phone turns off while connected |
 | **Instrument cluster** | What the car shows right now, a sample turn, navigation prompts and street names |
 | **Updates** | The installed version, what's new, checking and installing |
@@ -134,7 +137,7 @@ NewEra installs over the previous version. After an update NewEra activates itse
 
 - **Phone screen.** Turn on **Turn off while connected**, then choose **How**. **Turn off screen** cuts power to the panel while CarLife is active. **Dim screen** shows a black page at minimum brightness. With the permission to display over other apps it covers every app; without it, keep NewEra open on the phone. It goes away for a call. Double-tap to bring the picture back. **When** offers fixed times, the system timeout and **Only by hand**, which leaves the button on the home screen.
 - **If panel control is unavailable.** The desktop keeps working without the timer. When activating from a computer, the line `HEADSWAP_PANEL_UNAVAILABLE` appears before `HEADSWAP_READY`.
-- **Sound.** Turn on **Settings → Sound → Play in the car** before activating, and select **CarLife** as the source on the head unit. Music, navigation prompts, videos and games play in the car. Calls stay on the phone or on Bluetooth.
+- **Sound.** Turn on **Settings → Sound → Play in the car** before activating, and select **CarLife** as the source on the head unit. Music, navigation prompts, videos and games play in the car. Calls use Bluetooth, or stay on the phone.
 - **Diagnostics.** To contact support, open **Settings → Help → Send log** and send the ZIP report. New logs are named `HeadSwapDesk-YYYYMMDD-HHMMSS.log` and include the activation result. If an app did not open on the car screen, the log also holds its name and the reason. Older `headswap-*.log` files are also available.
 - To migrate from versions before 0.2.10, end access in the old app, install the new package, set it up, and disable the old copy once everything works.
 

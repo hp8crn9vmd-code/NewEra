@@ -80,7 +80,14 @@ internal object HelpAnswers {
                 "If another app doesn't open, try it once in the car and send the log. It holds the name of the app and the reason.", LOG),
         Answer("There is no sound in the car",
             "Turn on “Play in the car” and activate NewEra once more: sound starts with the activation. Then turn up the volume of the car and of the phone.\n\n" +
-                "Calls stay on the phone.", "audio", "Sound"),
+                "Calls take another way: see “Calls are not heard in the car”.", "audio", "Sound"),
+        Answer("Calls are not heard in the car",
+            "The cable carries the picture and the sound of your apps. The voice of a call reaches the car over Bluetooth only.\n\n" +
+                "1. Tap “Calls in the car” on the home page and turn on Bluetooth.\n2. Pair your car once, and leave “Phone calls” switched on for it in Android's Bluetooth settings.\n" +
+                "3. During a call, choose the car on the page of the call if it is still heard on the phone.", "calls", "Phone calls"),
+        Answer("The phone in the car shows no names or recent calls",
+            "Tap “Contacts and recent calls” and allow both. NewEra shows them on the car screen and sends them nowhere.\n\n" +
+                "If you prefer the phone app of your phone, choose it under “Phone app in the car”.", "calls", "Phone calls"),
         Answer("Text and buttons are too small or too large",
             "Interface size (DPI) changes everything on the car screen, also while the car is connected. App scaling changes a single app.", "video", "Picture"),
         Answer("The picture stutters or isn't sharp",

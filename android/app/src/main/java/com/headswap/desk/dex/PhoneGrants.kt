@@ -28,7 +28,8 @@ internal object PhoneGrantPolicy {
         OVERLAY("Display over other apps", "Darkens the phone over any app while the car shows NewEra"),
         BATTERY("Unrestricted battery", "Keeps the connection alive in the background"),
         NEARBY("Bluetooth and nearby devices", "Connects to a wireless head unit"),
-        CALLS("Phone calls", "Shows a call on the car screen, answers and ends it, and calls the number you choose there"),
+        CALLS("Phone calls", "Shows a call on the car screen, answers, mutes, holds and ends it, and calls the number you choose there"),
+        PHONE_LISTS("Contacts and recent calls", "Shows names, favorites and recent calls on the car screen. They stay on this phone"),
         NOTIFICATIONS("Notifications", "Shows how far an activation is, and the connection to the car"),
         MICROPHONE("Microphone", "Voice search on the car screen. NewEra listens only after you tap the microphone"),
         LOCAL_NETWORK("Local network", "Finds the phone and the head unit on the local network"),
@@ -39,6 +40,7 @@ internal object PhoneGrantPolicy {
     private const val PREFIX = "android.permission."
     val nearby = listOf("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "NEARBY_WIFI_DEVICES").map(PREFIX::plus)
     val calls = listOf("READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS").map(PREFIX::plus)
+    val phoneLists = listOf("READ_CONTACTS", "READ_CALL_LOG", "WRITE_CALL_LOG").map(PREFIX::plus)
     const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
     const val MICROPHONE = "android.permission.RECORD_AUDIO"
     const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -60,7 +62,9 @@ internal object PhoneGrantPolicy {
             Grant.OVERLAY -> listOf(restricted, operation("SYSTEM_ALERT_WINDOW"))
             Grant.BATTERY -> listOf("cmd deviceidle whitelist +$app")
             Grant.NEARBY -> nearby.map(::permission)
-            Grant.CALLS -> calls.map(::permission)
+            // The operation lets CarCallService mute, hold and dial during a call. NewEra does not become the phone app for it.
+            Grant.CALLS -> calls.map(::permission) + operation("MANAGE_ONGOING_CALLS")
+            Grant.PHONE_LISTS -> listOf(restricted) + phoneLists.map(::permission)
             Grant.NOTIFICATIONS -> listOf(permission(NOTIFICATIONS))
             Grant.MICROPHONE -> listOf(permission(MICROPHONE))
             Grant.LOCAL_NETWORK -> listOf(permission(LOCAL_NETWORK))
@@ -99,6 +103,7 @@ internal object PhoneGrants {
             PhoneGrantPolicy.Grant.BATTERY -> DesktopOnboardingActivity.batteryExempt(context)
             PhoneGrantPolicy.Grant.NEARBY -> PhoneGrantPolicy.nearby.all(::has)
             PhoneGrantPolicy.Grant.CALLS -> PhoneGrantPolicy.calls.all(::has)
+            PhoneGrantPolicy.Grant.PHONE_LISTS -> PhoneGrantPolicy.phoneLists.all(::has)
             PhoneGrantPolicy.Grant.NOTIFICATIONS -> has(PhoneGrantPolicy.NOTIFICATIONS)
             PhoneGrantPolicy.Grant.MICROPHONE -> has(PhoneGrantPolicy.MICROPHONE)
             PhoneGrantPolicy.Grant.LOCAL_NETWORK -> has(Manifest.permission.ACCESS_LOCAL_NETWORK)
@@ -159,7 +164,10 @@ internal object PhoneGrants {
 
     /** [adb] is proved to lead to this phone. An activation never fails because of this: what is missing is offered afterwards. */
     fun withActivation(context: Context, adb: Kadb, checkActive: () -> Unit) {
-        val wanted = PhoneGrantPolicy.withActivation(missing(context), DexPrefs(context).agreedGrants)
+        // Calls were allowed on Android's own page, or by a version that could only answer and end them.
+        val callsInPart = granted(context, PhoneGrantPolicy.Grant.CALLS) && !com.headswap.desk.phone.CarCallService.allowed(context)
+        val wanted = PhoneGrantPolicy.withActivation(missing(context), DexPrefs(context).agreedGrants) +
+            listOfNotNull(PhoneGrantPolicy.Grant.CALLS.takeIf { callsInPart })
         val until = SystemClock.elapsedRealtime() + WITH_ACTIVATION_MS
         for (grant in wanted) {
             checkActive()

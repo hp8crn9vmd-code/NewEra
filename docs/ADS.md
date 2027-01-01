@@ -84,4 +84,6 @@ InMobi brings the picture loader Picasso. Its provider starts with the app and o
 | `video · no answer`, `banner · no answer` | The service did not answer within 45 seconds, for example behind an ad blocker |
 | `520` | The phone has no internet |
 
-Never tap live ads yourself. Register your own phone as a test device in the LevelPlay dashboard first, and leave it there: the list concerns that phone only, everyone else gets live ads.
+**Test ads.** An app that is in no store gets few live ads, and the test page then answers "no fill" although everything is set up. Test ads come on a phone that LevelPlay knows: **Why is there no ad? → Test the networks** shows the advertising ID of the phone and copies it. Enter it in the dashboard under **Test devices**. For ironSource Ads, test mode is switched on for the app in its own settings as well. The ID is read on that tap only and is neither kept nor logged.
+
+Never tap live ads yourself. Register your own phone as a test device first, and leave it there: the list concerns that phone only, everyone else gets live ads.

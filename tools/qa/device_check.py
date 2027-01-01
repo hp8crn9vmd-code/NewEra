@@ -11,6 +11,7 @@ import json
 import re
 import statistics
 import subprocess
+import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -23,7 +24,7 @@ RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
 PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
-          "activation-flow", "settings", "phone-pages", "ads-start", "unity-ads"]
+          "activation-flow", "settings", "phone-pages", "car-phone", "ads-start", "unity-ads"]
 # These run through the virtual device of the car picture.
 ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
 PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
@@ -341,7 +342,7 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "ads-config", "car-lock-facts", "live-density", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "car-phone", "ads-config", "car-lock-facts", "live-density", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -432,6 +433,86 @@ def drive_time(args):
     return first and second and kept == before != "null", f"{text}\n\n{more}"
 
 
+def save_contacts():
+    """People for the phone of the car screen: one is a favorite, one has an Arabic name."""
+    data, item = "content://com.android.contacts/data", "vnd.android.cursor.item"
+    for name, number, star in (("Sara Ahmad", "050 123 4567", 1), ("\u0645\u062d\u0645\u062f \u0627\u0644\u0639\u062a\u064a\u0628\u064a", "+966559998877", 0), ("Omar Khaled", "0503334445", 0)):
+        shell(f"content insert --uri content://com.android.contacts/raw_contacts --bind starred:i:{star}")
+        row = max(map(int, re.findall(r"_id=(\d+)", shell("content query --uri content://com.android.contacts/raw_contacts --projection _id"))))
+        shell(f"content insert --uri {data} --bind raw_contact_id:i:{row} --bind mimetype:s:{item}/name --bind data1:s:'{name}'")
+        shell(f"content insert --uri {data} --bind raw_contact_id:i:{row} --bind mimetype:s:{item}/phone_v2 --bind data1:s:'{number}' --bind data2:i:2")
+    print("    contacts: " + shell(f"content query --uri {data}/phones --projection display_name:data1:starred", check=False).replace("\n", "; ")[:400])
+
+
+def emulated_modem():
+    """Makes the calls a probe asks for. Only the console of the emulator can, and that is outside of Android."""
+    done = threading.Event()
+
+    def serve():
+        while not done.is_set():
+            try:
+                wish = shell("settings get global newera_gsm", check=False)
+                match = re.fullmatch(r"(call|cancel|accept):(\+?\d+)", wish)
+                if match:
+                    said = adb("emu", "gsm", *match.groups(), check=False)
+                    print(f"    modem: {match.group(1)} {said}")
+                    shell("settings delete global newera_gsm", check=False)
+            except subprocess.TimeoutExpired:
+                pass
+            done.wait(0.4)
+
+    threading.Thread(target=serve, daemon=True).start()
+    return done
+
+
+def hang_up():
+    """Ends what an earlier probe has left behind when it broke off. The emulator rings no number that it still holds."""
+    for number in ("+966501234567", "0112223344"):
+        adb("emu", "gsm", "cancel", number, check=False)
+    time.sleep(1)
+    # Without a call this key turns the screen off.
+    if re.search(r"mCallState=[12]", shell("dumpsys telephony.registry", check=False)):
+        shell("input keyevent KEYCODE_ENDCALL")
+        time.sleep(2)
+
+
+def modem_alone(tries=12):
+    """Calls that only Android and the emulator know: NewEra does not run. Says how many of them the modem loses."""
+    def state():
+        # Each SIM card has a line. 0 nothing, 1 ringing, 2 in a call.
+        return max(map(int, re.findall(r"mCallState=(\d)", shell("dumpsys telephony.registry", check=False))), default=0)
+
+    def reaches(wanted, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            if state() == wanted:
+                return True
+            time.sleep(0.3)
+        return False
+
+    shell(f"am force-stop {PACKAGE}", check=False)
+    rang = taken = kept = ended_by_android = 0
+    for _ in range(tries):
+        adb("emu", "gsm", "call", "+966501234567", check=False)
+        if not reaches(1, 8):
+            continue
+        rang += 1
+        time.sleep(0.5)
+        shell("logcat -b radio -c", check=False)
+        shell("input keyevent KEYCODE_CALL")
+        if reaches(2, 5):
+            taken += 1
+            time.sleep(2)
+            kept += state() == 2
+        ended_by_android += "HANGUP" in shell("logcat -d -b radio -v brief", check=False)
+        shell("input keyevent KEYCODE_ENDCALL")
+        adb("emu", "gsm", "cancel", "+966501234567", check=False)
+        reaches(0, 8)
+        time.sleep(1)
+    print(f"    without NewEra: {rang} of {tries} calls rang, {taken} were taken, {kept} went on for 2 s, {ended_by_android} were ended by Android", flush=True)
+    return rang > 0
+
+
 def probes(args, out):
     adb("install", "-t", args.apk[0])
     adb("install", "-t", args.tests)
@@ -441,6 +522,8 @@ def probes(args, out):
     # The browser opens a page at once, without its welcome.
     shell("echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line; "
           "chmod 644 /data/local/tmp/chrome-command-line", check=False)
+    if not args.probe or "car-phone" in args.probe:
+        save_contacts()
     # NewEra gets a shell, not root, and its helpers refuse anything else.
     adb("unroot", check=False)
     time.sleep(2)
@@ -450,7 +533,19 @@ def probes(args, out):
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
         close_message_of_another_app()
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-lock-facts") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
+        if name == "modem-alone":
+            results[name] = modem_alone()
+            print(f"{'PASS' if results[name] else 'FAIL'}  {name}", flush=True)
+            continue
+        if name == "car-phone":
+            hang_up()
+        modem = emulated_modem() if name == "car-phone" else None
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-phone", "car-lock-facts") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
+        if modem:
+            modem.set()
+            for picture in shell(f"ls /sdcard/Android/data/{PACKAGE}/files/", check=False).split():
+                if re.fullmatch(r"car-phone-[\w-]+\.png", picture):
+                    adb("pull", f"/sdcard/Android/data/{PACKAGE}/files/{picture}", out / picture, check=False)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
             for page in ("home", "settings", "settings-search"):

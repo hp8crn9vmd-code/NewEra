@@ -60,6 +60,8 @@ import com.headswap.desk.R
 import com.headswap.desk.dex.DexState
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.embed.GuidancePaneVisibility
+import com.headswap.desk.phone.CarPhone
+import com.headswap.desk.phone.PhoneChoice
 import com.headswap.desk.voice.SpokenApp
 import com.headswap.desk.voice.VoiceEar
 import com.newera.launcher.apps.EnglishLabels
@@ -94,6 +96,8 @@ class AndroidDesktopActivity : Activity() {
     private lateinit var catalogArea: FrameLayout
     private lateinit var sidebar: LinearLayout
     private lateinit var workspace: FrameLayout
+    /** The workspace, with the phone, the messages and the voice search above it. */
+    private lateinit var stage: FrameLayout
     private lateinit var appsWindow: FrameLayout
     private lateinit var musicPane: DesktopAppPane
     @Volatile private var dashboard = false
@@ -113,9 +117,11 @@ class AndroidDesktopActivity : Activity() {
     private var voiceBar = 0
     private var phoneConfirmation: Sheet? = null
     private lateinit var phoneButton: DesktopDockIcon
-    private val carPhone by lazy { DesktopPhone(this,
-        { visible && !isFinishing && !isDestroyed && ownsDisplay() && CarLifeState.running },
-        { showHardwareDialog(it) }) }
+    /** Lies above the apps and the launcher, like an app of its own. */
+    private val carPhone by lazy { CarPhone(this, { visible && !isFinishing && !isDestroyed && ownsDisplay() && CarLifeState.running },
+        { showHardwareDialog(it) }, ::phoneChanged) { text, failed ->
+        showFeedback(text, if (failed) InterfaceDesign.DANGER else projectionColors.text(), if (failed) 8_000 else 5_000) } }
+    private var backFromCall = false
     private val phoneRequests = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!visible || !ownsDisplay()) return
@@ -123,7 +129,15 @@ class AndroidDesktopActivity : Activity() {
                 com.newera.launcher.LauncherActivity.ACTION_OPEN_PHONE -> {
                     if (dashboard && panelChoice?.builtIn == true) carPhone.open()
                 }
-                DesktopPhone.PERMISSIONS_CHANGED -> carPhone.start()
+                com.newera.launcher.LauncherActivity.ACTION_PHONE_STEP -> if (dashboard && ownPages)
+                    when (intent.getStringExtra(com.newera.launcher.LauncherActivity.EXTRA_STEP)) {
+                        com.newera.launcher.LauncherActivity.PHONE_BACK -> carPhone.back()
+                        com.newera.launcher.LauncherActivity.PHONE_CLOSE -> carPhone.close()
+                        com.newera.launcher.LauncherActivity.PHONE_CHOICE -> carPhone.options()
+                        com.newera.launcher.LauncherActivity.PHONE_STATE -> tellLauncher()
+                    }
+                CarPhone.PERMISSIONS_CHANGED -> carPhone.allowed()
+                CarPhone.CHOICE_CHANGED -> phoneChanged()
             }
         }
     }
@@ -168,6 +182,7 @@ class AndroidDesktopActivity : Activity() {
             val wasTargetVisible = targetVisible
             val wasProfileExposed = profileExposed
             val wasMenuShown = menu.isShown
+            val wasPhone = carPhone.isOpen
             val session = panelSession
             return object : DesktopHardwareUi.BackTarget {
                 override val modal = dialog != null
@@ -181,7 +196,7 @@ class AndroidDesktopActivity : Activity() {
                         // A new modal may have appeared while the service was checking IME.
                         if (ownedHardwareDialog() != null ||
                             dashboard != wasDashboard || targetVisible != wasTargetVisible ||
-                            profileExposed != wasProfileExposed || menu.isShown != wasMenuShown ||
+                            profileExposed != wasProfileExposed || menu.isShown != wasMenuShown || carPhone.isOpen != wasPhone ||
                             panelSession !== session || !targetOwner() || !musicOwner()) return false
                         this@AndroidDesktopActivity.onBackPressed()
                     }
@@ -202,6 +217,7 @@ class AndroidDesktopActivity : Activity() {
                 }
                 return true
             }
+            if (carPhone.takesHardware) return carPhone.rotate(delta)
             if (!catalogTakesHardware()) return false
             val direction = if (delta > 0) DesktopKnobFocus.Move.NEXT else DesktopKnobFocus.Move.PREVIOUS
             repeat(kotlin.math.abs(delta.toLong()).coerceAtMost(8).toInt()) { moveKnob(direction) }
@@ -226,6 +242,7 @@ class AndroidDesktopActivity : Activity() {
                 openHardwareCategory(if (code == 65538) Intent.CATEGORY_APP_MAPS else Intent.CATEGORY_APP_MUSIC)
                 return true
             }
+            if (carPhone.takesHardware) return carPhone.key(code)
             if (!catalogTakesHardware()) return false
             val direction = when (code) {
                 KeyEvent.KEYCODE_DPAD_UP -> DesktopKnobFocus.Move.UP
@@ -313,7 +330,7 @@ class AndroidDesktopActivity : Activity() {
                     layout.visibility = View.VISIBLE
                     connectingPlaceholder.visibility = View.GONE
                     carPhone.start()
-                    carPhone.showIfRinging()
+                    tellLauncher()
                     if (dashboard) updateTargetGuidance()
                     pane.refreshBuffer()
                     musicPane.refreshBuffer()
@@ -340,7 +357,9 @@ class AndroidDesktopActivity : Activity() {
         stopObserving = DesktopComponents.observeSelection(this, ::panelChoiceChanged)
         registerReceiver(phoneRequests, IntentFilter().apply {
             addAction(com.newera.launcher.LauncherActivity.ACTION_OPEN_PHONE)
-            addAction(DesktopPhone.PERMISSIONS_CHANGED)
+            addAction(com.newera.launcher.LauncherActivity.ACTION_PHONE_STEP)
+            addAction(CarPhone.PERMISSIONS_CHANGED)
+            addAction(CarPhone.CHOICE_CHANGED)
         }, Context.RECEIVER_NOT_EXPORTED)
 
         registerReceiver(packageChanges, IntentFilter().apply {
@@ -364,6 +383,7 @@ class AndroidDesktopActivity : Activity() {
         super.onResume()
         if (!::grid.isInitialized) return
         if (currentDisplayId() <= 0) { finish(); return }
+        backFromCall = false // Its intent comes before this, or never.
         visible = true
         DesktopHardwareUi.register(currentDisplayId(), hardwareUi)
         EmbeddedSessionRegistry.sizesChanged = sizesChanged
@@ -405,6 +425,15 @@ class AndroidDesktopActivity : Activity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!::grid.isInitialized || isFinishing || isChangingConfigurations || !ownsDisplay() || !carPhone.coveredByCall()) return
+        val parent = currentDisplayId()
+        val proof = EmbeddedSessionRegistry.captureParent(parent) ?: return
+        backFromCall = EmbeddedSessionRegistry.requestHome(parent, proof)
+        AppLog.i("PHONE the call page of the phone lay on the car screen, back to the car page: $backFromCall", false)
+    }
+
     override fun onDestroy() {
         CarPage.closed(this)
         targetGuidance.close()
@@ -412,6 +441,7 @@ class AndroidDesktopActivity : Activity() {
             stopObserving?.invoke()
             unregisterReceiver(packageChanges)
             unregisterReceiver(phoneRequests)
+            carPhone.destroy()
             voice.destroy()
         }
         modalFocusDestroyed = true
@@ -426,6 +456,8 @@ class AndroidDesktopActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Only the call page of the phone went away. The map and the call stay as they are.
+        if (backFromCall) { backFromCall = false; return }
         if (::pane.isInitialized && ownsDisplay()) { if (dashboard) revealProfile() else pane.home() }
     }
 
@@ -433,6 +465,7 @@ class AndroidDesktopActivity : Activity() {
     override fun onBackPressed() {
         if (::pane.isInitialized && ownsDisplay()) {
             if (voice.active) { voice.close(); return }
+            if (carPhone.isOpen) { carPhone.back(); return }
             if (menu.isShown && (!dashboard || targetVisible) && catalogHeader.closeSearch()) return
             if (dashboard && !targetVisible) musicPane.back()
             else if (dashboard && menu.isShown) revealProfile()
@@ -560,6 +593,7 @@ class AndroidDesktopActivity : Activity() {
         val params = launchFeedback.layoutParams as FrameLayout.LayoutParams
         voiceBar = barHeight
         voice.place(workspace.width, barHeight)
+        carPhone.place(barHeight)
         val margin = barHeight + dp(16)
         if (params.bottomMargin != margin) { params.bottomMargin = margin; launchFeedback.layoutParams = params }
     }
@@ -583,7 +617,8 @@ class AndroidDesktopActivity : Activity() {
             it.isActivated = key != null && entry?.key == key
             it.open = entry != null && entry.key == openKey
         }
-        homeButton.open = menu.visibility == View.VISIBLE
+        homeButton.open = menu.visibility == View.VISIBLE && !carPhone.isOpen
+        phoneButton.open = carPhone.isOpen
     }
 
     /**
@@ -591,22 +626,23 @@ class AndroidDesktopActivity : Activity() {
      * phone and the music, and as the last, away from Home and Back, the cross that closes the open app. It is there only
      * with one. Back goes one step back in the open app, and on the app page to the app that was left open. Without Back,
      * Home takes both places, so that no other button ever moves. The phone has a button only while nothing else on the
-     * screen leads to it.
+     * screen leads to it. Its page is left like an app: with Back, with Home or with the cross.
      */
     private fun placeControls() {
-        val appPage = !::menu.isInitialized || menu.visibility == View.VISIBLE
+        val phonePage = ::menu.isInitialized && carPhone.isOpen
+        val appPage = !phonePage && (!::menu.isInitialized || menu.visibility == View.VISIBLE)
         fun show(view: View, shown: Boolean) { view.visibility = if (shown) View.VISIBLE else View.GONE }
         // Without speech recognition its place serves the search among the apps.
         show(voiceButton, voiceAvailable || appPage)
         show(catalogVoice, dashboard && !catalogHeader.isSearching)
         show(voiceLine, voiceButton.visibility == View.VISIBLE)
         show(backButton, !appPage || leftApp() != null)
-        show(closeButton, !appPage && pane.showsApp)
+        show(closeButton, phonePage || !appPage && pane.showsApp)
         show(closeLine, closeButton.visibility == View.VISIBLE)
         show(dockLine, closeButton.visibility == View.VISIBLE)
         val home = railGeometry().itemHeight * if (backButton.visibility == View.VISIBLE) 1 else 2
         if (homeButton.layoutParams.height != home) homeButton.layoutParams = LinearLayout.LayoutParams(-1, home)
-        phoneButton.visibility = if ((if (appPage) entries else pinnedEntries).any { roles[it.packageName] == DesktopAppCatalog.Role.PHONE })
+        phoneButton.visibility = if (!phonePage && (if (appPage) entries else pinnedEntries).any { roles[it.packageName] == DesktopAppCatalog.Role.PHONE })
             View.GONE else View.VISIBLE
         show(phoneLine, phoneButton.visibility == View.VISIBLE)
     }
@@ -658,6 +694,8 @@ class AndroidDesktopActivity : Activity() {
             val keyboard = if (::catalogHeader.isInitialized && catalogHeader.isEditing)
                 insets.getInsets(WindowInsets.Type.ime()).bottom else 0
             view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, keyboard))
+            // The phone makes room by itself. The apps and the launcher behind it keep their size.
+            carPhone.keyboard(maxOf(0, insets.getInsets(WindowInsets.Type.ime()).bottom - safe.bottom))
             view.post { applyRailGeometry() }
             insets
         }
@@ -712,7 +750,7 @@ class AndroidDesktopActivity : Activity() {
         }
         dockLine = line()
         // The only button that ends something: in a color of its own, with room to its neighbor.
-        closeButton = navButton("Close app", com.newera.launcher.R.drawable.nl_close) { if (ownsDisplay()) closeOpenApp() }
+        closeButton = navButton("Close app", com.newera.launcher.R.drawable.nl_close) { if (ownsDisplay()) { if (carPhone.isOpen) carPhone.close() else closeOpenApp() } }
         closeButton.imageTintList = android.content.res.ColorStateList.valueOf(InterfaceDesign.DANGER)
         sidebar.addView(closeButton, LinearLayout.LayoutParams(-1, buttonHeight))
         closeLine = line(dp(4))
@@ -722,7 +760,7 @@ class AndroidDesktopActivity : Activity() {
             visibility = View.GONE
         }
         sidebar.addView(musicButton, LinearLayout.LayoutParams(-1, buttonHeight))
-        phoneButton = navButton("Phone calls", com.newera.launcher.R.drawable.nl_phone) { carPhone.open() }
+        phoneButton = navButton("Phone calls", com.newera.launcher.R.drawable.nl_phone) { openPhone() }
         sidebar.addView(phoneButton, LinearLayout.LayoutParams(-1, buttonHeight))
         phoneLine = line()
         voiceButton = microphone()
@@ -733,6 +771,10 @@ class AndroidDesktopActivity : Activity() {
         for (view in listOf(phoneLine, voiceButton, voiceLine, backButton, dockLine, closeButton, closeLine)) view.visibility = View.GONE
         homeButton = navButton("Home", com.newera.launcher.R.drawable.nl_home) {
             if (ownsDisplay()) {
+                if (carPhone.isOpen) {
+                    carPhone.close()
+                    if (menu.isShown) return@navButton
+                }
                 // A second Home tap on the catalog scrolls to its beginning.
                 if (menu.isShown && launching == null) {
                     if (catalogHeader.closeSearch()) return@navButton
@@ -747,7 +789,11 @@ class AndroidDesktopActivity : Activity() {
         layout.addView(sidebar, LinearLayout.LayoutParams(railWidth, -1))
         applyRailGeometry()
         workspace = FrameLayout(this)
-        layout.addView(workspace, LinearLayout.LayoutParams(0, -1, 1f))
+        stage = FrameLayout(this).apply {
+            addView(workspace, FrameLayout.LayoutParams(-1, -1))
+            addView(carPhone.view, FrameLayout.LayoutParams(-1, -1))
+        }
+        layout.addView(stage, LinearLayout.LayoutParams(0, -1, 1f))
         musicPane = DesktopAppPane(this, onOpened = {
             if (dashboard && panelSession != null) {
                 panelPlaced = true
@@ -768,7 +814,7 @@ class AndroidDesktopActivity : Activity() {
             // Drawn over the launcher and over the app, whichever of the two is in front.
             translationZ = dp(8).toFloat()
         }
-        workspace.addView(launchFeedback, 0, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+        stage.addView(launchFeedback, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             leftMargin = dp(12); rightMargin = dp(12)
         })
         appsWindow = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -792,7 +838,7 @@ class AndroidDesktopActivity : Activity() {
             launching = null
             openingBehind = false
             refreshDock()
-            if (dashboard) layoutDashboard() else targetGuidance.show(true)
+            if (dashboard) layoutDashboard() else targetGuidance.show(!carPhone.isOpen)
         }, onHome = {
             clearLaunchFeedback()
             autoOpenPanel = false
@@ -908,7 +954,7 @@ class AndroidDesktopActivity : Activity() {
                 insets
             }
         }
-        workspace.addView(voice.view, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        stage.addView(voice.view, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         placeFeedback(0)
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -927,7 +973,7 @@ class AndroidDesktopActivity : Activity() {
             // Android 13 has one focused display. Keep the rail touchable without stealing
             // the child editor's focus, but a real modal must temporarily own keyboard input.
             val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            val yieldToChild = requestedChildFocus && modalFocusOwners.isEmpty()
+            val yieldToChild = requestedChildFocus && modalFocusOwners.isEmpty() && !carPhone.isOpen
             window.setFlags(if (yieldToChild) flag else 0, flag)
         }
     }
@@ -1153,22 +1199,30 @@ class AndroidDesktopActivity : Activity() {
     // ---------------------------------------------------------------- voice
 
     private fun voiceTarget(): DesktopVoice.Target? {
-        if (menu.isShown || dashboard && !targetVisible) return null
+        if (carPhone.isOpen || menu.isShown || dashboard && !targetVisible) return null
         val screen = pane.voiceScreen() ?: return null
         return DesktopVoice.Target(entries.firstOrNull { it.key == openKey }?.label ?: "this app", screen)
     }
 
     /** On Home and in the app list the words are the name of an app. Anything else is searched among the apps. */
     private fun spokenWithoutApp(words: String) {
+        if (carPhone.isOpen) { spokenApp(words)?.let { openSpoken(it, words) } ?: carPhone.spoken(words); return }
+        if (spokenCall(words)) return
         val app = SpokenApp.find(words, spokenNames())
         if (app == null && searchIndex.results(AppSearch.compile(words)).isEmpty())
             showFeedback("No app matches “$words”. Open an app first to search in it", projectionColors.text(), 6_000)
         else openSpoken(app, words)
     }
 
+    /** "Call Sara" shows who is meant. With the phone app of the phone it is not for NewEra. */
+    private fun spokenCall(words: String) = ownPhoneApp() == null && carPhone.command(words)
+
+    private fun spokenApp(words: String) = SpokenApp.command(words, spokenNames())
+
     /** "Open WhatsApp" is meant for NewEra, also over an open app. Other words belong to the app. */
     private fun spokenCommand(words: String): Boolean {
-        val app = SpokenApp.command(words, spokenNames()) ?: return false
+        if (spokenCall(words)) return true
+        val app = spokenApp(words) ?: return false
         openSpoken(app, words)
         return true
     }
@@ -1187,6 +1241,7 @@ class AndroidDesktopActivity : Activity() {
     /** One step back in the open app. On the app page: the search ends, or the app that was left open comes back. */
     private fun goBack() {
         if (!ownsDisplay()) return
+        if (carPhone.isOpen) { carPhone.back(); return }
         if (menu.visibility != View.VISIBLE) pane.back()
         else if (!catalogHeader.closeSearch()) leftApp()?.let { launchApp(it) }
     }
@@ -1290,6 +1345,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun openPanel(entry: DesktopComponentEntry) {
         if (!ownsDisplay()) return
+        carPhone.close()
         autoOpenPanel = false
         launching = null
         openKey = null
@@ -1340,7 +1396,10 @@ class AndroidDesktopActivity : Activity() {
             }
             panelSession = session
             if (!dashboard) showOpening(entry.label)
-            providerPane.openComponent(entry, session::attach)
+            providerPane.openComponent(entry) { intent ->
+                session.attach(intent)
+                if (entry.builtIn) intent.putExtra(com.newera.launcher.LauncherActivity.EXTRA_OWN_PHONE, DexPrefs(this).ownPhoneApp)
+            }
         } catch (e: Exception) {
             providerPane.home()
             showError("“${entry.label}” is unavailable")
@@ -1359,10 +1418,11 @@ class AndroidDesktopActivity : Activity() {
             return
         }
         catalogHeader.dismissInput()
-        if (!dashboard && !requestedByPanel && roles[entry.packageName] == DesktopAppCatalog.Role.PHONE) {
+        if (!dashboard && !requestedByPanel && roles[entry.packageName] == DesktopAppCatalog.Role.PHONE && ownPhoneApp() == null) {
             carPhone.open()
             return
         }
+        carPhone.close()
         autoOpenPanel = false
         if (!dashboard) revokePanel()
         // Going back to the app that is open already needs no announcement.
@@ -1378,6 +1438,39 @@ class AndroidDesktopActivity : Activity() {
         val current = { visible && dashboard && !isDestroyed && !isFinishing && panelPlaced &&
             panelSession === session && CarLifeState.running && ownsDisplay() }
         pane.open(entry, requestedByPanel, DesktopAppPane.DashboardLaunch(owner, current))
+    }
+
+    /** The app of the phone that the person wants in the car instead of NewEra Phone, if it can be opened there. */
+    private fun ownPhoneApp(): DesktopAppCatalog.Entry? {
+        if (!DexPrefs(this).ownPhoneApp) return null
+        val own = PhoneChoice.ownPackage(this) ?: return null
+        return entries.firstOrNull { it.packageName == own } ?: PhoneChoice.ownEntry(this)
+    }
+
+    private fun openPhone() {
+        ownPhoneApp()?.let { launchApp(it); return }
+        carPhone.open()
+        // The person chose something else, so this is not done in silence.
+        if (DexPrefs(this).ownPhoneApp) {
+            AppLog.i("PHONE the phone's own app has no page that Android would open, NewEra Phone instead", false)
+            showFeedback("Android cannot open your phone's own app now. This is NewEra Phone", projectionColors.text(), 8_000)
+        }
+    }
+
+    /** The page of the phone has come or gone, or the person has chosen another phone app. */
+    private fun phoneChanged() {
+        applyChildInputFocus()
+        refreshDock()
+        // Nobody sees the map behind the page, so its directions go to the instrument cluster again.
+        if (dashboard) updateTargetGuidance() else if (menu.visibility != View.VISIBLE) targetGuidance.show(!carPhone.isOpen)
+        tellLauncher()
+    }
+
+    /** The bar of the launcher leads back from the phone as from an app. */
+    private fun tellLauncher() {
+        if (dashboard && ownPages) sendBroadcast(Intent(com.newera.launcher.LauncherActivity.ACTION_PHONE).setPackage(packageName)
+            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_OPEN, carPhone.isOpen)
+            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_OWN_PHONE, DexPrefs(this).ownPhoneApp))
     }
 
     private fun enterDashboard() {
@@ -1443,7 +1536,7 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun updateTargetGuidance() {
-        targetGuidance.show(visible && targetVisible && menu.visibility == View.GONE && appsWindow.isShown &&
+        targetGuidance.show(visible && targetVisible && !carPhone.isOpen && menu.visibility == View.GONE && appsWindow.isShown &&
             workspace.getChildAt(workspace.childCount - 1) === appsWindow)
     }
 
