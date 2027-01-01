@@ -43,7 +43,9 @@ NewEra does the rest in Android's settings: Developer options, **Wireless debugg
 4. **The code:** tap the words **Wireless debugging**, then **Pair device with pairing code**. As soon as the window with the code is open, a notification of NewEra comes up: type the 6 digits there, or in the app itself using split screen. Keep the window open until then.
 5. NewEra activates, comes back and has the permissions you agreed to. With a saved pairing, a new code is usually not needed. If Android no longer accepts the key, NewEra asks for a new code within the same attempt. Until the launch is handed to Android, you can stop the attempt with **Cancel activation**, even with notifications turned off.
 
-On Android 17, you can activate and connect with standard debugging. To prepare the car screen for recovery after a USB disconnect without Wi-Fi, finish activation and open **Settings → Activation → Set up restoration without Wi-Fi**. Read the network debugging explanation, then tap **Set up restoration** to apply it.
+**How often does it need Wi-Fi?** At the first activation, after a restart of the phone and after an update of NewEra. Not for a drive: with Wi-Fi off, with the cable plugged in and pulled out, and with NewEra swept out of the recent apps, the activation stays.
+
+On Android 17 that needs your consent. There the car screen has to be started again after each drive, and only Android's debugging can do it. NewEra therefore asks once after the activation: **Drive without Wi-Fi**. With **Allow** it turns on network debugging until the phone restarts, and even an update then needs no Wi-Fi. With **Not now** each drive needs Wi-Fi for a moment. You can change your mind under **Settings → Activation → Drive without Wi-Fi**.
 
 If the main debugging port doesn't respond, that doesn't mean the pairing is lost. Keep Wi-Fi and **Wireless debugging** on: NewEra keeps looking for the current address and port using the saved key. A new code is optional; enter one only if you opened a new pairing dialog in Android. Don't remove the saved pairing because of a single connection error.
 
@@ -51,7 +53,7 @@ The Activation page shows when desktop permissions are granted, when NewEra is r
 
 While permissions are valid, a lost display service is restored automatically over an available debugging transport, without granting permissions again. If Android has turned that transport off, make debugging available and use **Check desktop**. NewEra can reuse the saved pairing.
 
-On Android 17, restoration uses standard network ADB debugging. Access is limited to trusted keys, but the connection is not protected by TLS and the port may be reachable on the connected network. Once setup is confirmed, USB CarLife can restore the display without an external Wi-Fi network while app access and this debugging mode remain active. The mode stays on until normal debugging is restored or the phone reboots. It is not a permanent permission and not a fully offline activation method. The setting is chosen based on Android's capabilities, not the phone brand. It does not disable the phone lock, USB protection or battery saving.
+On Android 17, **Drive without Wi-Fi** uses standard network ADB debugging. Access is limited to trusted keys, but the connection is not protected by TLS and the port may be reachable on the connected network. Once setup is confirmed, USB CarLife can restore the display without an external Wi-Fi network while app access and this debugging mode remain active. The mode stays on until normal debugging is restored or the phone reboots. It is not a permanent permission and not a fully offline activation method. The setting is chosen based on Android's capabilities, not the phone brand. It does not disable the phone lock, USB protection or battery saving.
 
 To end access, stop CarLife and use **End access** on the activation screen. NewEra automatically restores normal debugging only for its own confirmed network mode, from the same phone boot and the same debugging process. A mode set up by someone else, or one it can't identify, is never turned off automatically. After the debugging service restarts, ownership confirmation may be lost, so don't assume that closing the app closed the port. Automatic cleanup is not guaranteed if the app is force-stopped.
 
@@ -69,7 +71,7 @@ Choose **Shizuku**, open it with the button in the instructions and start the se
 
 Choose **From computer**: the app shows commands that match the audio and display options you selected. Wi-Fi and computer activation grant the same type of NewEra permissions, so switching between these two instructions does not end access. Commands for Windows and macOS are listed below.
 
-The `HEADSWAP_READY` response confirms that permissions were granted and that the current desktop service is ready. It does not promise that this service can restore itself after stopping on Android 17. Restoration without a computer requires NewEra's own saved pairing and an available debugging transport. Working without an external Wi-Fi network also requires the prepared network ADB mode. Do the initial setup with the **Wi-Fi** method and explicitly confirm automatic restoration. Authorizing ADB for a computer does not replace the app's own pairing, and the computer's key is not copied into it.
+The `HEADSWAP_READY` response confirms that permissions were granted and that the current desktop service is ready. It does not promise that this service can restore itself after stopping on Android 17. Restoration without a computer requires NewEra's own saved pairing and an available debugging transport. Working without an external Wi-Fi network also requires the prepared network ADB mode. Do the initial setup with the **Wi-Fi** method and allow **Drive without Wi-Fi**. Authorizing ADB for a computer does not replace the app's own pairing, and the computer's key is not copied into it.
 
 ## 3. Connect your car
 
@@ -83,7 +85,7 @@ On **Android Desktop**, the dock is on the left and the desktop is empty. The la
 
 The **microphone** writes what you say into the open app: into its search, or into the message box of a conversation. Say or tap **Send** to send it. It also understands “open Waze”, “next song” or “take me to the airport”. Allow it on the phone under **Settings → Sound → Voice search**. See [Voice search](docs/NEWERA_LAUNCHER.md#voice-search).
 
-After a normal cable disconnect, the app keeps its access. On Android 17, restoring the separate display service needs ADB to be available: either regular wireless debugging or the restoration-without-Wi-Fi option described above. After a phone reboot, an update or a force stop of NewEra, activate access again. A code is only needed if the previous pairing was lost.
+After a normal cable disconnect, the app keeps its access. On Android 17, NewEra gets the separate display service back by itself, over **Drive without Wi-Fi** or, if you did not allow that, over regular wireless debugging. After a phone reboot, an update or a force stop of NewEra, activate access again. A code is only needed if the previous pairing was lost.
 
 ## Activating from a computer over USB
 

@@ -294,7 +294,7 @@ class PhonePairingService : Service() {
                             request.ensureReady({ connection }, delayedScanFallback(), ::ensureDiscovery, { stage ->
                                 when (stage) {
                                     DesktopActivationCoordinator.Stage.CHECKING -> update("Checking saved access…", Phase.CHECKING)
-                                    DesktopActivationCoordinator.Stage.PREPARING_RECOVERY -> update("Preparing restoration without Wi-Fi…", Phase.PREPARING_RECOVERY)
+                                    DesktopActivationCoordinator.Stage.PREPARING_RECOVERY -> update("Setting up driving without Wi-Fi…", Phase.PREPARING_RECOVERY)
                                     DesktopActivationCoordinator.Stage.RECOVERING_DESKTOP -> update("Preparing desktop…", Phase.RECOVERING_DESKTOP)
                                     DesktopActivationCoordinator.Stage.DISPATCHED -> update(if (HiddenAccess.open) "Enabling access…" else "Enabling access. NewEra will now restart…", Phase.DISPATCHED)
                                 }

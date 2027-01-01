@@ -24,7 +24,7 @@ internal object PhoneHomeStatusPolicy {
      * session, so a deliberate stop never reads as an error.
      */
     fun view(action: Action, failed: Boolean, stopped: Boolean, message: Message?, missing: List<Item>,
-        mode: CarLifeConnectionMode, automatic: Boolean): View = when {
+        mode: CarLifeConnectionMode, automatic: Boolean, screenLost: Boolean = false): View = when {
         action == Action.DISCONNECT -> View(Kind.CONNECTED, "Connected", message?.detail.orEmpty())
         // Older than any failure of a connection: trying again could not help.
         action == Action.ADD_TIME -> View(Kind.TIME, "The Drive Reserve is empty", "Recharge it above to connect.")
@@ -34,10 +34,15 @@ internal object PhoneHomeStatusPolicy {
         action == Action.FINISH_SETUP -> of(Kind.SETUP, message) ?: View(Kind.SETUP,
             if (missing.size == 1) "One step left" else "Finish setting up", steps(missing))
         action == Action.CONNECT_WIFI -> View(Kind.SETUP, "Activation needs Wi-Fi", "${ActivationStepsPolicy.WHY_WIFI} Then it lasts without Wi-Fi until the phone restarts or NewEra is updated.")
+        action == Action.ACTIVATE && screenLost -> of(Kind.SETUP, message) ?: View(Kind.SETUP, SCREEN_LOST, SCREEN_LOST_WHY)
         action == Action.ACTIVATE -> of(Kind.SETUP, message) ?: View(Kind.SETUP, "Activation needed",
             "Android ends it when the phone restarts or NewEra is updated. It takes a moment.")
         else -> of(Kind.NOTE, message) ?: View(Kind.READY, "Ready to connect", howToConnect(mode, automatic))
     }
+
+    /** Android 17 only, and only where the person did not allow [DriveWithoutWifi]. The activation is still there. */
+    const val SCREEN_LOST = "The car screen needs Wi-Fi"
+    const val SCREEN_LOST_WHY = "Android 17 ended it together with the cable. Connect to Wi-Fi and tap Activate. “${DriveWithoutWifi.TITLE}” makes this the last time."
 
     /** After a restart or a day the reason of an old attempt says nothing any more. Both times count from the start of the phone. */
     fun recent(startedMs: Long, nowMs: Long): Boolean = startedMs > 0 && nowMs - startedMs in 0 until 10 * 60_000L

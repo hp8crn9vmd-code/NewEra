@@ -224,10 +224,12 @@ internal object DesktopKnobProbe {
                             await { activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0 }
                             result.putBoolean("catalogHomeReclaimsParentFocus", true)
                         }
-                        // Traverse every rail/control to the last one, in and out of the list.
+                        // Traverse every rail/control to the last one, in and out of the list. The button has just changed
+                        // its meaning, and a press that comes too soon was meant for the picture before.
                         toHome()
+                        SystemClock.sleep(400)
                         key(23)
-                        await { catalog.isShown }
+                        await("the list after Home") { catalog.isShown }
                         toHome()
                         SystemClock.sleep(400)
                         key(23)

@@ -259,6 +259,11 @@ class DexPrefs(context: Context) {
         get() = prefs.getString("wifi_asked_key", null)
         set(value) { prefs.edit().putString("wifi_asked_key", value).apply() }
 
+    /** Android 17: the question whether NewEra may reach debugging without Wi-Fi comes once. Afterwards it is a row under Activation. */
+    var withoutWifiAsked: Boolean
+        get() = prefs.getBoolean("without_wifi_asked", false)
+        set(value) { prefs.edit().putBoolean("without_wifi_asked", value).apply() }
+
     /** The restart or update of the last automatic reactivation, see [AutoReactivationPolicy]. */
     var autoReactivationKey: String?
         get() = prefs.getString("auto_reactivation_key", null)

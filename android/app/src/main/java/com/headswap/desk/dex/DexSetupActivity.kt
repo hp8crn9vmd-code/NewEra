@@ -650,7 +650,7 @@ open class DexSetupActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (!::prefs.isInitialized) return
         phoneIdle.onFocusChanged(hasFocus)
-        if (hasFocus && prefs.offerGrants) offerEverythingOnce()
+        if (hasFocus) { if (prefs.offerGrants) offerEverythingOnce() else offerDriveWithoutWifiOnce() }
     }
 
     override fun onUserInteraction() {
@@ -747,8 +747,8 @@ open class DexSetupActivity : Activity() {
         newCodeButton = ui.button(activationFailure, "Use a new code", DesktopSetupViews.Emphasis.SECONDARY) { getNewCode() }
         ui.inRow(newCodeButton, first = true)
         ui.inRow(ui.button(activationFailure, "Send log", DesktopSetupViews.Emphasis.SECONDARY) { LogShare.shareLog(this) }, first = false)
-        offlineRestoration = ui.action(phoneActivationSection, "Set up restoration without Wi-Fi",
-            "Helps the car screen come back after a USB disconnect.") { allowRestoration() }
+        offlineRestoration = ui.action(phoneActivationSection, DriveWithoutWifi.TITLE,
+            "Wi-Fi then only after a restart or an update") { allowRestoration() }
         cancelPhoneActivationButton = ui.button(phoneActivationSection, "Cancel activation", DesktopSetupViews.Emphasis.QUIET) {
             cancelPhoneActivation()
         }
@@ -1011,7 +1011,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun healthFacts() = HealthCheckPolicy.Facts(
-        activated = DesktopAccess.activationSetupComplete(this),
+        activated = DesktopAccess.activationSetupComplete(this), screenLost = VdmHostRecovery.needsRecovery(this),
         noDriveTime = !DriveReserve.allowed(this),
         notifications = PhonePairingService.notificationBlock(this, needsCode = true) == null,
         usbDebuggingMissing = DesktopUsbDebugging.required(this) && DesktopUsbDebugging.state(this) == DesktopUsbDebuggingPolicy.State.DISABLED,
@@ -1883,15 +1883,25 @@ open class DexSetupActivity : Activity() {
             if (IndependentRecoveryAccess.requested(this)) beginPhoneActivation()
             return
         }
-        Sheet.Builder(this).setTitle("Automatic restoration")
-            .setMessage("To restore after USB disconnects, NewEra will enable network ADB debugging for previously authorized keys. It is reachable over network interfaces, without TLS. This mode stays on until normal ADB mode is restored or the phone reboots.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Set up restoration") { _, _ ->
+        Sheet.Builder(this).setTitle(DriveWithoutWifi.TITLE)
+            .setMessage(DriveWithoutWifi.QUESTION)
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Allow") { _, _ ->
                 if (canStartPhoneActivation()) {
                     prefs.independentRecoveryWithoutWifi = true
                     beginPhoneActivation()
                 }
             }.show()
+    }
+
+    /** Before the first drive, not after it: then there is Wi-Fi, and the car is not waiting. */
+    private fun offerDriveWithoutWifiOnce() {
+        if (prefs.withoutWifiAsked || !restorationToAllow()) return
+        if (!DriveWithoutWifi.asks(paired = prefs.hasPaired, active = DesktopAccess.activationSetupComplete(this), reachable = onWifi(),
+                busy = !visible || !hasWindowFocus() || wizardStep || prefs.initialSetupInProgress || accessChoiceLocked() ||
+                    activationStopPending || PhonePairingService.active || phoneLaunchCommitted || workerBusy.get())) return
+        prefs.withoutWifiAsked = true
+        allowRestoration()
     }
 
     private fun mayNotify() = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -2054,7 +2064,7 @@ open class DexSetupActivity : Activity() {
                 restoringDebugMode = false
                 screenBusy = false
                 result.fold(
-                    onSuccess = { showState("Normal ADB mode restored", "The additional port is closed and restoration without Wi-Fi is off. Android's “Wireless debugging” setting is kept. If needed, activate the desktop over Wi-Fi again.") },
+                    onSuccess = { showState("Normal ADB mode restored", "The additional port is closed and driving without Wi-Fi is off. Android's “Wireless debugging” setting is kept. If needed, activate the desktop over Wi-Fi again.") },
                     onFailure = { showState("Mode restore not confirmed", it.message ?: "Couldn't confirm that normal mode was restored. Try again or restart the phone.") }
                 )
                 renderAccessControls()
@@ -2217,7 +2227,7 @@ open class DexSetupActivity : Activity() {
             inProgress = restoringDebugMode || activationStopPending || PhonePairingService.active || phoneLaunchCommitted,
             committedBlocked = PhonePairingService.blocksProjectionForCommittedActivation(this),
             accessReady = DesktopAccess.isReady(this), needsNewGrants = needsNewGrants,
-            hostMissing = facts != null && facts.hostRequired && !facts.host,
+            hostMissing = facts != null && facts.hostRequired && !facts.host && !facts.hostReturns,
             projectionReady = desktopConnectionReady(), setupReady = setupReady,
             attemptFailed = !setupReady && PhonePairingService.snapshot.phase == PhonePairingService.Phase.FAILED,
             recoveryRequested = IndependentRecoveryAccess.requested(this),
@@ -2248,8 +2258,8 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun recoveryExplanation(status: DesktopActivationUiPolicy.Status): String = if (restorationToAllow())
-        "Without Wi-Fi, the car screen may not come back after the cable is unplugged." else when (status.recovery) {
-        DesktopActivationUiPolicy.Recovery.NEEDS_SETUP -> "Restoring the car screen after a disconnect is not set up yet."
+        "Each drive needs Wi-Fi until you allow “${DriveWithoutWifi.TITLE}” below." else when (status.recovery) {
+        DesktopActivationUiPolicy.Recovery.NEEDS_SETUP -> "Driving without Wi-Fi is not set up yet."
         DesktopActivationUiPolicy.Recovery.UNVERIFIED -> "The next connection will show whether the car screen comes back by itself."
         DesktopActivationUiPolicy.Recovery.NOT_REQUIRED, DesktopActivationUiPolicy.Recovery.READY -> ""
     }
@@ -2259,7 +2269,8 @@ open class DexSetupActivity : Activity() {
         DesktopActivationUiPolicy.State.INCOMPLETE -> "Permissions are saved. Tap “Check desktop” to finish preparing the screen."
         DesktopActivationUiPolicy.State.NEEDS_ACCESS -> "NewEra needs access to draw on the car screen and to open apps there."
         DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "A new feature needs more access. End the present access below, then activate again."
-        DesktopActivationUiPolicy.State.DESKTOP_UNAVAILABLE -> "The access is there, but the car screen is not. Connect again, and activate again if that doesn't help."
+        DesktopActivationUiPolicy.State.DESKTOP_UNAVAILABLE -> if (restorationToAllow()) PhoneHomeStatusPolicy.SCREEN_LOST_WHY
+            else "The access is there, but the car screen is not. Connect again, and activate again if that doesn't help."
         DesktopActivationUiPolicy.State.CONNECTED, DesktopActivationUiPolicy.State.READY, DesktopActivationUiPolicy.State.ACCESS_ACTIVE ->
             listOf(if (WirelessDebugging.mayTurnOn(this)) "" else "Lasts until the phone restarts or NewEra is updated.", recoveryExplanation(status)).filter(String::isNotBlank).joinToString(" ")
         DesktopActivationUiPolicy.State.FAILED -> PhonePairingService.snapshot.message
@@ -2308,7 +2319,7 @@ open class DexSetupActivity : Activity() {
         if (settingsShown) renderPhoneActivationControls(activationReady, activationUi.recovery)
         renderPhoneScreenControl()
         renderSettingsOverview()
-        if (prefs.offerGrants) offerEverythingOnce()
+        if (prefs.offerGrants) offerEverythingOnce() else offerDriveWithoutWifiOnce()
     }
 
     /** The last step of a first activation: everything else with one tap. "Not now" leaves the note on the home page. */
@@ -2381,6 +2392,7 @@ open class DexSetupActivity : Activity() {
         // Android dropped the saved pairing. NewEra gets the next code as it got the first one.
         if (AutoReactivationPolicy.getsNewCode(prefs.newCodeNeeded, prefs.hasPaired, AutomaticPairing.reads(this), WirelessDebugging.permitted(this),
                 onWifi(), DelegatedDesktopAccess.isReady(this)) && canStartPhoneActivation()) beginPhoneActivation()
+        else if (VdmHostRecovery.needsRecovery(this)) VdmHostKeeper.lost(this)
         else Reactivation.begin(applicationContext, foreground = true, car = car)
     }
 
@@ -2553,7 +2565,7 @@ open class DexSetupActivity : Activity() {
         val offerRestoration = restorationToAllow()
         val checkRestoration = recovery in setOf(DesktopActivationUiPolicy.Recovery.NEEDS_SETUP,
             DesktopActivationUiPolicy.Recovery.UNVERIFIED) && activationRepairSection.visibility != View.VISIBLE
-        offlineRestoration.title(if (offerRestoration) "Set up restoration without Wi-Fi" else "Check restoration without Wi-Fi")
+        offlineRestoration.title(if (offerRestoration) DriveWithoutWifi.TITLE else "Check “${DriveWithoutWifi.TITLE}”")
         offlineRestoration.visible(!wizardStep && activationReady && (offerRestoration || checkRestoration))
         offlineRestoration.enabled = idle && !accessChoiceLocked()
         cancelPhoneActivationButton.visibility = if (PhonePairingService.cancellable) View.VISIBLE else View.GONE
@@ -2607,7 +2619,8 @@ open class DexSetupActivity : Activity() {
         val shown = PhoneHomeStatusPolicy.view(homeAction, failed, stopped, stateMessage ?: activationProblem.takeIf {
                 homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP || homeAction == PhoneHomeActionPolicy.Action.ACTIVATE },
             if (homeAction == PhoneHomeActionPolicy.Action.FINISH_SETUP) setupMissing() else emptyList(),
-            WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb)
+            WirelessConnectionPolicy.offered(WirelessPrefs(this).mode, WirelessCarLife.hasConfiguredCar(this)), prefs.autoConnectUsb,
+            screenLost = homeAction == PhoneHomeActionPolicy.Action.ACTIVATE && VdmHostRecovery.needsRecovery(this))
         when (shown.kind) {
             PhoneHomeStatusPolicy.Kind.CONNECTED -> R.drawable.ic_check to DesktopSetupViews.Tone.SUCCESS
             PhoneHomeStatusPolicy.Kind.WORKING -> R.drawable.ic_car to DesktopSetupViews.Tone.PROGRESS

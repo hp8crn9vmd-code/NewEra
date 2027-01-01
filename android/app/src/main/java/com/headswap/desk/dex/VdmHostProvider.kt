@@ -19,7 +19,7 @@ class VdmHostProvider : ContentProvider() {
             VdmHostPolicy.METHOD_STATUS -> VdmHostLink.status(arg, pid, values.getString(VdmHostPolicy.EXTRA_NONCE))
             VdmHostPolicy.METHOD_PUBLISH -> {
                 check(values.getInt(VdmHostPolicy.EXTRA_BUILD, -1) == com.headswap.desk.BuildConfig.VERSION_CODE) { "VDM build mismatch" }
-                VdmHostLink.accept(arg, pid, values.getInt(VdmHostPolicy.EXTRA_HOST_PID, -1),
+                VdmHostLink.accept(checkNotNull(context), arg, pid, values.getInt(VdmHostPolicy.EXTRA_HOST_PID, -1),
                     requireNotNull(values.getBinder(VdmHostPolicy.EXTRA_HOST)), Binder.getCallingPid())
             }
             else -> throw IllegalArgumentException("Unknown VDM bootstrap method")

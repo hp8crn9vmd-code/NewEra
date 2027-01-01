@@ -1,5 +1,6 @@
 package com.headswap.desk.dex
 
+import android.content.Context
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
@@ -23,6 +24,8 @@ object VdmHostLink {
     @Volatile var lastError: String = ""
         private set
 
+    /** A display host ran in this activation, so this phone can have one. */
+    val hadHost: Boolean get() = synchronized(lock) { activationToken != null && acceptedNonce != null }
     val isReady: Boolean get() = synchronized(lock) { host?.asBinder()?.isBinderAlive == true }
     val nativeHostLifetime: IBinder? get() = synchronized(lock) { host?.asBinder()?.takeIf { it.isBinderAlive } }
     @JvmStatic fun beginActivation(token: String) {
@@ -100,7 +103,7 @@ object VdmHostLink {
         }
     }
     private var currentHostPid = -1
-    internal fun accept(nonce: String?, appPid: Int, hostPid: Int, binder: IBinder, callingPid: Int): Bundle {
+    internal fun accept(context: Context, nonce: String?, appPid: Int, hostPid: Int, binder: IBinder, callingPid: Int): Bundle {
         check(hostPid == callingPid && hostPid > 0 && appPid == Process.myPid()) { "VDM host PID mismatch" }
         val ticket = synchronized(lock) {
             clearDeadHostLocked()
@@ -124,6 +127,7 @@ object VdmHostLink {
             }
             if (retained != null) {
                 AppLog.i("VDM host lost: generation=${ticket.generation}; activation retained=$retained", false)
+                if (retained) VdmHostKeeper.lost(context)
             }
         }
         binder.linkToDeath(death, 0)

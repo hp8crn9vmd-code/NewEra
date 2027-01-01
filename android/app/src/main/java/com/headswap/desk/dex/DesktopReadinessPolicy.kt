@@ -5,7 +5,9 @@ internal object DesktopReadinessPolicy {
     data class Facts(val grants: Boolean, val audio: Boolean, val panel: Boolean,
                      val panelUnsupported: Boolean, val hostRequired: Boolean, val host: Boolean,
                      val modePending: Boolean, val recoveryNeedsVerification: Boolean = false,
-                     val usbDebuggingMissing: Boolean = false)
+                     val usbDebuggingMissing: Boolean = false,
+                     /** The host is only away for a moment, see [VdmHostKeeperPolicy.returns]. */
+                     val hostReturns: Boolean = false)
     data class Requirements(val audio: Boolean, val panel: Boolean)
     enum class Step { READY, ACQUIRE_GRANTS, APPLY_MODE, VERIFY_RECOVERY, RECOVER_HOST, RECONFIGURATION_REQUIRED, USER_ACTIVATION_REQUIRED, USB_DEBUGGING_REQUIRED }
 

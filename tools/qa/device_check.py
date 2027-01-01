@@ -656,6 +656,54 @@ def activated():
     return "".join(said[-1]) if said else ""
 
 
+def keeps_a_port():
+    """Android 17 after "Drive without Wi-Fi": the number of the port at which debugging answers without a network."""
+    port = shell("getprop service.adb.tcp.port", check=False).strip()
+    return port if port not in ("", "0", "-1") and int(shell("getprop ro.build.version.sdk")) >= 37 else ""
+
+
+def without_wifi(screen, step, until, what, ask=False):
+    """Wi-Fi is for the activation. Then the phone leaves the house, a cable starts debugging anew, and NewEra is swept away."""
+    android17 = int(shell("getprop ro.build.version.sdk")) >= 37
+    if ask and android17:
+        # The page asks when nothing else covers it.
+        shell(f"am start -W -n {START}")
+        asked = until(lambda: any(node[0] == "Drive without Wi-Fi" for node in screen.nodes()), 30)
+        screen.show("drive-without-wifi")
+        step("Android 17 asks once whether it may drive without Wi-Fi", asked is not None, f"after {asked} s")
+        screen.tap("^Allow$", wait=10, package=PACKAGE)
+        took = until(lambda: "Local ADB recovery prepared" in shell("logcat -d -s NewEra:*", check=False), 60)
+        step("The way to debugging is set up with one tap", took is not None and keeps_a_port(), f"after {took} s, port {keeps_a_port()}")
+    before, marks = process(), ("ACTIVATION start", "STOPPED protocol=1", "ACTIVATION failed")
+    shell("logcat -c; svc wifi disable; input keyevent KEYCODE_HOME")
+    time.sleep(4)
+    daemon = shell("pidof adbd", check=False)
+    port = keeps_a_port()
+    adb(*(("tcpip", port) if port else ("usb",)), check=False)
+    time.sleep(2)
+    adb("wait-for-device", timeout=60)
+    settled()
+    task = re.search(r"taskId=(\d+):[^\n]*" + re.escape(PACKAGE), shell("am stack list", check=False))
+    if task:
+        shell(f"am stack remove {task[1]}", check=False)
+    # The longest pause after which NewEra would ask for a network is 20 seconds.
+    time.sleep(25)
+    said = [line.strip()[-160:] for line in shell("logcat -d -s NewEra:* HeadSwapDelegated:*", check=False).splitlines() if any(mark in line for mark in marks)]
+    step(f"After {what} the activation outlives Wi-Fi, a new start of debugging and the list of recent apps",
+         before and process() == before and not said, f"process {before} and {process()}, adbd {daemon} and {shell('pidof adbd', check=False)}, task {task and task[1]}, {said}")
+    step(f"After {what} nobody is asked for Wi-Fi", not notice(76)[0], str(notice(76)))
+    shell(f"am start -W -n {START}")
+    took = until(lambda: any(node[0] in ("Connect", "Ready to connect") for node in screen.nodes()), 30)
+    labels = [node[0] for node in screen.show("without-wifi")]
+    step(f"After {what} NewEra is ready for the next drive without Wi-Fi", took is not None, f"after {took} s, {labels[:12]}")
+    if android17:
+        took = until(lambda: "VDM host ready" in shell("logcat -d -s NewEra:*", check=False), 60)
+        step(f"After {what} the car screen of Android 17 is back without Wi-Fi", took is not None, f"after {took} s")
+    print("\n".join("    " + line[:260] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-25:]))
+    shell("svc wifi enable")
+    wait_for_network()
+
+
 def by_itself(args, screen, step, until, places, what_android_did):
     """From the one answer on, the person enters the screen lock and allows the network. Everything else is NewEra's."""
     step("Allow leads to Accessibility", screen.tap("^Allow$", wait=10, package=PACKAGE) and until(lambda: "ettings" in front(), 15) is not None, front())
@@ -714,22 +762,27 @@ def by_itself(args, screen, step, until, places, what_android_did):
     step("The reader is off again", PACKAGE not in services, services)
     screen.show("activated")
 
-    def comes_back(what, begin):
+    without_wifi(screen, step, until, "the first activation", ask=True)
+
+    def comes_back(what, begin, needs_wifi=True):
         """[begin] ends the activation. Only Wi-Fi is missing then, and only Wi-Fi is asked for."""
         shell("svc wifi disable; input keyevent KEYCODE_HOME")
         time.sleep(3)
         shell("logcat -c")
         begin()
-        took = until(lambda: notice(76)[0] == "Connect to Wi-Fi", 240)
-        step(f"After {what} NewEra asks for Wi-Fi", took is not None, f"after {took} s, {notice(76)}")
-        shell("svc wifi enable")
+        if needs_wifi:
+            took = until(lambda: notice(76)[0] == "Connect to Wi-Fi", 240)
+            step(f"After {what} NewEra asks for Wi-Fi", took is not None, f"after {took} s, {notice(76)}")
+            shell("svc wifi enable")
         took = until(lambda: activated() == "ready", 150)
         done = step(f"After {what} it activates itself with Wi-Fi", took is not None, f"after {took} s, {activated()}")
         step(f"After {what} the request is gone", until(lambda: not notice(76)[0], 15) is not None, str(notice(76)))
         if not done:
             print("\n".join("    " + line[:240] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-40:]))
+        without_wifi(screen, step, until, what)
 
-    comes_back("an update", lambda: adb("install", "-r", args.apk[0], timeout=240))
+    # The way to debugging that Android 17 was allowed to keep lasts until the phone restarts, so an update needs no network.
+    comes_back("an update", lambda: adb("install", "-r", args.apk[0], timeout=240), needs_wifi=not keeps_a_port())
 
     def restart():
         adb("reboot")
@@ -804,7 +857,7 @@ def activation(args, out):
     step("NewEra asks for its notifications first", asked is not None, f"after {asked} s")
     allow_what_android_asks()
     if not step("Basic activation needs no offline restoration consent",
-                not any(node[0] == "Automatic restoration" for node in screen.nodes())):
+                not any(node[0] == "Drive without Wi-Fi" for node in screen.nodes())):
         return 1
     offered = any(node[0] == "NewEra activates itself" for node in screen.show("who-reads-the-code"))
     step("NewEra offers to read the code itself", offered)
@@ -821,7 +874,7 @@ def activation(args, out):
 
     if args.automatic:
         by_itself(args, screen, step, until, places, what_android_did)
-        return end(19)
+        return end(27)
     # Whoever leaves Android's page without switching the service on types the code. That is the only way to it.
     screen.tap("^Allow$", wait=10, package=PACKAGE)
     until(lambda: "ettings" in front(), 15)
@@ -907,6 +960,11 @@ def activation(args, out):
     took = until(lambda: all(rights().values()), 60)
     asked = any(node[0].startswith("Allow everything") for node in screen.show("activated"))
     step("What was agreed to is allowed without another question", took is not None and not asked, f"after {took} s, {rights()}")
+    if int(shell("getprop ro.build.version.sdk")) >= 37:
+        # Whoever says no has an activated NewEra all the same, and the question does not come again.
+        asked = until(lambda: any(node[0] == "Drive without Wi-Fi" for node in screen.nodes()), 30)
+        step("Android 17 may answer the question about Wi-Fi with no", asked is not None and screen.tap("^Not now$", wait=10), f"after {asked} s")
+        time.sleep(2)
     # Whoever ends the access stays on the page as well, and the phone gives nothing more to NewEra.
     ended = screen.tap("^Settings$", wait=10) and screen.tap("^Activation$", wait=10)
     if ended and not any(node[0] == "End access" for node in screen.nodes()):
