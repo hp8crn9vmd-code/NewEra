@@ -65,7 +65,8 @@ internal class ReservePanel(
     private var spare: WebBanner? = null
     private var spareLoaded = false
     private var spareAgainAt = 0L
-    private var asking = false
+    /** Whoever closes the question without an answer is not asked again before the page is opened anew. */
+    private var asked = false
     private val dropLater = Runnable { dropSpare(); dropBanner() }
 
     /** What can be done now. The main button shows it when there is no time left. */
@@ -219,15 +220,14 @@ internal class ReservePanel(
 
     /** Once, and only for whoever allowed ads when Adsterra was not among the networks. */
     private fun askAboutAdsterra() {
-        if (asking) return
-        asking = true
+        if (asked || PhonePairingService.active) return
+        asked = true
         Sheet.Builder(host).setTitle("One more ad network")
             .setMessage("When the other networks have no banner, one from Adsterra can take its place at the bottom of the home page. It is never shown in the car.\n\n" +
                 "Adsterra then receives the phone's network address and the kind of phone and browser. You can change this under Settings, Drive Reserve.")
             .setPositiveButton("Allow") { _, _ -> PhoneAds.adsterra(host, true) }
             .setNegativeButton("Not now") { _, _ -> PhoneAds.adsterra(host, false) }
-            .setNeutralButton("Privacy policy") { _, _ -> open(host, Adsterra.PRIVACY) }
-            .setOnDismissListener { asking = false }.show()
+            .setNeutralButton("Privacy policy") { _, _ -> open(host, Adsterra.PRIVACY) }.show()
     }
 
     private fun loadBanner() {
