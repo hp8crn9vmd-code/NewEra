@@ -69,6 +69,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - Passwords, network names, keys and the list of apps never reach the log. Neither do names, numbers and calls: a failure while they are read is logged without its text.
 - Contacts and recent calls live in the memory of the phone while the car shows them, and nowhere else (`PhoneData.stop` forgets them). A call is deleted only after a question on the car screen.
 - NewEra is never the default phone app. It follows calls as an `InCallService` with the app op `MANAGE_ONGOING_CALLS`, which comes with the activation. Without it calls can still be answered and ended, but not muted, held or joined (`CallBoard.full`).
+- Nothing of a call stays on the map when it is over. `CarPhone.render` hides what was made for a call also when there is none any more; the probe `car-phone` looks at the map after every call.
 - The call page of the phone's own app belongs on the phone. Android 17 opens it on the display that was touched last, which is the car's. If it covers the car page within 9 s after a call was placed or taken there, NewEra brings its page back once (`CarPhone.coveredByCall`), and the open app stays. An emergency number is left alone: Android wants it confirmed on that page.
 - The pages of the phone use the glass, the corners and the theme of the launcher (`PhoneLook`), and only its tab shows the keypad.
 - The name of a car is only shown after the person chose it, and only with the head unit it was chosen for.
