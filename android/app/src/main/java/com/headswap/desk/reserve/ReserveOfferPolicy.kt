@@ -58,7 +58,7 @@ internal object ReserveOfferPolicy {
         video == Video.OFFLINE || banner == Banner.OFFLINE -> "Ads come once the phone is online again."
         banner == Banner.READY && video == Video.READY -> "Everything works."
         banner != Banner.NONE && video != Video.NONE -> "The networks are asked while the home page is open."
-        personal -> "NewEra asked every network. Whether one has an ad depends on the country, the phone and the hour."
+        personal -> "NewEra asked every network. Whether one has an ad depends on the country, the phone and the hour, and some have none for an app that is in no store."
         else -> "NewEra asked every network. Several answer only for people who allow personal ads."
     }
 

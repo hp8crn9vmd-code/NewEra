@@ -894,6 +894,7 @@ open class DexSetupActivity : Activity() {
         // Calls reach the car over Bluetooth only, whatever carries the picture. So its switch stands here, in sight.
         carCalls = ui.card(home)
         carCallsRow = ui.navigation(carCalls.rows, "Calls in the car", icon = R.drawable.ic_bluetooth) { connectCalls(explain = true) }
+        renderCarCalls()
 
         reservePanel?.attachBanner(homePage)
     }
@@ -1188,7 +1189,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun renderCarCalls() {
-        if (!::callsRow.isInitialized || !::carCallsRow.isInitialized) return
+        if (!::carCallsRow.isInitialized) return
         val state = HandsFree.status(this)
         carCalls.visible(!wizardStep && !setupRemaining && state.state != HandsFree.State.NONE)
         carCallsRow.summary(when (state.state) {
@@ -1196,7 +1197,8 @@ open class DexSetupActivity : Activity() {
             HandsFree.State.ALONE -> "Your car is not connected. Tap to choose it under Bluetooth"
             else -> if (state.name.isEmpty()) "Connected over Bluetooth" else "Connected to ${state.name}"
         })
-        if (!settingsShown) return
+        // The pages of the settings are built after the home page.
+        if (!settingsShown || !::phoneListsRow.isInitialized) return
         when (state.state) {
             HandsFree.State.NONE -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "No Bluetooth", "This phone cannot bring calls to the car.")
             HandsFree.State.OFF -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Calls stay on the phone",

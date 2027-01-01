@@ -1,7 +1,10 @@
 package com.headswap.desk.dex
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.widget.LinearLayout
+import com.google.android.gms.ads.identifier.AdvertisingIdClient
 import com.headswap.desk.R
 import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.reserve.PhoneAds
@@ -48,8 +51,31 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
             .setNeutralButton("Test the networks") { _, _ -> test() }.show()
     }
 
-    /** For the person who runs the ads: which networks this app has, and a test ad from each. */
+    /**
+     * For the person who runs the ads. Networks give an app that is in no store few real ads. Test ads come on a phone that
+     * LevelPlay knows by its advertising ID, so that ID can be copied here. It is read on this tap only and kept nowhere.
+     */
     private fun test() {
+        kotlin.concurrent.thread(name = "newera-ads-id") {
+            val id = runCatching { AdvertisingIdClient.getAdvertisingIdInfo(activity.applicationContext).id }.getOrNull()?.takeIf { it.any { sign -> sign != '0' && sign != '-' } }
+            activity.runOnUiThread { if (!activity.isFinishing && !activity.isDestroyed) test(id) }
+        }
+    }
+
+    private fun test(id: String?) {
+        val sheet = Sheet.Builder(activity).setTitle("Test the networks")
+            .setMessage("This is for the person who runs the ads of NewEra. The test page lists every network and asks it for an ad.\n\n" +
+                "Test ads come only on a phone that is entered in LevelPlay under Test devices with its advertising ID" +
+                if (id == null) ". This phone has none: turn it on in Android's settings under Google, Ads." else ":\n$id")
+            .setPositiveButton("Open the test page") { _, _ -> openTestPage() }.setNegativeButton("Close", null)
+        if (id != null) sheet.setNeutralButton("Copy the ID") { _, _ ->
+            activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Advertising ID", id))
+        }
+        sheet.show()
+    }
+
+    /** Which networks this app has, and an ad from each. */
+    private fun openTestPage() {
         val message = when (PhoneAds.openTestPage(activity)) {
             PhoneAds.TestPage.OPENED -> return
             PhoneAds.TestPage.NEXT_START -> "The test page is ready after the next start: swipe NewEra out of the list of recent apps, open it, wait a moment on the home page, and tap here again."

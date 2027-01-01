@@ -21,7 +21,7 @@ Nothing opens by itself when the car connects. The driver sees Home.
 | First button | Opens the apps | Goes Home | Goes Home, the app stays open |
 | Back | Returns to the app that was left open | The same; ends a search first | One step back in the app |
 | Microphone | Opens an app by its name | The same; held down, the keyboard for the search | Writes into the app's search or conversation. “Open …” changes to another app |
-| Phone | Only without a phone card | Calls | Calls |
+| Phone | Only without a phone card | NewEra Phone | NewEra Phone |
 | Red cross | Not there | Not there | Closes the app |
 
 A fine line stands between the groups. No button moves: where there is nothing to go back to, the first button takes the place of Back too.
@@ -34,9 +34,9 @@ A fine line stands between the groups. No button moves: where there is nothing t
 
 **To put an app on Home,** hold it on the page with the apps and choose **Add to Home**. If all six cards are taken, the launcher asks which app it should replace. To take it off, hold it on Home or in the list and choose **Remove from Home**. An app never has two cards.
 
-The map starts with Android's default. The Phone card opens NewEra's projected call controls by default. To use a different app there, choose it on the phone under **Settings → Car screen → Arrange this screen**. The apps that stood in the dock up to 0.0.42 move to Home.
+The map starts with Android's default. The Phone card and the phone button open [NewEra Phone](PROJECTED_PHONE_UI_REVIEW.md#newera-phone), or the phone app of your phone if you chose it under **Settings → Phone calls → Phone app in the car**. To put a different app on the card, choose it on the phone under **Settings → Car screen → Arrange this screen**. The apps that stood in the dock up to 0.0.42 move to Home.
 
-NewEra's Phone panel dials, answers, and ends Android cellular calls. Enable **Settings → Sound → Phone call permissions** on the phone and pair the car with **Phone calls** enabled in Android Bluetooth settings. This Bluetooth hands-free profile carries the call in both directions. See the [review and hardware checks](PROJECTED_PHONE_UI_REVIEW.md).
+NewEra Phone shows favorites, recent calls, contacts, a keypad and the voicemail, and takes and ends calls whichever phone app you chose. The voice of a call reaches the car over Bluetooth only: tap **Calls in the car** on the home page of NewEra, or **Turn on** on the phone page in the car, and pair the car once with **Phone calls** switched on. See the [review and hardware checks](PROJECTED_PHONE_UI_REVIEW.md).
 
 The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the six cards, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
 

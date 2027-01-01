@@ -75,7 +75,7 @@ All 19 pages were drawn at two sizes, an ordinary phone and a small one (320 dp 
 | Strength | Made stronger |
 |---|---|
 | One state, one sentence, one button on the home page | "Activate" on the home page now begins the activation. Before, it opened a page with another button |
-| Each row of the settings says how it is set now | "Phone call permissions" and "Your car" say it too, and Resolution shows the size the car gets while it is connected |
+| Each row of the settings says how it is set now | "Phone calls" and "Your car" say it too, and Resolution shows the size the car gets while it is connected |
 | The search finds a page while a word is typed | It names the settings it found on that page, and knows every setting by its name |
 | The steps of the activation as they stand | They come first on the page. "Method", which few people change, stands below the button |
 | A quick check in Help that leads to the fix | One sign for Help in both places |

@@ -24,6 +24,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | `dex` | Activation, and the helper processes that own the car's display (`DexUserService`, `DelegatedDexConnector`, `ShizukuDexConnector`) |
 | `desktop` | The Android Desktop screen in the car |
 | `voice` | Voice search in the open app |
+| `phone` | NewEra Phone on the car screen: `CarPhone` puts the pages above the map, `PhonePage` holds the five pages, `CallViews` what is seen of a call, `PhoneData` reads contacts and recent calls, `CallDesk` and `CarCallService` follow and steer the calls |
 | `component`, `embed` | Panels of other apps inside the desktop |
 | `notify`, `cluster` | Navigation hints, notifications, data for the instrument cluster |
 | `diag` | How the last connections went, and what that says about a fault. No car, phone or person is in it |
@@ -65,7 +66,10 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - The shell reads and writes the files of an activation in its own process (`ShellFiles`). Android's `content` command is only the way out where that fails: it starts a runtime for every file.
 - Android's own names of permissions and apps are in the language of the phone. The pages of NewEra are English, so they use `PermissionWords` and `EnglishLabels`.
 - Codes of the ad service belong in the log, not on a page.
-- Passwords, network names, keys and the list of apps never reach the log.
+- Passwords, network names, keys and the list of apps never reach the log. Neither do names, numbers and calls: a failure while they are read is logged without its text.
+- Contacts and recent calls live in the memory of the phone while the car shows them, and nowhere else (`PhoneData.stop` forgets them). A call is deleted only after a question on the car screen.
+- NewEra is never the default phone app. It follows calls as an `InCallService` with the app op `MANAGE_ONGOING_CALLS`, which comes with the activation. Without it calls can still be answered and ended, but not muted, held or joined (`CallBoard.full`).
+- The pages of the phone use the glass, the corners and the theme of the launcher (`PhoneLook`), and only its tab shows the keypad.
 - The name of a car is only shown after the person chose it, and only with the head unit it was chosen for.
 - The person's choice comes before the settings known for the head unit, and those before what the head unit asks for. Where it asks for nothing, the size it asked for last time counts (`AaPrefs.screens`), then 1280 × 720. The shape of the screen is kept, also when the phone cannot encode its exact size (`DesktopGeometryPolicy.easier`).
 - Nothing about a head unit is guessed. A rule for one head unit needs a log of that head unit: [HEAD-UNITS.md](HEAD-UNITS.md).
@@ -101,6 +105,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
 | NewEra does not get to the pairing code by itself | The lines `PHONE pairing reader` in the log, `PairingPage` (what it recognises), `PairingPace` (when it gives up) |
+| The phone in the car shows no names or calls | **Settings → Phone calls → Contacts and recent calls**; the lines `PHONE contacts` and `PHONE call log`. Mute and hold are missing: `MANAGE_ONGOING_CALLS`. `device_check.py probes --probe car-phone` places, takes and deletes real calls of the emulator |
 | The activation waits, or takes long | The lines `PHONE activation` and `PHONE loopback` in the log, `PhonePairingService`, `ManualAccessLauncher` |
 | A cause on the help page | `ConnectionDiagnosis`; the records are in the preferences `connection_log` |
 | The car stays on the radio, or leaves it | `DesktopSilenceGate`, the lines `MEDIA INIT` and `MEDIA PAUSE` in the log |

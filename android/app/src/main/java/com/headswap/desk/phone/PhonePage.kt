@@ -621,7 +621,7 @@ internal class PhonePage(private val activity: Activity, private val look: Phone
             time.text = at
             time.shown(at.isNotEmpty())
             val end = look.dp(if (bare) 20 else 6)
-            (time.layoutParams as LayoutParams).let { if (it.marginEnd != end) { it.marginEnd = end; time.requestLayout() } }
+            (time.layoutParams as LayoutParams).let { if (it.marginEnd != end) { it.marginEnd = end; time.layoutParams = it } }
             letter.shown(mark != null)
             letter.text = mark.orEmpty()
             title.text = name
