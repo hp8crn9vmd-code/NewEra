@@ -64,6 +64,7 @@ public final class DockBar extends LinearLayout {
 
     /** A second tap this soon was meant for the picture that the first one saw. */
     private static final long CHANGE_MS = 300;
+    private static final int APPS_IN_SIGHT = 3;
     private static final int CELL_DP = 72, GLYPH_DP = 28, CROSS_DP = 26, APP_DP = 46, VOICE_DP = 48,
             LINE_DP = 13, LINE_LENGTH_DP = 34, TIME_SP = 26, DATE_SP = 15;
     /** A button without anything to do keeps its place and is hardly seen. */
@@ -218,15 +219,16 @@ public final class DockBar extends LinearLayout {
             for (View control : fixedControls) if (control.getVisibility() != GONE) visible++;
             int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
             for (View line : lines) if (line.getVisibility() != GONE) room -= dp(LINE_DP);
-            // On an upright screen the buttons move together, so that the last two apps are in sight.
-            int openAppRoom = Math.min(2, shown.size()) * dp(56);
+            // On an upright screen the buttons move together, so that three open apps are in sight. If that is not
+            // enough, the clock makes room: the car has one too, but no other way back to those apps.
+            int places = visible + Math.min(APPS_IN_SIGHT, shown.size());
             clock.measure(MeasureSpec.makeMeasureSpec(Math.max(0, room), MeasureSpec.AT_MOST), heightSpec);
             int clockRoom = clock.getMeasuredWidth();
-            boolean showClock = room >= visible * dp(56) + clockRoom + openAppRoom;
+            boolean showClock = room >= places * dp(56) + clockRoom;
             Ui.visible(clock, showClock);
             if (showClock) room -= clockRoom;
             int size = Math.max(Ui.dp(getContext(), Ui.MIN_TOUCH_DP),
-                    Math.min(dp(CELL_DP), (room - openAppRoom) / Math.max(1, visible)));
+                    Math.min(dp(CELL_DP), room / Math.max(1, places)));
             for (View control : fixedControls) control.getLayoutParams().width = size;
             for (int i = 0; i < openApps.getChildCount(); i++) openApps.getChildAt(i).getLayoutParams().width = size;
         }

@@ -244,6 +244,21 @@ public class LauncherTapTest {
         assertTrue(host.opened.isEmpty());
     }
 
+    /** An upright screen and a square one. The apps that are open must not vanish behind the clock. */
+    @Test public void aNarrowBarShowsThreeOpenAppsInFull() {
+        for (String app : List.of("Chrome", "Files", "Gallery")) { assertOpens(app, tile(app)); touch(start(), 80, 0); settle(); }
+        View decor = launcher.getWindow().getDecorView();
+        for (int width : new int[]{900, 720, 640}) {
+            decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY));
+            decor.layout(0, 0, width, 1280);
+            HorizontalScrollView list = find(shown(DockBar.class).get(0), HorizontalScrollView.class).get(0);
+            ViewGroup apps = (ViewGroup) list.getChildAt(0);
+            assertEquals(3, apps.getChildCount());
+            assertTrue(width + ": " + apps.getWidth() + " in " + list.getWidth(), apps.getWidth() <= list.getWidth());
+            assertTrue(width + ": room for a finger", apps.getChildAt(0).getWidth() >= 48 * launcher.getResources().getDisplayMetrics().density);
+        }
+    }
+
     /** NewEra sends the size that the person chooses on the phone or in the sheet of the car screen. */
     @Test public void theBarTakesItsNewSizeAtOnceAndKeepsEveryButton() {
         settle();
