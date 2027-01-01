@@ -12,6 +12,7 @@ internal object HealthCheckPolicy {
         val activated: Boolean = true,
         /** The activation is there, and the part of it that draws the car screen on Android 17 is not. */
         val screenLost: Boolean = false,
+        val withoutWifiRefused: Boolean = false,
         val noDriveTime: Boolean = false,
         val notifications: Boolean = true,
         val usbDebuggingMissing: Boolean = false,
@@ -30,7 +31,7 @@ internal object HealthCheckPolicy {
     )
 
     fun check(facts: Facts): List<Finding> = buildList {
-        if (!facts.activated && facts.screenLost) add(Finding(Item.ACTIVATION, PhoneHomeStatusPolicy.SCREEN_LOST, "Activate once more, and allow “${DriveWithoutWifi.TITLE}”"))
+        if (!facts.activated && facts.screenLost) add(Finding(Item.ACTIVATION, PhoneHomeStatusPolicy.SCREEN_LOST, if (facts.withoutWifiRefused) "Connect to Wi-Fi and activate once more" else "Activate once more, and allow “${DriveWithoutWifi.TITLE}”"))
         else if (!facts.activated) add(Finding(Item.ACTIVATION, "NewEra isn't activated", "Without it no app opens on the car screen"))
         if (facts.noDriveTime) add(Finding(Item.DRIVE_TIME, "The Drive Reserve is empty", "No connection starts until you recharge it on the home page"))
         if (!facts.notifications) add(Finding(Item.NOTIFICATIONS, "NewEra notifications are off", "They show the activation and take the code"))

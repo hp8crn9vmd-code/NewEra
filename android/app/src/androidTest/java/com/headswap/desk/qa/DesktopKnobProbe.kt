@@ -301,6 +301,8 @@ internal object DesktopKnobProbe {
         onMain(test) { (field(activity, "pinMenu") as Sheet).rows().first().performClick() }
         await { standing().isEmpty() }
         result.putBoolean("anAppLeavesTheDesktop", true)
+        // The end of a probe kills NewEra before Android has written this down, and the next one would find the app again.
+        check(activity.getSharedPreferences("android_desktop_rail", 0).edit().commit()) { "The desktop was not saved" }
     }
 
     private fun verifyWirelessDashboard(test: Instrumentation, activity: Activity, service: IDexUserService,

@@ -179,13 +179,13 @@ internal object IndependentRecoveryAccess {
     /** Called only inside explicit phone activation, after its private request was verified. */
     fun prepare(context: Context, authenticated: Kadb, endpoint: DexEndpoint, ensureActive: () -> Unit): DexEndpoint {
         val error = try {
-            return prepareInternal(context, authenticated, endpoint, ensureActive)
+            return prepareInternal(context, authenticated, endpoint, ensureActive).also { if (requested(context)) DexPrefs(context).withoutWifiRefused = false }
         } catch (error: Exception) { error }
         AppLog.i("Local ADB preparation: ${DexAccessDiagnostics.safeTrace(error)}", false)
         val pending = snapshot(context).kind in setOf(Kind.PENDING, Kind.RESTORE_REQUIRED)
         if (error is IndependentRecoveryPolicy.Unavailable && !pending) {
             ensureActive()
-            DexPrefs(context).independentRecoveryWithoutWifi = false
+            DexPrefs(context).apply { independentRecoveryWithoutWifi = false; withoutWifiRefused = true; withoutWifiRefusalUntold = true }
             AppLog.i("Activation continues without the restoration: ${error.message}", false)
             return endpoint
         }

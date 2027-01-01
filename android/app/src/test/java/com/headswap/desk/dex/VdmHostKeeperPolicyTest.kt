@@ -35,4 +35,11 @@ class VdmHostKeeperPolicyTest {
         assertFalse("nothing could be set up", DriveWithoutWifi.asks(paired = true, active = true, reachable = false, busy = false))
         assertFalse(DriveWithoutWifi.asks(paired = true, active = true, reachable = true, busy = true))
     }
+
+    @Test fun aWayThatThePhoneRefusedIsNotPromised() {
+        assertTrue(DriveWithoutWifi.TITLE in DriveWithoutWifi.screenLost(refused = false))
+        assertFalse(DriveWithoutWifi.TITLE in DriveWithoutWifi.screenLost(refused = true))
+        assertTrue("Activate" in DriveWithoutWifi.screenLost(refused = true))
+        assertFalse(DriveWithoutWifi.row(refused = true) == DriveWithoutWifi.row(refused = false))
+    }
 }

@@ -263,6 +263,14 @@ class DexPrefs(context: Context) {
     var withoutWifiAsked: Boolean
         get() = prefs.getBoolean("without_wifi_asked", false)
         set(value) { prefs.edit().putBoolean("without_wifi_asked", value).apply() }
+    /** The person allowed it, and this phone did not. */
+    var withoutWifiRefused: Boolean
+        get() = prefs.getBoolean("without_wifi_refused", false)
+        set(value) { prefs.edit().putBoolean("without_wifi_refused", value).apply() }
+    /** The person has not heard of it yet. */
+    var withoutWifiRefusalUntold: Boolean
+        get() = prefs.getBoolean("without_wifi_refusal_untold", false)
+        set(value) { prefs.edit().putBoolean("without_wifi_refusal_untold", value).apply() }
 
     /** The restart or update of the last automatic reactivation, see [AutoReactivationPolicy]. */
     var autoReactivationKey: String?

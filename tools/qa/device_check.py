@@ -656,14 +656,26 @@ def activated():
     return "".join(said[-1]) if said else ""
 
 
+def like_a_phone():
+    """An emulator has no cable, so its debugging listens at a port that it names nowhere. On a phone it does not, and what
+    NewEra cannot explain it leaves alone. Named, the port is one that the phone has already: NewEra may use it, once it is allowed."""
+    if int(shell("getprop ro.build.version.sdk")) >= 37:
+        adb("tcpip", "5555", check=False)
+        time.sleep(3)
+        adb("wait-for-device", timeout=60)
+        settled()
+
+
 def keeps_a_port():
-    """Android 17 after "Drive without Wi-Fi": the number of the port at which debugging answers without a network."""
+    """Android 17: the number of the port at which debugging answers without a network."""
     port = shell("getprop service.adb.tcp.port", check=False).strip()
     return port if port not in ("", "0", "-1") and int(shell("getprop ro.build.version.sdk")) >= 37 else ""
 
 
 def without_wifi(screen, step, until, what, ask=False):
-    """Wi-Fi is for the activation. Then the phone leaves the house, a cable starts debugging anew, and NewEra is swept away."""
+    """Wi-Fi is for the activation. Then the phone leaves the house, a cable starts debugging anew, and NewEra is swept away.
+    Returns whether Android 17 was allowed to drive without Wi-Fi."""
+    allowed = False
     android17 = int(shell("getprop ro.build.version.sdk")) >= 37
     if ask and android17:
         # The page asks when nothing else covers it.
@@ -673,7 +685,10 @@ def without_wifi(screen, step, until, what, ask=False):
         step("Android 17 asks once whether it may drive without Wi-Fi", asked is not None, f"after {asked} s")
         screen.tap("^Allow$", wait=10, package=PACKAGE)
         took = until(lambda: "Local ADB recovery prepared" in shell("logcat -d -s NewEra:*", check=False), 60)
-        step("The way to debugging is set up with one tap", took is not None and keeps_a_port(), f"after {took} s, port {keeps_a_port()}")
+        allowed = step("The way to debugging is set up with one tap", took is not None and keeps_a_port(), f"after {took} s, port {keeps_a_port()}")
+        if not allowed:
+            print("\n".join("    " + line[:260] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-25:]))
+        time.sleep(3)
     before, marks = process(), ("ACTIVATION start", "STOPPED protocol=1", "ACTIVATION failed")
     shell("logcat -c; svc wifi disable; input keyevent KEYCODE_HOME")
     time.sleep(4)
@@ -702,6 +717,7 @@ def without_wifi(screen, step, until, what, ask=False):
     print("\n".join("    " + line[:260] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-25:]))
     shell("svc wifi enable")
     wait_for_network()
+    return allowed
 
 
 def by_itself(args, screen, step, until, places, what_android_did):
@@ -762,7 +778,7 @@ def by_itself(args, screen, step, until, places, what_android_did):
     step("The reader is off again", PACKAGE not in services, services)
     screen.show("activated")
 
-    without_wifi(screen, step, until, "the first activation", ask=True)
+    allowed = without_wifi(screen, step, until, "the first activation", ask=True)
 
     def comes_back(what, begin, needs_wifi=True):
         """[begin] ends the activation. Only Wi-Fi is missing then, and only Wi-Fi is asked for."""
@@ -782,7 +798,7 @@ def by_itself(args, screen, step, until, places, what_android_did):
         without_wifi(screen, step, until, what)
 
     # The way to debugging that Android 17 was allowed to keep lasts until the phone restarts, so an update needs no network.
-    comes_back("an update", lambda: adb("install", "-r", args.apk[0], timeout=240), needs_wifi=not keeps_a_port())
+    comes_back("an update", lambda: adb("install", "-r", args.apk[0], timeout=240), needs_wifi=not allowed)
 
     def restart():
         adb("reboot")
@@ -793,6 +809,7 @@ def by_itself(args, screen, step, until, places, what_android_did):
         shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard", check=False)
         time.sleep(3)
         shell("input text 1234; input keyevent KEYCODE_ENTER", check=False)
+        like_a_phone()
 
     comes_back("a restart", restart)
 
@@ -846,6 +863,8 @@ def activation(args, out):
     shell("settings put global adb_wifi_enabled 0; settings put global development_settings_enabled 0; locksettings set-pin 1234", check=False)
     wait_for_network()
     places = question_about_the_network(screen) if args.automatic else None
+    if args.automatic:
+        like_a_phone()
     shell(f"logcat -c; am start -W -n {START}")
     time.sleep(3)
     screen.show("first-start")
@@ -967,6 +986,13 @@ def activation(args, out):
         time.sleep(2)
     # Whoever ends the access stays on the page as well, and the phone gives nothing more to NewEra.
     ended = screen.tap("^Settings$", wait=10) and screen.tap("^Activation$", wait=10)
+    if int(shell("getprop ro.build.version.sdk")) >= 37:
+        # Here debugging keeps a port that it names nowhere (see like_a_phone). NewEra changes nothing and says so.
+        tapped = screen.tap("^Drive without Wi-Fi$", wait=10) and screen.tap("^Allow$", wait=10, package=PACKAGE)
+        took = until(lambda: any(node[0] == "Each drive needs Wi-Fi on this phone" for node in screen.nodes()), 60)
+        screen.show("not-on-this-phone")
+        step("A phone that does not allow it is not promised anything", tapped and took is not None and screen.tap("^OK$", wait=5), f"after {took} s")
+        time.sleep(2)
     if ended and not any(node[0] == "End access" for node in screen.nodes()):
         scroll_to_row(screen, "End access")
     ended = ended and screen.tap("^End access$", wait=5)
