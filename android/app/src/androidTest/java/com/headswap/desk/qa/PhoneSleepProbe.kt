@@ -22,6 +22,7 @@ import com.headswap.desk.dex.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The phone is locked, or its screen times out, on a phone that keeps the car display in its own power group. An emulator
@@ -65,9 +66,11 @@ internal object PhoneSleepProbe {
             ImageReader.newInstance(640, 360, PixelFormat.RGBA_8888, 3).use { images ->
                 val ground = AtomicInteger()
                 val sign = AtomicInteger()
+                val map = AtomicReference("")
                 images.setOnImageAvailableListener({
                     it.acquireLatestImage()?.use { image ->
                         ground.set(colour(image, 600, 340)); sign.set(colour(image, 100, 260))
+                        map.set(map(image))
                         encoded.incrementAndGet()
                     }
                 }, Handler(thread.looper))
@@ -89,7 +92,7 @@ internal object PhoneSleepProbe {
                     val (red, green, blue) = Triple(Color.red(ground.get()), Color.green(ground.get()), Color.blue(ground.get()))
                     return red < 40 && green in 75..185 && blue < 75 && Color.red(sign.get()) < 60 && Color.green(sign.get()) > 200 && Color.blue(sign.get()) > 200
                 }
-                fun colours() = "app=${app()} ground=#%06x sign=#%06x".format(ground.get() and 0xffffff, sign.get() and 0xffffff)
+                fun colours() = "app=${app()} ground=#%06x sign=#%06x over it=${foreign(map.get())}".format(ground.get() and 0xffffff, sign.get() and 0xffffff)
                 fun bright() = car().second > 100 && app()
                 /** It is bright and new pictures come. */
                 fun goesOn(forMs: Long) {
@@ -194,12 +197,12 @@ internal object PhoneSleepProbe {
                                     var last = ""
                                     while (SystemClock.elapsedRealtime() - at < 9_000) {
                                         SystemClock.sleep(150)
-                                        val now = "${if (app()) "APP" else colours()} awake=${power.isInteractive} lock=${systemUi(automation, id).substringBefore('(')}"
+                                        val now = "${if (app()) "APP, over it=${foreign(map.get())}" else colours()} awake=${power.isInteractive} lock=${systemUi(automation, id).substringBefore('(')}"
                                         if (now != last) { told.append(" | ${SystemClock.elapsedRealtime() - at} ms $now"); last = now }
                                     }
                                     val before = car().first
                                     SystemClock.sleep(2_000)
-                                    told.append(" | END ${if (app()) "APP" else "no app"}, ${car().first - before} pictures in 2 s, state=${manager.getDisplay(id)?.state}")
+                                    told.append(" | END ${if (app()) "APP" else "no app"}, over it=${foreign(map.get())}, ${car().first - before} pictures in 2 s, state=${manager.getDisplay(id)?.state}")
                                 } finally {
                                     leave()
                                     other.release()
@@ -245,11 +248,14 @@ internal object PhoneSleepProbe {
                             shell(automation, "input keyevent KEYCODE_POWER")
                             var last = ""
                             var dark: Long? = null
+                            var worst = ""
                             while (ms() < 16_000 && dark == null) {
                                 SystemClock.sleep(150)
                                 val over = systemUi(automation, id)
                                 val seen = car().second
-                                val now = "$over ${if (app()) "the app" else if (seen > 100) "NOT THE APP" else "$seen"}"
+                                val seenMap = map.get()
+                                if (foreign(seenMap) > foreign(worst)) worst = seenMap
+                                val now = "$over ${if (app()) "the app, over it=${foreign(seenMap)}" else if (seen > 100) "NOT THE APP" else "$seen"}"
                                 if (now != last) { told.append(" | ${ms()} ms: $now ${if (app()) "" else colours()}"); last = now }
                                 if (ms() > 5_000 && !app()) dark = ms()
                             }
@@ -274,6 +280,7 @@ internal object PhoneSleepProbe {
                                 tried("asleep and awake") { shell(automation, "input keyevent KEYCODE_SLEEP"); SystemClock.sleep(500); shell(automation, "input keyevent KEYCODE_WAKEUP") }
                             }
                             result.putString("round %02d".format(round), "${if (dark == null) "bright" else "DARK after $dark ms"} black page=${PhoneSleepCover.shown} lock=${keyguard.isKeyguardLocked}$told")
+                            if (foreign(worst) > 0) told.append(" | MAP $worst")
                             leave()
                             shell(automation, "input keyevent KEYCODE_WAKEUP")
                             unlock()
@@ -324,28 +331,39 @@ internal object PhoneSleepProbe {
                     leave()
                     wake()
 
-                    // With a PIN the phone stays locked, and the page of NewEra goes on over it.
+                    // With a PIN the phone stays locked. From Android 16 on the page of NewEra goes on over it, before that the
+                    // car shows the clock of Android's lock ([PhoneSleepText]). It must not be dark, and the page comes back.
+                    val clock = "only the clock" in PhoneSleepText.of(CarLock.LOCKS).detail
+                    fun lit() = if (clock) car().second > CarPicture.BLACK && !app() else bright() && foreign(map.get()) == 0
                     open(overLock = true)
                     ownsPin = true
                     shell(automation, "locksettings set-pin $PIN")
                     await("the PIN") { keyguard.isDeviceSecure }
                     keep(apart = false)
-                    val locked = press { power.isInteractive && PhoneSleepCover.shown && keyguard.isDeviceLocked && bright() }
+                    val locked = press { power.isInteractive && PhoneSleepCover.shown && keyguard.isDeviceLocked && lit() }
                     // The lock screen of Android gives up after ten seconds.
-                    goesOn(12_000)
+                    if (clock) repeat(60) {
+                        SystemClock.sleep(200)
+                        check(power.isInteractive && lit()) { "The clock of the lock was expected on the car: ${state()}; ${windows(automation, id)}" }
+                    } else goesOn(12_000)
                     check(power.isInteractive) { "The phone went to sleep" }
                     check(keyguard.isDeviceLocked) { "The phone has to stay locked" }
                     check(top(automation).contains("PhoneSleepCoverActivity")) { "The black page is not in front: ${top(automation)}" }
-                    result.putString("pin", "the car is back after $locked ms, the phone stays locked and black")
-                    press { power.isInteractive && !PhoneSleepCover.shown && bright() }
+                    result.putString("pin", "the car shows ${if (clock) "the clock of the lock" else "the page"} after $locked ms, the phone stays locked and black")
+                    press { power.isInteractive && !PhoneSleepCover.shown && lit() }
                     SystemClock.sleep(1_500)
                     check(power.isInteractive && keyguard.isDeviceLocked && !top(automation).contains("PhoneSleepCoverActivity")) { "The lock screen was expected: ${top(automation)}" }
                     unlock()
                     val open = SystemClock.elapsedRealtime()
+                    while (!app()) {
+                        check(SystemClock.elapsedRealtime() - open < 5_000) { "The app does not come back to the car after unlocking: ${state()}; ${windows(automation, id)}" }
+                        SystemClock.sleep(20)
+                    }
+                    val returned = SystemClock.elapsedRealtime() - open
                     while (watch(1).single().let { it.first < 3 || it.second <= 100 || !app() })
                         check(SystemClock.elapsedRealtime() - open < 10_000) { "The car stays dark after unlocking: ${state()}; ${top(automation)}" }
                     goesOn(2_000)
-                    result.putString("second", "the next press shows the lock screen, and the car goes on after it")
+                    result.putString("second", "the next press shows the lock screen, and the app is on the car $returned ms after the PIN")
 
                     // Android's switch "Power button instantly locks" is off: an ordinary app goes on in spite of the PIN.
                     leave()
@@ -378,6 +396,11 @@ internal object PhoneSleepProbe {
                     test.runOnMainSync { keeper?.stop() }
                     display.release()
                     relay.stop()
+                    // No picture is being read any more when the reader closes.
+                    images.setOnImageAvailableListener(null, null)
+                    val read = CountDownLatch(1)
+                    Handler(thread.looper).post { read.countDown() }
+                    read.await(2, TimeUnit.SECONDS)
                 }
             }
         } catch (error: Throwable) { result.putString("error", android.util.Log.getStackTraceString(error)) }
@@ -399,6 +422,26 @@ internal object PhoneSleepProbe {
         val at = y * image.height / 360 * plane.rowStride + x * image.width / 640 * plane.pixelStride
         fun part(offset: Int) = plane.buffer.get(at + offset).toInt() and 0xff
         Color.rgb(part(0), part(1), part(2))
+    }
+
+    /** The picture in 32 × 18 letters: g the ground of the test app, c its sign, w white, k black, ? anything else. */
+    private fun map(image: Image): String = (0 until 18).joinToString("/") { row ->
+        (0 until 32).joinToString("") { column ->
+            val colour = colour(image, column * 20 + 10, row * 20 + 10)
+            val (red, green, blue) = Triple(Color.red(colour), Color.green(colour), Color.blue(colour))
+            when {
+                red < 40 && green in 75..185 && blue < 75 -> "g"
+                red < 60 && green > 200 && blue > 200 -> "c"
+                red > 200 && green > 200 && blue > 200 -> "w"
+                red < 30 && green < 30 && blue < 30 -> "k"
+                else -> "?"
+            }
+        }
+    }
+
+    /** How many letters are not the ground where the test app draws nothing else: on the right, and under its bits. */
+    private fun foreign(map: String): Int = map.split('/').withIndex().sumOf { (row, line) ->
+        line.withIndex().count { (column, letter) -> letter != 'g' && (column >= 20 || row >= 10 && column >= 11) }
     }
 
     /** What a person does in Android's own lock settings. From outside only root may, which this kind of emulator allows. */

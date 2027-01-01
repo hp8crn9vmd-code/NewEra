@@ -73,7 +73,7 @@ internal object HelpAnswers {
         Answer("The car screen goes dark or waits when the phone is locked",
             "NewEra keeps the car screen on, also when the phone is locked. The page Phone screen says how your phone does it.\n\n" +
                 "• The picture goes dark together with the phone: choose “${PhoneIdleMode.CURTAIN.label}” there.\n" +
-                "• Only the apps wait behind a lock with a PIN: “Apps go on when locked” leads to the one switch of Android that changes it.",
+                "• With a PIN the apps wait, or the car shows only a clock: “Apps go on when locked” leads to the one switch of Android that changes it.",
             "phone-display", "Phone screen"),
         Answer("An app doesn't open or stays black",
             "Films and banking apps often protect their picture. Android then shows it only on the phone, and NewEra can't change that.\n\n" +

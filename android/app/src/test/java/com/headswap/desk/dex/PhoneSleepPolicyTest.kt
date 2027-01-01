@@ -56,6 +56,8 @@ class PhoneSleepPolicyTest {
         assertEquals(4, texts.map { it.detail }.toSet().size)
         assertTrue("double tap" in PhoneSleepText.of(CarLock.TOGETHER).detail)
         assertTrue("no promise that Android does not keep", "until you unlock it" in PhoneSleepText.of(CarLock.LOCKS).detail)
+        for (sdk in 33..35) assertTrue("only the clock" in PhoneSleepText.of(CarLock.LOCKS, sdk).detail)
+        for (sdk in 36..37) assertTrue("the page of NewEra" in PhoneSleepText.of(CarLock.LOCKS, sdk).detail)
         // Without a PIN, or with a car screen of its own, no app waits and nothing has to be changed.
         assertEquals(listOf(CarLock.TOGETHER, CarLock.LOCKS), CarLock.entries.filter { PhoneSleepText.appsWait(it, secure = true) })
         assertFalse(PhoneSleepText.appsWait(null, secure = true) || CarLock.entries.any { PhoneSleepText.appsWait(it, secure = false) })

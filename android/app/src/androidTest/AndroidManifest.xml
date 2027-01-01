@@ -15,7 +15,7 @@
             android:documentLaunchMode="always" android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <activity android:name="com.headswap.desk.qa.VirtualDeviceLockFixture" android:exported="true"
+        <activity android:name="com.headswap.desk.qa.VirtualDeviceLockFixture" android:exported="true" android:configChanges="assetsPaths"
             android:permission="android.permission.DUMP" android:resizeableActivity="true"
             android:documentLaunchMode="always" android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

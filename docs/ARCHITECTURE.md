@@ -81,7 +81,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | The open app on the car closes by itself for a moment | The page was started again. `live-density` writes what had changed before each start (`Births`). See `KeepsItsPageTest` |
 | NewEra vanishes during the activation | `ACTIVATION without a new start` and `stays=` in the log |
 | Blocks or a black screen on one car only | `HeadUnitVideoLimits`, the flags `hu…` in `AaBridge` |
-| The car goes dark when the phone is locked | `PhoneSleepKeeper`, the lines `DESKTOP LOCK` and `PHONE SLEEP` in the log. `device_check.py probes --probe car-lock-facts` shows what each version of Android does. On a car display that shares the group of a phone locked with a PIN the page of NewEra goes on, ordinary apps wait until it is unlocked (`phone-sleep`, result `pin`) |
+| The car goes dark when the phone is locked | `PhoneSleepKeeper`, the lines `DESKTOP LOCK` and `PHONE SLEEP` in the log. `device_check.py probes --probe car-lock-facts` shows what each version of Android does. On a car display that shares the group of a phone locked with a PIN apps wait until it is unlocked. Up to Android 15 SystemUI also lays its clock over the page of NewEra, from 16 on the page goes on (`phone-sleep`, result `pin`; `phone-sleep-kinds` compares kinds of displays) |
 | No sound after a call or the radio | `huPausedAa` and `onCarlifeMusicControl` in `AaBridge` |
 | Sound before or after the picture | `ReceiverAudioCalibration`, `VideoHold`, the lines `DESKTOP AV` and `the pictures wait` in the log |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |

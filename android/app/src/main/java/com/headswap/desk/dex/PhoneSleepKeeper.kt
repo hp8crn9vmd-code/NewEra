@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -76,13 +77,17 @@ internal enum class CarLock {
 internal object PhoneSleepText {
     data class View(val title: String, val detail: String)
 
-    fun of(lock: CarLock?): View = View("The car screen stays on", when (lock) {
+    /** Up to this version Android lays a clock over every screen that it locks, also over a page that is made to be seen over the lock. */
+    private const val LAST_WITH_CLOCK = Build.VERSION_CODES.VANILLA_ICE_CREAM
+
+    fun of(lock: CarLock?, sdk: Int = Build.VERSION.SDK_INT): View = View("The car screen stays on", when (lock) {
         null -> "Lock the phone or let its screen time out: the car goes on. The next connection shows how this phone does it."
         CarLock.APART -> "Lock the phone or let its screen time out: the car goes on. This phone keeps the two screens apart."
         CarLock.TOGETHER -> "This phone darkens both screens together, so NewEra keeps it awake behind a black page. The phone is locked, the car goes on, " +
             "and a double tap shows the phone again."
         CarLock.LOCKS -> "This phone darkens both screens together, so NewEra keeps it awake while the car is connected and its screen does not time out. " +
-            "If you lock a phone with a PIN yourself, the page of NewEra goes on, and other apps wait until you unlock it."
+            "If you lock a phone with a PIN yourself, the apps on the car screen wait until you unlock it. Until then the car shows " +
+            (if (sdk <= LAST_WITH_CLOCK) "only the clock of Android's lock." else "the page of NewEra.")
     })
 
     /** Only where Android's lock covers the car as well, and only where it asks for something. */
@@ -99,6 +104,8 @@ internal object PhoneSleepText {
  * phone is locked or its screen times out, the car goes dark as well. On those phones NewEra keeps the phone awake behind
  * a black page of its own. The phone is locked like always, and the power button or a double tap brings its screen back.
  * An app that is not made for it does not go on over a lock with a PIN; that is for the person to decide ([PhoneSleepText.LATER]).
+ * Up to Android 15 the page of NewEra does not either: SystemUI lays a window with a clock over every public display that
+ * it may lock. It spares private ones, but there no keyboard can open.
  * On all others this only watches: the state of the car display, and the picture that the car gets ([PictureTrial]). Up
  * to Android 15 a virtual display says that it is on while it sleeps, and some firmware promises more than it keeps.
  *
