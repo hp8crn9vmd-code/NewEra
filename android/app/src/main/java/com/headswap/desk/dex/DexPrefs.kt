@@ -209,9 +209,9 @@ class DexPrefs(context: Context) {
     var movingDesktop: Boolean
         get() = prefs.getBoolean("moving_desktop", true)
         set(value) { prefs.edit().putBoolean("moving_desktop", value).apply() }
-    /** The bar of the car screen makes room while an app shows something on the whole screen. */
+    /** The bar of the car screen makes room while an app shows something on the whole screen. Off, it never goes by itself. */
     var fullscreenApps: Boolean
-        get() = prefs.getBoolean("fullscreen_apps", true)
+        get() = prefs.getBoolean("fullscreen_apps", false)
         set(value) { prefs.edit().putBoolean("fullscreen_apps", value).apply() }
     var huNotificationsEnabled: Boolean
         get() = prefs.getBoolean("hu_notifications_enabled", false)

@@ -50,10 +50,10 @@ interface IDexUserService {
     @nullable String closeChildApp(IBinder childToken) = 27;
     /** Protocol 21: the task in front on a live child display, see FrontTask. Empty if there is none, null if unknown. */
     @nullable String[] childFront(IBinder childToken) = 28;
-    /** Protocol 22: kinds and places of the text fields on a live child display, see ScreenField. null if unknown. No text. */
+    /** Protocol 25: kinds, places and, of a search bar, the length of its text on a live child display, see ScreenField. null if unknown. No text. */
     @nullable int[] childFields(IBinder childToken) = 29;
-    /** Protocol 22: one of a few fixed editing keys for the field that has the focus there, see ChildEditKeys. */
-    void injectChildEdit(IBinder childToken, int key) = 30;
+    /** Protocol 25: one of a few fixed editing keys for the field that has the focus there, see ChildEditKeys. True when the app has dealt with it. */
+    boolean injectChildEdit(IBinder childToken, int key) = 30;
     /** Protocol 23: another density for the running parent display. Its size, its encoder and the connection stay. */
     void setDesktopDensity(int density) = 31;
     /** Protocol 24: lets these apps take the shape of the car screen instead of the one they ask for, see AppFill. */

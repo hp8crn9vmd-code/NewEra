@@ -16,7 +16,13 @@ class VoiceDeliveryTest {
         var clip: String? = null
         override fun fields() = shown
         override fun tap(field: ScreenField) { log += "tap ${field.kind}"; onTap(field) }
-        override fun press(key: Key) { log += if (key == Key.PASTE) "paste $clip" else key.name }
+        var onPaste: App.(String) -> Unit = {}
+        var busy = false
+        override fun press(key: Key): Boolean {
+            if (busy) return false
+            log += if (key == Key.PASTE) "paste $clip".also { onPaste(clip.orEmpty()) } else key.name
+            return true
+        }
         override fun open(door: Door, words: String): Boolean = (door in doors).also { if (it) log += "$door $words" }
         override fun clipboard(words: String?) { clip = words }
         override fun pause(millis: Long) = Unit
@@ -95,7 +101,7 @@ class VoiceDeliveryTest {
         val app = object : VoiceScreen by App(listOf(field(Kind.SEARCH, focused = true))) {
             var clip: String? = null
             override fun clipboard(words: String?) { clip = words }
-            override fun press(key: Key) = error("Another app was chosen")
+            override fun press(key: Key): Boolean = error("Another app was chosen")
         }
         assertTrue(runCatching { VoiceDelivery(app).deliver("x") }.isFailure)
         assertNull(app.clip)
@@ -119,6 +125,39 @@ class VoiceDeliveryTest {
         val app = App(listOf(ScreenField(Kind.SEARCH, 0, 0, 1, 1, focused = true)))
         assertEquals(Result.SEARCHED, app.say("coffee"))
         assertEquals(listOf("SELECT_ALL", "paste coffee", "ENTER"), app.log)
+    }
+
+    private fun holding(letters: (String) -> Int): App = App(listOf(field(Kind.SEARCH, focused = true))).apply {
+        onPaste = { words -> shown = shown?.map { it.copy(length = letters(words)) } }
+    }
+
+    /** Android 17 once wrote them twice, while the keyboard still started. */
+    @Test fun aSearchThatHoldsOtherWordsIsWrittenOnceMore() {
+        var times = 2
+        val twice = holding { words -> words.length * times.also { times = 1 } }
+        assertEquals(Result.SEARCHED, twice.say("coffee"))
+        assertEquals(listOf("tap SEARCH", "SELECT_ALL", "paste coffee", "SELECT_ALL", "paste coffee", "ENTER"), twice.log)
+        val right = holding { it.length }
+        right.say("coffee")
+        assertEquals(listOf("tap SEARCH", "SELECT_ALL", "paste coffee", "ENTER"), right.log)
+        val own = holding { 90 } // An address bar that completes the words by itself is asked only once more.
+        assertEquals(Result.SEARCHED, own.say("coffee"))
+        assertEquals(2, own.log.count { it == "paste coffee" })
+        assertEquals("ENTER", own.log.last())
+    }
+
+    /** Nothing is written over there, because nobody could tell it from the words of the driver. */
+    @Test fun aMessageIsNeverWrittenASecondTime() {
+        val chat = App(listOf(field(Kind.MESSAGE, focused = true)))
+        chat.say("hello")
+        assertEquals(1, chat.log.count { it == "paste hello" })
+    }
+
+    @Test fun anAppThatDoesNotTakeTheKeysIsNotToldToHaveSearched() {
+        val app = App(listOf(field(Kind.SEARCH, focused = true))).apply { busy = true }
+        assertTrue(runCatching { app.say("coffee") }.isFailure)
+        assertFalse("ENTER" in app.log)
+        assertNull(app.clip)
     }
 
     @Test fun aSearchLosesTheWordsAroundItAndAMessageKeepsThem() {

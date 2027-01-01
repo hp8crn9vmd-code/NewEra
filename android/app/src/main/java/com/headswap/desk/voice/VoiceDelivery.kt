@@ -11,7 +11,8 @@ internal interface VoiceScreen {
     /** null if Android does not say what is on the screen. */
     fun fields(): List<ScreenField>?
     fun tap(field: ScreenField)
-    fun press(key: Key)
+    /** True when the app has dealt with the key. */
+    fun press(key: Key): Boolean
     /** False if the app has no such door. */
     fun open(door: Door, words: String): Boolean
     /** null: they are no longer needed, once the app has handled the keys it was given. */
@@ -121,12 +122,9 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
     private fun write(words: String, kind: Kind): Result {
         screen.clipboard(if (kind == Kind.SEARCH) SpokenCommand.subject(words) else words)
         try {
-            // A new search takes the place of the old one. A message goes on where it ended.
-            screen.press(if (kind == Kind.SEARCH) VoiceScreen.Key.SELECT_ALL else VoiceScreen.Key.END)
-            screen.press(VoiceScreen.Key.PASTE)
-            // Some apps take a moment to put the words into the field, and search for what it has by then.
-            screen.pause(PASTED)
-            if (kind == Kind.SEARCH) screen.press(VoiceScreen.Key.ENTER)
+            if (kind == Kind.SEARCH) search(SpokenCommand.subject(words).length)
+            // A message goes on where it ended.
+            else { press(VoiceScreen.Key.END); press(VoiceScreen.Key.PASTE) }
         } finally { screen.clipboard(null) }
         return when (kind) {
             Kind.SEARCH -> Result.SEARCHED
@@ -135,11 +133,38 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         }
     }
 
+    private fun press(key: VoiceScreen.Key) = check(screen.press(key)) { "The app did not take the keys" }
+
+    /** A new search takes the place of the old one. */
+    private fun search(length: Int) {
+        press(VoiceScreen.Key.SELECT_ALL)
+        press(VoiceScreen.Key.PASTE)
+        if (!arrived(length)) {
+            // To write the same once more in place of all that stands there does no harm.
+            press(VoiceScreen.Key.SELECT_ALL)
+            press(VoiceScreen.Key.PASTE)
+            screen.pause(PASTED)
+        }
+        press(VoiceScreen.Key.ENTER)
+    }
+
+    /** Some apps take a moment to put the words into the field, and search for what it has by then. */
+    private fun arrived(length: Int): Boolean {
+        for (wait in ARRIVING) {
+            screen.pause(wait)
+            val seen = screen.fields()?.firstOrNull { it.writable && it.focused }?.length ?: -1
+            if (seen == length) return true
+            if (seen < 0) { screen.pause(PASTED - wait); return true } // The app does not tell.
+        }
+        return false
+    }
+
     private companion object {
         const val MOST_STEPS = 3
         /** An app that is slow to describe itself is not asked again and again. */
         const val LONGEST = 9_000L
         const val PASTED = 450L
+        val ARRIVING = longArrayOf(120, 250, 400)
         val OPENING = longArrayOf(300, 350, 500)
         val SHORT = longArrayOf(250)
     }

@@ -57,7 +57,8 @@ internal object FieldFinder {
             if (sized && area == null) continue
             val tappable = if (node.clickable && area != null && area.size * 100 <= screen.size * LARGEST_BUTTON_PERCENT) area else here.tappable
             if (area != null && node.enabled) {
-                if (writable(node)) kind(node)?.let { fields += ScreenField(it, area.left, area.top, area.right, area.bottom, node.focused) }
+                if (writable(node)) kind(node)?.let { fields += ScreenField(it, area.left, area.top, area.right, area.bottom, node.focused,
+                    if (it == Kind.SEARCH) node.text?.length ?: -1 else -1) }
                 else {
                     val target = tappable ?: area
                     val active = node.clickable || here.tappable != null

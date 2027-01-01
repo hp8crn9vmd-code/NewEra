@@ -2,6 +2,7 @@ package com.headswap.desk.dex
 
 import android.os.IBinder
 import android.view.InputEvent
+import android.view.KeyEvent
 import android.view.Surface
 
 /** The lease owner is shared; platform access stays separate for shell and a registered app process. */
@@ -11,6 +12,8 @@ internal interface DesktopRuntimeAccess {
     fun createChildDisplay(parent: OwnedDesktopDisplay, name: String, surface: Surface,
         width: Int, height: Int, density: Int): OwnedDesktopDisplay
     fun inject(event: InputEvent, id: Int, actionButton: Int = 0)
+    /** True when the app in front there has dealt with the key. May take long, so never on the display thread. */
+    fun injectAndWait(key: KeyEvent, id: Int): Boolean = unsupported()
     fun childTaskState(id: Int, packageName: String): Int
     fun childImeVisibilityQuery(id: Int): () -> Boolean?
     /** Capture backend ownership on the display thread; query Android on a separate worker. */

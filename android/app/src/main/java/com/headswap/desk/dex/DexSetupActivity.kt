@@ -1111,8 +1111,8 @@ open class DexSetupActivity : Activity() {
             startActivity(Intent(this, DpiCorrectionActivity::class.java))
         }
         fullscreenChoice = ui.toggle(rows, "Full-screen apps", prefs.fullscreenApps,
-            if (Build.VERSION.SDK_INT >= 36) "The bar hides while a film fills the screen"
-            else "Hold the open app in the bar, then Full screen. From Android 16 a film does it by itself") { prefs.fullscreenApps = it }
+            if (Build.VERSION.SDK_INT >= 36) "Off, the dock always stays. On, it makes room while a film fills the screen"
+            else "The dock always stays. From Android 16 on it can make room while a film fills the screen") { prefs.fullscreenApps = it }
         movingChoice = ui.toggle(rows, "Moving background", prefs.movingDesktop,
             "On Android Desktop. White dots drift slowly and are reflected in the glass of the dock and the apps") { prefs.movingDesktop = it }
         fpsChoice = ui.choice(rows, "Video quality") {

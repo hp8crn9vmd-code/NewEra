@@ -49,7 +49,7 @@ internal object VoiceProbe {
             fun step(what: String) { steps.append(SystemClock.elapsedRealtime() - begin).append(' ').append(what).append("; ") }
             val screen = object : VoiceScreen {
                 override fun fields() = EmbeddedSessionRegistry.fields(handle).also { all ->
-                    step("sees " + all?.map { "${it.kind}${if (it.focused) "*" else ""}@${it.centerX},${it.centerY}" })
+                    step("sees " + all?.map { "${it.kind}${if (it.focused) "*" else ""}${if (it.length < 0) "" else "(${it.length})"}@${it.centerX},${it.centerY}" })
                 }
                 override fun tap(field: ScreenField) {
                     step("taps ${field.kind}")
@@ -58,12 +58,12 @@ internal object VoiceProbe {
                     Thread.sleep(45)
                     EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, x, y)
                 }
-                override fun press(key: VoiceScreen.Key) = step("presses $key").also { EmbeddedSessionRegistry.edit(handle, when (key) {
+                override fun press(key: VoiceScreen.Key) = EmbeddedSessionRegistry.edit(handle, when (key) {
                     VoiceScreen.Key.SELECT_ALL -> ChildEditKeys.SELECT_ALL
                     VoiceScreen.Key.END -> ChildEditKeys.END
                     VoiceScreen.Key.PASTE -> ChildEditKeys.PASTE
                     VoiceScreen.Key.ENTER -> ChildEditKeys.ENTER
-                }) }
+                }).also { step("pressed $key: $it") }
                 override fun open(door: VoiceScreen.Door, words: String) = false
                 override fun clipboard(words: String?) =
                     if (words == null) VoiceClipboard.release(desktop) else VoiceClipboard.put(desktop, words)

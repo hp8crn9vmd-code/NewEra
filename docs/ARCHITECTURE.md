@@ -22,7 +22,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | `link` | `LivePicture` hands a new size or quality to the running connection. Transports: USB (`StreamTransport`), Wi-Fi (`MultiSocketTransport`), finding the car (`link/car`), Bluetooth (`link/bt`: `CarlifeBtProbe` waits for the head unit, `CarReach` connects the paired car, `CarCalls` knows who takes the calls), CarLink (`link/carlink`) |
 | `aa` | `AaBridge` joins the desktop with the head unit: video, sound, touch, music data, and the peculiarities of head units. `AaTranscoder` encodes the picture. `BitratePolicy` fits it to the connection |
 | `dex` | Activation, and the helper processes that own the car's display (`DexUserService`, `DelegatedDexConnector`, `ShizukuDexConnector`) |
-| `desktop` | The Android Desktop screen in the car. It is also the page under NewEra Launcher. `FullscreenRoom` decides when the bar makes room, `ScreenSheet` changes the sizes from the car. `DotField` draws the empty desktop, `DesktopSpots` knows the six apps on it |
+| `desktop` | The Android Desktop screen in the car. It is also the page under NewEra Launcher. The bar stays. `FullscreenRoom` lets it make room only where the driver asked for it, `ScreenSheet` changes the sizes from the car. `DotField` draws the empty desktop, `DesktopSpots` knows the six apps on it |
 | `voice` | Voice search in the open app, and what the driver asks of NewEra itself (`SpokenCommand`) |
 | `component`, `embed` | Panels of other apps inside the desktop |
 | `notify`, `cluster` | Navigation hints, notifications, data for the instrument cluster |
@@ -105,7 +105,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Touch answers late, or the picture jerks | `dynamic fps` in the log: `backlog` is the head unit, `encoder` the phone. `videoWaitMs` in `DESKTOP AV` |
 | Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve`. **Settings → Your car** shows what the head unit asks for and what it gets |
 | An app fills only a strip of the car screen | `AppFill`, the lines `APP SHAPES` in the log. `app-shapes` shows upright and wide apps on every version of Android |
-| The bar is gone, or does not go | `FullscreenRoom`. Before Android 16 the system does not tell, and only **Screen and size → Full screen** does it |
+| The bar is gone, or does not go | `FullscreenRoom`. It goes with **Screen and size → Full screen**, and for a film only if **Full-screen apps** is on (off by default). Before Android 16 the system does not tell of a film |
 | The picture goes back to its last size | `LivePicture`: nobody kept it. `THE PICTURE CHANGES` in the log |
 | Text and buttons keep their size after a change | `DESKTOP density` in the log. Samsung DeX keeps the size it started with |
 | The open app on the car closes by itself for a moment | The page was started again. `live-density` writes what had changed before each start (`Births`). See `KeepsItsPageTest` |
@@ -119,7 +119,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | NewEra does not get to the pairing code by itself | The lines `PHONE pairing reader` in the log, `PairingPage` (what it recognises), `PairingPace` (when it gives up) |
 | The car does not find the phone over Bluetooth | The lines `listen`, `listen-dead`, `wait`, `refuse` and `adapter` of `bt` in the log. `device_check.py probes --probe bluetooth` switches Bluetooth off and on during the wait |
 | The car is paired, but Bluetooth does not connect | The lines `reach` of `bt` in the log, `CarReachPolicy` |
-| “didn't say where it takes words”, or the words land in the wrong field | The lines `VOICE` in the log, `ShellFields`, `FieldFinder`. `device_check.py probes --probe voice` shows pages of every kind |
+| “didn't say where it takes words”, or the words land in the wrong field, twice or not at all | The lines `VOICE` in the log, `ShellFields`, `FieldFinder`. `KeySeries` sends one key after the other, each when the app has dealt with the one before, and `VoiceDelivery` looks at the length of a search before it presses Enter. `device_check.py probes --probe voice` shows pages of every kind |
 | A call is not heard in the car | **Settings → Calls and Bluetooth** says who takes the calls (`CarCallPolicy`) |
 | The page of a call covers the car screen | `a call of the phone app lay on the car page` in the log. `device_check.py probes --probe phone-app` opens the phone app in the car and takes real calls of the emulator. `modem-alone` shows what its modem does without NewEra |
 | The activation waits, or takes long | The lines `PHONE activation` and `PHONE loopback` in the log, `PhonePairingService`, `ManualAccessLauncher` |

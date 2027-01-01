@@ -12,6 +12,7 @@ import android.hardware.display.VirtualDisplay
 import android.os.Build
 import android.os.IBinder
 import android.view.InputEvent
+import android.view.KeyEvent
 import android.view.Surface
 
 /** Real app Context only: no shell attribution, app_process workarounds, commands or UiAutomation IPC. */
@@ -62,6 +63,9 @@ internal class DelegatedDesktopRuntime(private val context: Context, private val
         check(id > 0) { "Input to the main display is not allowed" }
         inputGateway.injectInput(id, checkNotNull(inputLeases[id]) { "Input display already closed" }, event, actionButton)
     }
+
+    override fun injectAndWait(key: KeyEvent, id: Int): Boolean =
+        inputGateway.injectKeyAndWait(id, checkNotNull(inputLeases[id]) { "Input display already closed" }, key)
 
     override fun registerParentDisplay(id: Int, token: IBinder, width: Int, height: Int) {
         check(id > 0 && !inputLeases.containsKey(id)) { "Invalid own input display" }

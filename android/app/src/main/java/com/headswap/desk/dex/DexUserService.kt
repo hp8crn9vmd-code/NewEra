@@ -562,21 +562,23 @@ class DexUserService private constructor(private val context: Context, private v
         }
     }
 
-    override fun injectChildEdit(childToken: IBinder, key: Int) {
+    override fun injectChildEdit(childToken: IBinder, key: Int): Boolean {
         enforceClient()
         val presses = ChildEditKeys.presses(key)
-        serialized(INPUT_TIMEOUT_MS, late = {}) {
+        // The display thread only says where the keys belong. Touches go on while the app deals with them.
+        val series = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
             val (parent, child) = requireChild(childToken)
+            ensureChildActive(parent, child)
             val id = checkNotNull(child.display).display.displayId
-            var down = 0L
-            for (press in presses) {
+            val input = checkNotNull(runtime)
+            KeySeries(presses, KEYS_TIMEOUT_MS, SystemClock::uptimeMillis) { press, down, wait ->
                 ensureChildActive(parent, child)
-                val now = SystemClock.uptimeMillis()
-                if (press.action == KeyEvent.ACTION_DOWN) down = now
-                checkNotNull(runtime).inject(KeyEvent(down, now, press.action, press.code, 0, press.meta,
-                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD), id)
+                val event = KeyEvent(down, SystemClock.uptimeMillis(), press.action, press.code, 0, press.meta,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+                if (wait) input.injectAndWait(event, id) else { input.inject(event, id); true }
             }
-        }
+        } ?: return false
+        return DesktopReadDeadline.call({ pages.execute(it); true }, KEYS_TIMEOUT_MS, { false }, series::run)
     }
 
     private fun sendChildBack(parent: Session, child: ChildSession) {
@@ -1291,6 +1293,12 @@ class DexUserService private constructor(private val context: Context, private v
             // ASYNC avoids waiting for another app's UI thread; the queue itself remains ordered.
             check(input.invoke(inputManager, event, 0) == true) { "One UI rejected input to the DeX display" }
         }
+
+        override fun injectAndWait(key: KeyEvent, id: Int): Boolean {
+            check(id > 0) { "Input to the main display is not allowed" }
+            displayEvents.setDisplayId(key, id)
+            return input.invoke(inputManager, key, WAIT_FOR_FINISH) == true
+        }
     }
 
     companion object {
@@ -1319,6 +1327,8 @@ class DexUserService private constructor(private val context: Context, private v
         private const val CLOSE_TIMEOUT_MS = 4_000L
         /** All ways of [com.headswap.desk.voice.ShellFields], one after the other. */
         private const val FIELDS_TIMEOUT_MS = 7_500L
+        /** A keyboard that just starts keeps the first key for some seconds. */
+        private const val KEYS_TIMEOUT_MS = 9_000L
         private const val COMMAND_TIMEOUT_MS = 4_000L
         private fun unwrap(error: Throwable): Throwable = if (error is InvocationTargetException && error.cause != null) unwrap(error.cause!!) else error
     }

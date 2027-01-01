@@ -46,9 +46,9 @@ internal class PaneVoiceScreen(private val activity: Activity, private val packa
         try { Thread.sleep(TAP_MS) } finally { EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, x, y) }
     }
 
-    override fun press(key: VoiceScreen.Key) {
+    override fun press(key: VoiceScreen.Key): Boolean {
         requireShown()
-        EmbeddedSessionRegistry.edit(handle, when (key) {
+        return EmbeddedSessionRegistry.edit(handle, when (key) {
             VoiceScreen.Key.SELECT_ALL -> ChildEditKeys.SELECT_ALL
             VoiceScreen.Key.END -> ChildEditKeys.END
             VoiceScreen.Key.PASTE -> ChildEditKeys.PASTE

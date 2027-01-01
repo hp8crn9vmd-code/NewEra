@@ -1,6 +1,7 @@
 package com.headswap.desk.dex;
 
 import android.view.InputEvent;
+import android.view.KeyEvent;
 import com.headswap.desk.dex.IVdmDesktopSession;
 
 /** Private capability passed only to HeadSwap's non-exported producer service. */
@@ -23,4 +24,6 @@ interface IDelegatedInputGateway {
     @nullable String[] childFront(int displayId, IBinder token);
     /** Protocol 22: kinds and places of the text fields on a registered child, see ScreenField. null if unknown. */
     @nullable int[] childFields(int displayId, IBinder token);
+    /** Protocol 25: a key for a registered child. True when the app in front there has dealt with it. */
+    boolean injectKeyAndWait(int displayId, IBinder token, in KeyEvent key);
 }
