@@ -18,7 +18,7 @@ class PermissionWordsTest {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         val asked = Regex("<uses-permission android:name=\"(android\\.permission\\.(\\w+))\"").findAll(manifest)
             .filter { it.groupValues[2] in dangerous }.map { it.groupValues[1] }.toList()
-        assertTrue("the manifest was read", asked.size >= 9)
+        assertTrue("the manifest was read", asked.size >= 7)
         assertEquals(emptyList<String>(), asked.filterNot(PermissionWords::known))
     }
 

@@ -12,7 +12,7 @@ Groups from below, where the hand rests, with a fine line between them:
 
 1. **Where to go: Home, Back and Close.** Back goes one step back in the open app, and from its first page to the list of apps, never to another app. Close is red while an app is open and has a plate of its own.
 2. **What to say: the microphone.** See [Voice search](NEWERA_LAUNCHER.md#voice-search).
-3. **The phone,** and the music while something plays. The phone is there only while no phone app stands in the dock.
+3. **The music** while something plays.
 4. **The apps:** the pinned ones, then the open ones, on the app page too, then suggestions. The app in front is always among those that are seen.
 
 No button moves or vanishes: one that has nothing to do is dim. Up to 0.0.66 Close stood at the far end, where drivers did not find it, and Back was there only now and then, so the hand had to look for both.
@@ -24,7 +24,7 @@ Considered and rejected:
 | Order | Why not |
 |---|---|
 | Home, microphone, close, Back | The one button that ends something stands between two that are used all the time |
-| Home, microphone, phone, Back, close | Home and Back belong together, but two places lie between them |
+| Home, microphone, Back, close | Home and Back belong together, but a place lies between them |
 | Close at the far end, only while an app is open (until 0.0.66) | Safe from a wrong touch, but far from the driver and hard to find |
 | Back that closes the app when held | Back is pressed all the time. Two meanings on one button confuse, and a finger that rests too long would end the navigation |
 

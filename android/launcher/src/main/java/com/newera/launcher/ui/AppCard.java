@@ -1,10 +1,8 @@
 package com.newera.launcher.ui;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,8 +11,6 @@ import android.widget.TextView;
 import com.newera.launcher.R;
 import com.newera.launcher.apps.AppEntry;
 import com.newera.launcher.apps.IconCache;
-import com.newera.launcher.apps.UniformIcon;
-import com.newera.launcher.core.Palette;
 
 /**
  * One app on Home, on glass that reflects the colors of its icon. On a wide screen the name stands beside the icon, on
@@ -27,7 +23,7 @@ public final class AppCard extends ViewGroup {
     private final TextView name;
     private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private AppEntry app;
-    private boolean bound, phone, open;
+    private boolean open;
     private boolean horizontal, anchored;
     private int inset, gap;
 
@@ -58,30 +54,11 @@ public final class AppCard extends ViewGroup {
         mark.setColor(Ui.palette().accent());
     }
 
-    boolean isPhone() { return bound && phone; }
-
-    /** @param projectedPhone the calls of NewEra itself, which have no app icon */
-    void bind(AppEntry next, boolean projectedPhone) {
-        if (bound && phone == projectedPhone && (next == null ? app == null : app != null && next.key.equals(app.key) && next.label.equals(app.label))) return;
-        bound = true;
-        phone = projectedPhone;
+    void bind(AppEntry next) {
+        if (app != null && next.key.equals(app.key) && next.label.equals(app.label)) return;
         app = next;
-        if (next == null) {
-            icon.setTag(null); // Invalidate any pending icon load.
-            Palette colors = Ui.palette();
-            icon.light(colors.accent());
-            icon.setImageResource(R.drawable.nl_phone);
-            icon.setBackground(Ui.rounded(Ui.mix(colors.surfaceHigh(), colors.accent(), .17f), 0));
-            icon.setImageTintList(ColorStateList.valueOf(colors.accent()));
-            name.setText(R.string.nl_phone);
-        } else {
-            icon.setImageTintList(null);
-            icon.setBackground(null);
-            icon.setPadding(0, 0, 0, 0);
-            icon.lightFromPicture();
-            icons.into(icon, next.component);
-            name.setText(next.label);
-        }
+        icons.into(icon, next.component);
+        name.setText(next.label);
         setContentDescription(name.getText());
         requestLayout();
     }
@@ -120,11 +97,6 @@ public final class AppCard extends ViewGroup {
                 MeasureSpec.makeMeasureSpec(contentHeight, MeasureSpec.AT_MOST));
         if (!horizontal) size = Math.min(size, Math.max(0, contentHeight - name.getMeasuredHeight() - gap));
         icon.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY));
-        if (app == null) {
-            int inside = Math.round(size * .27f);
-            icon.setPadding(inside, inside, inside, inside);
-            if (icon.getBackground() instanceof GradientDrawable plate) plate.setCornerRadius(size * UniformIcon.CORNER);
-        }
         setMeasuredDimension(width, height);
     }
 

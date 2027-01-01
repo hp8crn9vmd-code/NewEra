@@ -14,6 +14,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.AppLog
+import com.headswap.desk.link.bt.BtDevice
+import com.headswap.desk.link.bt.BtKind
 import com.headswap.desk.link.diag.WLog
 import com.newera.launcher.ui.Sheet
 
@@ -48,8 +50,10 @@ object CarPairing {
         }
         val bonded = try {
             activity.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty()
-                .map { (try { it.name } catch (_: SecurityException) { null } ?: it.address) to it.address }
-                .sortedBy { it.first.lowercase() }
+                // No head unit speaks Bluetooth LE alone: that is a watch, a tag or a lamp.
+                .filter { it.type != BluetoothDevice.DEVICE_TYPE_LE }
+                .map { BtDevice(it.address, it.alias ?: it.name ?: it.address, it.bluetoothClass?.deviceClass ?: 0) }
+                .sortedWith(compareBy({ BtKind.isPersonal(it.deviceClass) }, { !BtKind.isCar(it.deviceClass) }, { it.name.lowercase() }))
         } catch (e: SecurityException) {
             emptyList()
         }
@@ -60,7 +64,9 @@ object CarPairing {
         }
         Sheet.Builder(activity)
             .setTitle(com.headswap.desk.R.string.wl_car_pick)
-            .setItems(bonded.map { it.first }.toTypedArray()) { _, i -> associate(activity, bonded[i].second, bonded[i].first) }
+            .setItems(bonded.map { Sheet.Item(it.name, if (BtKind.isCar(it.deviceClass)) "Car or hands-free" else if (BtKind.isPersonal(it.deviceClass)) "Headphones, speaker or watch" else "") }) { _, i ->
+                associate(activity, bonded[i].address, bonded[i].name)
+            }
             .setNegativeButton("Cancel", null)
             .show()
     }
@@ -194,7 +200,12 @@ object CarPairing {
         override fun onAssociationCreated(associationInfo: AssociationInfo) = saveFromInfo(activity, associationInfo)
 
         override fun onFailure(error: CharSequence?) {
-            WLog.ev(WLog.TRIGGER, "pair-fail", "err" to "callback")
+            WLog.ev(WLog.TRIGGER, "pair-fail", "err" to "callback", "why" to error)
+            // Who has closed the question of Android needs no explanation.
+            if (error?.toString().orEmpty().let { "reject" in it || "cancel" in it } || activity.isFinishing || activity.isDestroyed) return
+            Sheet.Builder(activity).setTitle("The head unit was not found")
+                .setMessage("Turn on the head unit, pair it with this phone in Android's Bluetooth settings, and choose it here again.")
+                .setPositiveButton("OK", null).show()
         }
     }
 }

@@ -25,6 +25,11 @@ internal object DesktopHardwareUi {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (sinks[displayId]?.sink === sink) sinks.remove(displayId)
     }
+    /** A page of NewEra is in front on this display. */
+    fun present(displayId: Int): Boolean {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        return displayId in sinks
+    }
     /** A later non-Back command cancels its pending host callback, just as it resets the service sequence. */
     fun interruptBack(displayId: Int) {
         check(Looper.myLooper() == Looper.getMainLooper())

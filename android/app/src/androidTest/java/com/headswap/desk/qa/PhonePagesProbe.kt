@@ -226,7 +226,7 @@ internal object PhonePagesProbe {
 
     /** What Android itself would call a permission now. */
     private fun systemName(context: Context): String = context.packageManager.let { pm ->
-        pm.getPermissionInfo(Manifest.permission.CALL_PHONE, 0).loadLabel(pm).toString()
+        pm.getPermissionInfo(Manifest.permission.READ_PHONE_STATE, 0).loadLabel(pm).toString()
     }
 
     /** What the page costs: processor time of the main thread, and how long a tap would have to wait for it. */

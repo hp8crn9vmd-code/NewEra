@@ -73,7 +73,8 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("ads-config".equals(probe)) { AdsConfigProbe.run(this); return; }
         if ("drive-time".equals(probe)) { DriveTimeProbe.run(this, probeOptions.containsKey("again")); return; }
         if ("voice".equals(probe)) { VoiceProbe.run(this); return; }
-        if ("car-phone".equals(probe)) { CarPhoneProbe.run(this); return; }
+        if ("phone-app".equals(probe)) { PhoneAppProbe.run(this); return; }
+        if ("bluetooth".equals(probe)) { BluetoothProbe.run(this); return; }
         if ("phone-curtain".equals(probe)) { PhoneCurtainProbe.run(this); return; }
         Bundle result = new Bundle(); int code = Activity.RESULT_CANCELED;
         if (!"audio".equals(probe) || !(Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"))) {

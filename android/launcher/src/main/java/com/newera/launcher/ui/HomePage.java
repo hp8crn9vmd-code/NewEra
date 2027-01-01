@@ -54,19 +54,18 @@ public final class HomePage extends ViewGroup {
     }
 
     /** One entry for each place, null for a free one. */
-    public void show(List<AppEntry> apps, boolean projectedPhone) {
+    public void show(List<AppEntry> apps) {
         for (int i = 0; i < cards.length; i++) {
-            boolean phone = i == PHONE && projectedPhone;
-            boolean there = phone || apps.get(i) != null;
-            if (there) cards[i].bind(apps.get(i), phone);
+            boolean there = apps.get(i) != null;
+            if (there) cards[i].bind(apps.get(i));
             Ui.visible(cards[i], there);
             Ui.visible(free[i], !there);
         }
     }
 
     /** Marks the cards of the apps that run in the car. */
-    public void showOpen(Predicate<ComponentName> open, boolean projectedPhone) {
-        for (AppCard card : cards) card.setOpen(card.isPhone() ? projectedPhone : card.app() != null && open.test(card.app().component));
+    public void showOpen(Predicate<ComponentName> open) {
+        for (AppCard card : cards) card.setOpen(card.app() != null && open.test(card.app().component));
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

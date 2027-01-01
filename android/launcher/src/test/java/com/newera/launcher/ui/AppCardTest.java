@@ -27,7 +27,7 @@ public class AppCardTest {
     private static TextView name(String label, int width, int height) {
         Context context = RuntimeEnvironment.getApplication();
         AppCard card = new AppCard(context, new IconCache(context), () -> { }, () -> { });
-        card.bind(new AppEntry(new ComponentName("example." + label.hashCode(), "Main"), label), false);
+        card.bind(new AppEntry(new ComponentName("example." + label.hashCode(), "Main"), label));
         card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         card.layout(0, 0, width, height);
         return (TextView) card.getChildAt(1);

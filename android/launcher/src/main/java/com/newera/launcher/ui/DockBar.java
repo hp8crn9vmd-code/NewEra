@@ -34,7 +34,7 @@ import java.util.List;
  * to all apps, and from everywhere else to Home; its picture is the place it leads to. Back goes one step back. The
  * cross on its red plate closes the app in front. Where Back or the cross have nothing to do, they are dimmed.
  * <li>What to say: the microphone.
- * <li>Apps: every open one, the phone among them, on every page, until it is closed.
+ * <li>Apps: every open one, on every page, until it is closed.
  * </ol>
  * The only clock of the launcher is the last.
  */
@@ -343,10 +343,7 @@ public final class DockBar extends LinearLayout {
             Ui.asButton(button, null);
             button.setOnClickListener(v -> actions.open(entry));
             button.setOnLongClickListener(v -> { actions.holdOpenApp(entry); return true; });
-            if (isPhone(entry)) {
-                button.setImageResource(R.drawable.nl_phone);
-                button.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.palette().text()));
-            } else icons.into(button, entry.component);
+            icons.into(button, entry.component);
             openApps.addView(button, cell());
         }
         showLines();
@@ -360,13 +357,6 @@ public final class DockBar extends LinearLayout {
                     || !shown.get(i).label.equals(entries.get(i).label)) return false;
         return true;
     }
-
-    /** NewEra Phone among the open apps. It is a page of NewEra and no app of Android, so only its symbol is known. */
-    public static AppEntry phone(Context context) {
-        return new AppEntry(new ComponentName(context.getPackageName(), PHONE), context.getString(R.string.nl_phone));
-    }
-    public static boolean isPhone(AppEntry app) { return PHONE.equals(app.component.getClassName()); }
-    private static final String PHONE = "newera.phone";
 
     public void showVoice(boolean show) { Ui.visible(voice, show); showLines(); }
 

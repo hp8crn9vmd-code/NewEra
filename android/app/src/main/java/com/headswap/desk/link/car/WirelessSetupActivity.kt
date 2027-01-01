@@ -14,6 +14,8 @@ import com.headswap.desk.CarLifeState
 import com.headswap.desk.R
 import com.headswap.desk.dex.DesktopSetupViews
 import com.headswap.desk.dex.PermissionAnswer
+import com.headswap.desk.link.bt.BluetoothSwitch
+import com.headswap.desk.link.bt.BtListenPolicy
 import com.headswap.desk.link.carlink.CarLinkLauncher
 import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.link.carlink.HeadUnitPin
@@ -22,7 +24,7 @@ import com.newera.launcher.ui.Sheet
 
 /** Configuration only. The foreground BridgeService owns all connection resources. */
 class WirelessSetupActivity : Activity() {
-    private enum class Next(val label: String) { USE_WIFI("Use Wi-Fi"), ALLOW("Allow"), ALLOW_IN_SETTINGS("Open app settings"), CHOOSE("Choose head unit"), CONNECT("Connect"), DISCONNECT("Disconnect") }
+    private enum class Next(val label: String) { USE_WIFI("Use Wi-Fi"), ALLOW("Allow"), ALLOW_IN_SETTINGS("Open app settings"), BLUETOOTH("Turn on Bluetooth"), CHOOSE("Choose head unit"), CONNECT("Connect"), DISCONNECT("Disconnect") }
 
     private lateinit var ui: DesktopSetupViews
     private lateinit var status: DesktopSetupViews.Status
@@ -60,7 +62,7 @@ class WirelessSetupActivity : Activity() {
         nearbyCard.visible(false)
 
         val unit = ui.card(content, "Head unit", "If yours is not found nearby, choose its paired Bluetooth device. NewEra can then connect as soon as the car appears. The head unit itself has to support a wireless connection.").rows
-        car = ui.navigation(unit, "Bluetooth device") { withPermissions { CarPairing.start(this) } }
+        car = ui.navigation(unit, "Bluetooth device") { chooseCar() }
         forgetCar = ui.action(unit, "Forget this head unit") {
             Sheet.Builder(this).setTitle("Forget this head unit?")
                 .setMessage("You can choose it again later.")
@@ -79,7 +81,9 @@ class WirelessSetupActivity : Activity() {
 
         val phone = ui.card(content, "On this phone").rows
         wifiState = ui.navigation(phone, "Wi-Fi", icon = R.drawable.ic_wifi) { openSettings(Settings.Panel.ACTION_WIFI) }
-        bluetoothState = ui.navigation(phone, "Bluetooth", icon = R.drawable.ic_bluetooth) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        bluetoothState = ui.navigation(phone, "Bluetooth", icon = R.drawable.ic_bluetooth) {
+            if (BluetoothSwitch.isOn(this)) openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) else turnOnBluetooth(REQUEST_BLUETOOTH)
+        }
         updateStatus()
     }
 
@@ -87,7 +91,8 @@ class WirelessSetupActivity : Activity() {
         when (next) {
             Next.USE_WIFI -> { WirelessPrefs(this).enabled = true; updateStatus() }
             Next.ALLOW, Next.ALLOW_IN_SETTINGS -> withPermissions { updateStatus() }
-            Next.CHOOSE -> withPermissions { CarPairing.start(this) }
+            Next.BLUETOOTH -> turnOnBluetooth(REQUEST_BLUETOOTH)
+            Next.CHOOSE -> chooseCar()
             Next.CONNECT -> withPermissions { WirelessCarLife.startReady(this); updateStatus() }
             Next.DISCONNECT -> { com.headswap.desk.ui.Actions.stopBridge(this); updateStatus() }
         }
@@ -124,17 +129,18 @@ class WirelessSetupActivity : Activity() {
         val refusal = WirelessCarLife.unavailableReason(this)
         val permissionsMissing = WirelessCarLife.missingPermissions(this).isNotEmpty()
         if (!permissionsMissing) onlyInSettings = false
+        val bluetoothOn = BluetoothSwitch.adapter(this) == null || BluetoothSwitch.isOn(this)
         next = when {
             connected -> Next.DISCONNECT
             !prefs.enabled -> Next.USE_WIFI
             onlyInSettings -> Next.ALLOW_IN_SETTINGS
             permissionsMissing ||
                 !asked && chosen == null && CarLinkLauncher.missingPermissions(this).isNotEmpty() -> Next.ALLOW
+            !bluetoothOn && BtListenPolicy.saysOff(waiting = true, sessionActive = CarLifeState.running, CarProfile(this).connMode, CarWifi(this).isSet) -> Next.BLUETOOTH
             prefs.mode == CarLifeConnectionMode.AUTO && !WirelessCarLife.hasConfiguredCar(this) -> Next.CHOOSE
             else -> Next.CONNECT
         }
         val progress = CarLifeState.wireless
-        val bluetoothOn = runCatching { getSystemService(android.bluetooth.BluetoothManager::class.java).adapter?.isEnabled == true }.getOrDefault(true)
         when {
             connected && CarLifeState.carLink && CarLifeState.videoMode == null ->
                 status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Connecting", CarLifeState.status)
@@ -142,8 +148,8 @@ class WirelessSetupActivity : Activity() {
             next == Next.USE_WIFI -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.NEUTRAL, "Wi-Fi is not used", "NewEra connects over USB now.")
             next == Next.ALLOW -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "One permission is needed", "Android has to allow nearby devices and the local network.")
             next == Next.ALLOW_IN_SETTINGS -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "One permission is needed", "In the app settings, open Permissions and allow Nearby devices.")
+            next == Next.BLUETOOTH -> status.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Bluetooth is off", "The head unit finds this phone over Bluetooth, and NewEra finds the head unit.")
             CarLinkState.note != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Couldn't connect", CarLinkState.note.orEmpty())
-            next == Next.CHOOSE && !bluetoothOn -> status.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Bluetooth is off", "Turn it on, so that NewEra can find your head unit.")
             next == Next.CHOOSE -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Looking for your head unit", "Open CarLife or CarLink on it. If it doesn't appear here, choose its Bluetooth device.")
             refusal != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Not ready yet", refusal)
             progress != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Connecting", progress)
@@ -157,7 +163,16 @@ class WirelessSetupActivity : Activity() {
         network.summary(saved ?: "Automatic")
         removeNetwork.visible(saved != null)
         wifiState.summary(onOff { getSystemService(android.net.wifi.WifiManager::class.java).isWifiEnabled })
-        bluetoothState.summary(onOff { getSystemService(android.bluetooth.BluetoothManager::class.java).adapter?.isEnabled == true })
+        bluetoothState.summary(onOff { BluetoothSwitch.isOn(this) })
+    }
+
+    /** Paired devices are known only while Bluetooth is on. */
+    private fun chooseCar() = withPermissions {
+        if (BluetoothSwitch.isOn(this)) CarPairing.start(this) else turnOnBluetooth(REQUEST_BLUETOOTH_TO_CHOOSE)
+    }
+
+    private fun turnOnBluetooth(request: Int) = withPermissions {
+        if (!BluetoothSwitch.ask(this, request)) openSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
     }
 
     private fun onOff(read: () -> Boolean): String = runCatching(read).fold({ if (it) "On" else "Off" }, { "" })
@@ -204,6 +219,8 @@ class WirelessSetupActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_BLUETOOTH_TO_CHOOSE && resultCode == RESULT_OK) CarPairing.start(this)
+        if (requestCode == REQUEST_BLUETOOTH) updateStatus()
         if (requestCode == CarPairing.REQ_CAR_PAIR) { CarPairing.onResult(this, resultCode, data); updateStatus() }
     }
 
@@ -237,5 +254,9 @@ class WirelessSetupActivity : Activity() {
         dialog.show()
     }
 
-    companion object { private const val REQUEST_PERMISSIONS = 196 }
+    companion object {
+        private const val REQUEST_PERMISSIONS = 196
+        private const val REQUEST_BLUETOOTH = 197
+        private const val REQUEST_BLUETOOTH_TO_CHOOSE = 198
+    }
 }

@@ -83,8 +83,13 @@ public class LauncherTapTest {
             info.activities[0].nonLocalizedLabel = name;
             info.activities[0].exported = true;
         }
+        setDialer(component("Phone").getPackageName());
         display = ShadowDisplayManager.addDisplay(SCREEN);
         show(controller(), null);
+    }
+
+    private static void setDialer(String app) {
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.telecom.TelecomManager.class)).setDefaultDialerPackage(app);
     }
 
     private ActivityController<LauncherActivity> controller() {
@@ -234,14 +239,23 @@ public class LauncherTapTest {
         }
     }
 
-    @Test public void defaultPhoneCardRequestsTheProjectedPhone() {
-        var application = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication());
-        touch(cards().get(0), 80, 0);
+    /** Without any choice the card of the phone is the phone app that Android uses, and it opens like every other app. */
+    @Test public void thePhoneCardOpensThePhoneAppOfAndroid() {
+        assertEquals(key("Phone"), prefs.card(HomePage.PHONE));
+        assertEquals(List.of("Phone"), names());
+        launcher.home();
         settle();
-        assertTrue(application.getBroadcastIntents().stream().anyMatch(intent ->
-                LauncherActivity.ACTION_OPEN_PHONE.equals(intent.getAction())
-                        && launcher.getPackageName().equals(intent.getPackage())));
-        assertTrue(host.opened.isEmpty());
+        assertOpens("Phone", cards().get(0));
+    }
+
+    /** A tablet may have none. Its place is free like any other. */
+    @Test public void withoutAPhoneAppThePlaceOfThePhoneIsFree() {
+        controller.pause().stop().destroy();
+        prefs.raw().edit().clear().commit();
+        setDialer(null);
+        show(controller(), null);
+        assertEquals(List.of(), names());
+        assertEquals(List.of(), bar());
     }
 
     /** An upright screen and a square one. The apps that are open must not vanish behind the clock. */
@@ -266,7 +280,7 @@ public class LauncherTapTest {
         int height = bar.getHeight(), button = start().getWidth(), screen = launcher.getWindow().getDecorView().getHeight();
         List<String> buttons = buttonsOfTheBar();
         for (int percent : new int[]{130, 80, 100}) {
-            RuntimeEnvironment.getApplication().sendBroadcast(new Intent(LauncherActivity.ACTION_PHONE)
+            RuntimeEnvironment.getApplication().sendBroadcast(new Intent(LauncherActivity.ACTION_BAR)
                     .putExtra(LauncherActivity.EXTRA_BAR, percent).setPackage(launcher.getPackageName()));
             settle();
             assertEquals(percent + " %", height * percent / 100f, bar.getHeight(), 2);
@@ -588,73 +602,15 @@ public class LauncherTapTest {
         assertEquals("Behind More are the sizes, on every host", List.of("Apps", "More"), buttonsOfTheBar());
     }
 
-    /** The phone is in the bar like every other app: while it is open, in the order of opening, marked when it is in front. */
+    /** The phone is an app like every other: in the bar while it is open, and nowhere before. */
     @Test public void thePhoneIsInTheBarOnlyWhileItIsOpen() {
-        assertOpens("Chrome", tile("Chrome"));
+        assertEquals(List.of(), bar());
+        assertOpens("Phone", tile("Phone"));
         launcher.home();
-        phoneSays(true, true);
-        assertEquals(List.of("Chrome", "Phone"), bar());
-        assertTrue(inBar("Phone").isSelected());
-        assertTrue("It can be closed like an app", cross().isEnabled());
-        assertOpens("Radio", tile("Radio"));
-        assertEquals("Another app covers it: it is left, not closed", "leave", lastPhoneStep());
-        phoneSays(false, true);
-        assertEquals(List.of("Chrome", "Phone", "Radio"), bar());
-        assertFalse(inBar("Phone").isSelected());
-        touch(inBar("Phone"), 80, 0);
-        assertTrue(broadcasts(LauncherActivity.ACTION_OPEN_PHONE).size() == 1);
-        phoneSays(true, true);
-        touch(cross(), 80, 0);
-        assertEquals("close", lastPhoneStep());
-        assertEquals(List.of("Chrome", "Radio"), bar());
-        phoneSays(false, false);
-        assertEquals(List.of("Chrome", "Radio"), bar());
-    }
-
-    /** The page of a call that came by itself goes with the call. */
-    @Test public void aCallLeavesNothingInTheBar() {
-        phoneSays(true, false);
+        settle();
         assertEquals(List.of("Phone"), bar());
-        phoneSays(false, false);
-        assertEquals(List.of(), bar());
-    }
-
-    @Test public void holdingTakesThePhoneOffTheBar() {
-        phoneSays(false, true);
         touch(inBar("Phone"), 900, 0);
-        assertEquals("close", lastPhoneStep());
         assertEquals(List.of(), bar());
-    }
-
-    /** Nobody may be without a way to the phone: its card is taken and no phone app stands in the list. */
-    @Test public void withoutACardAndAnAppThePhoneStaysInTheBar() {
-        org.robolectric.Shadows.shadowOf(launcher.getSystemService(android.telecom.TelecomManager.class)).setDefaultDialerPackage("phone.without.an.icon");
-        controller.pause().stop().destroy();
-        show(controller(), null);
-        assertEquals("The card leads to it", List.of(), bar());
-        prefs.setCard(HomePage.PHONE, key("Chrome"));
-        settle();
-        assertEquals(List.of("Phone"), bar());
-        phoneSays(true, true);
-        touch(cross(), 80, 0);
-        assertEquals(List.of("Phone"), bar());
-    }
-
-    private void phoneSays(boolean open, boolean stays) {
-        RuntimeEnvironment.getApplication().sendBroadcast(new Intent(LauncherActivity.ACTION_PHONE).putExtra(LauncherActivity.EXTRA_OPEN, open)
-                .putExtra(LauncherActivity.EXTRA_STAYS, stays).setPackage(launcher.getPackageName()));
-        settle();
-    }
-
-    private static List<Intent> broadcasts(String action) {
-        return org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).getBroadcastIntents().stream().filter(intent -> action.equals(intent.getAction())).toList();
-    }
-
-    /** Asking for the state moves nothing. */
-    private static String lastPhoneStep() {
-        List<String> steps = broadcasts(LauncherActivity.ACTION_PHONE_STEP).stream().map(intent -> intent.getStringExtra(LauncherActivity.EXTRA_STEP))
-                .filter(step -> !LauncherActivity.PHONE_STATE.equals(step)).toList();
-        return steps.isEmpty() ? null : steps.get(steps.size() - 1);
     }
 
     private List<String> buttonsOfTheBar() {

@@ -4,8 +4,8 @@ import java.util.EnumSet;
 
 /**
  * What the bar offers now. Home, Back and the cross always stand at the same places, so that the hand finds them
- * without looking; here is decided whether Back and the cross have something to do. The microphone, the phone, the open
- * apps, the menu and the time are always there.
+ * without looking; here is decided whether Back and the cross have something to do. The microphone, the open apps, the
+ * menu and the time are always there.
  */
 public final class DockPresentation {
     private DockPresentation() {}

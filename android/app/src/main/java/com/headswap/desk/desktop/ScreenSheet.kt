@@ -7,7 +7,6 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import com.headswap.desk.R
 import com.headswap.desk.aa.DesktopGeometryPolicy
-import com.headswap.desk.phone.PhoneLook
 import com.newera.launcher.ui.Sheet
 import com.newera.launcher.ui.Ui
 
@@ -38,7 +37,7 @@ internal object SizeSteps {
 internal class ScreenSheet(private val context: Context, private val app: String?, private var scale: AppScale?, private var barSize: BarSize,
     private var dpi: Int, private val automaticDpi: Int, private val fullscreen: () -> Unit, private val appScale: (AppScale?) -> Unit,
     private val bar: (BarSize) -> Unit, private val everything: (Int?) -> Unit) {
-    private val look = PhoneLook(context)
+    private val look = CarLook(context)
 
     private inner class Stepper(title: String, detail: String, name: String, val value: () -> String, val can: (Boolean) -> Boolean, val step: (Boolean) -> Unit) {
         private val number = look.text(20f, strong = true).apply { gravity = Gravity.CENTER }
@@ -59,9 +58,7 @@ internal class ScreenSheet(private val context: Context, private val app: String
 
         init { show() }
 
-        private fun key(icon: Int, label: String, larger: Boolean): ImageButton = look.button(icon, label, 19) { step(larger); show() }.apply {
-            background = look.pressableGlass(16f)
-            foreground = look.ring(16f)
+        private fun key(icon: Int, label: String, larger: Boolean): ImageButton = look.button(icon, label, 19, 16f) { step(larger); show() }.apply {
         }
 
         fun show() {
