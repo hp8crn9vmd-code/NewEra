@@ -339,7 +339,10 @@ internal object CarPhoneProbe {
                             val listed = (field(page(), "entries") as List<*>).let { all -> "${all.size}/${all.count { (it as DesktopAppCatalog.Entry).packageName == own }}" }
                             val pane = checkNotNull(field(page(), "pane"))
                             fun inside(name: String) = pane.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(pane)
-                            "$own openKey=${field(page(), "openKey")} launching=${field(page(), "launching")} listed=$listed newera=${phone().isOpen} " +
+                            // What Android itself says about that app, also about pages that are switched off.
+                            val pages = own?.let { context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(it),
+                                android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS) }.orEmpty().joinToString { it.activityInfo.let { page -> "${page.name} on=${page.enabled}/${page.applicationInfo.enabled} exported=${page.exported}" } }
+                            "$own android=[$pages] offered=${PhoneChoice.ownEntry(context)?.className} openKey=${field(page(), "openKey")} launching=${field(page(), "launching")} listed=$listed newera=${phone().isOpen} " +
                                 "window=${inside("current") != null} wanted=${inside("wanted")} view=${inside("view")} car=$parent ${scene()}"
                         }) { own != null && "${field(page(), "openKey")}".contains(own) }
                         check(!phone().isOpen)

@@ -1444,10 +1444,18 @@ class AndroidDesktopActivity : Activity() {
     private fun ownPhoneApp(): DesktopAppCatalog.Entry? {
         if (!DexPrefs(this).ownPhoneApp) return null
         val own = PhoneChoice.ownPackage(this) ?: return null
-        return entries.firstOrNull { it.packageName == own }
+        return entries.firstOrNull { it.packageName == own } ?: PhoneChoice.ownEntry(this)
     }
 
-    private fun openPhone() { ownPhoneApp()?.let { launchApp(it) } ?: carPhone.open() }
+    private fun openPhone() {
+        ownPhoneApp()?.let { launchApp(it); return }
+        carPhone.open()
+        // The person chose something else, so this is not done in silence.
+        if (DexPrefs(this).ownPhoneApp) {
+            AppLog.i("PHONE the phone's own app has no page that Android would open, NewEra Phone instead", false)
+            showFeedback("Android cannot open your phone's own app now. This is NewEra Phone", projectionColors.text(), 8_000)
+        }
+    }
 
     /** The page of the phone has come or gone, or the person has chosen another phone app. */
     private fun phoneChanged() {
