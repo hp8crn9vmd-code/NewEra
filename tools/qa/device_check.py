@@ -465,6 +465,43 @@ def emulated_modem():
     return done
 
 
+def modem_alone(tries=12):
+    """Calls that only Android and the emulator know: NewEra does not run. Says how many of them the modem loses."""
+    def state():
+        # Each SIM card has a line. 0 nothing, 1 ringing, 2 in a call.
+        return max(map(int, re.findall(r"mCallState=(\d)", shell("dumpsys telephony.registry", check=False))), default=0)
+
+    def reaches(wanted, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            if state() == wanted:
+                return True
+            time.sleep(0.3)
+        return False
+
+    shell(f"am force-stop {PACKAGE}", check=False)
+    rang = taken = kept = ended_by_android = 0
+    for _ in range(tries):
+        adb("emu", "gsm", "call", "+966501234567", check=False)
+        if not reaches(1, 8):
+            continue
+        rang += 1
+        time.sleep(0.5)
+        shell("logcat -b radio -c", check=False)
+        shell("input keyevent KEYCODE_CALL")
+        if reaches(2, 5):
+            taken += 1
+            time.sleep(2)
+            kept += state() == 2
+        ended_by_android += "HANGUP" in shell("logcat -d -b radio -v brief", check=False)
+        shell("input keyevent KEYCODE_ENDCALL")
+        adb("emu", "gsm", "cancel", "+966501234567", check=False)
+        reaches(0, 8)
+        time.sleep(1)
+    print(f"    without NewEra: {rang} of {tries} calls rang, {taken} were taken, {kept} went on for 2 s, {ended_by_android} were ended by Android", flush=True)
+    return rang > 0
+
+
 def probes(args, out):
     adb("install", "-t", args.apk[0])
     adb("install", "-t", args.tests)
@@ -485,6 +522,10 @@ def probes(args, out):
     for name in args.probe or [name for name in PROBES if android >= 37 or name not in ONLY_ANDROID_17]:
         shell("logcat -c", check=False)
         close_message_of_another_app()
+        if name == "modem-alone":
+            results[name] = modem_alone()
+            print(f"{'PASS' if results[name] else 'FAIL'}  {name}", flush=True)
+            continue
         modem = emulated_modem() if name == "car-phone" else None
         passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "car-phone", "car-lock-facts") else 200 if name == "phone-sleep" else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
         if modem:

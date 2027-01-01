@@ -42,7 +42,9 @@ internal object CarPhoneProbe {
     private const val STRANGER = "0112223344"
     private const val WIDTH = 1280
     private const val HEIGHT = 720
-    private val WORTH = Regex("SWITCH_WAITING|HANGUP|LAST_CALL_FAIL|DialerCall.*DISCONN|holdCall|unholdCall|PHONE |DESKTOP |START u0|E AndroidRuntime|E/AndroidRuntime")
+    private const val SWITCH = "REQUEST_SWITCH_WAITING_OR_HOLDING_AND_ACTIVE"
+    private const val ANSWER = "> ANSWER"
+    private val WORTH = Regex("SWITCH_WAITING|HANGUP|LAST_CALL_FAIL|RILJ.*(ANSWER|UDUB|CURRENT_CALLS)|DialerCall.*DISCONN|holdCall|unholdCall|PHONE |DESKTOP |START u0|E AndroidRuntime|E/AndroidRuntime")
 
     @JvmStatic fun run(test: Instrumentation) {
         val result = Bundle()
@@ -176,32 +178,63 @@ internal object CarPhoneProbe {
                         result.putString("found", "by keys and by voice")
                         onMain(test) { phone().close() }
 
-                        // Somebody calls while the map is in front.
-                        modem("call:$SARA")
-                        await("the incoming call", 15_000, { "${words()} $steps" }) { named("Answer") != null }
-                        check("Sara Ahmad" in words()) { "The caller has no name: ${words()}" }
-                        picture("3-ringing")
-                        press("Answer")
-                        await("the call", 15_000, { "${board()} ${words()}" }) { board().front?.state == CarCall.State.ACTIVE }
-                        check(board().full) { "Android did not give NewEra the call itself: ${board()}" }
-                        check(!phone().isOpen) { "The page covered the map" }
-                        picture("4-strip")
-                        press("Sara Ahmad")
-                        await("the page of the call", 8_000) { phone().isOpen && named("Keypad") != null }
-                        picture("5-call")
+                        /** What Android asked the modem for since the last look away, and whether a call is left. */
+                        fun radio() = shell(automation, "logcat -d -b radio -v brief -t 3000")
+                        val telecom = context.getSystemService(android.telecom.TelecomManager::class.java)
+                        /**
+                         * The modem of the emulator sometimes loses a call that it was told to take or to put on hold; the probe
+                         * modem-alone counts such losses without NewEra. Then the call is really over, Android has asked for that change,
+                         * and nobody has asked for an end. Anything else is a fault.
+                         */
+                        fun lostByModem(asked: String) = board().idle && !telecom.isInCall && radio().let { asked in it && "HANGUP" !in it && "UDUB" !in it }
+                        var lost = 0
+                        fun afterLoss() {
+                            step("the modem lost the call")
+                            check(++lost < 6) { "The modem of the emulator lost $lost calls" }
+                            await("the map after the lost call", 8_000) { !phone().isOpen && named("Answer") == null }
+                            SystemClock.sleep(2_500)
+                        }
+                        fun pressAndListen(label: String) { shell(automation, "logcat -b radio -c"); press(label) }
+                        fun holdAndResume(): Boolean {
+                            pressAndListen("Hold")
+                            await("the call on hold", 10_000, { "${board()} car=$parent ${scene()}" }) { board().front?.state == CarCall.State.HELD || lostByModem(SWITCH) }
+                            if (board().idle) return false
+                            press("Resume")
+                            await("the call again", 10_000, { "${board()} car=$parent ${scene()}" }) { board().front?.state == CarCall.State.ACTIVE || lostByModem(SWITCH) }
+                            return !board().idle
+                        }
+                        /** Somebody calls while the map is in front, and the call is taken. */
+                        fun take(): Unit {
+                            modem("call:$SARA")
+                            await("the incoming call", 15_000, { "${words()} $steps" }) { named("Answer") != null }
+                            check("Sara Ahmad" in words()) { "The caller has no name: ${words()}" }
+                            picture("3-ringing")
+                            pressAndListen("Answer")
+                            await("the call", 15_000, { "${board()} ${words()}" }) { board().front?.state == CarCall.State.ACTIVE || lostByModem(ANSWER) }
+                            if (board().idle) { afterLoss(); return take() }
+                            check(board().full) { "Android did not give NewEra the call itself: ${board()}" }
+                            check(!phone().isOpen) { "The page covered the map" }
+                            picture("4-strip")
+                            press("Sara Ahmad")
+                            await("the page of the call", 8_000) { phone().isOpen && named("Keypad") != null }
+                            picture("5-call")
+                        }
+                        take()
                         press("Mute")
                         await("silence", 8_000, { "${board().sound}" }) { board().sound?.muted == true }
                         press("Muted")
                         await("the microphone", 8_000, { "${board().sound}" }) { board().sound?.muted == false }
-                        press("Hold")
-                        await("the call on hold", 10_000, { "${board()} car=$parent ${scene()}" }) { board().front?.state == CarCall.State.HELD }
-                        press("Resume")
-                        await("the call again", 10_000, { "${board()} car=$parent ${scene()}" }) { board().front?.state == CarCall.State.ACTIVE }
+                        // Hold and Resume have to work. Only a call that the modem has lost is made again.
+                        while (!holdAndResume()) { afterLoss(); take() }
+                        result.putString("hold", "held and resumed; calls lost by the modem until then: $lost")
+
                         press("Keypad"); press("5")
                         picture("6-keys")
                         press("End call")
                         await("the end", 15_000, { "${board()}" }) { board().idle }
                         await("the map again", 8_000) { !phone().isOpen }
+                        // An end that Android asks for is seen in the log of the radio. Without that lostByModem would prove nothing.
+                        check("HANGUP" in radio()) { "The log of the radio does not show the end of a call" }
                         result.putString("incoming", "name, answer, mute, hold, keypad, end")
 
                         // Nobody answers.
@@ -251,11 +284,15 @@ internal object CarPhoneProbe {
                         // Without the operation there is less to do, and a call can be taken all the same.
                         automation.dropShellPermissionIdentity()
                         shell(automation, "cmd appops set $name MANAGE_ONGOING_CALLS default")
-                        modem("call:$SARA")
-                        await("the call without the service", 20_000, { "${board()} ${words()}" }) { named("Answer") != null }
-                        result.putString("without the service", "${board().full} ${words()}")
-                        press("Answer")
-                        await("the call without the service to be taken", 15_000, { "${board()}" }) { board().front != null }
+                        while (true) {
+                            modem("call:$SARA")
+                            await("the call without the service", 20_000, { "${board()} ${words()}" }) { named("Answer") != null }
+                            result.putString("without the service", "${board().full} ${words()}")
+                            pressAndListen("Answer")
+                            await("the call without the service to be taken", 15_000, { "${board()}" }) { board().front != null || lostByModem(ANSWER) }
+                            if (!board().idle) break
+                            afterLoss()
+                        }
                         press("End call")
                         await("the end without the service", 15_000, { "${board()}" }) { board().idle }
                         shell(automation, "cmd appops set $name MANAGE_ONGOING_CALLS allow")
