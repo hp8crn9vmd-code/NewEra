@@ -712,7 +712,8 @@ def without_wifi(screen, step, until, what, ask=False):
     labels = [node[0] for node in screen.show("without-wifi")]
     step(f"After {what} NewEra is ready for the next drive without Wi-Fi", took is not None, f"after {took} s, {labels[:12]}")
     if android17:
-        took = until(lambda: "VDM host ready" in shell("logcat -d -s NewEra:*", check=False), 60)
+        # A line from before the loss does not count.
+        took = until(lambda: re.findall("VDM host (lost|ready)", shell("logcat -d -s NewEra:*", check=False))[-2:] == ["lost", "ready"], 60)
         step(f"After {what} the car screen of Android 17 is back without Wi-Fi", took is not None, f"after {took} s")
     print("\n".join("    " + line[:260] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-25:]))
     shell("svc wifi enable")

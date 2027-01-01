@@ -272,7 +272,9 @@ internal object DesktopKnobProbe {
         fun call(name: String) = onMain(test) { activity.javaClass.getDeclaredMethod(name).apply { isAccessible = true }.invoke(activity) }
         fun centre(view: View): FloatArray { val at = IntArray(2); view.getLocationOnScreen(at); return floatArrayOf(at[0] + view.width / 2f, at[1] + view.height / 2f) }
         fun send(action: Int, at: FloatArray) = service.injectTouchPoints(action, 0, intArrayOf(0), floatArrayOf(at[0]), floatArrayOf(at[1]))
-        fun standing() = (0 until board.childCount).filter { board.getChildAt(it).isShown }
+        // Read between two steps of the page, never in the middle of one: there the free places are gone and the name is still to come.
+        fun <T> seen(read: () -> T): T { var value: T? = null; onMain(test) { value = read() }; @Suppress("UNCHECKED_CAST") return value as T }
+        fun standing() = seen { (0 until board.childCount).filter { board.getChildAt(it).isShown } }
         fun carry(from: FloatArray, to: () -> FloatArray, underWay: () -> Unit) {
             send(0, from)
             SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 350L)
@@ -287,10 +289,11 @@ internal object DesktopKnobProbe {
         call("showApps")
         await { catalog.isShown && catalog.childCount > 0 }
         SystemClock.sleep(400)
-        val name = catalog.getChildAt(0).contentDescription.toString()
+        val name = seen { catalog.getChildAt(0).contentDescription.toString() }
         carry(centre(catalog.getChildAt(0)), { centre(board.getChildAt(5)) }) { check(!catalog.isShown) { "The list hides the desktop" } }
         await { standing() == listOf(5) }
-        check(board.getChildAt(5).contentDescription == name) { "Another app was put there" }
+        val put = seen { board.getChildAt(5).contentDescription?.toString() }
+        check(put == name) { "Another app was put there: $put instead of $name" }
         carry(centre(board.getChildAt(5)), { centre(board.getChildAt(0)) }) {}
         await { standing() == listOf(0) }
         result.putBoolean("appsAreCarriedOverTheDesktop", true)
