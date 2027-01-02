@@ -384,14 +384,17 @@ internal object PhoneSleepProbe {
                     result.putString("later", "with a PIN an ordinary app is back after $later ms when the button does not lock at once; after the drive the phone locks itself")
                     lockAtOnce(automation, true)
                     shell(automation, "input keyevent KEYCODE_WAKEUP")
-                    // The check is over, and the PIN goes away. A phone is unlocked before that, as in its settings. Android 14 may
-                    // show the page for the PIN while the screen is still on its way, and then takes no keys.
+                    // The check is over, and the PIN goes away. A phone is unlocked before that, as in its settings. A person waits
+                    // for the screen first. Android 14 takes no keys for good if the page for the PIN is called before it is lit,
+                    // and an emulator needs up to four seconds for that.
+                    await("the phone's screen") { power.isInteractive && manager.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON }
+                    SystemClock.sleep(4_000)
                     val typed = runCatching { unlock() }.isSuccess
                     shell(automation, "locksettings clear --old $PIN")
                     ownsPin = false
                     if (!typed) {
                         wake()
-                        await("the lock screen to go away") { !keyguard.isKeyguardLocked && !keyguard.isDeviceSecure }
+                        await("the lock screen to go away", 30_000) { !keyguard.isKeyguardLocked && !keyguard.isDeviceSecure }
                     }
 
                     // After the drive the button does what it always did.
