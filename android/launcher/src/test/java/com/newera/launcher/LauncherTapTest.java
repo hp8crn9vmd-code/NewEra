@@ -282,6 +282,8 @@ public class LauncherTapTest {
         for (String app : List.of("Chrome", "Files", "Gallery")) { assertOpens(app, tile(app)); touch(start(), 80, 0); settle(); }
         View decor = launcher.getWindow().getDecorView();
         float density = launcher.getResources().getDisplayMetrics().density;
+        // On a day with a short name the date may be narrower than the time. Then both go together.
+        shown(DockBar.class).get(0).setClock("12:50", "Wed, 30 Sep");
         List<Integer> lines = new ArrayList<>();
         for (int dp = 900; dp >= 440; dp -= 10) {
             int width = Math.round(dp * density);

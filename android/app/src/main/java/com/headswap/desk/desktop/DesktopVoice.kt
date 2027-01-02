@@ -52,7 +52,10 @@ internal class DesktopVoice(
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "newera-voice").apply { isDaemon = true } }
     private val ear = VoiceEar(activity, this)
     private var state = State.OFF
-    private var run = 0
+    /** Changes with everything that is begun or ended. Read by the worker too, which stops when it is no longer meant. */
+    @Volatile private var run = 0
+    /** An app is being opened for the words. That takes up to [OPENING_MS]. */
+    private var opening = false
     /** What the app showed while the driver spoke. */
     private var seen: List<ScreenField>? = null
     private var aim: Target? = null
@@ -91,7 +94,8 @@ internal class DesktopVoice(
     /** The microphone button on the screen, and the voice button of the car. */
     fun toggle() {
         if (state == State.LISTENING) { close(); return }
-        if (state == State.WRITING) return
+        // Words that are being written are on their way. An app that does not open is no reason to wait.
+        if (state == State.WRITING && !opening) return
         close()
         if (!ready()) return
         aim = target()
@@ -127,6 +131,7 @@ internal class DesktopVoice(
     fun writeWhenOpen(key: String, label: String, words: String) {
         close()
         state = State.WRITING
+        opening = true
         val mine = ++run
         show(words, words = true)
         val until = SystemClock.elapsedRealtime() + OPENING_MS
@@ -136,7 +141,7 @@ internal class DesktopVoice(
             when {
                 !ready() -> close()
                 app != null -> worker.execute {
-                    val result = runCatching { VoiceDelivery(app.screen).apply { awaitPage(FIRST_PAGE_MS) }.deliver(words) }.getOrNull()
+                    val result = runCatching { VoiceDelivery(Meant(app.screen, mine)).apply { awaitPage(FIRST_PAGE_MS) }.deliver(words) }.getOrNull()
                     main.post {
                         if (run != mine) return@post
                         // The first page of many apps is only a picture. The one with the search follows.
@@ -158,6 +163,7 @@ internal class DesktopVoice(
         aim = null
         seen = null
         listening = false
+        opening = false
         ear.stop()
         view.visibility = View.GONE
     }
@@ -188,7 +194,6 @@ internal class DesktopVoice(
         text.setTextColor(if (words) colors.text() else colors.textMuted())
         wave.busy = state == State.WRITING || state == State.LISTENING && !listening
         send.visibility = if (state == State.UNSENT) View.VISIBLE else View.GONE
-        cancel.visibility = if (state == State.WRITING) View.INVISIBLE else View.VISIBLE
         view.visibility = View.VISIBLE
     }
 
@@ -211,13 +216,25 @@ internal class DesktopVoice(
         val mine = ++run
         show(words, words = true)
         worker.execute {
-            val result = runCatching { VoiceDelivery(app.screen, earlier).deliver(words) }
+            val result = runCatching { VoiceDelivery(Meant(app.screen, mine), earlier).deliver(words) }
                 .onFailure { AppLog.i("VOICE: the words did not reach the app: ${it.javaClass.simpleName}", false) }.getOrNull()
             main.post { if (run == mine) delivered(app, words, result) }
         }
     }
 
+    /** The open app, until the driver cancels: from then on nothing is tapped and nothing is written. */
+    private inner class Meant(private val screen: VoiceScreen, private val mine: Int) : VoiceScreen {
+        private fun still() = check(run == mine) { "Cancelled" }
+        override fun fields(): List<ScreenField>? { still(); return screen.fields() }
+        override fun tap(field: ScreenField) { still(); screen.tap(field) }
+        override fun press(key: VoiceScreen.Key): Boolean { still(); return screen.press(key) }
+        override fun open(door: VoiceScreen.Door, words: String): Boolean { still(); return screen.open(door, words) }
+        override fun clipboard(words: String?) { if (words != null) still(); screen.clipboard(words) }
+        override fun pause(millis: Long) { still(); screen.pause(millis) }
+    }
+
     private fun delivered(app: Target, words: String, result: VoiceDelivery.Result?) {
+        opening = false
         when (result) {
             VoiceDelivery.Result.MESSAGE -> {
                 state = State.UNSENT
@@ -240,7 +257,7 @@ internal class DesktopVoice(
         val mine = ++run
         show(text.text.toString(), words = true)
         worker.execute {
-            val sent = runCatching { VoiceDelivery(app.screen).send() }.getOrDefault(false)
+            val sent = runCatching { VoiceDelivery(Meant(app.screen, mine)).send() }.getOrDefault(false)
             main.post { if (run == mine) { close(); if (!sent) tell("Send it in ${app.label}: its button wasn't found") } }
         }
     }

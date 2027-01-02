@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
@@ -15,6 +16,16 @@ import android.os.Looper
 /** The devices that are connected now, for music (A2DP) or calls (HEADSET), via public API. */
 internal object BtDevices {
     private const val PROXY_TIMEOUT_MS = 2_000L
+
+    /** What is paired with this phone, the likeliest car first. Empty without the permission and while Bluetooth is off. */
+    @SuppressLint("MissingPermission")
+    fun paired(ctx: Context): List<BtDevice> = runCatching {
+        BluetoothSwitch.adapter(ctx)?.bondedDevices.orEmpty()
+            // No head unit speaks Bluetooth LE alone: that is a watch, a tag or a lamp.
+            .filter { it.type != BluetoothDevice.DEVICE_TYPE_LE }
+            .map { BtDevice(it.address, it.alias ?: it.name ?: it.address, it.bluetoothClass?.deviceClass ?: 0) }
+            .sortedWith(BtKind.carsFirst)
+    }.getOrDefault(emptyList())
 
     /** [done] comes on the main thread, exactly once. Nothing is connected without the permission or with Bluetooth off. */
     @SuppressLint("MissingPermission")
@@ -32,7 +43,7 @@ internal object BtDevices {
             done(found.values.toList())
         }
         fun answered(devices: List<BtDevice>) {
-            devices.forEach { found.putIfAbsent(it.address, it) }
+            devices.forEach { one -> found.merge(one.address, one) { old, new -> old.copy(calls = old.calls || new.calls) } }
             if (--left == 0) finish()
         }
         main.postDelayed({ finish() }, PROXY_TIMEOUT_MS) // Android may never answer.
@@ -40,7 +51,7 @@ internal object BtDevices {
             val listener = object : BluetoothProfile.ServiceListener {
                 override fun onServiceConnected(p: Int, proxy: BluetoothProfile) {
                     val devices = runCatching {
-                        proxy.connectedDevices.map { BtDevice(it.address, it.alias ?: it.name.orEmpty(), it.bluetoothClass?.deviceClass ?: 0) }
+                        proxy.connectedDevices.map { BtDevice(it.address, it.alias ?: it.name.orEmpty(), it.bluetoothClass?.deviceClass ?: 0, calls = p == BluetoothProfile.HEADSET) }
                     }.getOrDefault(emptyList())
                     runCatching { adapter.closeProfileProxy(p, proxy) }
                     main.post { answered(devices) }

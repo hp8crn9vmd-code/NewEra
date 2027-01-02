@@ -31,11 +31,11 @@ internal object SizeSteps {
 }
 
 /**
- * What the driver can change about the picture without the phone: the whole screen for the app in front, the size of that
- * app, of the bar, and of everything. Each tap changes the car screen at once; the sheet stands at its side.
+ * What the driver can change about the picture without the phone: the size of the app in front, of the bar, and of
+ * everything. Each tap changes the car screen at once; the sheet stands at its side.
  */
 internal class ScreenSheet(private val context: Context, private val app: String?, private var scale: AppScale?, private var barSize: BarSize,
-    private var dpi: Int, private val automaticDpi: Int, private val fullscreen: () -> Unit, private val appScale: (AppScale?) -> Unit,
+    private var dpi: Int, private val automaticDpi: Int, private val appScale: (AppScale?) -> Unit,
     private val bar: (BarSize) -> Unit, private val everything: (Int?) -> Unit) {
     private val look = CarLook(context)
 
@@ -73,24 +73,8 @@ internal class ScreenSheet(private val context: Context, private val app: String
     fun create(): Sheet {
         val body = look.column().apply { setPadding(look.dp(16), look.dp(4), look.dp(16), 0) }
         fun add(view: View) = body.addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = look.dp(8) })
-        lateinit var sheet: Sheet
         val steppers = ArrayList<Stepper>()
         if (app != null) {
-            add(look.row().apply {
-                minimumHeight = look.dp(72)
-                setPadding(look.dp(20), look.dp(8), look.dp(20), look.dp(8))
-                background = look.pressableGlass(20f)
-                foreground = look.ring(20f)
-                isFocusable = true
-                addView(look.picture(R.drawable.desktop_whole_screen), LinearLayout.LayoutParams(look.dp(28), look.dp(28)))
-                addView(look.column().apply {
-                    addView(look.text(20f, strong = true).apply { text = "Full screen" })
-                    addView(look.text(15f, color = look.colors.textMuted()).apply { text = "The tab at the left edge brings the bar back" })
-                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = look.dp(16) })
-                contentDescription = "Full screen. The tab at the left edge brings the bar back"
-                Ui.asButton(this, null)
-                setOnClickListener { sheet.dismiss(); fullscreen() }
-            })
             steppers += Stepper(app, "The size of this app", app, { scale?.takeIf { it != AppScale.FINER }?.title ?: "Normal" },
                 { SizeSteps.canApp(scale, it) }) { larger -> scale = SizeSteps.app(scale, larger); appScale(scale) }
         }
@@ -99,7 +83,7 @@ internal class ScreenSheet(private val context: Context, private val app: String
         steppers += Stepper("Everything", "Apps and bar together, in DPI", "Everything", { dpi.toString() },
             { SizeSteps.canDpi(dpi, it) }) { larger -> dpi = SizeSteps.dpi(dpi, larger); everything(dpi) }
         steppers.forEach { add(it.view) }
-        sheet = Sheet.Builder(context).setTitle("Screen and size").setBeside().setView(body)
+        val sheet = Sheet.Builder(context).setTitle("Sizes").setBeside().setView(body)
             .setPositiveButton("Done") { dialog, _ -> dialog.dismiss() }
             .setNeutralButton("Automatic sizes", null).create()
         sheet.getButton(Sheet.BUTTON_NEUTRAL)?.setOnClickListener {

@@ -14,7 +14,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.AppLog
-import com.headswap.desk.link.bt.BtDevice
+import com.headswap.desk.link.bt.BtDevices
 import com.headswap.desk.link.bt.BtKind
 import com.headswap.desk.link.diag.WLog
 import com.newera.launcher.ui.Sheet
@@ -48,15 +48,7 @@ object CarPairing {
             WLog.ev(WLog.TRIGGER, "pair-fail", "err" to "unavailable")
             return
         }
-        val bonded = try {
-            activity.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty()
-                // No head unit speaks Bluetooth LE alone: that is a watch, a tag or a lamp.
-                .filter { it.type != BluetoothDevice.DEVICE_TYPE_LE }
-                .map { BtDevice(it.address, it.alias ?: it.name ?: it.address, it.bluetoothClass?.deviceClass ?: 0) }
-                .sortedWith(compareBy({ BtKind.isPersonal(it.deviceClass) }, { !BtKind.isCar(it.deviceClass) }, { it.name.lowercase() }))
-        } catch (e: SecurityException) {
-            emptyList()
-        }
+        val bonded = BtDevices.paired(activity)
         if (bonded.isEmpty()) {
             WLog.ev(WLog.TRIGGER, "pair-list", "bonded" to 0)
             associate(activity, null, null)      // no permission or no paired devices: the system dialog as is
@@ -64,7 +56,7 @@ object CarPairing {
         }
         Sheet.Builder(activity)
             .setTitle(com.headswap.desk.R.string.wl_car_pick)
-            .setItems(bonded.map { Sheet.Item(it.name, if (BtKind.isCar(it.deviceClass)) "Car or hands-free" else if (BtKind.isPersonal(it.deviceClass)) "Headphones, speaker or watch" else "") }) { _, i ->
+            .setItems(bonded.map { Sheet.Item(it.name, BtKind.title(it.deviceClass)) }) { _, i ->
                 associate(activity, bonded[i].address, bonded[i].name)
             }
             .setNegativeButton("Cancel", null)

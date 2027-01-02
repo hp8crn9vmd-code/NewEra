@@ -16,16 +16,17 @@ class BtPolicyTest {
 
     @Test fun `headphones are not the car`() {
         assertEquals(Status(State.ALONE), CarCallPolicy.status(emptyList(), null))
-        assertEquals(Status(State.OTHER, "Buds"), CarCallPolicy.status(listOf(buds), null))
-        assertEquals(Status(State.OTHER, "Watch"), CarCallPolicy.status(listOf(watch, buds), car.address))
-        assertEquals(Status(State.CAR, "My car"), CarCallPolicy.status(listOf(watch, buds, car), null))
+        assertEquals(Status(State.OTHER, "Buds", buds.address), CarCallPolicy.status(listOf(buds), null))
+        assertEquals(Status(State.OTHER, "Watch", watch.address), CarCallPolicy.status(listOf(watch, buds), car.address))
+        assertEquals(Status(State.CAR, "My car", car.address), CarCallPolicy.status(listOf(watch, buds, car), null))
     }
 
     @Test fun `the chosen car is the car, whatever it says about itself`() {
-        assertEquals(Status(State.CAR, "Buds"), CarCallPolicy.status(listOf(car, buds), buds.address.lowercase()))
+        assertEquals(Status(State.CAR, "Buds", buds.address), CarCallPolicy.status(listOf(car, buds), buds.address.lowercase()))
+        assertEquals("what the head unit says, or the person", Status(State.CAR, "Buds", buds.address), CarCallPolicy.status(listOf(watch, buds), null, buds.address, null))
         // Head units with Android often call themselves a phone or nothing at all.
-        assertEquals(Status(State.CAR, "Head unit"), CarCallPolicy.status(listOf(buds, silent), null))
-        assertEquals(Status(State.CAR, "Head unit"), CarCallPolicy.status(listOf(silent.copy(deviceClass = 0x020c)), null))
+        assertEquals(Status(State.CAR, "Head unit", silent.address), CarCallPolicy.status(listOf(buds, silent), null))
+        assertEquals(Status(State.CAR, "Head unit", silent.address), CarCallPolicy.status(listOf(silent.copy(deviceClass = 0x020c)), null))
     }
 
     @Test fun `a kind is known only if it is said`() {

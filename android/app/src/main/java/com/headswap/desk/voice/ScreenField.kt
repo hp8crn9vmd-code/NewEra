@@ -2,7 +2,7 @@ package com.headswap.desk.voice
 
 /** One place on the screen of the open app that spoken words can go to. In pixels of the app's own display. */
 internal data class ScreenField(val kind: Kind, val left: Int, val top: Int, val right: Int, val bottom: Int, val focused: Boolean = false,
-    /** How many letters a search bar holds. A number and not the letters, to see that the words have arrived. -1 if unknown. */
+    /** How many letters a text field holds. A number and not the letters, to see that the words have arrived. -1 if unknown. */
     val length: Int = -1) {
     enum class Kind {
         /** A search bar that takes text. */

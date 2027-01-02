@@ -57,8 +57,8 @@ public final class DockBar extends LinearLayout {
         void typeSearch();
         void open(AppEntry app);
         void holdOpenApp(AppEntry app);
-        /** The whole screen for the app in front, and the sizes. */
-        void screenAndSize();
+        /** The sizes of the app in front, of the bar and of everything. */
+        void sizes();
     }
 
     /** A second tap this soon was meant for the picture that the first one saw. */
@@ -259,7 +259,7 @@ public final class DockBar extends LinearLayout {
     private void openMenu(View anchor) {
         java.util.List<Sheet.Item> items = new java.util.ArrayList<>();
         java.util.List<Runnable> run = new java.util.ArrayList<>();
-        add(items, run, R.string.nl_dock_screen, "", actions::screenAndSize);
+        add(items, run, R.string.nl_dock_screen, "", actions::sizes);
         if (notificationsAvailable) add(items, run, R.string.nl_dock_notifications,
                 notificationCount > 0 ? String.valueOf(notificationCount) : "", actions::notifications);
         if (edgeAvailable) add(items, run, R.string.nl_dock_placement, "", actions::chooseDockEdge);

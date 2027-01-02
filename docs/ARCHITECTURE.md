@@ -63,7 +63,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 - Another resolution is on trial. A head unit that cannot show it leaves the driver without a picture, so the last one comes back after 15 s unless the person says on the phone that they see the new one. A connection that ends during the trial goes back too (`SizeTrial`).
 - The quality that the person chooses never goes above what the head unit was found to take (`BitratePolicy.choose`).
 - The shape of an app never limits it to a strip. While an app is on the car screen, Android is asked to let it fill every window (`AppFill`: the compatibility switches 265451093 and 265464455). They belong to the app and not to the display, so NewEra notes every app it asked for and takes the switch back when the car display ends or, after a crash, at the next start. The note alone does not say that Android took the switch: what it refused is asked for again when the app is opened the next time. On the phone the app turns as before.
-- The bar never goes by itself. An app gets its place when the driver taps **Full screen**, or, with **Full-screen apps** turned on, when it goes to the whole screen itself after it showed the bars of the system (`FullscreenRoom`). A game or a map that never shows those bars keeps the bar. The tab at the left edge always brings it back.
+- The bar never goes away. No app, film or setting takes its place, and nobody can send it away: the way home and out of an app is always in sight. Full screen existed in 0.0.67 and 0.0.68 and was taken out on purpose.
 - No button of a bar moves or vanishes. One that has nothing to do is dim.
 - What the settings say about the car screen comes from `CarScreen`, which asks the same rules as a connection.
 - A new setting that the person can choose goes into `DexPrefs.CHOICES` or `AaPrefs`, so that **Restore default settings** brings it back (`DefaultSettings`). What the person did, such as the activation, the pairing or the car, does not.
@@ -106,7 +106,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Touch answers late, or the picture jerks | `dynamic fps` in the log: `backlog` is the head unit, `encoder` the phone. `videoWaitMs` in `DESKTOP AV` |
 | Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve`. **Settings → Your car** shows what the head unit asks for and what it gets |
 | An app fills only a strip of the car screen | `AppFill`, the lines `APP SHAPES` in the log. `app-shapes` shows upright and wide apps on every version of Android |
-| The bar is gone, or does not go | `FullscreenRoom`. It goes with **Screen and size → Full screen**, and for a film only if **Full-screen apps** is on (off by default). Before Android 16 the system does not tell of a film |
+| The bar is gone | That must not happen: nothing in the code hides it. `app-shapes` watches it while an app hides the bars of Android. Look whether the page itself is in front (`DESKTOP` in the log) |
 | The picture goes back to its last size | `LivePicture`: nobody kept it. `THE PICTURE CHANGES` in the log |
 | Text and buttons keep their size after a change | `DESKTOP density` in the log. Samsung DeX keeps the size it started with |
 | The open app on the car closes by itself for a moment | The page was started again. `live-density` writes what had changed before each start (`Births`). See `KeepsItsPageTest` |

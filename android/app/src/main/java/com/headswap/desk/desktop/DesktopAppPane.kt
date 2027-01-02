@@ -493,19 +493,6 @@ internal class DesktopAppPane(
             delay, TimeUnit.MILLISECONDS)
     }
 
-    private val looking = java.util.concurrent.atomic.AtomicBoolean()
-
-    /** The page in front of the open app, told on the main thread. Never holds up the touches of the driver. */
-    fun look(done: (FrontTask?) -> Unit) {
-        val output = current ?: return
-        val serial = request
-        if (!showsApp || output.handle <= 0 || !looking.compareAndSet(false, true)) return
-        looks.execute {
-            val now = try { if (output.retired) null else front(output) } finally { looking.set(false) }
-            main.post { if (!output.retired && request == serial) done(now) }
-        }
-    }
-
     /** The app in this window for the voice input, as long as nothing else has taken its place. */
     fun voiceScreen(): com.headswap.desk.voice.VoiceScreen? {
         val entry = wanted ?: return null
@@ -595,7 +582,6 @@ internal class DesktopAppPane(
         val work = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "headswap-desktop-pane").apply { isDaemon = true }
         }
-        val looks = Executors.newSingleThreadExecutor { r -> Thread(r, "headswap-desktop-look").apply { isDaemon = true } }
         val TOUCH_ACTIONS = setOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_MOVE,
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP)
     }

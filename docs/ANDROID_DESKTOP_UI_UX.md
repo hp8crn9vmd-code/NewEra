@@ -27,7 +27,7 @@ Groups from below, where the hand rests, with a fine line between them:
 
 No button moves or vanishes: one that has nothing to do is dim. Up to 0.0.66 Close stood at the far end, where drivers did not find it, and Back was there only now and then, so the hand had to look for both.
 
-**Screen and size** opens when the app in front is held in the dock. See [Sizes on the car screen](NEWERA_LAUNCHER.md#sizes-on-the-car-screen).
+**Sizes** opens when the app in front is held in the dock. See [Sizes on the car screen](NEWERA_LAUNCHER.md#sizes-on-the-car-screen).
 
 Considered and rejected:
 

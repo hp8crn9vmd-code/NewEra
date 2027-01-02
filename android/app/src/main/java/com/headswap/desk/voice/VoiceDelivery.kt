@@ -123,8 +123,7 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         screen.clipboard(if (kind == Kind.SEARCH) SpokenCommand.subject(words) else words)
         try {
             if (kind == Kind.SEARCH) search(SpokenCommand.subject(words).length)
-            // A message goes on where it ended.
-            else { press(VoiceScreen.Key.END); press(VoiceScreen.Key.PASTE) }
+            else append(words.length)
         } finally { screen.clipboard(null) }
         return when (kind) {
             Kind.SEARCH -> Result.SEARCHED
@@ -148,11 +147,31 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         press(VoiceScreen.Key.ENTER)
     }
 
+    /**
+     * A message goes on where it ended, and it is written once only: words that stand there twice are worse than words that
+     * are spoken again. If the field tells that nothing has come, the driver hears about it.
+     */
+    private fun append(length: Int) {
+        press(VoiceScreen.Key.END)
+        val before = held()
+        press(VoiceScreen.Key.PASTE)
+        if (before < 0) { screen.pause(PASTED); return } // The app does not tell.
+        for (wait in LATE) {
+            screen.pause(wait)
+            val now = held()
+            // A long text is described in parts, so its length says little. Words that are longer than the text are not in it.
+            if (now < 0 || now >= length || now > before) return
+        }
+        error("The words did not arrive")
+    }
+
+    private fun held() = screen.fields()?.firstOrNull { it.writable && it.focused }?.length ?: -1
+
     /** Some apps take a moment to put the words into the field, and search for what it has by then. */
     private fun arrived(length: Int): Boolean {
         for (wait in ARRIVING) {
             screen.pause(wait)
-            val seen = screen.fields()?.firstOrNull { it.writable && it.focused }?.length ?: -1
+            val seen = held()
             if (seen == length) return true
             if (seen < 0) { screen.pause(PASTED - wait); return true } // The app does not tell.
         }
@@ -165,6 +184,8 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         const val LONGEST = 9_000L
         const val PASTED = 450L
         val ARRIVING = longArrayOf(120, 250, 400)
+        /** A keyboard that is just starting holds the keys back for some seconds. Words that come late are not lost. */
+        val LATE = longArrayOf(120, 250, 400, 600, 800, 1_000, 1_200, 1_200)
         val OPENING = longArrayOf(300, 350, 500)
         val SHORT = longArrayOf(250)
     }

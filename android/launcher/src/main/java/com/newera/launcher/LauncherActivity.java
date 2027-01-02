@@ -958,7 +958,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     // ---------------------------------------------------------------- the cards of Home
 
-    @Override public void screenAndSize() { sendBroadcast(new Intent(ACTION_SCREEN).setPackage(getPackageName())); }
+    @Override public void sizes() { sendBroadcast(new Intent(ACTION_SCREEN).setPackage(getPackageName())); }
 
     private final BroadcastReceiver barSize = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { setBar(intent.getIntExtra(EXTRA_BAR, barPercent)); }
@@ -1521,7 +1521,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     /** Takes an app off the bar. The app itself goes on, for example with its music, until Android ends it. */
     @Override public void holdOpenApp(AppEntry app) {
-        if (target && app.component.equals(current)) { screenAndSize(); return; }
+        if (target && app.component.equals(current)) { sizes(); return; }
         openApps.closed(app.key);
         refreshDock();
         if (!target) toast(getString(R.string.nl_dock_removed, app.label));

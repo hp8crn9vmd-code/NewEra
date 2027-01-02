@@ -2,6 +2,8 @@ package com.headswap.desk.dex
 
 import com.headswap.desk.ui.drawBehindBars
 import com.headswap.desk.link.bt.BluetoothSwitch
+import com.headswap.desk.link.bt.BtDevices
+import com.headswap.desk.link.bt.BtKind
 import com.headswap.desk.link.bt.CarCallPolicy
 import com.headswap.desk.link.bt.CarCalls
 import com.headswap.desk.link.bt.CarReach
@@ -99,13 +101,14 @@ open class DexSetupActivity : Activity() {
     private lateinit var callsStatus: DesktopSetupViews.Status
     private lateinit var callsBluetoothRow: DesktopSetupViews.Row
     private lateinit var callsConnect: android.widget.Button
+    private lateinit var myCarRow: DesktopSetupViews.Row
     private lateinit var carBluetoothRow: DesktopSetupViews.Toggle
     private var unwatchCarReach: (() -> Unit)? = null
     /** Asking Android for the paired devices on every drawing of the page would slow it down. */
-    private var pairedCars = emptyList<com.headswap.desk.link.bt.BtDevice>()
-    private var pairedCarsAt = 0L
+    private var carsNow = CarsNow()
+    private var carsNowAt = 0L
     private lateinit var callsRow: DesktopSetupViews.Row
-    private val calls by lazy { CarCalls(this) { renderCarCalls() } }
+    private val calls: CarCalls by lazy { CarCalls(this, paired = ::carPaired) { renderCarCalls() } }
     /** Read when the page is entered and after a change: Android has to be asked for each of them. */
     private var missingGrants: List<PhoneGrantPolicy.Grant> = emptyList()
     private var grantsWerePossible = false
@@ -243,7 +246,6 @@ open class DexSetupActivity : Activity() {
     private val wizardStep get() = this is DesktopWizardActivationActivity
     private var wizardProfileAvailable = false
     private lateinit var autoMusicChoice: DesktopSetupViews.Toggle
-    private lateinit var fullscreenChoice: DesktopSetupViews.Toggle
     private lateinit var movingChoice: DesktopSetupViews.Toggle
     private lateinit var barChoice: DesktopSetupViews.Row
     private lateinit var accessChoice: DesktopSetupViews.Row
@@ -628,7 +630,7 @@ open class DexSetupActivity : Activity() {
         phoneIdle.onStart()
         reservePanel?.resume()
         renderAutoConnect()
-        pairedCarsAt = 0L
+        carsNowAt = 0L
         unwatchCarReach?.invoke()
         unwatchCarReach = CarReachState.watch { renderCarCalls() }
         calls.start()
@@ -1062,7 +1064,7 @@ open class DexSetupActivity : Activity() {
 
     private fun buildDisplaySettings() {
         val page = settingsNavigator.subpage("video", "Picture", "", R.drawable.ic_video, "display bitrate density dpi text frames",
-            "Resolution", "Interface size (DPI)", "Bar size", "App scaling", "Full-screen apps", "Moving background", "Video quality")
+            "Resolution", "Interface size (DPI)", "Bar size", "App scaling", "Moving background", "Video quality")
         videoCard = ui.card(page)
         val rows = videoCard.rows
         resolutionChoice = ui.choice(rows, "Resolution") {
@@ -1110,9 +1112,6 @@ open class DexSetupActivity : Activity() {
         dpiAppsButton = ui.navigation(rows, "App scaling") {
             startActivity(Intent(this, DpiCorrectionActivity::class.java))
         }
-        fullscreenChoice = ui.toggle(rows, "Full-screen apps", prefs.fullscreenApps,
-            if (Build.VERSION.SDK_INT >= 36) "Off, the dock always stays. On, it makes room while a film fills the screen"
-            else "The dock always stays. From Android 16 on it can make room while a film fills the screen") { prefs.fullscreenApps = it }
         movingChoice = ui.toggle(rows, "Moving background", prefs.movingDesktop,
             "On Android Desktop. White dots drift slowly and are reflected in the glass of the dock and the apps") { prefs.movingDesktop = it }
         fpsChoice = ui.choice(rows, "Video quality") {
@@ -1198,27 +1197,86 @@ open class DexSetupActivity : Activity() {
 
     private fun buildCallSettings() {
         val page = settingsNavigator.subpage("calls", "Calls and Bluetooth", "", R.drawable.ic_bluetooth,
-            "phone calls bluetooth hands-free handsfree speaker microphone dialer dial answer end phone app headphones car pair connect",
-            "Bluetooth", "Phone call permission")
+            "phone calls bluetooth hands-free handsfree speaker microphone dialer dial answer end phone app headphones car pair connect choose",
+            "My car", "Bluetooth", "Phone call permission")
         val top = ui.section(page)
         callsStatus = ui.status(top)
-        callsConnect = ui.button(top, "Connect my car", DesktopSetupViews.Emphasis.PRIMARY) { connectCar() }
+        callsConnect = ui.button(top, "Connect my car", DesktopSetupViews.Emphasis.PRIMARY) { callsAction() }
         val bluetooth = ui.card(page)
+        myCarRow = ui.navigation(bluetooth.rows, "My car", icon = R.drawable.ic_car) { chooseMyCar() }
         callsBluetoothRow = ui.navigation(bluetooth.rows, "Bluetooth", icon = R.drawable.ic_bluetooth) { connectCalls(explain = false) }
         carBluetoothRow = ui.toggle(bluetooth.rows, "Connect my car by itself", prefs.carBluetooth,
             "Also turns Bluetooth on when the car screen starts") { on -> prefs.carBluetooth = on }
-        bluetooth.footer("While the car screen is used, NewEra connects the Bluetooth of your car and brings it back when it is lost. Pair the car with this phone once.")
+        bluetooth.footer("While the car screen is used, NewEra connects the Bluetooth of your car and brings it back when it is lost. If the head unit says over the cable who it is, NewEra offers once to pair it.")
         val access = ui.card(page)
         callsRow = ui.navigation(access.rows, "Phone call permission") { requestCallPermission() }
         access.footer("To call from the car, open the phone app of your phone there, like every other app. NewEra reads no contacts and no list of calls.")
     }
 
-    /** The car that NewEra could call now. Empty without the activation: only Android's own settings can do it then. */
-    private fun carToCall(): List<com.headswap.desk.link.bt.BtDevice> {
-        if (calls.status.state != CarCallPolicy.State.ALONE || !CarReach.ready(this)) return emptyList()
+    /** [known]: paired and can be the car. [stranger]: the head unit has said who it is, and this phone is not paired with it. */
+    private class CarsNow(val known: List<com.headswap.desk.link.bt.BtDevice> = emptyList(), val stranger: String? = null, val mine: String? = null)
+
+    private fun carsNow(): CarsNow {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (pairedCarsAt == 0L || now - pairedCarsAt > 5_000) { pairedCarsAt = now; pairedCars = CarReach.known(this) }
-        return pairedCars
+        if (carsNowAt == 0L || now - carsNowAt > 5_000) {
+            carsNowAt = now
+            val mine = CarReach.mine(this)
+            val known = CarReach.known(this)
+            carsNow = CarsNow(known, if (known.isEmpty()) CarReach.unpaired(this) else null,
+                known.firstOrNull { com.headswap.desk.link.car.CarMac.same(it.address, mine) }?.name)
+        }
+        return carsNow
+    }
+
+    /** The car that NewEra could call now. Empty without the activation: only Android's own settings can do it then. */
+    private fun carToCall(): List<com.headswap.desk.link.bt.BtDevice> =
+        if (calls.status.state != CarCallPolicy.State.ALONE || !CarReach.ready(this)) emptyList() else carsNow().known
+
+    private fun callsAction() {
+        val now = calls.status
+        val cars = carsNow()
+        when {
+            now.state == CarCallPolicy.State.OTHER && now.address.isNotEmpty() -> takeAsMyCar(now.address)
+            now.state != CarCallPolicy.State.ALONE || carToCall().isNotEmpty() -> connectCar()
+            cars.known.isNotEmpty() -> openBluetoothSettings()
+            cars.stranger != null -> pairCar(cars.stranger)
+            else -> chooseMyCar()
+        }
+    }
+
+    private fun takeAsMyCar(address: String?) {
+        CarReach.choose(this, address)
+        carsNowAt = 0L
+        calls.again()
+        if (address != null && calls.status.state == CarCallPolicy.State.ALONE && carToCall().isNotEmpty()) connectCar()
+        renderCarCalls()
+    }
+
+    /** Many head units do not say that they are a car, so nobody but the person can know it. */
+    private fun chooseMyCar() {
+        if (!BluetoothSwitch.mayAsk(this)) { requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH); return }
+        if (!BluetoothSwitch.isOn(this)) return connectCalls(explain = false)
+        val paired = BtDevices.paired(this)
+        if (paired.isEmpty()) return openBluetoothSettings()
+        val mine = CarReach.mine(this)
+        Sheet.Builder(this).setTitle("Which one is your car?")
+            .setMessage("If your car is not in the list, pair it with this phone first.")
+            .setChoices(listOf(Sheet.Item("Find it by itself", "Takes what calls itself a car")) + paired.map { Sheet.Item(it.name, BtKind.title(it.deviceClass)) },
+                paired.indexOfFirst { com.headswap.desk.link.car.CarMac.same(it.address, mine) } + 1) { _, index ->
+                takeAsMyCar(if (index == 0) null else paired[index - 1].address)
+            }
+            .setNegativeButton("Cancel", null).setPositiveButton("Pair a car") { _, _ -> openBluetoothSettings() }.show()
+    }
+
+    private fun carPaired() {
+        carsNowAt = 0L
+        if (calls.status.state == CarCallPolicy.State.ALONE && carToCall().isNotEmpty()) connectCar()
+    }
+
+    private fun pairCar(address: String) {
+        CarReachState.tell(CarReachState.Now.PAIRING)
+        CarReach.pair(applicationContext, address) { begun -> if (!begun) { CarReachState.tell(CarReachState.Now.IDLE); openBluetoothSettings() } }
+        callsStatus.view.postDelayed({ if (CarReachState.now == CarReachState.Now.PAIRING) CarReachState.tell(CarReachState.Now.IDLE) }, 90_000)
     }
 
     private fun connectCar() {
@@ -1236,12 +1294,18 @@ open class DexSetupActivity : Activity() {
         val calling = alone && CarReachState.now == CarReachState.Now.CONNECTING
         val silent = alone && CarReachState.now == CarReachState.Now.NO_ANSWER
         val reachable = carToCall().isNotEmpty()
+        val pairing = alone && CarReachState.now == CarReachState.Now.PAIRING
+        val stranger = alone && carsNow().stranger != null
+        // Without the activation only Android itself can connect it.
+        val byHand = alone && !reachable && carsNow().known.isNotEmpty()
         carCalls.visible(!wizardStep && !setupRemaining && now.state != CarCallPolicy.State.NONE)
         carCallsRow.summary(when (now.state) {
             CarCallPolicy.State.OFF -> "Bluetooth is off. Tap to turn it on"
-            CarCallPolicy.State.ALONE -> if (calling) "Connecting your car…" else if (silent) "Your car does not answer. Tap to see what helps"
-                else if (reachable) "Your car is not connected. Tap to connect it" else "Your car is not connected. Tap to choose it under Bluetooth"
-            CarCallPolicy.State.OTHER -> "Calls use ${now.name}. Tap if that is not your car"
+            CarCallPolicy.State.ALONE -> if (pairing) "Confirm the pairing on your phone and in the car" else if (calling) "Connecting your car…"
+                else if (silent) "Your car does not answer. Tap to see what helps" else if (stranger) "Your car is not paired yet. Tap to pair it"
+                else if (reachable) "Your car is not connected. Tap to connect it" else if (byHand) "Your car is not connected. Tap to open Bluetooth"
+                else "Your car is not connected. Tap to choose it"
+            CarCallPolicy.State.OTHER -> "Calls use ${now.name}. Is that your car?"
             else -> if (now.name.isEmpty()) "Connected over Bluetooth" else "Connected to ${now.name}"
         })
         // The pages of the settings are built after the home page.
@@ -1250,23 +1314,32 @@ open class DexSetupActivity : Activity() {
             CarCallPolicy.State.NONE -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "No Bluetooth", "This phone cannot bring calls to the car.")
             CarCallPolicy.State.OFF -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Bluetooth is off",
                 "The voice of a call reaches the car over Bluetooth only, also while NewEra is connected with the cable.")
-            CarCallPolicy.State.ALONE -> if (calling) callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.PROGRESS, "Connecting your car", "This takes up to half a minute.")
+            CarCallPolicy.State.ALONE -> if (pairing) callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.PROGRESS, "Pairing your car",
+                "Confirm it on your phone, and on the car screen if it asks.")
+            else if (calling) callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.PROGRESS, "Connecting your car", "This takes up to half a minute.")
             else if (silent) callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Your car does not answer",
                 "Switch on the car and its Bluetooth, and try again. If it still does not connect, delete this phone in the car and the car under Bluetooth on this phone, then pair them anew. That helps when one of them has forgotten the other.")
             else if (reachable) callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Your car is not connected for calls",
                 "It is paired with this phone. NewEra can connect it now.")
+            else if (byHand) callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Your car is not connected for calls",
+                "It is paired with this phone. Connect it under Bluetooth. After the activation NewEra does it by itself.")
+            else if (stranger) callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Your car is not paired yet",
+                "The head unit has told NewEra how to find it. Pair it once, and it connects by itself from then on.")
             else callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Your car is not connected for calls",
-                "Pair it once under Bluetooth and leave “Phone calls” switched on for it there. After that it connects by itself.")
+                "None of the paired devices says that it is a car. If yours is among them, choose it. If not, pair it first.")
             CarCallPolicy.State.OTHER -> callsStatus.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Calls use ${now.name}",
-                "Android does not describe it as a car. If it is yours, nothing is missing. If it is a headset, a watch or a speaker, connect your car under Bluetooth.")
+                "It does not say that it is a car. If it is yours, tell NewEra, and it is connected by itself from then on.")
             CarCallPolicy.State.CAR -> callsStatus.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "Calls use the car",
                 "You hear and speak through ${now.name.ifEmpty { "the car" }}.")
         }
-        callsConnect.visibility = if (reachable) View.VISIBLE else View.GONE
-        callsConnect.isEnabled = !calling
+        callsConnect.visibility = if (now.state == CarCallPolicy.State.ALONE || now.state == CarCallPolicy.State.OTHER && now.address.isNotEmpty()) View.VISIBLE else View.GONE
+        callsConnect.text = if (now.state == CarCallPolicy.State.OTHER) "This is my car" else if (reachable) "Connect my car" else if (byHand) "Open Bluetooth" else if (stranger) "Pair my car" else "Choose my car"
+        callsConnect.isEnabled = !calling && !pairing
+        myCarRow.visible(now.state != CarCallPolicy.State.NONE)
+        myCarRow.summary(if (now.state == CarCallPolicy.State.OFF) "Turn on Bluetooth to choose it" else carsNow().mine ?: "Found by itself")
         callsBluetoothRow.visible(now.state != CarCallPolicy.State.NONE)
         carBluetoothRow.visible(now.state != CarCallPolicy.State.NONE)
-        callsBluetoothRow.summary(if (now.state == CarCallPolicy.State.OFF) "Off. Tap to turn it on" else "Choose your car")
+        callsBluetoothRow.summary(if (now.state == CarCallPolicy.State.OFF) "Off. Tap to turn it on" else "Pair, and see what is connected")
         callsRow.summary(if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
             "Allowed. The sound of your apps pauses during a call" else "Not allowed yet. The sound of your apps goes on during a call")
         settingsNavigator.summary("calls", when (now.state) {
@@ -1283,7 +1356,7 @@ open class DexSetupActivity : Activity() {
             CarCallPolicy.State.OFF -> if (!BluetoothSwitch.mayAsk(this)) requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH)
                 else if (!BluetoothSwitch.ask(this, REQUEST_BLUETOOTH)) openBluetoothSettings()
             CarCallPolicy.State.ALONE -> if (!explain) openBluetoothSettings()
-                else if (CarReachState.now == CarReachState.Now.NO_ANSWER) openPage("calls") else if (carToCall().isNotEmpty()) connectCar() else openBluetoothSettings()
+                else if (CarReachState.now == CarReachState.Now.NO_ANSWER) openPage("calls") else callsAction()
             else -> if (explain) openPage("calls") else openBluetoothSettings()
         }
     }
@@ -2468,7 +2541,6 @@ open class DexSetupActivity : Activity() {
         try {
             usbAudioChoice.control.isChecked = prefs.usbPlaybackAudio
             panelControlChoice.control.isChecked = prefs.desktopPanelControl
-            fullscreenChoice.control.isChecked = prefs.fullscreenApps
             movingChoice.control.isChecked = prefs.movingDesktop
         } finally { applyingAccessChoice = false }
         usbAudioChoice.setEnabled(enabled && prefs.useDelegated)

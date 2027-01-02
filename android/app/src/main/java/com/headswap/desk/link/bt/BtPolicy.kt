@@ -3,8 +3,11 @@ package com.headswap.desk.link.bt
 import com.headswap.desk.link.car.CarConnMode
 import com.headswap.desk.link.car.CarMac
 
-/** A Bluetooth device that is connected now. [deviceClass] is what it says about itself, [BtKind]. */
-data class BtDevice(val address: String, val name: String, val deviceClass: Int)
+/**
+ * A Bluetooth device that is paired or connected. [deviceClass] is what it says about itself, [BtKind]. [calls]: it takes the
+ * calls of the phone now, and not its music alone.
+ */
+data class BtDevice(val address: String, val name: String, val deviceClass: Int, val calls: Boolean = false)
 
 /** What kind of thing a device says it is (Bluetooth SIG, "Class of Device"). Many say nothing useful, and nothing is guessed then. */
 object BtKind {
@@ -23,6 +26,10 @@ object BtKind {
     fun isPersonal(deviceClass: Int) = deviceClass in PERSONAL || (deviceClass and MAJOR) in setOf(WEARABLE, TOY, HEALTH, PERIPHERAL)
     /** Headphones or a headset: somebody wears them and hears through them. */
     fun isWorn(deviceClass: Int) = deviceClass in WORN
+
+    /** For a list in which somebody looks for the car: what may be one comes first. */
+    val carsFirst: Comparator<BtDevice> = compareBy({ isPersonal(it.deviceClass) }, { !isCar(it.deviceClass) }, { it.name.lowercase() })
+    fun title(deviceClass: Int) = if (isCar(deviceClass)) "Car or hands-free" else if (isPersonal(deviceClass)) "Headphones, speaker or watch" else ""
 }
 
 /** Pure logic of the `carlife` listeners, without android.*: checked by JVM tests. */
@@ -62,14 +69,14 @@ object CarCallPolicy {
     }
 
     /** [name] is the device as its owner called it. Empty if Android does not say. */
-    data class Status(val state: State, val name: String = "")
+    data class Status(val state: State, val name: String = "", val address: String = "")
 
     /** The chosen car first, then what calls itself one. What says nothing about itself and takes calls is taken for the car. */
-    fun status(connected: List<BtDevice>, chosen: String?): Status {
-        val car = connected.firstOrNull { CarMac.same(it.address, chosen) }
+    fun status(connected: List<BtDevice>, vararg chosen: String?): Status {
+        val car = connected.firstOrNull { one -> chosen.any { CarMac.same(one.address, it) } }
             ?: connected.firstOrNull { BtKind.isCar(it.deviceClass) }
             ?: connected.firstOrNull { !BtKind.isPersonal(it.deviceClass) }
         val shown = car ?: connected.firstOrNull() ?: return Status(State.ALONE)
-        return Status(if (car != null) State.CAR else State.OTHER, shown.name.trim())
+        return Status(if (car != null) State.CAR else State.OTHER, shown.name.trim(), shown.address)
     }
 }

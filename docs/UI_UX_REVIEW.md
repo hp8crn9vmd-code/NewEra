@@ -143,9 +143,8 @@ Changed in 0.0.67, after drivers said that the cards jump, that Close is far awa
 | The bar on Home left out the apps that had a card | It shows every open app on every page |
 | Back on the first page of an app could uncover another app | It leads Home |
 | The light of an app on its card was hardly seen | Two colors of the icon light the card, dark enough for white text |
-| Sizes could be changed only on the phone, without seeing the car | **Screen and size** in the car, and every change is seen at once, the bar included |
+| Sizes could be changed only on the phone, without seeing the car | **Sizes** in the car, and every change is seen at once, the bar included |
 | Upright apps stood as a strip in the middle of a wide screen | They fill their window while they are on the car screen |
-| A film stood above the bar | It gets the whole screen and gives it back. A tab brings the bar at any time |
 | Cards in the colors of the apps were of different brightness, and yellow or orange ones looked muddy | Every card is equally dark, and the color is quieter |
 | The bar was a box with its own gradient and corners at the edge of the screen | It stands on the ground of the page and ends where the cards end |
 | Searching in an app meant typing on its small keyboard | A microphone in the bar that writes into the search or the message box of the open app |
@@ -167,7 +166,7 @@ Changed in 0.0.68, on both pages of the car screen:
 
 | Strength | Made stronger |
 |---|---|
-| Home, Back and Close never move | The whole dock stays. Nothing but the driver's own **Full screen** takes it away, and turning **Full-screen apps** off brings it back at once |
+| Home, Back and Close never move | The whole dock stays, whatever an app shows |
 | The open apps stand in the dock | Their buttons are kept when an app comes or goes. Before, all of them were built anew and blinked |
 | The microphone writes into the open app | It finds the field in three ways, in both panes of an app, and knows sentences such as “play … on …”, “take me to …” and “send” |
 | One look for everything | The glass of the dock and of the six places reflects what moves behind it. Names keep a contrast of more than 7:1 above the lights (`DotDriftTest`) |

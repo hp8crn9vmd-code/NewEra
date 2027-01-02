@@ -58,7 +58,7 @@ internal object FieldFinder {
             val tappable = if (node.clickable && area != null && area.size * 100 <= screen.size * LARGEST_BUTTON_PERCENT) area else here.tappable
             if (area != null && node.enabled) {
                 if (writable(node)) kind(node)?.let { fields += ScreenField(it, area.left, area.top, area.right, area.bottom, node.focused,
-                    if (it == Kind.SEARCH) node.text?.length ?: -1 else -1) }
+                    letters(node)) }
                 else {
                     val target = tappable ?: area
                     val active = node.clickable || here.tappable != null
@@ -118,6 +118,9 @@ internal object FieldFinder {
             else -> Kind.TEXT
         }
     }
+
+    /** An empty field may give out its hint as its text. */
+    private fun letters(node: Node): Int = node.text?.let { text -> if (text.isNotEmpty() && text.contentEquals(node.hint)) 0 else text.length } ?: -1
 
     private fun barred(node: Node) = listOf(node.id, node.description, node.text?.takeIf { it.length <= 40 })
         .any { FieldWords.says(it, Topic.NOT_A_SEARCH_BUTTON) }

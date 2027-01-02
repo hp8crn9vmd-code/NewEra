@@ -209,10 +209,6 @@ class DexPrefs(context: Context) {
     var movingDesktop: Boolean
         get() = prefs.getBoolean("moving_desktop", true)
         set(value) { prefs.edit().putBoolean("moving_desktop", value).apply() }
-    /** The bar of the car screen makes room while an app shows something on the whole screen. Off, it never goes by itself. */
-    var fullscreenApps: Boolean
-        get() = prefs.getBoolean("fullscreen_apps", false)
-        set(value) { prefs.edit().putBoolean("fullscreen_apps", value).apply() }
     var huNotificationsEnabled: Boolean
         get() = prefs.getBoolean("hu_notifications_enabled", false)
         set(value) { prefs.edit().putBoolean("hu_notifications_enabled", value).apply() }
@@ -319,7 +315,7 @@ class DexPrefs(context: Context) {
             "desktop_bitrate_mbps", "desktop_fps", "app_scales", "dpi_correction_packages", "compact_map_symbols",
             "desktop_panel_control", "phone_screen_mode", "phone_idle_mode", "phone_idle_timer_enabled", "phone_idle_timeout",
             "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "hu_notifications_enabled",
-            "fullscreen_apps", "bar_size", "car_bluetooth", "moving_desktop")
+            "bar_size", "car_bluetooth", "moving_desktop")
     }
 }
 

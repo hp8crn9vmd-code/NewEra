@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Apps of every shape on a wide and on an upright car screen: each fills its window, a film takes the whole screen and
- * gives it back, Back on the first page leads to the list of apps, and after the drive an app turns on the phone as ever.
+ * Apps of every shape on a wide and on an upright car screen: each fills its window, the bar stays whatever an app does,
+ * Back on the first page leads to the list of apps, and after the drive an app turns on the phone as ever.
  */
 internal object AppShapesProbe {
     private const val TEST = "com.newera.app.test"
@@ -67,8 +67,6 @@ internal object AppShapesProbe {
                 for (name in shapes) car.fills(name)
                 check(switched().isNotEmpty()) { "Android does not know the switch" }
                 car.barStays()
-                try { car.film() } finally { DexPrefs(test.targetContext).fullscreenApps = false }
-                car.byHand()
                 car.back()
                 car.sizes()
                 car.ownShape()
@@ -94,7 +92,6 @@ internal object AppShapesProbe {
         private fun said(name: String) = shell("logcat -d -s QaShape:I -v raw").lines().lastOrNull { it.startsWith("$name ") }.orEmpty()
         private fun end() { shell("am force-stop $TEST"); SystemClock.sleep(700) }
         private fun window() = Rect().also { at -> onMain(test) { (field(page(), "appsWindow") as View).getGlobalVisibleRect(at) } }
-        private fun tab() = field(page(), "roomTab") as View
         private fun bar() = (field(page(), "sidebar") as View).visibility == View.VISIBLE
         private fun near(a: Rect, b: Rect) = listOf(a.left - b.left, a.top - b.top, a.right - b.right, a.bottom - b.bottom).all { it in -2 * STEP..2 * STEP }
 
@@ -129,48 +126,17 @@ internal object AppShapesProbe {
             end()
         }
 
-        /** The bar never goes by itself, whatever the app does with the bars of the system. */
+        /** The bar never goes, whatever the app does with the bars of the system. */
         fun barStays() {
-            check(!DexPrefs(test.targetContext).fullscreenApps) { "The bar makes room without being asked to" }
             appears("Film")
+            val place = window()
             val end = SystemClock.elapsedRealtime() + 7_000
             while (SystemClock.elapsedRealtime() < end) {
-                check(bar() && tab().visibility != View.VISIBLE) { "The film has taken the bar" }
+                check(bar() && window() == place) { "The film has taken the bar" }
                 SystemClock.sleep(60)
             }
+            check("film:" in shell("logcat -d -s QaShape:I -v raw")) { "The film did not hide the bars of the system" }
             result.putString("$name film", "the bar stayed")
-            end()
-        }
-
-        /** With the switch on and from Android 16 on, where Android tells that a page has hidden the bars. */
-        fun film() {
-            DexPrefs(test.targetContext).fullscreenApps = true
-            appears("Film")
-            check(bar() && tab().visibility != View.VISIBLE) { "The list of films has no bar" }
-            if (Build.VERSION.SDK_INT >= 36) {
-                wait("the film has the whole screen") { !bar() && tab().isShown && near(seen.get(), display) }
-                val stayed = SystemClock.elapsedRealtime()
-                val took = wait("the bar comes back with the list", 12) { bar() && tab().visibility != View.VISIBLE && near(seen.get(), window()) }
-                check(SystemClock.elapsedRealtime() - stayed > 2_500) { "The bar came back during the film" }
-                result.putString("$name film with the switch on", "the whole screen, and the bar again after $took ms")
-            }
-            end()
-        }
-
-        /** The way for every Android: chosen on the car screen, and back with the tab at the edge. */
-        fun byHand() {
-            appears("Free")
-            onMain(test) {
-                val room = checkNotNull(field(page(), "room"))
-                room.javaClass.getMethod("choose", Boolean::class.javaPrimitiveType, Long::class.javaPrimitiveType).invoke(room, true, SystemClock.elapsedRealtime())
-                AndroidDesktopActivity::class.java.getDeclaredMethod("giveRoom").apply { isAccessible = true }.invoke(page())
-            }
-            val took = wait("the app has the whole screen") { !bar() && near(seen.get(), display) }
-            SystemClock.sleep(1_500)
-            check(!bar()) { "The choice of the driver did not stay" }
-            onMain(test) { check(tab().performClick()) { "No tab" } }
-            val back = wait("the tab brings the bar back") { bar() && near(seen.get(), window()) }
-            result.putString("$name by hand", "the whole screen after $took ms, the bar again after $back ms")
             end()
         }
 
@@ -267,7 +233,7 @@ internal object AppShapesProbe {
                     val parent = service.startDesktopSized(pixels.surface, token, width, height, density, DesktopModePolicy.ANDROID_DESKTOP)
                     EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, density)
                     DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
-                    fun page() = (monitor.lastActivity as? AndroidDesktopActivity)?.takeIf { !it.isDestroyed && fieldOrNull(it, "roomTab") != null }
+                    fun page() = (monitor.lastActivity as? AndroidDesktopActivity)?.takeIf { !it.isDestroyed && fieldOrNull(it, "sidebar") != null }
                     val car = Car(test, "${width}x$height", result, shell, seen, middle, Rect(0, 0, width, height)) { checkNotNull(page()) { "The page is gone" } }
                     val end = SystemClock.elapsedRealtime() + 15_000
                     while (page() == null || car.entry("Film") == null) { check(SystemClock.elapsedRealtime() < end) { "No list of apps" }; SystemClock.sleep(50) }
@@ -293,7 +259,7 @@ internal object AppShapesProbe {
         return Color.rgb(plane.buffer.get(at).toInt() and 255, plane.buffer.get(at + 1).toInt() and 255, plane.buffer.get(at + 2).toInt() and 255)
     }
 
-    /** The place of the app's color in the picture that goes to the car. The tab of NewEra may lie on it. */
+    /** The place of the app's color in the picture that goes to the car. */
     private fun magenta(image: Image): Rect {
         val plane = image.planes[0]
         val place = Rect(Int.MAX_VALUE, Int.MAX_VALUE, -1, -1)

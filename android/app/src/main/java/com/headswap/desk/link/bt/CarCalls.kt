@@ -1,6 +1,7 @@
 package com.headswap.desk.link.bt
 
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
@@ -17,7 +18,7 @@ import com.headswap.desk.link.car.CarProfile
  * Whether a call can be heard and spoken in the car. CarLife and CarLink carry no calls: their sound and the microphone of
  * the car go over Bluetooth, straight between the car and Android. So this is the one thing that has to be on.
  */
-internal class CarCalls(private val context: Context, private val changed: () -> Unit) {
+internal class CarCalls(private val context: Context, private val paired: () -> Unit = {}, private val changed: () -> Unit) {
     var status: Status = first()
         private set
     private var receiver: BroadcastReceiver? = null
@@ -25,11 +26,17 @@ internal class CarCalls(private val context: Context, private val changed: () ->
 
     fun start() {
         if (receiver != null) return
-        val added = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = look() }
+        val added = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == BluetoothDevice.ACTION_BOND_STATE_CHANGED) bond(intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR))
+                look()
+            }
+        }
         // Android's Bluetooth is an app of its own. What it says reaches only a receiver that is open to other apps, and
-        // nobody else may send these two.
+        // nobody else may send these.
         context.registerReceiver(added, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
             addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         }, Context.RECEIVER_EXPORTED)
         receiver = added
         look()
@@ -41,13 +48,23 @@ internal class CarCalls(private val context: Context, private val changed: () ->
         receiver = null
     }
 
+    /** The person has answered the question of Android, whoever has asked it. */
+    private fun bond(state: Int) {
+        if (state == BluetoothDevice.BOND_BONDING) return
+        if (CarReachState.now == CarReachState.Now.PAIRING) CarReachState.tell(CarReachState.Now.IDLE)
+        if (state == BluetoothDevice.BOND_BONDED) paired()
+    }
+
+    /** Another device was called the car. */
+    fun again() = look()
+
     private fun look() {
         val asked = ++round
         val now = first()
         // What was known stays until Android has answered, so that the page does not flicker.
         if (now.state == State.NONE || now.state == State.OFF || !BluetoothSwitch.mayAsk(context)) { show(now); return }
         BtDevices.connected(context, intArrayOf(BluetoothProfile.HEADSET)) { devices ->
-            if (asked == round) show(CarCallPolicy.status(devices, CarProfile(context).btMac))
+            if (asked == round) show(CarCallPolicy.status(devices, CarReachState.told, CarReach.mine(context), CarProfile(context).btMac))
         }
     }
 

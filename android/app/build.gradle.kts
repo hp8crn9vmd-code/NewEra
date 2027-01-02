@@ -97,6 +97,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Several at once: the tests are independent of each other, and most of them wait for one core.
+        unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }
     }
     // The probes run against the release too. Built with it, their APK has no class of its own that hides one of the app.
     if (providers.gradleProperty("probe").isPresent) testBuildType = "release"
