@@ -6,7 +6,6 @@ on:
   push:
     paths:
       - 'emulator/**'
-      - 'android/app/libs/carlinkpro-*.aar'
       - '.github/workflows/emulator.yml'
   workflow_dispatch:
 

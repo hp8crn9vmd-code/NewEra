@@ -1,0 +1,38 @@
+CarLink (ICCOA) in NewEra
+The sources are in android/carlink of https://github.com/hp8crn9vmd-code/NewEra
+Licensed under the GNU General Public License, version 3 or later. See LICENSE.
+
+They started as a copy of CarLinkPro 0.1.1, revision
+5d558851889636eee1cfd1bcc69668824b3169a3, and have been changed since. android/carlink/README.md
+lists the changes.
+https://github.com/hp8crn9vmd-code/carlinkpro
+GPL-3.0-or-later
+
+AionLink Open
+https://github.com/codepdbh/aionlink-open
+The files of the packages org.aionlink.* come from revision
+0c999df253dad40d13691f2708908e1d79269dc2 by the AionLink Open contributors,
+through CarLinkPro. Original package names are kept.
+GPL-3.0-or-later
+
+FT
+Copyright 2026 OneAboveAll1964
+https://github.com/OneAboveAll1964
+This product includes software developed by OneAboveAll1964.
+How a head unit's own Wi-Fi network is joined, how its gateway is found, and
+the microphone and audio state messages follow FT, whose behaviour was tested
+in cars. The code was rewritten for NewEra.
+Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+
+Android Open Source Project
+The Wi-Fi Display LPCM packet format and AVC level tables follow Converter.cpp,
+TSPacketizer.cpp and VideoFormats.cpp of frameworks/av (Apache License 2.0).
+No Android code is included.
+
+Used by tests only, never shipped: JUnit, Hamcrest, Protocol Buffers and
+org.json, from Maven Central.
+
+Runtime dependencies: Kotlin standard library and kotlinx.coroutines
+(Apache License 2.0).
+
+No vendor binary, private key, PIN or vehicle credential is included.

@@ -132,7 +132,8 @@ NewEra stands on the work of these projects and authors:
 - **[DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates)** by [RotkivKiv](https://github.com/RotkivKiv): the car launcher, patched to run on a separate display.
 - **[CarLifeProtocolSDK](https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK)**: the CarLife protocol engine.
 - **[DriveBridge Launcher](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher)** (GPL-3.0): the source of NewEra Launcher. It contains no code or resources of DriveDeck.
-- **[CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro)** (GPL-3.0-or-later): the CarLink (ICCOA) phone side.
+- **[CarLinkPro](https://github.com/hp8crn9vmd-code/carlinkpro)** and **[AionLink Open](https://github.com/codepdbh/aionlink-open)** (GPL-3.0-or-later): the start of NewEra's own [CarLink (ICCOA) module](android/carlink/README.md).
+- **FT** by [OneAboveAll1964](https://github.com/OneAboveAll1964) (Apache-2.0): what it found out in real cars about CarLink over the car's own Wi-Fi network.
 
 ## License
 

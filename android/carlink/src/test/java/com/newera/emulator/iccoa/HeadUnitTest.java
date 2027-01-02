@@ -50,7 +50,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-/** Runs the head unit against CarLinkPro, the library NewEra itself uses as the phone, over an imitation USB cable. */
+/** Runs the head unit of NewEra Emulator against the phone side of NewEra, over an imitation USB cable. */
 public class HeadUnitTest {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
     private final Cable cable = new Cable();
@@ -221,7 +221,7 @@ public class HeadUnitTest {
 
     static byte[] keyFrame(int size) {
         // A real 1280x720 parameter set, then a picture with bytes that must arrive unchanged.
-        byte[] head = StreamReaderTest.hex("00000001 6742c01fda014016ec0440000003004000000f03c60ca8 00000001 68ce3c80 00000001 65");
+        byte[] head = java.util.HexFormat.of().parseHex("000000016742c01fda014016ec0440000003004000000f03c60ca80000000168ce3c800000000165");
         byte[] frame = Arrays.copyOf(head, head.length + size);
         byte[] picture = new byte[size];
         new Random(size).nextBytes(picture);
@@ -344,7 +344,7 @@ public class HeadUnitTest {
         finger.start();
         cable.killPhone.run();
         first.end();
-        // CarLinkPro gives up when it still meets a touch or heartbeat for the old connection; its user then taps again.
+        // The phone side gives up when it still meets a touch or heartbeat for the old connection; its user then taps again.
         Phone second = phone(pairing.pin());
         while (second.leftover()) second = phone(pairing.pin());
         second.stream();
