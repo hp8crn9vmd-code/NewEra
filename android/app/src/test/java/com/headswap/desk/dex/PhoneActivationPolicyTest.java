@@ -81,7 +81,7 @@ public final class PhoneActivationPolicyTest {
     /** Gently, for NewEra alone, and never by force: then Android skips what it has done already. */
     @Test public void theCodeIsCompiledInTheBackground() {
         String command = PhoneActivationPolicy.settleCommand();
-        assertTrue(command.endsWith("cmd package compile -r bg-dexopt " + ManualAccessPolicy.PACKAGE));
+        assertTrue(command.contains("$(cmd package compile -r bg-dexopt " + ManualAccessPolicy.PACKAGE + " 2>&1)"));
         assertFalse(command.contains(" -f"));
         assertFalse(command.contains(" -a "  + ManualAccessPolicy.PACKAGE));
     }

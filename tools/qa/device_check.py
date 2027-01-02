@@ -852,9 +852,15 @@ def by_itself(args, screen, step, until, places, what_android_did):
         step(f"After {what} the request is gone", until(lambda: not notice(76)[0], 15) is not None, str(notice(76)))
         if not done:
             print("\n".join("    " + line[:240] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-40:]))
-        # An update runs uncompiled until a night on the charger, unless the activation asks for it.
-        took = until(lambda: "status=speed-profile" in compiled(), 120)
-        step(f"After {what} Android has compiled NewEra", took is not None, f"after {took} s, {compiled()}")
+        # An update runs uncompiled until a night on the charger, unless the activation asks for it. Android never does it for
+        # a debug build.
+        debug = bool(re.search(r"flags=\[[^\]]*\bDEBUGGABLE\b", shell(f"dumpsys package {PACKAGE}", check=False)))
+        took = None if debug else until(lambda: "status=speed-profile" in compiled(), 120)
+        if debug:
+            print(f"    a debug build: {compiled()}")
+        elif not step(f"After {what} Android has compiled NewEra", took is not None, f"after {took} s, {compiled()}"):
+            print("\n".join(line[:240] for line in shell("logcat -d -s NewEra:* ProfileInstaller:* ArtService:* artd:*", check=False).splitlines() if re.search("CODE|rofile|dexopt", line)))
+            print(shell(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE {PACKAGE}/androidx.profileinstaller.ProfileInstallReceiver; cmd package compile -v -r bg-dexopt {PACKAGE}", check=False))
         without_wifi(screen, step, until, what)
 
     # The way to debugging that Android 17 was allowed to keep lasts until the phone restarts, so an update needs no network.

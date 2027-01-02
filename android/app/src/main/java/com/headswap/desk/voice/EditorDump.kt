@@ -62,7 +62,7 @@ internal object EditorDump {
     private const val LONGEST = 1_500
     private const val WHOLE = 8_000
     private val APP = Regex("Input method client state for ")
-    private val LISTENED = Regex("\\bmActive=true\\b(?s:.{0,200}?)\\bmCurImeId=(?!null)")
+    private val LISTENED = Regex("\\bmActive=true\\b(?s:.{0,200}?)\\bmCur(?:Ime)?Id=(?!null)")
     private val CURSOR = Regex("\\bmCursorSelStart=(-?\\d+)\\s+mCursorSelEnd=(-?\\d+)")
     private val CLIENT = Regex("\\b(?:mC|c)urClient=\\s*ClientState\\{[^}\\n]*(?:[sS]elfReportedD|\\bd)isplayId=(-?\\d+)")
     private val EDITOR = Regex("(?:mCurrentTextBoxAttribute|mCurrentEditorInfo|mCurAttribute|mCurEditorInfo|mInputEditorInfo):")

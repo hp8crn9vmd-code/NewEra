@@ -63,7 +63,8 @@ public final class PhoneActivationPolicy {
      */
     static String settleCommand() {
         return "sleep 5; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE " + ManualAccessPolicy.PACKAGE
-            + "/androidx.profileinstaller.ProfileInstallReceiver; exec cmd package compile -r bg-dexopt " + ManualAccessPolicy.PACKAGE;
+            + "/androidx.profileinstaller.ProfileInstallReceiver; log -t NewEra \"CODE compiled: $(cmd package compile -r bg-dexopt "
+            + ManualAccessPolicy.PACKAGE + " 2>&1)\"";
     }
 
     static String quote(String value) { return "'" + value.replace("'", "'\"'\"'") + "'"; }

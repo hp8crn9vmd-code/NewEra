@@ -44,6 +44,7 @@ class EditorDumpTest {
         fun letters(text: String) = EditorDump.letters(text, 7, "com.example")
         assertEquals(0, letters(counted(0)))
         assertEquals(19, letters(counted(19)))
+        assertEquals("Android 13", 19, letters(counted(19).replace("mCurImeId", "mCurId").replace("mSelfReportedDisplayId", "displayId")))
         assertEquals("Selected", -1, letters(counted(0, 19)))
         assertEquals("The field does not say", -1, letters(counted(-1)))
         assertEquals("Nobody is told of a change", -1, letters(counted(0, ime = "null")))

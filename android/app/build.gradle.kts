@@ -162,6 +162,8 @@ dependencies {
     implementation("com.unity3d.ads-mediation:adquality-sdk") { version { strictly("9.13.0") } }
     implementation("com.unity3d.coherence:coherencelib") { version { strictly("0.3.0") } }
     implementation("androidx.startup:startup-runtime:1.1.1")
+    // Android compiles NewEra by baseline-prof.txt. The 1.3.0 that the ad libraries bring does nothing from Android 14 on.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.google.android.gms:play-services-appset:16.0.2")
     implementation("com.google.android.gms:play-services-ads-identifier:18.2.0")
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs

@@ -124,7 +124,22 @@ class VoiceDeliveryTest {
     @Test fun aFieldWithoutAPlaceIsWrittenToWithoutATap() {
         val app = App(listOf(ScreenField(Kind.SEARCH, 0, 0, 1, 1, focused = true)))
         assertEquals(Result.SEARCHED, app.say("coffee"))
-        assertEquals(listOf("SELECT_ALL", "paste coffee", "ENTER"), app.log)
+        assertEquals(listOf("END", "SELECT_ALL", "paste coffee", "ENTER"), app.log)
+    }
+
+    /** A slow phone: the search of the last page is gone, and the conversation is just coming. */
+    @Test fun theFieldOfTheLastPageIsNotWrittenTo() {
+        val app = object : VoiceScreen {
+            val page = App(listOf(ScreenField(Kind.SEARCH, 0, 0, 1, 1, focused = true)), onTap = focusing())
+            override fun fields() = page.fields()
+            override fun tap(field: ScreenField) = page.tap(field)
+            override fun press(key: Key) = page.press(key).also { if (key == Key.END && page.shown?.single()?.placeless == true) page.shown = listOf(field(Kind.MESSAGE)) }
+            override fun open(door: Door, words: String) = false
+            override fun clipboard(words: String?) = page.clipboard(words)
+            override fun pause(millis: Long) = Unit
+        }
+        assertEquals(Result.MESSAGE, VoiceDelivery(app).deliver("hello"))
+        assertEquals(listOf("END", "tap MESSAGE", "END", "paste hello"), app.page.log)
     }
 
     private fun holding(letters: (String) -> Int): App = App(listOf(field(Kind.SEARCH, focused = true))).apply {

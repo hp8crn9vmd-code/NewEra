@@ -80,7 +80,12 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         repeat(MOST_STEPS) {
             val place = target ?: return@repeat
             // The keyboard writes there already, and where it stands is not known.
-            if (place.placeless) return write(words, if (searching) Kind.SEARCH else place.kind)
+            if (place.placeless) {
+                val next = nextPage() ?: return write(words, if (searching) Kind.SEARCH else place.kind)
+                fields = next
+                target = VoiceRoute.pick(next, tapped)
+                return@repeat
+            }
             screen.tap(place)
             if (place.kind == Kind.SEARCH_BUTTON || place.kind == Kind.SEARCH) searching = true
             // A bar that opens a page of its own is another view afterwards.
@@ -106,6 +111,15 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         val button = screen.fields()?.firstOrNull { it.kind == Kind.SEND } ?: return false
         screen.tap(button)
         return true
+    }
+
+    /**
+     * While an app builds its next page, the keyboard still tells of the field on the last one. A key waits until the app is
+     * done with that. null: the field is there as before.
+     */
+    private fun nextPage(): List<ScreenField>? {
+        press(VoiceScreen.Key.END)
+        return screen.fields()?.takeIf { all -> all.any { it.writable } && all.none { it.writable && it.focused } }
     }
 
     /** Waits for the field that a tap opens, but not longer than a driver would. */
