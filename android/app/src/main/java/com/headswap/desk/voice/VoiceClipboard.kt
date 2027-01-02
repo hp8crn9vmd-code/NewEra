@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import com.headswap.desk.AppLog
 
 /** The way of the words into another app. Marked as sensitive, so that Android does not show them. */
 internal object VoiceClipboard {
@@ -18,14 +19,32 @@ internal object VoiceClipboard {
     private val main = Handler(Looper.getMainLooper())
     private var forget: Runnable? = null
 
-    /** @param context of the car screen: on newer versions of Android the desktop has a clipboard apart from the phone's */
+    /**
+     * Not for the main thread.
+     * @param context of the car screen: on newer versions of Android the desktop has a clipboard apart from the phone's
+     */
     @Synchronized fun put(context: Context, words: String) {
         forget?.let(main::removeCallbacks)
         forget = null
-        manager(context).setPrimaryClip(ClipData.newPlainText(LABEL, words).apply {
+        val clip = ClipData.newPlainText(LABEL, words).apply {
             description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-        })
+        }
+        again(Thread::sleep) { manager(context).setPrimaryClip(clip) }
     }
+
+    /**
+     * Android 13 looks up a setting of its own while it takes the words, and now and then mistakes the app for itself there
+     * ("Package android does not belong to …"). That passes as soon as Android has looked it up for somebody else.
+     */
+    internal fun again(pause: (Long) -> Unit, action: () -> Unit) {
+        for (wait in PAUSES) try { return action() } catch (refused: SecurityException) {
+            AppLog.i("VOICE the clipboard was refused, once more in $wait ms", false)
+            pause(wait)
+        }
+        action()
+    }
+
+    private val PAUSES = longArrayOf(100, 250, 500, 1_000)
 
     /** The words are on their way. They go as soon as no app can still be waiting for them. */
     @Synchronized fun release(context: Context) {

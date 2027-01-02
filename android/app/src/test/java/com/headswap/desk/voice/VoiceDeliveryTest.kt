@@ -228,4 +228,16 @@ class VoiceDeliveryTest {
         VoiceDelivery(app, clock = { now }).awaitPage(4_000)
         assertTrue("It does not wait for ever", looks < -985)
     }
+
+    /** Android 13 refuses the clipboard now and then, and takes it a moment later. */
+    @Test fun aClipboardThatIsRefusedOnceIsAskedAgain() {
+        var times = 0; val pauses = ArrayList<Long>()
+        VoiceClipboard.again({ pauses += it }) { if (++times < 3) throw SecurityException("Package android does not belong to 10174") }
+        assertEquals(3, times)
+        assertEquals(listOf(100L, 250L), pauses)
+        times = 0; pauses.clear()
+        assertTrue(runCatching { VoiceClipboard.again({ pauses += it }) { times++; throw SecurityException() } }.exceptionOrNull() is SecurityException)
+        assertEquals("not for ever", 5, times)
+        assertTrue(pauses.sum() < 2_000)
+    }
 }

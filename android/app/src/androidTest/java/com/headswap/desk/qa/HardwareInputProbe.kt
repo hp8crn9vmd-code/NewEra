@@ -84,10 +84,9 @@ internal object HardwareInputProbe {
                                 service.injectChildTouch(childToken, 1, 100f, 100f)
                                 result.putInt("child", child)
                                 for (key in DesktopRotaryInput.keys(2) + listOf(23)) { service.injectKey(0, key); service.injectKey(1, key) }
-                                await {
-                                    val events = shell(automation, "run-as com.newera.app.test cat files/hardware-$child.txt")
-                                    events.split("up=20").size == 3 && events.contains("up=23")
-                                }
+                                fun keys() = shell(automation, "run-as com.newera.app.test cat files/hardware-$child.txt")
+                                try { await { keys().let { it.split("up=20").size == 3 && it.contains("up=23") } } }
+                                finally { result.putString("keys", keys().replace("\n", " ")) }
                                 result.putBoolean("rotaryAndOkOnFocusedChild", true)
                                 ImageReader.newInstance(400, 300, PixelFormat.RGBA_8888, 3).use { secondPixels ->
                                     val secondRendered = AtomicBoolean()
