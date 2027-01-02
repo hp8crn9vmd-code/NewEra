@@ -4,6 +4,7 @@ The notes of a version open with a tap on its number. The app shows them too, un
 
 | Version | In short |
 | --- | --- |
+| [0.0.71](docs/release-notes/0.0.71.md) | Calls and notifications above every app · BYD and other cars with CarLink over Wi-Fi · A microphone that says what it heard |
 | [0.0.70](docs/release-notes/0.0.70.md) | An answer to the car's Bluetooth · “Call Ahmed”, “Open YouTube and play Fairuz” · A faster activation |
 | [0.0.69](docs/release-notes/0.0.69.md) | Bluetooth that pairs and brings the calls · Spoken words that are checked · A dock that nothing can send away |
 | [0.0.68](docs/release-notes/0.0.68.md) | Wi-Fi only for an activation · The dock never goes away · A new desktop, and apps carried to their place |

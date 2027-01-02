@@ -6,7 +6,6 @@ on:
   push:
     paths:
       - 'emulator/**'
-      - 'android/app/libs/carlinkpro-*.aar'
       - '.github/workflows/emulator.yml'
   workflow_dispatch:
 
@@ -129,7 +128,8 @@ jobs:
           if grep -qx 'application-debuggable' "$RUNNER_TEMP/badging.txt"; then echo "::error::Release APK is debuggable"; exit 1; fi
           # NewEra's latest release is signed with the same key.
           "$tools/apksigner" verify --print-certs "$apk" > "$FILES/SIGNATURE.txt"
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern SIGNATURE.txt --dir "$RUNNER_TEMP/newera"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'NewEra-*-com.newera.app.apk' --dir "$RUNNER_TEMP/newera"
+          "$tools/apksigner" verify --print-certs "$RUNNER_TEMP"/newera/*.apk > "$RUNNER_TEMP/newera/SIGNATURE.txt"
           # Versions of apksigner name the signer differently, so compare only the digests.
           signer() { grep -oE 'certificate SHA-256 digest: [0-9a-f]{64}' "$1" | sort -u; }
           signer "$FILES/SIGNATURE.txt" > "$RUNNER_TEMP/emulator-signer"

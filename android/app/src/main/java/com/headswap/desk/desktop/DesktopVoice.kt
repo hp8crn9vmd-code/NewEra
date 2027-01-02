@@ -61,6 +61,8 @@ internal class DesktopVoice(
     /** What the app showed while the driver spoke. */
     private var seen: List<ScreenField>? = null
     private var aim: Target? = null
+    /** Who gets the words instead of an app. */
+    private var answer: ((String) -> Unit)? = null
     private val hideUnsent = Runnable { if (state == State.UNSENT) close() }
 
     private val text = TextView(activity).apply {
@@ -102,12 +104,7 @@ internal class DesktopVoice(
         if (!ready()) return
         aim = target()
         seen = null
-        conversation = false
-        state = State.LISTENING
-        val mine = ++run
-        invited = aim?.label ?: "Say the name of an app"
-        show("One moment", words = false)
-        ear.listen(VoiceLanguage.spoken(DexPrefs(activity).voiceLanguage, VoiceEar.phoneLanguages(), VoiceEar.keyboardLanguages(activity)))
+        val mine = begin(aim?.label ?: "Say the name of an app")
         if (state != State.LISTENING) return
         // While the driver speaks: what does this app take?
         aim?.let { app -> worker.execute {
@@ -122,6 +119,29 @@ internal class DesktopVoice(
             }
         } }
     }
+
+    private fun begin(invitation: String): Int {
+        conversation = false
+        state = State.LISTENING
+        val mine = ++run
+        invited = invitation
+        show("One moment", words = false)
+        val choice = DexPrefs(activity)
+        ear.listen(VoiceLanguage.spoken(choice.voiceLanguage, VoiceEar.phoneLanguages(), VoiceEar.keyboardLanguages(activity)),
+            choice.voiceMicrophone.ears(choice.voiceHeardByCar))
+        return mine
+    }
+
+    /** The answer to a notification. It goes to [send] only after the driver has seen the words and tapped "Send". */
+    fun dictate(name: String, send: (String) -> Unit) {
+        close()
+        if (!ready()) return
+        answer = send
+        begin("Reply to $name")
+    }
+
+    /** Next time the microphone that has worked comes first. */
+    override fun through(car: Boolean) { DexPrefs(activity).voiceHeardByCar = car }
 
     override fun recording() {
         if (state != State.LISTENING || listening) return
@@ -169,6 +189,7 @@ internal class DesktopVoice(
         main.removeCallbacks(hideUnsent)
         state = State.OFF
         aim = null
+        answer = null
         seen = null
         listening = false
         opening = false
@@ -212,6 +233,7 @@ internal class DesktopVoice(
         if (!complete) { listening = true; show(words, words = true); return }
         val app = aim
         if (!ready()) { close(); return }
+        if (answer != null) { state = State.UNSENT; show(words, words = true); main.postDelayed(hideUnsent, UNSENT_MS); return }
         val all = listOf(words) + others
         if (app == null) { close(); withoutApp(all.map { SpokenCommand.addressed(it) ?: it }); return }
         val meant = all.mapNotNull { SpokenCommand.addressed(it) }
@@ -259,6 +281,7 @@ internal class DesktopVoice(
     }
 
     private fun sendMessage() {
+        answer?.let { send -> if (state == State.UNSENT) { val words = text.text.toString(); close(); send(words) }; return }
         val app = aim ?: return
         if (state != State.UNSENT || !ready()) return
         main.removeCallbacks(hideUnsent)

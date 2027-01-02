@@ -56,6 +56,41 @@ def button(label, wait=40, click=True):
     raise AssertionError(f"Missing Android UI element: {label}. On the screen: {seen}")
 
 
+def shown(labels, wait=40):
+    """The first of these texts that appears."""
+    deadline, seen = time.monotonic() + wait, []
+    while time.monotonic() < deadline:
+        try:
+            adb("shell", "uiautomator", "dump", "/sdcard/newera-emulator-ui.xml", timeout=14)
+            root = ElementTree.fromstring(adb("shell", "cat", "/sdcard/newera-emulator-ui.xml"))
+            seen = [node.get("text") for node in root.iter("node") if node.get("text")]
+            found = next((label for label in labels if label in seen), None)
+            if found:
+                return found
+        except (subprocess.SubprocessError, ElementTree.ParseError):
+            pass
+        time.sleep(.5)
+    raise AssertionError(f"None of {labels}. On the screen: {seen}")
+
+
+def carlink_wifi():
+    """Whether this device can play the car without a cable. An emulated one may not, and then the app has to say why."""
+    for permission in ("NEARBY_WIFI_DEVICES", "BLUETOOTH_ADVERTISE", "BLUETOOTH_CONNECT"):
+        adb("shell", "pm", "grant", "com.newera.emulator", f"android.permission.{permission}")
+    strings = ElementTree.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
+    texts = {node.get("name"): node.text for node in strings}
+    button("Wi-Fi")
+    button("ICCOA CarLink")
+    found = shown([texts["iccoa_waiting"]] + [text for name, text in texts.items() if name.startswith("radio_")])
+    print(f"CarLink over Wi-Fi: {found}")
+    if found != texts["iccoa_waiting"]:
+        return
+    adb("forward", "tcp:57209", "tcp:57209")
+    with socket.create_connection(("127.0.0.1", 57209), 5):
+        pass
+    button("Disconnect")
+
+
 def start_demo():
     # The first tap can come before the picture area exists, or land on a system message. A user taps again.
     for attempt in range(3):
@@ -160,6 +195,7 @@ def run(apk, evidence):
         worker.start()
         try:
             button("Wi-Fi")
+            button("CarLife")
             button("android.widget.EditText")
             adb("shell", "input", "text", "10.0.2.2")
             button("Connect")
@@ -173,6 +209,8 @@ def run(apk, evidence):
         worker.join(4)
         assert not failure, failure
     button("Disconnected", click=False)
+    carlink_wifi()
+    evidence.joinpath("carlink-wifi.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
 if __name__ == "__main__":

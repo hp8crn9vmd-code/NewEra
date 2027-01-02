@@ -27,6 +27,7 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.BridgeService
 import com.headswap.desk.BrandArtwork
 import com.headswap.desk.R
+import com.headswap.desk.StayAwake
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
@@ -66,6 +67,7 @@ class PhonePairingService : Service() {
     @Volatile private var discovery: DexDiscovery? = null
     private val discoveryGeneration = AtomicLong()
     private val savedRetry = SavedAdbRetryGate()
+    private val awake = StayAwake(this, "newera:activation")
     @Volatile private var pairing: DexEndpoint? = null
     @Volatile private var connection: DexEndpoint? = null
     /** Found by [AdbLoopbackPortScan]; mDNS updates without a connect service must not erase it. */
@@ -169,7 +171,7 @@ class PhonePairingService : Service() {
                     // together with the Wireless debugging page the app opens.
                     showCode(null, optional = prefs.hasPaired && !forcePair)
                 }
-                worker = Thread({ activate(forcePair) }, "headswap-desk-activation").also { it.start() }
+                startWorker(forcePair)
             }
             REPLY -> {
                 val token = intent.getStringExtra(TOKEN)
@@ -239,7 +241,7 @@ class PhonePairingService : Service() {
         publish(Phase.PAIRING, "Code accepted. Continuing pairing…")
         notifications.notify(CODE_ID, codeNotification("Code accepted", "Continuing the pairing…", allowReply = false))
         AppLog.i("PHONE notification reply resumed interrupted input", false)
-        worker = Thread({ activate(false) }, "headswap-desk-activation").also { it.start() }
+        startWorker(forcePair = false)
         return true
     }
 
@@ -273,6 +275,12 @@ class PhonePairingService : Service() {
     }
 
     private class PairingInputSubmitted : Exception()
+
+    /** After a restart or an update the screen is off: a phone that sleeps would leave the activation standing half way. */
+    private fun startWorker(forcePair: Boolean) {
+        awake.hold(AWAKE_MS)
+        worker = Thread({ activate(forcePair) }, "headswap-desk-activation").also { it.start() }
+    }
 
     private fun activate(forcePair: Boolean) {
         var failure: String? = null
@@ -849,6 +857,7 @@ class PhonePairingService : Service() {
         discovery?.close()
         discovery = null
         notifications.cancel(CODE_ID)
+        awake.release()
         super.onDestroy()
     }
 
@@ -905,6 +914,8 @@ class PhonePairingService : Service() {
         private const val CODE_ID = 72
         private const val RESULT_ID = 73
         private const val STAGE_LOOK_MS = 300L
+        /** Longer than an activation that nobody watches ever takes. Somebody who reads a code has the screen on. */
+        private const val AWAKE_MS = 5 * 60_000L
         private const val NO_WIFI = "The phone is not connected to Wi-Fi."
         private const val CODE_TIMEOUT_MS = 30 * 60_000L // the code prompt stays until the user enters it
         @Volatile var active = false

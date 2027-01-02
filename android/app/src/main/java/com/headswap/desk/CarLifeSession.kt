@@ -52,6 +52,7 @@ import com.headswap.desk.dex.DesktopAudioOutputLease
 import com.headswap.desk.dex.DesktopConnectionState
 import com.headswap.desk.dex.DesktopVideoDelivery
 import java.util.concurrent.atomic.AtomicBoolean
+import com.headswap.desk.link.CarMicrophone
 import com.headswap.desk.link.CarTransport
 import com.headswap.desk.link.DataPacket
 import com.headswap.desk.link.TransportCaps
@@ -448,6 +449,7 @@ class CarLifeSession(
         DesktopConnectionState.detach(desktopVideoDelivery)
         desktopAudioOutputLease.close()
         AppLog.i("session: closing, reason: $reason")
+        CarMicrophone.withdraw(microphone)
         bridge.onCarlifeClosed(this)
         if (air) {
             WLog.ev(WLog.VIDEO, "summary", "frames" to vFrames, "dropped" to vDropped, "overflows" to overflows, "maxQueue" to maxQueueFrames,
@@ -511,6 +513,12 @@ class CarLifeSession(
     /**
      * HU microphone (VR 0x58001): body = PCM16 mono 16 kHz, no encryption. Logged: the first packet and every 200th.
      */
+    private val microphone = object : CarMicrophone.Line {
+        /** VOICE_MIC other than 0: this head unit leaves the listening to the phone (Baidu, VoiceManager of the vehicle side). */
+        override fun open() = (huFeatureItems?.firstOrNull { it.first == "VOICE_MIC" }?.second ?: 0) == 0 && requestMicRecord(true)
+        override fun close() { requestMicRecord(false) }
+    }
+
     private fun onMicData(m: DataMsg) {
         micRxPackets++
         micRxBytes += m.data.size
@@ -518,7 +526,7 @@ class CarLifeSession(
             AppLog.i("RX VR MIC_DATA len=${m.data.size} time=${m.timestamp}${if (m.truncated) " [TRUNCATED declared=${m.declaredLength}]" else ""} #$micRxPackets, total $micRxBytes B", ui = micRxPackets == 1L)
         }
         if (m.truncated || m.data.isEmpty()) return
-        bridge.onCarlifeMicData(m.data)
+        if (!CarMicrophone.heard(microphone, m.data)) bridge.onCarlifeMicData(m.data)
     }
 
     private fun isMove(body: ByteArray): Boolean {
@@ -1017,6 +1025,7 @@ class CarLifeSession(
         }
         CarLifeState.status = "video: bridge"
         bridge.onCarlifeStart()
+        if (!closed.get()) CarMicrophone.offer(microphone)
         if (bannerText != null) startOrUpdatePlaceholder()
     }
 

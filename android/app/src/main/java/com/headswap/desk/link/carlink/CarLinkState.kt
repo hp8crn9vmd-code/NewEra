@@ -1,5 +1,6 @@
 package com.headswap.desk.link.carlink
 
+import carlinkpro.Step
 import carlinkpro.sdk.Reason
 
 /** Written by the session and the service, read by the phone screens (one process). */
@@ -12,8 +13,8 @@ internal object CarLinkState {
 internal data class CarLinkEnd(val reason: Reason, val text: String, /** It had shown a picture for a while. */ val steady: Boolean)
 
 /**
- * What follows when a CarLink connection over the cable ends by itself. The head unit stays on the cable, so without this
- * NewEra would either never come back after a short loss or repeat a refused connection forever.
+ * What follows when a CarLink connection ends by itself. Over the cable the head unit is still there, and over Wi-Fi it may
+ * well be: without this NewEra would either never come back after a short loss or repeat a refused connection forever.
  */
 internal class CarLinkRetry {
     enum class Next { AGAIN, PIN, HOLD }
@@ -47,11 +48,41 @@ internal class CarLinkRetry {
     }
 }
 
+/**
+ * When a head unit that is heard over Bluetooth may be connected by itself. One that the driver has just left, or that didn't
+ * work, goes on announcing itself: it is left alone until it was silent for a while, which means that the car was away or
+ * that the driver has opened CarLink anew. Connect on the phone always tries.
+ */
+internal class CarLinkAtHand {
+    private class Hold(var heardAt: Long)
+    private val holds = HashMap<String, Hold>()
+
+    /** After a connection with the head unit [id] that must not simply be repeated. */
+    fun hold(id: String, now: Long) { holds[id] = Hold(now) }
+    fun clear() = holds.clear()
+
+    fun heard(id: String, now: Long): Boolean {
+        val hold = holds[id] ?: return true
+        val silent = now - hold.heardAt
+        hold.heardAt = now
+        if (silent < AWAY_MS) return false
+        holds.remove(id)
+        return true
+    }
+
+    companion object { const val AWAY_MS = 45_000L }
+}
+
 internal object CarLinkText {
-    fun end(reason: Reason): String = when (reason) {
+    /** [step] is where a wireless connection was, which tells the driver where to look. */
+    fun end(reason: Reason, step: Step? = null, air: Boolean = false): String = when (reason) {
         Reason.CANCELLED -> "Disconnected"
-        Reason.LOST -> "The connection to the head unit was lost"
-        Reason.TIMEOUT -> "The head unit didn't answer in time"
+        Reason.LOST, Reason.TIMEOUT -> when {
+            air && step == Step.BLUETOOTH -> "The head unit didn't answer over Bluetooth. Open CarLink on the car screen and try again"
+            air && step == Step.NETWORK -> "The phone couldn't join the head unit's Wi-Fi. Turn on Wi-Fi, turn off the hotspot and try again"
+            reason == Reason.LOST -> "The connection to the head unit was lost"
+            else -> "The head unit didn't answer in time"
+        }
         Reason.DENIED -> "The PIN shown on the head unit is needed"
         Reason.REJECTED -> "The head unit refused the connection. Check the PIN"
         Reason.PAIR_AGAIN -> "This head unit must be paired again"

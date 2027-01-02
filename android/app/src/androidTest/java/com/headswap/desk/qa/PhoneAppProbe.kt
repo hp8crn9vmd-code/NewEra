@@ -56,9 +56,10 @@ internal object PhoneAppProbe {
             check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
             val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
             ui = automation
-            fun asShell() = automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
+            val shellRights = listOf(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
                 DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION,
                 DelegatedDesktopAccess.REMOVE_TASKS, "android.permission.DUMP")
+            fun asShell() = automation.adoptShellPermissionIdentity(*shellRights.toTypedArray())
             // As after the activation.
             shell(automation, "pm grant ${context.packageName} android.permission.READ_PHONE_STATE")
             asShell()
@@ -169,13 +170,13 @@ internal object PhoneAppProbe {
 
                         // Somebody calls while the list of apps is in front, and the call is taken with the button of the car or the phone.
                         var lost = 0
-                        fun take(where: String) {
+                        fun take(where: String, take: () -> Unit = { shell(automation, "input keyevent KEYCODE_CALL") }, end: () -> Unit = { shell(automation, "input keyevent KEYCODE_ENDCALL") }) {
                             modem("call:$CALLER")
                             await("the phone to ring", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_RINGTONE || telecom.isInCall }
                             val ringing = stays("ringing, $where", 3_000)
                             step("before the answer mode=${audio.mode} inCall=${telecom.isInCall}")
                             shell(automation, "logcat -b radio -c")
-                            shell(automation, "input keyevent KEYCODE_CALL")
+                            take()
                             await("the call", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_IN_CALL || !telecom.isInCall }
                             SystemClock.sleep(300)
                             if (!telecom.isInCall) {
@@ -188,12 +189,12 @@ internal object PhoneAppProbe {
                                 modem("cancel:$CALLER")
                                 await("silence after the lost call", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_NORMAL }
                                 SystemClock.sleep(1_500)
-                                return take(where)
+                                return take(where, take, end)
                             }
                             check(audio.mode == android.media.AudioManager.MODE_IN_CALL) { "The call has no sound, $where ${call()}" }
                             val talking = stays("a call, $where", 7_000)
                             picture("2-call-${where.replace(' ', '-')}")
-                            shell(automation, "input keyevent KEYCODE_ENDCALL")
+                            end()
                             modem("cancel:$CALLER")
                             await("the end", 15_000, { call() }) { audio.mode == android.media.AudioManager.MODE_NORMAL }
                             stays("the end, $where", 2_000)
@@ -206,6 +207,19 @@ internal object PhoneAppProbe {
                         openPhone()
                         automation.dropShellPermissionIdentity()
                         take("phone app open")
+                        // The card of the car page, without the phone app and with the rights that the activation lends.
+                        automation.adoptShellPermissionIdentity(*(shellRights + "android.permission.ANSWER_PHONE_CALLS" + "android.permission.READ_PHONE_STATE").toTypedArray())
+                        onMain(test) { pane().home() }
+                        fun press(label: String) {
+                            var found: View? = null
+                            await("the button $label", 8_000, { "calls=${com.headswap.desk.notify.CarNotices.calls.map { "${it.state} answer=${it.canAnswer} end=${it.canEnd} buttons=${it.actions.size}" }} ${call()}" }) { found = read(test) { button(page().window.decorView, label) }; found != null }
+                            onMain(test) { found!!.performClick() }
+                        }
+                        take("card on the car screen", { picture("3-card-rings"); press("Answer") }, {
+                            // After some seconds a running call is small, and a tap brings its buttons back.
+                            read(test) { smallCall(page().window.decorView) }?.let { small -> onMain(test) { small.performClick() } }
+                            press("Hang up")
+                        })
                         result.putString("calls lost by the modem of the emulator", "$lost")
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
@@ -227,13 +241,25 @@ internal object PhoneAppProbe {
             result.putString("steps", steps.toString())
             if (result.containsKey("error")) ui?.let { runCatching {
                 result.putString("log", shell(it, "logcat -d -b main,system -v time -t 5000").lines()
-                    .filter { line -> Regex("DESKTOP |START u0|AndroidRuntime").containsMatchIn(line) }.map { line -> line.take(190) }.takeLast(34).joinToString(" | "))
+                    .filter { line -> Regex("DESKTOP |CALLS |NOTICES |START u0|AndroidRuntime:").containsMatchIn(line) }.map { line -> line.take(190) }.takeLast(34).joinToString(" | "))
             } }
             ui?.let { runCatching { shell(it, "input keyevent KEYCODE_ENDCALL"); shell(it, "settings put global newera_gsm cancel:$CALLER") } }
             runCatching { vdm?.close() }
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun smallCall(view: View): View? {
+        if (view.isShown && view.contentDescription?.endsWith("Show its buttons") == true) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) smallCall(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun button(view: View, label: String): View? {
+        if (view.isShown && view.hasOnClickListeners() && view.contentDescription?.toString() == label) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) button(view.getChildAt(i), label)?.let { return it }
+        return null
     }
 
     private fun field(owner: Any, name: String): Any? = AndroidDesktopActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(owner)

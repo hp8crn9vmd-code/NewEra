@@ -13,9 +13,9 @@ The CarLife receiver comes from [HSD HeadUnit Emulator 0.6.0](https://github.com
 
 ## ICCOA CarLink
 
-The receiver in `app/src/main/java/com/newera/emulator/iccoa/` was written for this project. No vendor SDK is included or needed. Its message formats follow [CarLinkPro](https://github.com/hp8crn9vmd-code/CarLinkPro), the library NewEra uses on the phone side. [touareg-iccoa](https://github.com/luanqibazao0123-bot/touareg-iccoa) (GPL-2.0) was read to confirm how a car behaves; no code was copied from it.
+The receiver in `app/src/main/java/com/newera/emulator/iccoa/` was written for this project. No vendor SDK is included or needed. Its message formats follow [the CarLink module of NewEra](../android/carlink/README.md), the phone side. [touareg-iccoa](https://github.com/luanqibazao0123-bot/touareg-iccoa) (GPL-2.0) was read to confirm how a car behaves; no code was copied from it.
 
-The unit tests load `carlinkpro.jar` from NewEra's own copy of the library. It is not part of the APK.
+The tests that connect both sides are in NewEra: `android/carlink` and `android/app`.
 
 ## Android application
 

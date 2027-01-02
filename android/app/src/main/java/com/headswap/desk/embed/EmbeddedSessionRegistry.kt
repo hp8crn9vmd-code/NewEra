@@ -426,26 +426,25 @@ internal object EmbeddedSessionRegistry {
         }
     }
 
-    /** Notification capabilities stay in the host; a component can never supply an arbitrary PendingIntent. */
+    /**
+     * The page that a notification leads to, in the window where its app is open already. The app itself starts it, so
+     * only its own pages come, and Android lets it do so because it is on this display.
+     */
     @Suppress("DEPRECATION") // MODE_BACKGROUND_ACTIVITY_START_ALLOWED: Android 14 and 15 know no other
-    fun launchNotification(activity: Activity, handle: Int, ticket: com.headswap.desk.notify.HuNotificationLaunch.Ticket) {
+    fun launchNotice(activity: Activity, handle: Int, packageName: String, page: android.app.PendingIntent, stillCurrent: () -> Boolean) {
+        check(page.isActivity && page.creatorPackage == packageName)
         val lease = active(Process.myUid(), handle)
         activeCall(lease) { remote ->
-            check(lease.fullscreen && activity.display?.displayId == lease.parent.displayId &&
-                ticket.parentId == lease.parent.displayId && ticket.parentProof === lease.parent && ticket.current(activity))
-            com.headswap.desk.dex.EmbeddedDisplayPolicy.requireChildId(lease.displayId, lease.parent.displayId)
-            remote.trackDesktopChildLaunch(lease.token, ticket.action.packageName)
-            check(ticket.current(activity) && !activity.isDestroyed && !activity.isFinishing &&
-                activity is com.headswap.desk.desktop.NotificationFullscreenActivity && activity.launchVisible)
+            EmbeddedGatewayPolicy.requireComponentChild(lease.parent.mode, lease.fullscreen,
+                activity.display?.displayId ?: -1, lease.parent.displayId, lease.displayId)
+            remote.trackDesktopChildLaunch(lease.token, packageName)
+            check(stillCurrent() && lease.packageName == packageName && !activity.isDestroyed) { "Another app was chosen" }
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(lease.displayId)
-            // Android 14+ requires the sender to opt in for a user-click PendingIntent.
-            // Android 16+ narrows this to our actually visible fullscreen host Activity.
             if (android.os.Build.VERSION.SDK_INT >= 36)
                 options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)
             else if (android.os.Build.VERSION.SDK_INT >= 34)
                 options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-            ticket.action.intent.send(activity, 0, null, null, null, null, options.toBundle())
-            lease.packageName = ticket.action.packageName
+            page.send(activity, 0, null, null, null, null, options.toBundle())
         }
     }
 

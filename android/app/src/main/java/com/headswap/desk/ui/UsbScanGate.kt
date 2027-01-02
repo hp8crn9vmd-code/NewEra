@@ -96,7 +96,7 @@ enum class HeadUnitKind { CARLIFE, CARLINK }
 internal object UsbAccessoryPolicy {
     /**
      * Every head unit names itself on the cable. Mirrors accessory_filter.xml, including the user's Mac CarLife test
-     * head unit. CarLinkPro takes exactly this CarLink version.
+     * head unit. The CarLink module takes exactly this version.
      */
     fun kind(manufacturer: String?, model: String?, version: String?): HeadUnitKind? = when {
         manufacturer == "Baidu" && model == "CarLife" -> HeadUnitKind.CARLIFE

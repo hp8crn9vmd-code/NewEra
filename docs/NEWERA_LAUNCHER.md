@@ -7,7 +7,7 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 ## What it shows
 
 - **Home:** nine places of the same size, one app on each. The apps stand side by side, without a hole between them, until the driver arranges them: then each one stays where it was put, also beside a free place. Nothing but the apps is on the page. A small dot marks an app that is open.
-- **Bar:** where to go (Home, Back, and the red cross that closes the open app), what to say (the microphone), and the apps (the phone, then all open apps, on every page). At the other end stand **More** and the clock where there is room. This is the only clock.
+- **Bar:** where to go (Home, Back, and the red cross that closes the open app), what to say (the microphone), and the apps (the phone, then all open apps, on every page). At the other end stand **More** and the clock where there is room. This is the only clock. A dot above it means that there are notifications, and a tap shows them.
 - **Apps:** every app NewEra can open, on whole rows that fill the page.
 
 Nothing opens by itself when the car connects. The driver sees Home.
@@ -93,7 +93,7 @@ Only a sentence that is exactly one of these counts. In a conversation all words
 
 **On Home and in the app list,** the words are the name of an app, in English or in the language of the phone: “WhatsApp”, “open maps”. If no app has that name, the list shows what matches. To type instead, hold the microphone in the app list.
 
-**What it needs.** The microphone permission (**Settings → Sound → Voice search** on the phone, where the language can be chosen too; without a choice, the languages of the phone and of its keyboard) and a speech service on the phone, normally Speech Services by Google. Without a speech service, a search button stands in its place in the app list. The microphone is that of the phone, not of the car. Music pauses while NewEra listens, and it does not listen during a call.
+**What it needs.** The microphone permission (**Settings → Sound → Voice search** on the phone, where the language can be chosen too; without a choice, the languages of the phone and of its keyboard) and a speech service on the phone, normally Speech Services by Google. Without a speech service, a search button stands in its place in the app list. Normally the microphone is that of the phone. If it hears nothing and the head unit offers its own, NewEra listens through that one and says so; **Settings → Sound → Microphone** can choose one of them for good. Music pauses while NewEra listens, and it does not listen during a call.
 
 **When the speech service is slow.** On a weak connection it may take twenty seconds after the last word. NewEra then takes what it has already heard, after three seconds. Words that were heard to the end stay even if the network breaks away. A service that is busy or does not get the microphone is asked again.
 
@@ -105,9 +105,25 @@ Android is asked in up to three ways (`ShellFields`). Each has apps that it does
 2. **The list of views** that Android writes for `dumpsys activity` (`ShellActivityDump`, `ViewDump`). It has no text, no hint and no kind of keyboard, so a field is known only by the name that the author gave to it. A field with a name that says nothing counts as another text field, and a window that lies above the page is not in the list. Of an app with two panes side by side both are read.
 3. **The field that the keyboard writes into** at the moment (`EditorDump`). It also knows a field in a page that is drawn and not built of views, once the driver has tapped it.
 
-The words go through the clipboard, marked as sensitive. It is cleared ten seconds later, because a slow phone may need that long to hand them over; what was in it before is lost. NewEra stores neither sound nor words. The speech service may use the internet under its own terms.
+The words go through the clipboard, marked as sensitive. It is cleared ten seconds later, because a slow phone may need that long to hand them over; what was in it before is lost. NewEra stores neither sound nor words. What the microphone of the car hears goes to the speech service of the phone and nowhere else. The speech service may use the internet under its own terms.
 
 **Limits.** Apps that protect their picture say nothing about their screen. Some apps built with newer toolkits do not say where their fields are, above all up to Android 15; then the driver has to tap the field first, or the published search is used. Which apps work has to be tested on a phone.
+
+## Calls and notifications
+
+One card at the upper edge, above every app, in NewEra Launcher and in Android Desktop alike. No app has to be open for it, not even the phone app.
+
+| What happens | What the car shows |
+|---|---|
+| The phone rings, or an app for calls over the internet such as Messenger or WhatsApp | Who calls, with **Answer** and **Decline**, until it is over. After a tap the card says “Answering…” until the app has taken it: Android 13 hands it over seconds later when the phone is busy. The microphone of the call can be switched off while it runs |
+| A message arrives that Android would show on the phone at once | A card with sender and text for some seconds. It can be answered with the voice, with the answers that the app suggests, or opened in the car |
+| There are several | The others lie behind the card like a pile. A swipe up or down, or the knob of the car, goes from one to the next |
+| A tap on the clock, or a pull from the upper edge | The card with the newest one. **All** opens the list |
+| A swipe to the side | The notification is gone, also on the phone |
+
+**Settings → Calls and notifications** has a switch for calls, one for notifications, and **Show who writes and what**. With that one off, the car shows only which app has something new.
+
+What an app does not tell Android cannot be shown. The voice of a call comes out where Android and the app send it: with the car connected over Bluetooth for calls, normally in the car. The buttons of the head unit's own telephone work for the calls of the phone, and for other apps only if they register their calls with Android.
 
 ## Opening apps
 

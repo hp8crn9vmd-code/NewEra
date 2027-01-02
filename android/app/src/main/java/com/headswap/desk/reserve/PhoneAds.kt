@@ -55,6 +55,7 @@ internal object PhoneAds {
     private var since = 0L
     private var attempt = 0
     private var shownAt = 0L
+    private var videoAt = 0L
     /** The service was started so that its test page can open. */
     private var testable = false
 
@@ -66,6 +67,7 @@ internal object PhoneAds {
         ad = null
         video = Video.IDLE
         banner = Banner.IDLE
+        TripAd.drop()
     }
 
     /**
@@ -82,6 +84,7 @@ internal object PhoneAds {
         ad = null
         video = Video.IDLE
         banner = Banner.IDLE
+        TripAd.drop()
     }
 
     /** Null: the person allowed ads before Adsterra was among the networks, and has not been asked about it. */
@@ -185,10 +188,15 @@ internal object PhoneAds {
         val item = ad?.takeIf { video == Video.READY && it.isAdReady() } ?: return again()
         ad = null
         video = Video.IDLE
-        DriveReserve.showing = true
-        shownAt = SystemClock.elapsedRealtime()
+        covers()
+        videoAt = shownAt
         try { item.showAd(page) } catch (e: Exception) { finished(); failed(page, "showing", null, e.toString()) }
     }
+
+    /** An ad lies over the page from now on, until [finished]. */
+    fun covers() { DriveReserve.showing = true; shownAt = SystemClock.elapsedRealtime() }
+    /** How long ago a video was watched. Null: none since NewEra was started. */
+    fun sinceVideo(): Long? = if (videoAt == 0L) null else SystemClock.elapsedRealtime() - videoAt
 
     /**
      * The home page is in front again since [resumedAt]. If the video did not say that it ended, or never came, it is over
@@ -200,7 +208,7 @@ internal object PhoneAds {
         if (VideoEndPolicy.over(shownAt, resumedAt, now)) finished()
     }
 
-    private fun finished() { DriveReserve.showing = false }
+    fun finished() { DriveReserve.showing = false }
 
     private fun failed(c: Context, stage: String, code: Int?, message: String) {
         ad = null
@@ -220,7 +228,7 @@ internal object PhoneAds {
     fun bannerGone() { if (banner == Banner.READY || banner == Banner.LOADING) banner = Banner.IDLE }
 
     /** The codes of the ad service stand in the log. On the page they would only look like a fault of NewEra. */
-    private fun note(stage: String, code: Int?, message: String) = AppLog.i("ads: " +
+    fun note(stage: String, code: Int?, message: String) = AppLog.i("ads: " +
         listOfNotNull(stage, code?.toString(), ReserveOfferPolicy.clean(message).ifEmpty { null }).joinToString(" · "), ui = false)
 
     private fun online(c: Context): Boolean {

@@ -138,6 +138,20 @@ class AndroidDesktopActivity : Activity() {
     /** One voice search for both car screens. It writes into the app that the driver sees. */
     private val voice by lazy { DesktopVoice(this, { visible && !isFinishing && !isDestroyed && ownsDisplay() },
         ::voiceTarget, ::spokenCommand, ::spokenOpen, ::spokenWithoutApp) { showFeedback(it, InterfaceDesign.DANGER, 8_000) } }
+    /** Calls and notifications, above every app and every launcher. */
+    private val notices by lazy { NoticeBoard(this, object : NoticeBoard.Host {
+        override fun ready() = visible && !isFinishing && !isDestroyed && ownsDisplay()
+        override fun speaker() = if (voiceAvailable) voice::dictate else null
+        override fun open(pkg: String, key: String) = openNotice(pkg, key)
+        override fun show(sheet: Sheet) { noticeSheet = showHardwareDialog(sheet) { dismissed -> if (noticeSheet === dismissed) noticeSheet = null } }
+        override fun changed() = markClock()
+        override fun tell(message: String) = showFeedback(message, projectionColors.text(), 5_000)
+    }) }
+    private var noticeSheet: Sheet? = null
+    private class Following(val app: DesktopAppCatalog.Entry, val key: String, val page: android.app.PendingIntent, val until: Long)
+    /** The page of a notification whose app is just being opened. */
+    private var following: Following? = null
+    private var pullStart: FloatArray? = null
     private val voiceAvailable by lazy { VoiceEar.available(applicationContext) }
     /** The name of an app in the language of the phone, by its key. The driver may say either name. */
     private var localNames: Map<String, String> = emptyMap()
@@ -195,6 +209,7 @@ class AndroidDesktopActivity : Activity() {
         }
         override fun rotate(delta: Int): Boolean {
             if (delta == 0) return false
+            if (ownedHardwareDialog() == null && notices.rotate(delta)) return true
             ownedHardwareDialog()?.let { dialog ->
                 val list = dialog.rows().isNotEmpty()
                 val code = if (list) {
@@ -220,6 +235,7 @@ class AndroidDesktopActivity : Activity() {
                 return true
             }
             if (!hardwareAvailable()) return false
+            if (notices.key(code)) return true
             if (code == KeyEvent.KEYCODE_SEARCH || code == KeyEvent.KEYCODE_VOICE_ASSIST) {
                 if (!voiceAvailable) return false
                 voice.toggle()
@@ -390,6 +406,7 @@ class AndroidDesktopActivity : Activity() {
         EmbeddedSessionRegistry.sizesChanged = sizesChanged
         if (musicSource == null) musicSource = ClusterMediaSource(this) { nowPlaying = it; updateMusic() }.also { it.start() }
         if (dashboard) updateTargetGuidance()
+        com.headswap.desk.notify.CarNotices.watch(this, notices)
         if (!ownsDisplay()) {
             layout.visibility = View.INVISIBLE
             connectingPlaceholder.visibility = View.VISIBLE
@@ -409,6 +426,7 @@ class AndroidDesktopActivity : Activity() {
         if (::grid.isInitialized) {
             catalogHeader.dismissInput()
             voice.close()
+            notices.hideCard()
         }
         musicSource?.close()
         musicSource = null
@@ -465,6 +483,7 @@ class AndroidDesktopActivity : Activity() {
             unregisterReceiver(packageChanges)
             unregisterReceiver(screenRequests)
             voice.destroy()
+            notices.destroy()
         }
         modalFocusDestroyed = true
         modalFocusOwners.toList().forEach { it.dismiss() }
@@ -487,6 +506,7 @@ class AndroidDesktopActivity : Activity() {
     override fun onBackPressed() {
         if (::pane.isInitialized && ownsDisplay()) {
             if (voice.active) { voice.close(); return }
+            if (notices.back()) return
             if (menu.isShown && (!dashboard || targetVisible) && catalogHeader.closeSearch()) return
             if (!dashboard && menu.isShown) { showList(false); return }
             if (dashboard && !targetVisible) musicPane.back()
@@ -498,8 +518,31 @@ class AndroidDesktopActivity : Activity() {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) DesktopHardwareUi.interruptBack(currentDisplayId())
         if (event.actionMasked == MotionEvent.ACTION_DOWN) { knobFocus.touch(); paintKnobFocus() }
+        if (pulledDown(event)) return true
         if (!dashboard && ::railDrag.isInitialized && railDrag.handle(event) { super.dispatchTouchEvent(it) }) return true
         return super.dispatchTouchEvent(event)
+    }
+
+    /** From the upper edge, as on the phone. The app below keeps every touch until it is clear what the finger wants. */
+    private fun pulledDown(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> pullStart = floatArrayOf(event.x, event.y).takeIf { ::stage.isInitialized && event.y < dp(PULL_EDGE_DP) &&
+                DexPrefs(this).huNotificationsEnabled }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pullStart = null
+            MotionEvent.ACTION_MOVE -> pullStart?.let { (x, y) ->
+                val down = event.y - y
+                if (kotlin.math.abs(event.x - x) > maxOf(down, dp(PULL_EDGE_DP).toFloat())) pullStart = null
+                else if (down > dp(PULL_DP)) {
+                    pullStart = null
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    notices.toggle()
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /** Of the bar, in the size that the person chose for it. */
@@ -628,6 +671,7 @@ class AndroidDesktopActivity : Activity() {
         val params = launchFeedback.layoutParams as FrameLayout.LayoutParams
         voiceBar = barHeight
         voice.place(workspace.width, barHeight)
+        notices.place(workspace.width)
         val margin = barHeight + dp(16)
         if (params.bottomMargin != margin) { params.bottomMargin = margin; launchFeedback.layoutParams = params }
     }
@@ -852,6 +896,9 @@ class AndroidDesktopActivity : Activity() {
             typeface = strong
             setAutoSizeTextTypeUniformWithConfiguration(10, 22, 1, android.util.TypedValue.COMPLEX_UNIT_DIP)
             setPadding(dp(4), dp(4), dp(4), 0)
+            background = Ui.pill(context, projectionColors)
+            setOnClickListener { if (ownsDisplay() && DexPrefs(this@AndroidDesktopActivity).huNotificationsEnabled) notices.toggle() }
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> markClock() }
         }
         sidebar.addView(railClock, LinearLayout.LayoutParams(-1, barDp(RAIL_CLOCK_DP)))
         sidebar.addView(rail, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -916,7 +963,7 @@ class AndroidDesktopActivity : Activity() {
         workspace.addView(appsWindow, FrameLayout.LayoutParams(-1, -1))
         workspace.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (dashboard && (r - l != oldR - oldL || b - t != oldB - oldT)) layoutDashboard()
-            else if (r - l != oldR - oldL) workspace.post { voice.place(workspace.width, voiceBar) }
+            else if (r - l != oldR - oldL) workspace.post { voice.place(workspace.width, voiceBar); notices.place(workspace.width) }
         }
         pane = DesktopAppPane(this, onOpened = {
             clearLaunchFeedback()
@@ -936,6 +983,7 @@ class AndroidDesktopActivity : Activity() {
             openingBehind = false
             refreshDock()
             if (dashboard) layoutDashboard() else targetGuidance.show(true)
+            followNotice()
         }, onHome = {
             clearLaunchFeedback()
             autoOpenPanel = false
@@ -1057,6 +1105,7 @@ class AndroidDesktopActivity : Activity() {
             }
         }
         stage.addView(voice.view, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        stage.addView(notices.view, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
         placeFeedback(0)
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -1411,6 +1460,42 @@ class AndroidDesktopActivity : Activity() {
     private fun spokenNames(): List<SpokenApp.Name<DesktopAppCatalog.Entry>> {
         val purposes = SpokenApp.purposes(entries, pinnedEntries) { roles[it.packageName] }
         return entries.map { SpokenApp.Name(it, listOfNotNull(it.label, localNames[it.key]) + purposes[it].orEmpty()) }
+    }
+
+    // ---------------------------------------------------------------- calls and notifications
+
+    /** First the app, as with a tap on its icon, so that it stands in the dock like any other. Then the page that is meant. */
+    private fun openNotice(pkg: String, key: String) {
+        val page = com.headswap.desk.notify.CarNotices.ways(key)?.open
+        val front = entries.firstOrNull { it.key == openKey }?.takeIf { it.packageName == pkg }
+        val app = front ?: if (pkg.isEmpty()) appFor(DesktopAppCatalog.Role.PHONE) else (pinnedEntries + entries).firstOrNull { it.packageName == pkg }
+        if (app == null) { showFeedback("This one opens on the phone only", projectionColors.text(), 5_000); return }
+        following = page?.takeIf { it.isActivity && it.creatorPackage == app.packageName }?.let { Following(app, key, it, SystemClock.elapsedRealtime() + FOLLOW_MS) }
+        if (front != null && !menu.isShown && (!dashboard || targetVisible)) followNotice() else openSpoken(app, "")
+    }
+
+    private fun followNotice() {
+        val next = following ?: return
+        following = null
+        if (next.app.key != openKey || SystemClock.elapsedRealtime() > next.until) return
+        pane.follow(next.app.packageName, next.page) { went ->
+            if (went) { com.headswap.desk.notify.CarNotices.opened(next.key); targetGuidance.show(!dashboard || targetVisible) }
+        }
+    }
+
+    /** A dot at the clock: something has come. */
+    private fun markClock() {
+        if (!::railClock.isInitialized) return
+        railClock.overlay.clear()
+        val fresh = com.headswap.desk.notify.CarNotices.fresh
+        railClock.contentDescription = if (fresh) "Clock. New notifications" else "Clock. Notifications"
+        if (!fresh || railClock.width == 0) return
+        val size = dp(6)
+        railClock.overlay.add(GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(projectionColors.accent())
+            setBounds((railClock.width - size) / 2, dp(2), (railClock.width + size) / 2, dp(2) + size)
+        })
     }
 
     /** The built-in launcher opens its apps itself, so that its bar knows them. */
@@ -1792,7 +1877,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun ownedHardwareDialog(): Sheet? {
         if (!visible || isDestroyed || !ownsDisplay()) return null
-        return listOf(phoneConfirmation, categoryChoice, pinMenu, screenSheet).firstOrNull { it?.isShowing == true }
+        return listOf(phoneConfirmation, categoryChoice, pinMenu, screenSheet, noticeSheet).firstOrNull { it?.isShowing == true }
     }
 
     private fun dispatchDialogKey(dialog: Sheet, code: Int, meta: Int = 0) {
@@ -1825,7 +1910,8 @@ class AndroidDesktopActivity : Activity() {
         KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
     private fun hardwareAvailable() = visible && !isDestroyed && ownsDisplay() &&
-        pinMenu?.isShowing != true && screenSheet?.isShowing != true && categoryChoice?.isShowing != true && phoneConfirmation?.isShowing != true
+        pinMenu?.isShowing != true && screenSheet?.isShowing != true && categoryChoice?.isShowing != true && phoneConfirmation?.isShowing != true &&
+        noticeSheet?.isShowing != true
 
     private fun catalogTakesHardware() = hardwareAvailable() && menu.isShown && (!dashboard || targetVisible) &&
         !catalogHeader.isEditing
@@ -1868,6 +1954,7 @@ class AndroidDesktopActivity : Activity() {
                 }, { launchApp(entry) }))
             }
         }
+        button("clock", railClock)
         button("search", catalogVoice)
         button("clear", catalogHeader.clearAction())
         button("panel", panelButton)
@@ -1900,7 +1987,7 @@ class AndroidDesktopActivity : Activity() {
             paintKnob(rail.getChildAt(i), "rail:" + it.key)
         }
         paintKnob(catalogVoice, "search"); paintKnob(catalogHeader.clearAction(), "clear")
-        paintKnob(voiceButton, "voice")
+        paintKnob(voiceButton, "voice"); paintKnob(railClock, "clock")
         paintKnob(panelButton, "panel"); paintKnob(catalogRetry, "reload")
         paintKnob(closeButton, "close")
         paintKnob(musicButton, "music"); paintKnob(backButton, "back"); paintKnob(homeButton, "home")
@@ -2050,6 +2137,9 @@ class AndroidDesktopActivity : Activity() {
     private companion object {
         /** The names of the apps outlast a connection. An app that was updated, or another language, has names of its own. */
         val appNames = com.newera.launcher.core.CatalogLabelCache(1024, 12 * 60 * 60_000L)
+        const val PULL_EDGE_DP = 22
+        const val PULL_DP = 56
+        const val FOLLOW_MS = 15_000L
         const val RAIL_CLOCK_DP = 38
         const val RAIL_PAD_DP = 10
         const val HOME_CHANGE_MS = 300L

@@ -217,6 +217,15 @@ Changed in 0.0.70, after the phone app, the launcher and the desktop were drawn 
 | Black icons, as many apps have them, lost their edge on the black dock and looked smaller than the others | A quiet line around them, in the dock, on Home and in the lists (`UniformIcon.darkRim`) |
 | Automatic language meant the language of the phone only. Somebody with an English phone who speaks Arabic had to find the setting | The languages of the keyboard count too |
 
+Changed in 0.0.71, drawn at 1280 × 720, 1024 × 600, 640 × 360 and 480 × 800:
+
+| Weakness | Change |
+|---|---|
+| A call or a message was only seen on the phone. The old shade with a handle had been switched off | One card at the upper edge, above every app. Several lie behind each other like a pile, and a swipe or the knob of the car leads through them |
+| On a narrow screen a card had six lines of text and buttons with cut words | At most three lines and two buttons, and no age of the message |
+| Some phone apps give their calls plain buttons with text | Every call of the phone has the same red and green button |
+| “I didn't hear anything” was said for three different causes | Each has its own sentence, and NewEra tries a second way by itself |
+
 Left as it is: on a screen lower than about 460 dp, which only a size chosen by hand makes, the dock of the desktop shows no clock. Its buttons keep their size instead.
 
 What the moving dots cost: at most 15 pictures in a second, each with few changes. None while an app covers the desktop, while the phone is hot or saves power, or with **Moving background** off.

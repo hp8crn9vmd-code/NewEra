@@ -8,7 +8,7 @@
     <usb-accessory
         manufacturer="Mac HU Lab"
         model="CarLife HU" />
-    <!-- CarLink (ICCOA): CarLinkPro takes this version only -->
+    <!-- CarLink (ICCOA): the CarLink module takes this version only -->
     <usb-accessory
         manufacturer="ICCOA"
         model="CarLink"

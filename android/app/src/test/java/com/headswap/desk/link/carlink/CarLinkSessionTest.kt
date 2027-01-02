@@ -56,7 +56,10 @@ class CarLinkSessionTest {
 
     private fun session(port: Int = silent.localPort, clock: () -> Long = { System.nanoTime() / 1_000_000 }) =
         CarLinkSession(CarLinkKind.USB, "test",
-        Routes({ undecided.await(30, TimeUnit.SECONDS); null }).debug(Mode.USB_DEBUGGING, port), core, { 160 }, 8_000_000,
+        Routes({ undecided.await(30, TimeUnit.SECONDS); null }).endpoint(Mode.USB_ONLY) {
+            java.net.Socket(InetAddress.getLoopbackAddress(), port).use { }
+            carlinkpro.Route(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)) as java.net.Inet4Address)
+        }, core, { 160 }, 8_000_000,
         onPicture = picture::countDown, drawPlaceholder = false,
         onDesktopOutputLost = { _, hadPicture -> lost.add(hadPicture) }, clockMs = clock, onClosed = closed::add)
 

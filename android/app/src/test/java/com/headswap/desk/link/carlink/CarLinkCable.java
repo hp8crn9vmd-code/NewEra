@@ -60,7 +60,7 @@ final class CarLinkCable implements HeadUnit.Transport {
     Endpoint endpoint(String pin) {
         Routes routes = new Routes(route -> new Grant(pin.getBytes(StandardCharsets.US_ASCII),
                 "client".getBytes(StandardCharsets.US_ASCII), "Test phone"), new carlinkpro.SessionOptions());
-        return routes.endpoint$carlinkpro_android(Mode.USB_ONLY, attempt -> open());
+        return routes.endpoint(Mode.USB_ONLY, this::open);
     }
 
     private UsbRoute open() {

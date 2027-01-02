@@ -45,7 +45,6 @@ internal class DesktopAppPane(
     @Volatile private var current: Output? = null
     private var wanted: DesktopAppCatalog.Entry? = null
     private var fromPanel = false
-    private var notification: com.headswap.desk.notify.HuNotificationLaunch.Ticket? = null
     data class DashboardLaunch(val provider: DesktopComponentEntry, val current: () -> Boolean)
     private var dashboardLaunch: DashboardLaunch? = null
     @Volatile private var component: DesktopComponentEntry? = null
@@ -66,7 +65,6 @@ internal class DesktopAppPane(
     private data class Buffer(val width: Int, val height: Int, val density: Int)
 
     fun open(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false, dashboard: DashboardLaunch? = null) {
-        notification = null
         dashboardLaunch = dashboard
         fromPanel = requestedByPanel
         if (component != null) resetChild()
@@ -77,22 +75,8 @@ internal class DesktopAppPane(
         current?.let { launch(it, entry) }
     }
 
-    fun openNotification(ticket: com.headswap.desk.notify.HuNotificationLaunch.Ticket) {
-        resetChild()
-        notification = ticket
-        component = null
-        attachSession = null
-        dashboardLaunch = null
-        fromPanel = false
-        val entry = DesktopAppCatalog.Entry(ticket.action.packageName, "", ticket.action.packageName)
-        wanted = entry
-        request++
-        current?.let { launch(it, entry) }
-    }
-
     fun openComponent(entry: DesktopComponentEntry, attach: (Intent) -> Unit) {
         resetChild()
-        notification = null
         dashboardLaunch = null
         fromPanel = false
         component = entry
@@ -177,7 +161,6 @@ internal class DesktopAppPane(
     }
 
     fun home() {
-        notification = null
         dashboardLaunch = null
         if (component != null) resetChild()
         component = null
@@ -284,22 +267,12 @@ internal class DesktopAppPane(
         val publicLaunch = fromPanel
         val dashboard = dashboardLaunch
         val attach = attachSession
-        val notificationTicket = notification
         val parent = activity.display?.displayId ?: -1
         val width = view.width
         val height = view.height
         work.execute {
             if (output.retired || request != serial) return@execute
             try {
-                if (notificationTicket != null) {
-                    check(notificationTicket.current(activity))
-                    configure(output, parent, entry.packageName, width, height)
-                    check(request == serial && !output.retired && notificationTicket.current(activity))
-                    EmbeddedSessionRegistry.launchNotification(activity, output.handle, notificationTicket)
-                    output.appPackage = entry.packageName
-                    awaitNotificationPlacement(output, entry, serial, SystemClock.elapsedRealtime() + 7_000)
-                    return@execute
-                }
                 if (provider != null) {
                     configure(output, parent, entry.packageName, width, height)
                     EmbeddedSessionRegistry.launchDesktopComponent(activity, output.handle, provider) { intent, _ ->
@@ -354,8 +327,7 @@ internal class DesktopAppPane(
                     }, 150)
                     return@execute
                 }
-                if (notificationTicket != null) Log.w(TAG, "Notification launch failed: ${error.javaClass.simpleName}")
-                else report(entry, "refused", error)
+                report(entry, "refused", error)
                 main.post {
                     if (!output.retired && request == serial) {
                         if (fullscreenDriveDeck) { wanted = null; request++ } else home()
@@ -456,19 +428,6 @@ internal class DesktopAppPane(
         }
     }
 
-    private fun awaitNotificationPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long) {
-        if (output.retired || request != serial || output.handle <= 0) return
-        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
-        if (state == 2) {
-            main.post { if (!output.retired && request == serial) onOpened() }
-        } else if (SystemClock.elapsedRealtime() >= deadline) {
-            main.post { if (!output.retired && request == serial) {
-                wanted = null; request++
-                onError("The notification's app did not appear on the head unit screen.")
-            } }
-        } else work.schedule({ awaitNotificationPlacement(output, entry, serial, deadline) }, 200, TimeUnit.MILLISECONDS)
-    }
-
     // Launch success alone does not prove placement. ActivityManager observations are
     // bounded by the existing task query; a crash/missing task returns to stock without relaunch.
     private fun watchComponent(output: Output, entry: DesktopAppCatalog.Entry, serial: Long,
@@ -499,6 +458,19 @@ internal class DesktopAppPane(
         val output = current ?: return null
         if (component != null || output.handle <= 0) return null
         return PaneVoiceScreen(activity, entry.packageName, output.handle) { !output.retired && current === output && wanted === entry }
+    }
+
+    /** Goes on to the page of a notification, in the app that is open here. */
+    fun follow(packageName: String, page: android.app.PendingIntent, done: (Boolean) -> Unit) {
+        val entry = wanted
+        val output = current
+        if (entry?.packageName != packageName || output == null || output.handle <= 0) { done(false); return }
+        work.execute {
+            val went = runCatching { EmbeddedSessionRegistry.launchNotice(activity, output.handle, packageName, page) {
+                !output.retired && current === output && wanted === entry } }
+                .onFailure { report(entry, "did not take the page of its notification", it) }.isSuccess
+            main.post { done(went) }
+        }
     }
 
     /** Snapshot only our output/request identity; never query another application's UI. */

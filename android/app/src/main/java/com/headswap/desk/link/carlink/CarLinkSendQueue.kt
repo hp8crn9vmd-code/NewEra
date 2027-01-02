@@ -10,7 +10,7 @@ internal class CarLinkPacket(val video: Boolean, val bytes: ByteArray, val ptsUs
     val queuedAtMs: Long, val placeholder: Boolean = false)
 
 /**
- * Frames and PCM waiting for the single writer thread. CarLinkPro writes block while the head unit is busy, and the
+ * Frames and PCM waiting for the single writer thread. Its writes block while the head unit is busy, and the
  * desktop hands frames over under its own lock, so nothing but the writer may touch the transport.
  *
  * Video past the limit is refused, and the caller then waits for a new key frame: a dependent frame must never follow

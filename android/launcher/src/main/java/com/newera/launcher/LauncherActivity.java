@@ -1820,6 +1820,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             if (!notificationGate.complete(ticket, session) || !notificationsWanted()) return;
             boolean enabled = bundle != null && bundle.getBoolean("enabled");
             showNotifications(enabled, bundle == null ? 0 : bundle.getInt("count"));
+            if (dock != null) dock.setFreshNotifications(enabled && bundle.getBoolean("fresh"));
             main.postDelayed(notificationPoll, NOTIFICATION_POLL_MS);
         });
     }

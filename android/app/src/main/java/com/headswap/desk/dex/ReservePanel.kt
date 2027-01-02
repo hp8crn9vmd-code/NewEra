@@ -17,6 +17,8 @@ import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReserveOfferPolicy
 import com.headswap.desk.reserve.ReserveOfferPolicy.Act
 import com.headswap.desk.reserve.ReservePolicy
+import com.headswap.desk.reserve.TripAd
+import com.headswap.desk.reserve.TripAdPolicy
 import com.headswap.desk.reserve.WebBanner
 import com.headswap.desk.ui.InterfaceDesign
 import com.newera.launcher.ui.Sheet
@@ -53,6 +55,7 @@ internal class ReservePanel(
     private var page: View? = null
     private var active = false
     private var resumedAt = 0L
+    private var touchedAt = 0L
     private var wasAllowed: Boolean? = null
     private var banner: LevelPlayBannerAdView? = null
     private var bannerAgainAt = 0L
@@ -67,6 +70,7 @@ internal class ReservePanel(
     private var spareAgainAt = 0L
     /** Whoever closes the question without an answer is not asked again before the page is opened anew. */
     private var asked = false
+    private var askedFull = false
     private val dropLater = Runnable { dropSpare(); dropBanner() }
 
     /** What can be done now. The main button shows it when there is no time left. */
@@ -138,9 +142,30 @@ internal class ReservePanel(
             free -> {
                 if (PhoneAds.ready) loadBanner() else showBanner(true)
                 if (BannerPolicy.spare(PhoneAds.ready, PhoneAds.banner, PhoneAds.video)) loadSpare()
+                afterDrive()
             }
             else -> showBanner(false)
         }
+    }
+
+    fun touched() { touchedAt = SystemClock.elapsedRealtime() }
+
+    /** The page is in front with nothing over it, and nobody is about to tap something. */
+    private fun calm() = free() && host.hasWindowFocus() && TripAdPolicy.calm(resumedAt, touchedAt, SystemClock.elapsedRealtime())
+
+    private fun afterDrive() {
+        if (TripAd.wanted(host) == null) { if (!askedFull && calm() && TripAd.due(host)) askAboutFull() }
+        else if (PhoneAds.ready) TripAd.tick(host, ::calm) { showBanner(false) }
+    }
+
+    /** Once, and only for whoever allowed ads before there was this kind. */
+    private fun askAboutFull() {
+        askedFull = true
+        Sheet.Builder(host).setTitle("One ad after a drive?")
+            .setMessage("After a drive, when you open NewEra on the phone, an ad may fill the phone's screen: at most once a day, and never while the phone is connected to the car. " +
+                "It helps to keep NewEra free.\n\nYou can change this under Settings, Drive Reserve.")
+            .setPositiveButton("Allow") { _, _ -> TripAd.want(host, true) }
+            .setNegativeButton("Not now") { _, _ -> TripAd.want(host, false) }.show()
     }
 
     fun act() {
@@ -288,9 +313,10 @@ internal class ReservePanel(
 
         fun askForAds(host: Activity, answered: () -> Unit) {
             Sheet.Builder(host).setTitle("Ads on this phone")
-                .setMessage("Videos recharge the Drive Reserve, and a small banner appears at the bottom of the home page. Neither is ever shown in the car.\n\n$WHAT_IS_SENT\n\n" +
+                .setMessage("Videos recharge the Drive Reserve, and a small banner appears at the bottom of the home page. After a drive an ad may fill the phone's screen, at most once a day. " +
+                    "None of them is ever shown in the car.\n\n$WHAT_IS_SENT\n\n" +
                     "Without ads no hours are added. You can turn them off at any time under Settings, Drive Reserve. The hours you have stay.")
-                .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); PhoneAds.adsterra(host, true); answered(); askForPersonalAds(host, answered) }
+                .setPositiveButton("Allow ads") { _, _ -> PhoneAds.allow(host, true); PhoneAds.adsterra(host, true); TripAd.want(host, true); answered(); askForPersonalAds(host, answered) }
                 .setNegativeButton("Not now", null)
                 .setNeutralButton("Privacy policies") { _, _ -> choosePolicy(host) }.show()
         }

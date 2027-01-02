@@ -24,11 +24,11 @@ import java.util.concurrent.atomic.AtomicReference
 internal object PhoneGrantPolicy {
     enum class Grant(val title: String, val reason: String) {
         STAY_ACTIVATED("Automatic activation", "After a restart or an update, NewEra turns on Wireless debugging and activates itself. Paired devices no longer expire after 7 days"),
-        NOTIFICATION_ACCESS("Notification access", "Navigation prompts on the instrument cluster and HUD"),
+        NOTIFICATION_ACCESS("Notification access", "Shows calls and messages on the car screen, and directions on the instrument cluster. NewEra keeps none of them"),
         OVERLAY("Display over other apps", "Darkens the phone over any app while the car shows NewEra"),
         BATTERY("Unrestricted battery", "Keeps the connection alive in the background"),
         NEARBY("Bluetooth and nearby devices", "Connects to a wireless head unit"),
-        CALLS("Phone calls", "Pauses the sound of your apps during a call and tells the head unit about it. NewEra never learns who calls"),
+        CALLS("Phone calls", "Pauses the sound of your apps during a call, tells the head unit about it, and shows the call on the car screen"),
         NOTIFICATIONS("Notifications", "Shows how far an activation is, and the connection to the car"),
         MICROPHONE("Microphone", "Voice search on the car screen. NewEra listens only after you tap the microphone"),
         LOCAL_NETWORK("Local network", "Finds the phone and the head unit on the local network"),

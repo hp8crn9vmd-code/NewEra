@@ -14,6 +14,7 @@ import carlife.phone.protocol.InnerAssembler
 import com.headswap.desk.Msg
 import carlife.phone.protocol.Wire
 import com.headswap.desk.aa.DrainMeter
+import com.headswap.desk.link.car.WaitRoundPolicy
 import com.headswap.desk.link.diag.WLog
 import java.io.BufferedInputStream
 import java.io.DataInputStream
@@ -94,7 +95,10 @@ object InnerCodec {
 
 }
 
-class LinkSetupException(msg: String) : Exception(msg)
+open class LinkSetupException(msg: String) : Exception(msg)
+
+/** Another app on the phone has one of the six ports. */
+class PortTakenException(msg: String) : LinkSetupException(msg)
 
 /**
  * The server side of wireless CarLife: listens on the 6 channel ports (+ Data 9440) on one address and waits for the
@@ -138,7 +142,8 @@ class Tcp6Listener(
                     s.close()
                     WLog.ev(WLog.TCP, "bind-fail", "chan" to chanName(chan), "port" to port, "err" to e.message)
                     if (chan == DATA_CHAN) continue   // we can live without Data
-                    throw LinkSetupException("tcp6: port ${chanName(chan)} $port did not open: ${e.message}")
+                    val why = "tcp6: port ${chanName(chan)} $port did not open: ${e.message}"
+                    throw if (WaitRoundPolicy.taken(e.message)) PortTakenException(why) else LinkSetupException(why)
                 }
                 synchronized(lock) { servers[chan] = s }
                 WLog.ev(WLog.TCP, "bind", "chan" to chanName(chan), "port" to s.localPort, "addr" to bind.hostAddress)

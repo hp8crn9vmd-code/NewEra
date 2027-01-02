@@ -13,6 +13,7 @@ import com.headswap.desk.BuildConfig
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.dex.DesktopAccess
 import com.headswap.desk.link.carlink.CarLinkState
+import com.headswap.desk.link.carlink.KnownHeadUnits
 import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.ui.Actions
 
@@ -56,7 +57,9 @@ object WirelessCarLife {
 
     fun preferUsb(context: Context): Boolean = selectedTransport(context) == CarLifeConnectionMode.USB
 
-    fun hasConfiguredCar(context: Context): Boolean = CarProfile(context).isSet || CarWifi(context).isSet
+    /** A car for which it is worth waiting: one with CarLife, or a CarLink head unit that knows the phone. */
+    fun hasConfiguredCar(context: Context): Boolean =
+        CarProfile(context).isSet || CarWifi(context).isSet || KnownHeadUnits(context).anyPaired
 
     fun missingPermissions(context: Context): List<String> = buildList {
         add(Manifest.permission.BLUETOOTH_CONNECT)

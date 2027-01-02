@@ -27,6 +27,7 @@
     <string name="nl_dock_apps">Apps</string>
     <string name="nl_dock_screen">Sizes</string>
     <string name="nl_dock_notifications">Notifications</string>
+    <string name="nl_dock_notifications_new">New notifications</string>
 
     <!-- Apps -->
     <string name="nl_apps_search">Search apps</string>

@@ -73,6 +73,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     private static final String USB_PERMISSION = "com.newera.emulator.USB_PERMISSION";
     private static final int REQUEST_MIC = 34;
     private static final int REQUEST_REGISTRATION = 35;
+    private static final int REQUEST_NEARBY = 36;
     private static final String[] AUTH_VERSIONS = {"", "", "2.1", "3.0", "3.1", "4.0", "4.1"};
     private static final int[] RATES = {30, 24, 25, 60};
     private static final String[] TOUCH_PROFILES = {"LEGACY_DUAL", "LEGACY_SINGLE", "ACTION3_MULTI"};
@@ -107,6 +108,9 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     private TextView pairing;
     private volatile HeadUnit carLink;
     private Pairing carLinkPairing;
+    private CarLinkRadio carLinkRadio;
+    /** The phone listens to the driver over CarLink. */
+    private boolean carLinkListens;
     private String accessoryProtocol;
     private TextView route;
     private TextView track;
@@ -149,6 +153,11 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         if (!preferences.contains("local_cuid")) {
             preferences.edit().putString("local_cuid", java.util.UUID.randomUUID().toString()).apply();
         }
+        if (!preferences.contains("sizes")) {
+            SharedPreferences.Editor edit = preferences.edit().putInt("sizes", ScreenProfile.PRESETS.length);
+            if (preferences.getInt("screen_profile", 0) == ScreenProfile.CUSTOM_BEFORE) edit.putInt("screen_profile", ScreenProfile.CUSTOM);
+            edit.apply();
+        }
         usbManager = getSystemService(UsbManager.class);
         ContextCompat.registerReceiver(this, usbPermission, new IntentFilter(USB_PERMISSION),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -177,8 +186,11 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         root.addView(title);
 
         LinearLayout connections = row();
-        connections.addView(button(R.string.connect_wifi, this::showWifi));
-        connections.addView(button(R.string.connect_usb, this::selectProtocol));
+        connections.addView(button(R.string.connect_wifi, () -> selectProtocol(R.string.connect_wifi, protocol -> {
+            if (protocol.equals("iccoa")) beginCarLinkWifi();
+            else showWifi();
+        })));
+        connections.addView(button(R.string.connect_usb, () -> selectProtocol(R.string.connect_usb, this::selectUsb)));
         connections.addView(button(R.string.demo, this::startDemo));
         connections.addView(button(R.string.settings, this::settings));
         root.addView(scroller(connections));
@@ -325,10 +337,10 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         else super.onBackPressed();
     }
 
-    private void selectProtocol() {
+    private void selectProtocol(int title, java.util.function.Consumer<String> chosen) {
         String[] ids = {"carlife", "iccoa"};
-        new AlertDialog.Builder(this).setTitle(R.string.connect_usb)
-                .setItems(new String[]{protocolName(ids[0]), protocolName(ids[1])}, (dialog, i) -> selectUsb(ids[i]))
+        new AlertDialog.Builder(this).setTitle(title)
+                .setItems(new String[]{protocolName(ids[0]), protocolName(ids[1])}, (dialog, i) -> chosen.accept(ids[i]))
                 .setNegativeButton(R.string.cancel, null).show();
     }
 
@@ -512,6 +524,75 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         });
     }
 
+    /** As a car does it: a Wi-Fi network of its own, told over Bluetooth to the phone that knows the PIN. */
+    private void beginCarLinkWifi() {
+        String[] missing = CarLinkRadio.missing(this);
+        if (missing.length > 0) {
+            requestPermissions(missing, REQUEST_NEARBY);
+            return;
+        }
+        int token = begin("Wi-Fi", "iccoa");
+        if (token < 0) return;
+        Launch settings = launchSettings();
+        sessions.execute(() -> {
+            try {
+                Pairing car = carLinkPairing();
+                main.post(() -> { if (active(token)) announceCarLink(token, settings, car); });
+            } catch (IOException error) {
+                main.post(() -> finishSession(token, errorText(error)));
+            }
+        });
+    }
+
+    private void announceCarLink(int token, Launch settings, Pairing car) {
+        carLinkRadio = new CarLinkRadio(this, car, new CarLinkRadio.Listener() {
+            @Override public void announced() {
+                sessions.execute(() -> runCarLinkWifi(token, settings));
+            }
+
+            @Override public void log(String message) {
+                if (!active(token)) return;
+                addHistory(message);
+                detail.setText(message);
+            }
+
+            @Override public void failed(String message) {
+                finishSession(token, message);
+            }
+        });
+        carLinkRadio.start();
+    }
+
+    /** One phone after the other, until the person ends it. */
+    private void runCarLinkWifi(int token, Launch settings) {
+        while (active(token)) {
+            SessionSink sink = activeSink;
+            if (sink == null || sink.token != token) return;
+            CarLinkScreen screen = new CarLinkScreen(sink);
+            HeadUnit unit = null;
+            String reason;
+            try {
+                unit = new HeadUnit(carLinkPairing(), display(settings), screen);
+                carLink = unit;
+                reason = active(token) ? unit.run() : "";
+            } catch (IOException | RuntimeException error) {
+                if (!screen.waited) {
+                    main.post(() -> finishSession(token, errorText(error)));
+                    return;
+                }
+                reason = errorText(error);
+            } finally {
+                if (carLink == unit) carLink = null;
+            }
+            if (!reason.isEmpty()) screen.log(reason);
+        }
+    }
+
+    private HeadUnit.Display display(Launch settings) {
+        return new HeadUnit.Display(settings.width(), settings.height(), getResources().getDisplayMetrics().densityDpi, settings.fps(),
+                preferences.getInt("carlink_audio", 0) == 1);
+    }
+
     private record Launch(int width, int height, int fps, boolean honda, String touch, String protocol,
                           String version, String channel, String cuid, String registration, boolean encrypt) {}
 
@@ -583,9 +664,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
             @Override public void write(byte[] header, byte[] body) throws IOException {
                 port.writeRecord(header, body, 2000);
             }
-        }, carLinkPairing(), new HeadUnit.Display(settings.width(), settings.height(),
-                getResources().getDisplayMetrics().densityDpi, settings.fps(), preferences.getInt("carlink_audio", 0) == 1),
-                new CarLinkScreen(sink));
+        }, carLinkPairing(), display(settings), new CarLinkScreen(sink));
         carLink = unit;
         try {
             if (!active(token)) return;
@@ -839,7 +918,13 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     }
 
     private void toggleVoice() {
-        if (!connected || !liveProtocol.equals("carlife")) return;
+        if (!connected) return;
+        HeadUnit unit = carLink;
+        if (unit != null) {
+            unit.voice();
+            return;
+        }
+        if (!liveProtocol.equals("carlife")) return;
         if (microphoneAllowed) {
             microphoneAllowed = false;
             SessionSink sink = activeSink;
@@ -860,8 +945,38 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         control("key", 0x21);
     }
 
+    /** The phone opens and closes the microphone of its car. */
+    private void listenForPhone(boolean on) {
+        SessionSink sink = activeSink;
+        HeadUnit unit = carLink;
+        carLinkListens = on && unit != null && sink != null;
+        if (!carLinkListens) {
+            if (sink != null) sink.mic.stop();
+            if (detail.getText().toString().equals(getString(R.string.phone_listens))) detail.setText("");
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphoneRequestGeneration = generation;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
+            return;
+        }
+        String said = getString(sink.mic.start(this, unit::microphone) ? R.string.phone_listens : R.string.no_microphone);
+        addHistory(said);
+        detail.setText(said);
+    }
+
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
+        if (request == REQUEST_NEARBY) {
+            if (CarLinkRadio.missing(this).length == 0) beginCarLinkWifi();
+            else Toast.makeText(this, R.string.radio_permission, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (request == REQUEST_MIC && liveProtocol.equals("iccoa")) {
+            if (microphoneRequestGeneration == generation && carLinkListens && grants.length > 0
+                    && grants[0] == PackageManager.PERMISSION_GRANTED) listenForPhone(true);
+            return;
+        }
         if (request == REQUEST_MIC && microphoneRequestGeneration == generation &&
                 connected && grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) enableVoice();
     }
@@ -953,6 +1068,9 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         permissionDevice = null;
         HeadUnit unit = carLink;
         if (unit != null) unit.close();
+        if (carLinkRadio != null) carLinkRadio.close();
+        carLinkRadio = null;
+        carLinkListens = false;
         if (pairing != null) pairing.setText("");
         connected = false;
         negotiated = false;
@@ -997,8 +1115,8 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         homeButton.setEnabled(connected);
         backButton.setEnabled(homeButton.isEnabled());
         resetButton.setEnabled(connected || negotiated);
-        voiceButton.setEnabled(connected && liveProtocol.equals("carlife"));
-        keyboardButton.setEnabled(voiceButton.isEnabled() && activeUsb != null);
+        voiceButton.setEnabled(connected);
+        keyboardButton.setEnabled(connected && liveProtocol.equals("carlife") && activeUsb != null);
     }
 
     private void setStatus(String value) {
@@ -1105,12 +1223,14 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         private final SessionSink sink;
         private long packets, bytes, sounds, reported;
         private boolean pcm;
+        volatile boolean waited;
 
         CarLinkScreen(SessionSink sink) {
             this.sink = sink;
         }
 
         @Override public void waiting(String pin) {
+            waited = true;
             sink.post(() -> {
                 connected = false;
                 negotiated = false;
@@ -1161,6 +1281,10 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
             if (!pcm) sink.audioMode(MEDIA_LANE, 48000, 2, 16);
             pcm = true;
             sink.audio(MEDIA_LANE, samples);
+        }
+
+        @Override public void microphone(boolean on) {
+            sink.post(() -> listenForPhone(on));
         }
 
         @Override public void log(String message) {

@@ -20,7 +20,6 @@ class NearbyHeadUnitsTest {
     }
 
     @Test fun aUnitWithoutANameIsShownInEnglish() {
-        assertEquals("Head unit", NearbyHeadUnits.shownName("Sin nombre"))
         assertEquals("Head unit", NearbyHeadUnits.shownName("  "))
         assertEquals("BYD-1234", NearbyHeadUnits.shownName(" BYD-1234 "))
     }

@@ -136,6 +136,36 @@ class PairingPageTest {
         assertEquals(-1, looks(start = 4, row = 99) { it > 0 })
     }
 
+    /** Seen on a slow Android 15: the page was read again before the scroll had arrived, and the next one jumped over the row. */
+    @Test fun aSlowPageIsNotScrolledBeforeItHasArrived() {
+        /** The page shows where it stands only every [shows] milliseconds. Says at which scroll the row was seen. */
+        fun scrolls(shows: Long, row: Int, pages: Int = 9): Int? {
+            val search = RowSearch(); val rest = PageRest(); val pace = PairingPace()
+            var at = 4; var shown = at; var now = 0L; var scrolls = 0
+            pace.begin("one", now)
+            while (now < 120_000) {
+                now += 100
+                if (now % shows == 0L) shown = at
+                if (now % 500 != 0L) continue
+                if (shown == row) return scrolls
+                if (!rest.ready(listOf("page $shown"), now)) continue
+                if (!pace.mayTap(Touch.SCROLL, now)) { if (pace.helpless(now)) return null else continue }
+                search.look(past = shown > row) { back -> val to = if (back) at - 1 else at + 1; (to in 0 until pages).also { if (it) at = to } }
+                scrolls++; rest.scrolled(now)
+            }
+            return null
+        }
+        for (shows in listOf(100L, 700L, 1_500L, 2_200L, 2_900L)) for (row in 0 until 9)
+            assertEquals("a page that shows itself every $shows ms, row $row", kotlin.math.abs(4 - row), scrolls(shows, row))
+        assertEquals("a row that does not exist still ends the search", null, scrolls(1_500, 99))
+    }
+
+    @Test fun aPageThatNeverStandsStillIsScrolledAllTheSame() {
+        val rest = PageRest(); var ready = 0L
+        for (now in 0L..10_000L step 100) if (rest.ready(listOf("$now"), now)) { ready = now; break }
+        assertEquals(PageRest.ARRIVES_MS, ready)
+    }
+
     /** Android opened the page below the row: a title of a later part is there, and the row is not. */
     @Test fun rowsThatStandBelowAreKnownInTheLanguageOfThePhone() {
         fun at(vararg rows: String, labels: PageLabels = english) = PairingPage.past(page { rows.forEach { row(it) } }, labels)

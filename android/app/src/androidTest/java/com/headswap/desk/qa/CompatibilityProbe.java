@@ -47,7 +47,6 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("pairing-search".equals(probe)) { PairingSearchProbe.run(this); return; }
         if ("pairing-receipt-samsung".equals(probe)) { PairingReplyReceiptProbe.run(this); return; }
         if ("activation-flow".equals(probe)) { ActivationFlowProbe.run(this); return; }
-        if ("notification-shade".equals(probe)) { NotificationShadeProbe.run(this); return; }
         if ("display-isolation".equals(probe)) { DisplayIsolationProbe.run(this); return; }
         if ("phone-sleep".equals(probe)) { PhoneSleepProbe.run(this); return; }
         if ("phone-sleep-pin".equals(probe)) { PhoneSleepProbe.run(this, 10); return; }
@@ -61,7 +60,6 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("panel-reconnect".equals(probe)) { PanelReconnectProbe.run(this, panelToken); return; }
         if ("offline-ime".equals(probe)) { OfflineImeProbe.run(this); return; }
         if ("usb-music-loss".equals(probe)) { UsbMusicLossProbe.run(this); return; }
-        if ("drivedeck-notifications".equals(probe)) { DriveDeckRuntimeProbe.run(this, false, true); return; }
         if ("drivedeck-fullscreen".equals(probe)) { DriveDeckRuntimeProbe.run(this, true); return; }
         if ("drivedeck".equals(probe)) { DriveDeckRuntimeProbe.run(this); return; }
         if ("components".equals(probe)) { ComponentProbe.run(this); return; }
@@ -75,6 +73,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("drive-time".equals(probe)) { DriveTimeProbe.run(this, probeOptions.containsKey("again")); return; }
         if ("voice".equals(probe)) { VoiceProbe.run(this); return; }
         if ("phone-app".equals(probe)) { PhoneAppProbe.run(this); return; }
+        if ("notices".equals(probe)) { NoticeProbe.run(this); return; }
         if ("bluetooth".equals(probe)) { BluetoothProbe.run(this); return; }
         if ("phone-curtain".equals(probe)) { PhoneCurtainProbe.run(this); return; }
         Bundle result = new Bundle(); int code = Activity.RESULT_CANCELED;

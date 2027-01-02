@@ -24,7 +24,7 @@ RUNNER = f"{PACKAGE}.test/com.headswap.desk.qa.CompatibilityProbe"
 # Those that need nothing but a fresh emulator.
 PROBES = ["branding", "surface-timing", "picture-cost", "av-playout", "audio", "density", "live-density", "live-picture", "app-shapes", "display-isolation", "phone-sleep", "wireless-opt-out", "media-artwork",
           "vdm-gates", "vdm-runtime", "vdm-ime", "vdm-audio", "generic-fullscreen", "voice", "hardware-input", "phone-curtain", "pairing-ui",
-          "activation-flow", "settings", "phone-pages", "phone-app", "bluetooth", "desktop-knob", "ads-start", "unity-ads", "pairing-search"]
+          "activation-flow", "settings", "phone-pages", "phone-app", "notices", "bluetooth", "desktop-knob", "ads-start", "unity-ads", "pairing-search"]
 # These run through the virtual device of the car picture.
 ONLY_ANDROID_17 = {"vdm-runtime", "vdm-ime", "vdm-audio"}
 PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
@@ -187,6 +187,25 @@ def prepare():
     close_message_of_another_app()
 
 
+def settle(most=240):
+    """
+    Right after its start a phone updates Google's apps for minutes, and Android 13 then delivers a tap many seconds late.
+    So the calls and notifications wait until there is less to do. It is no cure for an emulator that freezes as a whole:
+    that depends on what draws for it, see device-run.yml.
+    """
+    started, calm, loads = time.time(), 0, []
+    while calm < 3 and time.time() - started < most:
+        load = shell("cat /proc/loadavg", check=False).split()
+        if not load:
+            print("    the phone does not answer, so there is nothing to wait for", flush=True)
+            return
+        loads.append(float(load[0]))
+        calm = calm + 1 if loads[-1] < 3 else 0
+        if calm < 3:
+            time.sleep(5)
+    print(f"    the phone is {shell('cut -d. -f1 /proc/uptime', check=False)} s old, its load went from {loads[0]} to {loads[-1]} in {time.time() - started:.0f} s", flush=True)
+
+
 def close_message_of_another_app():
     """The message may be older than the setting that hides it. It goes with its app. One about NewEra stays and counts."""
     for app in re.findall(r"Application Not Responding: ([\w.]+)", focused()):
@@ -345,7 +364,7 @@ def instrument(name, seconds=100, **options):
     if told:
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
-    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "pairing-search", "bluetooth", "desktop-knob", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
+    if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "notices", "pairing-search", "bluetooth", "desktop-knob", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
         print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
@@ -366,7 +385,13 @@ def watch_emulator():
     threading.Thread(target=note, daemon=True).start()
 
 
-def emulator_ended():
+def live_log(file):
+    """Follows the log from outside. What Android said last is otherwise lost together with the emulator."""
+    with open(file, "wb") as out:
+        return subprocess.Popen(["adb", "logcat", "-b", "main,system,events", "-v", "time"], stdout=out, stderr=subprocess.DEVNULL)
+
+
+def emulator_ended(live):
     """A probe without an answer may have lost its whole phone. Then this computer knows why, and Android does not."""
     if adb("get-state", check=False) == "device":
         return
@@ -377,6 +402,8 @@ def emulator_ended():
         if "dmesg" in command:
             said = [line for line in said if re.search(r"(?i)oom|out of memory|killed|segfault|trap|qemu", line)]
         print("\n".join("    " + line[:230] for line in said[-12:]), flush=True)
+    print("    What Android said last:")
+    print("\n".join("    " + line[:230] for line in live.read_text(errors="replace").splitlines()[-70:]), flush=True)
 
 
 def tap_build_number():
@@ -586,12 +613,18 @@ def probes(args, out):
         if name == "pairing-search":
             shell("settings put global development_settings_enabled 1")
             print("    " + developer_options().replace("\n", " "))
+        if name in ("phone-app", "notices"):
+            settle()
         modem = emulated_modem() if name == "phone-app" else None
-        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "phone-app", "car-lock-facts", "app-shapes", "live-picture") else 200 if name in ("phone-sleep", "pairing-search") else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
+        live = out / f"{name}-live.txt"
+        follower = live_log(live)
+        passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "phone-app", "notices", "car-lock-facts", "app-shapes", "live-picture") else 200 if name in ("phone-sleep", "pairing-search") else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
         if modem:
             modem.set()
+        follower.kill()
+        if name in ("phone-app", "notices"):
             for picture in shell(f"ls /sdcard/Android/data/{PACKAGE}/files/", check=False).split():
-                if re.fullmatch(r"phone-app-[\w-]+\.png", picture):
+                if re.fullmatch(name + r"-[\w-]+\.png", picture):
                     adb("pull", f"/sdcard/Android/data/{PACKAGE}/files/{picture}", out / picture, check=False)
         results[name] = passed and results.get(name, True)
         if name == "phone-pages":
@@ -605,7 +638,8 @@ def probes(args, out):
             told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]
             print("\n".join("    " + line[:330] for line in told[-25:]))
         if not passed:
-            emulator_ended()
+            emulator_ended(live)
+        live.unlink()
         if not passed:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|Keyguard\w*|SystemUI\w*|MediaRouter\w*|WindowManager) *:", line)][-40:]

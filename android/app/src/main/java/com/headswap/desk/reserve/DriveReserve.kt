@@ -47,6 +47,8 @@ internal object DriveReserve {
             elapsed, network?.let { elapsed + it } ?: System.currentTimeMillis(), network != null)
     }
 
+    fun moment(c: Context): Moment = now(c)
+
     /** How far the network's date is ahead of the time since the start. Both go at the same pace, and the page asks several times a second. */
     @Synchronized private fun networkAhead(): Long? {
         val elapsed = SystemClock.elapsedRealtime()
@@ -133,6 +135,7 @@ internal object DriveReserve {
         if (!counted) return
         val now = now(c)
         if (account(c, now) == null) save(c, ReservePolicy.begin(null, now))
+        TripAd.began(now)
         goesOn(c.applicationContext)
     }
     /** Written down on the way too: however NewEra ends, it is known how long ago that was. */
@@ -143,7 +146,9 @@ internal object DriveReserve {
     }
     @Synchronized fun tripEnded(c: Context) {
         clock.removeCallbacksAndMessages(null)
-        if (counted) mark(c)
+        if (!counted) return
+        mark(c)
+        TripAd.ended(c, now(c))
     }
     private fun mark(c: Context) {
         val now = now(c)

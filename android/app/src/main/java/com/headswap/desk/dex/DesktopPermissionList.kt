@@ -91,7 +91,7 @@ internal class DesktopPermissionList(private val activity: Activity, private val
         val more = ui.card(parent, "For more features").rows
         fun held(access: RestrictedSettings.Access, reason: String) =
             row(more, access.title, RestrictedSettings.granted(activity, access), reason, required = false) { RestrictedSettings.request(activity, access) }
-        held(RestrictedSettings.Access.NOTIFICATIONS, "Navigation prompts on the instrument cluster and HUD")
+        held(RestrictedSettings.Access.NOTIFICATIONS, "Calls and messages on the car screen, and directions on the instrument cluster")
         held(RestrictedSettings.Access.OVERLAY, "Darkens the phone over any app while the car shows NewEra")
         row(more, "Automatic pairing", AutomaticPairing.standsBy(activity),
             "Reads the pairing code through Accessibility. It is on only while a code is needed", required = false) {

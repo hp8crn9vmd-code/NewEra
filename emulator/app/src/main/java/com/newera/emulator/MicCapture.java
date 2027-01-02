@@ -9,6 +9,7 @@ import android.media.MediaRecorder;
 
 import java.util.Arrays;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.function.Consumer;
 
 final class MicCapture implements AutoCloseable {
     private static final int RATE = 16000;
@@ -17,7 +18,12 @@ final class MicCapture implements AutoCloseable {
     private volatile boolean closed;
     private AudioRecord recorder;
 
-    synchronized boolean start(Context context) {
+    boolean start(Context context) {
+        return start(context, null);
+    }
+
+    /** [receiver] gets each piece of 20 ms at once, on the thread that records. Without one they wait for {@link #packet}. */
+    synchronized boolean start(Context context, Consumer<byte[]> receiver) {
         if (closed) return false;
         if (recorder != null) return true;
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
@@ -42,11 +48,11 @@ final class MicCapture implements AutoCloseable {
         }
         frames.clear();
         recorder = audio;
-        new Thread(() -> record(audio), "NewEra Emulator microphone").start();
+        new Thread(() -> record(audio, receiver), "NewEra Emulator microphone").start();
         return true;
     }
 
-    private void record(AudioRecord audio) {
+    private void record(AudioRecord audio, Consumer<byte[]> receiver) {
         byte[] buffer = new byte[FRAME];
         try {
             while (!closed) {
@@ -58,6 +64,10 @@ final class MicCapture implements AutoCloseable {
                 byte[] packet = Arrays.copyOf(buffer, size & ~1);
                 synchronized (this) {
                     if (recorder != audio || closed) break;
+                    if (receiver != null) {
+                        receiver.accept(packet);
+                        continue;
+                    }
                     if (!frames.offer(packet)) {
                         frames.poll();
                         frames.offer(packet);

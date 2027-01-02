@@ -9,7 +9,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
-import carlinkpro.sdk.WirelessTarget
+import carlinkpro.wireless.WirelessTarget
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.R
 import com.headswap.desk.dex.DesktopSetupViews
@@ -19,6 +19,7 @@ import com.headswap.desk.link.bt.BtListenPolicy
 import com.headswap.desk.link.carlink.CarLinkLauncher
 import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.link.carlink.HeadUnitPin
+import com.headswap.desk.link.carlink.KnownHeadUnits
 import com.headswap.desk.link.carlink.NearbyHeadUnits
 import com.newera.launcher.ui.Sheet
 
@@ -58,7 +59,7 @@ class WirelessSetupActivity : Activity() {
         status = ui.status(connection)
         nextButton = ui.button(connection, next.label, DesktopSetupViews.Emphasis.PRIMARY) { act() }
 
-        nearbyCard = ui.card(content, "Found nearby", "Tap yours and enter the PIN shown on the car screen.")
+        nearbyCard = ui.card(content, "Found nearby", "Tap yours. The first time it asks for the PIN shown on the car screen.")
         nearbyCard.visible(false)
 
         val unit = ui.card(content, "Head unit", "If yours is not found nearby, choose its paired Bluetooth device. NewEra can then connect as soon as the car appears. The head unit itself has to support a wireless connection.").rows
@@ -106,14 +107,21 @@ class WirelessSetupActivity : Activity() {
     private fun showNearby(units: List<WirelessTarget>) {
         if (!::nearbyCard.isInitialized || units.isEmpty() && nearbyCard.rows.childCount == 0) return
         nearbyCard.rows.removeAllViews()
+        val known = KnownHeadUnits(this)
         for (unit in units) ui.navigation(nearbyCard.rows, NearbyHeadUnits.name(unit), icon = R.drawable.ic_car) { connect(unit) }
+            .summary(if (known.find(unit)?.paired == true) "Paired. Connects without a PIN" else "New. Needs the PIN once")
         nearbyCard.visible(units.isNotEmpty())
     }
 
     private fun connect(unit: WirelessTarget) {
         pinDialog?.dismiss()
+        if (KnownHeadUnits(this).find(unit)?.paired == true) {
+            CarLinkLauncher.wifi(this, unit, pin = null)
+            updateStatus()
+            return
+        }
         pinDialog = HeadUnitPin.ask(this, ui, NearbyHeadUnits.name(unit),
-            "Enter the PIN shown on the car screen. A wireless connection needs it every time.", {}) { pin ->
+            "Enter the PIN shown on the car screen. It is needed only once.", wireless = true, {}) { pin ->
             CarLinkLauncher.wifi(this, unit, pin)
             updateStatus()
         }
@@ -150,7 +158,7 @@ class WirelessSetupActivity : Activity() {
             next == Next.ALLOW_IN_SETTINGS -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "One permission is needed", "In the app settings, open Permissions and allow Nearby devices.")
             next == Next.BLUETOOTH -> status.show(R.drawable.ic_bluetooth, DesktopSetupViews.Tone.WARNING, "Bluetooth is off", "The head unit finds this phone over Bluetooth, and NewEra finds the head unit.")
             CarLinkState.note != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Couldn't connect", CarLinkState.note.orEmpty())
-            next == Next.CHOOSE -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Looking for your head unit", "Open CarLife or CarLink on it. If it doesn't appear here, choose its Bluetooth device.")
+            next == Next.CHOOSE -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Looking for your head unit", "Open CarLife or CarLink on it. In a BYD, CarLink is under phone connection. If nothing appears here, choose its Bluetooth device.")
             refusal != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.WARNING, "Not ready yet", refusal)
             progress != null -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Connecting", progress)
             else -> status.show(R.drawable.ic_wifi, DesktopSetupViews.Tone.PROGRESS, "Ready to connect", "Turn on Wi-Fi and Bluetooth, and open CarLife or CarLink on the head unit.")

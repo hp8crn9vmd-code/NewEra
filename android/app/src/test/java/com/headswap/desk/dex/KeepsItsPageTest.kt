@@ -24,7 +24,7 @@ class KeepsItsPageTest {
 
     @Test fun theCarTheActivationAndTheBlackPagesGoOn() {
         val pages = pages("src/main/AndroidManifest.xml") + pages("../launcher/src/main/AndroidManifest.xml")
-        for (name in listOf(".desktop.AndroidDesktopActivity", ".desktop.DriveDeckFullscreenActivity", ".desktop.NotificationFullscreenActivity",
+        for (name in listOf(".desktop.AndroidDesktopActivity", ".desktop.DriveDeckFullscreenActivity",
             "com.newera.launcher.LauncherActivity", ".dex.DexSetupActivity", ".dex.DesktopWizardActivationActivity",
             ".dex.PhoneSleepCoverActivity", ".dex.PhonePanelWakeActivity")) {
             assertTrue("$name is in the manifest", name in pages)

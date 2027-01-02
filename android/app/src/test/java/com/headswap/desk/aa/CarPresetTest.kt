@@ -27,8 +27,17 @@ class CarPresetTest {
             car.settings.musicRate)
         for (car in CarPreset.entries) {
             val x9 = car == CarPreset.HONDA_CRV_2026 || car == CarPreset.HONDA_CRV_2026_HYBRID
-            assertEquals(car.name, listOf(x9, x9, x9), listOf(car.settings.limitedRange, car.settings.steadyPace, car.settings.maxFps == 30))
+            assertEquals(car.name, listOf(x9, x9, x9 || car == CarPreset.BYD_QIN_PLUS_2023),
+                listOf(car.settings.limitedRange, car.settings.steadyPace, car.settings.maxFps == 30))
         }
+    }
+
+    /** From the tested hardware of DiLink-Auto and from Baidu's own code for head units. */
+    @Test fun theCarsOfByd() {
+        assertEquals(CarPicture(1280, 800), CarPreset.BYD_QIN_PLUS_2023.settings.picture)
+        assertEquals("a hint for the person", listOf(CarPreset.BYD_SONG_2015), CarPreset.seenWith("20211100"))
+        assertNull("no decision", CarPreset.byChannel("20211100"))
+        assertEquals("nothing is known about its picture", CarSettings(), CarPreset.BYD_SONG_2015.settings)
     }
 
     @Test fun aSharedHeadUnitHasNoSettingsOfItsOwn() {

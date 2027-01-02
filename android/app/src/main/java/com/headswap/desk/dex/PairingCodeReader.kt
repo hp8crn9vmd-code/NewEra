@@ -185,9 +185,16 @@ class PairingCodeReader : AccessibilityService() {
                 if (step.touch == PairingPage.Touch.BUILD_NUMBER) {
                     told = true
                     if (buildTaps.mayTap(step.touch, now)) element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                } else if (step.touch == PairingPage.Touch.SCROLL) {
+                    val page = nodes.mapNotNull { it.text }
+                    if (!rest.ready(page, now) || !pace.mayTap(step.touch, now)) return
+                    val past = PairingPage.past(nodes, words())
+                    val done = search.look(past) { scroll(element, it) }
+                    // Counts only, never what stands on the page.
+                    AppLog.i("PHONE pairing reader: SCROLL done=$done back=${search.back} past=$past texts=${page.size} arrived=${rest.arrived(page)}", false)
+                    rest.scrolled(now)
                 } else if (pace.mayTap(step.touch, now)) {
-                    val done = if (step.touch == PairingPage.Touch.SCROLL) search.look(PairingPage.past(nodes, words())) { scroll(element, it) }
-                        else element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    val done = element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     AppLog.i("PHONE pairing reader: ${step.touch.name} done=$done", false)
                 }
             }
@@ -239,6 +246,7 @@ class PairingCodeReader : AccessibilityService() {
         private const val MOST_NODES = 600
         private val pace = PairingPace()
         @Volatile private var search = RowSearch()
+        @Volatile private var rest = PageRest()
         @Volatile private var buildTaps = PairingPace()
 
         @Volatile internal var current: PairingCodeReader? = null
@@ -250,7 +258,7 @@ class PairingCodeReader : AccessibilityService() {
             PhonePairingService.snapshot.attempt?.let { begin(it, SystemClock.elapsedRealtime()) }
             current?.look(0)
         }
-        private fun begin(attempt: String, now: Long) { if (pace.begin(attempt, now)) search = RowSearch() }
+        private fun begin(attempt: String, now: Long) { if (pace.begin(attempt, now)) { search = RowSearch(); rest = PageRest() } }
         /** The activation has reached its next stage. */
         internal fun moved() = pace.moved(SystemClock.elapsedRealtime())
 

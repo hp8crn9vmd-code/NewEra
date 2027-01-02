@@ -926,6 +926,23 @@ class TransportTest {
         }
     }
 
+    /** Another CarLife app on the phone: NewEra must know that this is the reason, and keep no port for itself meanwhile. */
+    @Test
+    fun tcp6TakenPortIsNamedAndNothingStaysOpen() {
+        val here = InetAddress.getLoopbackAddress()
+        java.net.ServerSocket(0, 1, here).use { other ->
+            val own = java.net.ServerSocket(0, 1, here).use { it.localPort }
+            val ports = zeroPorts + mapOf(Ch.CMD to own, Ch.TOUCH to other.localPort)
+            try {
+                Tcp6Listener(here, ports, dataPort = null, clock = clock).open()
+                fail()
+            } catch (e: PortTakenException) {
+                assertTrue(e.message, "${other.localPort}" in e.message!!)
+            }
+            java.net.ServerSocket().use { it.bind(InetSocketAddress(here, own)) }
+        }
+    }
+
     @Test
     fun tcp6PeerFilterRejectsForeignSubnet() {
         // branch B: only addresses from the beacon subnets are allowed; loopback is not among them

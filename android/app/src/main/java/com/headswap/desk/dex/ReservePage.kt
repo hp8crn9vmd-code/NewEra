@@ -10,6 +10,7 @@ import com.headswap.desk.reserve.DriveReserve
 import com.headswap.desk.reserve.PhoneAds
 import com.headswap.desk.reserve.ReserveOfferPolicy
 import com.headswap.desk.reserve.ReservePolicy
+import com.headswap.desk.reserve.TripAd
 import com.newera.launcher.ui.Sheet
 
 /** The rules of the Drive Reserve, and the ads that pay for it. */
@@ -19,10 +20,12 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
     private val card: DesktopSetupViews.Card
     private val personal: DesktopSetupViews.Toggle
     private val adsterra: DesktopSetupViews.Toggle
+    private val trip: DesktopSetupViews.Toggle
     private val why: DesktopSetupViews.Row
     private var shown = PhoneAds.allowed(activity)
     private var shownPersonal = PhoneAds.personal(activity)
     private var shownAdsterra = PhoneAds.adsterra(activity) == true
+    private var shownTrip = TripAd.wanted(activity) == true
 
     init {
         val hour = ReservePolicy.HOUR
@@ -33,7 +36,7 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         ui.note(rules, "No internet or no video?", "With less than ${ReservePolicy.LOW / hour} hours left you can take ${ReservePolicy.ADVANCE / hour} hours in advance. The next video adds that much less. Until then there are no more for ${ReservePolicy.ADVANCE_EVERY / hour} hours.")
         ui.note(rules, "The count belongs to this phone", "It goes on when NewEra is removed and installed again. One line of numbers in Android's settings keeps it, and it is never sent.")
         card = ui.card(page, "Ads")
-        ads = ui.toggle(card.rows, "Ads on this phone", shown, "Videos and a small banner. Never in the car", R.drawable.ic_video) { on ->
+        ads = ui.toggle(card.rows, "Ads on this phone", shown, "Never on the car screen", R.drawable.ic_video) { on ->
             if (on != PhoneAds.allowed(activity)) { PhoneAds.allow(activity, on); shown = on; changed() }
         }
         personal = ui.toggle(card.rows, "Personal ads", shownPersonal, "More networks answer, so an ad comes more often", R.drawable.ic_bolt) { on ->
@@ -41,6 +44,9 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         }
         adsterra = ui.toggle(card.rows, "Banner from Adsterra", shownAdsterra, "When the other networks have none", R.drawable.ic_screen) { on ->
             if (on != (PhoneAds.adsterra(activity) == true)) { PhoneAds.adsterra(activity, on); shownAdsterra = on; changed() }
+        }
+        trip = ui.toggle(card.rows, "Ad after a drive", shownTrip, "Fills the phone's screen, at most once a day", R.drawable.ic_car) { on ->
+            if (on != (TripAd.wanted(activity) == true)) { TripAd.want(activity, on); shownTrip = on; changed() }
         }
         why = ui.navigation(card.rows, "Why is there no ad?", "", R.drawable.ic_info) { explain() }
         ui.navigation(card.rows, "Privacy", "What the ad service receives", R.drawable.ic_shield) {
@@ -101,8 +107,11 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         if (shownPersonal != own) { shownPersonal = own; personal.control.isChecked = own }
         val third = PhoneAds.adsterra(activity) == true
         if (shownAdsterra != third) { shownAdsterra = third; adsterra.control.isChecked = third }
+        val after = TripAd.wanted(activity) == true
+        if (shownTrip != after) { shownTrip = after; trip.control.isChecked = after }
         personal.visible(allowed)
         adsterra.visible(allowed)
+        trip.visible(allowed)
         why.visible(allowed)
         card.footer(if (allowed) ReserveOfferPolicy.state(PhoneAds.video, PhoneAds.bannerSeen) else "")
         return text
