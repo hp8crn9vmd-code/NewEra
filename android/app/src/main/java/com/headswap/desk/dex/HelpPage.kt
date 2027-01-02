@@ -83,7 +83,8 @@ internal object HelpAnswers {
                 "Calls take another way: see “Calls are not heard in the car”.", "audio", "Sound"),
         Answer("Calls are not heard in the car",
             "The cable carries the picture and the sound of your apps. The voice of a call reaches the car over Bluetooth only.\n\n" +
-                "1. Tap “Calls in the car” on the home page and turn on Bluetooth.\n2. Pair your car once, and leave “Phone calls” switched on for it in Android's Bluetooth settings.\n" +
+                "1. Tap “Calls in the car” on the home page. NewEra says there what is missing and does it with one tap.\n" +
+                "2. If NewEra takes another device for your car, choose the right one under “Car for calls”. Leave “Phone calls” switched on for it in Android's Bluetooth settings.\n" +
                 "3. If a call is still heard on the phone, choose the car as its sound output in your phone app.\n\n" +
                 "Once paired, NewEra connects the car by itself whenever its screen is used.", "calls", "Calls and Bluetooth"),
         Answer("How do I arrange my apps?",

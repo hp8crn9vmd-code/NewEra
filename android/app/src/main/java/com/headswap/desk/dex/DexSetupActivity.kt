@@ -1198,12 +1198,12 @@ open class DexSetupActivity : Activity() {
     private fun buildCallSettings() {
         val page = settingsNavigator.subpage("calls", "Calls and Bluetooth", "", R.drawable.ic_bluetooth,
             "phone calls bluetooth hands-free handsfree speaker microphone dialer dial answer end phone app headphones car pair connect choose",
-            "My car", "Bluetooth", "Phone call permission")
+            "Car for calls", "Bluetooth", "Phone call permission")
         val top = ui.section(page)
         callsStatus = ui.status(top)
         callsConnect = ui.button(top, "Connect my car", DesktopSetupViews.Emphasis.PRIMARY) { callsAction() }
         val bluetooth = ui.card(page)
-        myCarRow = ui.navigation(bluetooth.rows, "My car", icon = R.drawable.ic_car) { chooseMyCar() }
+        myCarRow = ui.navigation(bluetooth.rows, "Car for calls", icon = R.drawable.ic_car) { chooseMyCar() }
         callsBluetoothRow = ui.navigation(bluetooth.rows, "Bluetooth", icon = R.drawable.ic_bluetooth) { connectCalls(explain = false) }
         carBluetoothRow = ui.toggle(bluetooth.rows, "Connect my car by itself", prefs.carBluetooth,
             "Also turns Bluetooth on when the car screen starts") { on -> prefs.carBluetooth = on }
@@ -1236,6 +1236,7 @@ open class DexSetupActivity : Activity() {
         val now = calls.status
         val cars = carsNow()
         when {
+            now.state == CarCallPolicy.State.OFF -> connectCalls(explain = false)
             now.state == CarCallPolicy.State.OTHER && now.address.isNotEmpty() -> takeAsMyCar(now.address)
             now.state != CarCallPolicy.State.ALONE || carToCall().isNotEmpty() -> connectCar()
             cars.known.isNotEmpty() -> openBluetoothSettings()
@@ -1332,8 +1333,9 @@ open class DexSetupActivity : Activity() {
             CarCallPolicy.State.CAR -> callsStatus.show(R.drawable.ic_check, DesktopSetupViews.Tone.SUCCESS, "Calls use the car",
                 "You hear and speak through ${now.name.ifEmpty { "the car" }}.")
         }
-        callsConnect.visibility = if (now.state == CarCallPolicy.State.ALONE || now.state == CarCallPolicy.State.OTHER && now.address.isNotEmpty()) View.VISIBLE else View.GONE
-        callsConnect.text = if (now.state == CarCallPolicy.State.OTHER) "This is my car" else if (reachable) "Connect my car" else if (byHand) "Open Bluetooth" else if (stranger) "Pair my car" else "Choose my car"
+        callsConnect.visibility = if (now.state == CarCallPolicy.State.NONE || now.state == CarCallPolicy.State.CAR ||
+            now.state == CarCallPolicy.State.OTHER && now.address.isEmpty()) View.GONE else View.VISIBLE
+        callsConnect.text = if (now.state == CarCallPolicy.State.OFF) "Turn on Bluetooth" else if (now.state == CarCallPolicy.State.OTHER) "This is my car" else if (reachable) "Connect my car" else if (byHand) "Open Bluetooth" else if (stranger) "Pair my car" else "Choose my car"
         callsConnect.isEnabled = !calling && !pairing
         myCarRow.visible(now.state != CarCallPolicy.State.NONE)
         myCarRow.summary(if (now.state == CarCallPolicy.State.OFF) "Turn on Bluetooth to choose it" else carsNow().mine ?: "Found by itself")

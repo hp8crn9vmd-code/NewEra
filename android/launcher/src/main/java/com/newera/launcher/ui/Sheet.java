@@ -328,6 +328,15 @@ public final class Sheet extends Dialog implements DialogInterface {
         stack.setPadding(dp(24), dp(16), dp(24), 0);
         panel.addView(stack, new LinearLayout.LayoutParams(-1, -2));
 
+        // In the car the height is scarce: the lines between the title and the buttons need it.
+        if (wide && spec.positive != null && spec.neutral != null && !cancel) {
+            LinearLayout main = new LinearLayout(getContext());
+            main.setBaselineAligned(false);
+            stack.addView(main, new LinearLayout.LayoutParams(-1, -2));
+            button(main, BUTTON_NEUTRAL, spec.neutral, spec.neutralClick, true, false);
+            button(main, BUTTON_POSITIVE, spec.positive, spec.positiveClick, true, true);
+            return;
+        }
         boolean both = spec.positive != null && cancel;
         // Two long names do not fit beside each other on a phone.
         boolean beside = both && (wide || Math.max(spec.positive.length(), spec.negative.length()) <= 14
