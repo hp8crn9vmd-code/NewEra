@@ -1,7 +1,6 @@
 package com.headswap.desk.notify
 
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -128,7 +127,7 @@ internal object NoticeRules {
             time <= 0 -> ""
             minutes < 1 -> "Now"
             minutes < 60 -> "$minutes min"
-            then.toLocalDate() == LocalDate.ofInstant(Instant.ofEpochMilli(now), zone) -> DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).format(then)
+            then.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate() -> DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).format(then)
             else -> DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).format(then)
         }
     }

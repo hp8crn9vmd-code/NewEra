@@ -1519,6 +1519,7 @@ open class DexSetupActivity : Activity() {
         if (notificationBlock != null) missing += "NewEra notifications"
         settingsNavigator.summary("permissions", when {
             missing.isNotEmpty() -> "Still needed: ${missing.joinToString(", ")}"
+            !listener && (prefs.carCalls || prefs.huNotificationsEnabled) -> "Calls and messages need notification access"
             clusterPrefs.metaNavi && !listener -> "Navigation prompts need notification access"
             !battery -> "Unrestricted battery is recommended"
             else -> "All set"
@@ -2644,6 +2645,7 @@ open class DexSetupActivity : Activity() {
         settingsNavigator.summary("video", if (!desktop) "Set by Samsung DeX" else
             (if (prefs.desktopResolution == DesktopResolution.AUTO) "Automatic size" else prefs.desktopResolutionLabel) + " · " +
                 PictureQuality.of(prefs.desktopBitrateMbps).let { it?.title?.lowercase()?.plus(" quality") ?: "up to ${prefs.desktopBitrateMbps} Mbps" })
+        renderMessages()
         settingsNavigator.summary("audio", if (prefs.useDelegated && prefs.usbPlaybackAudio) "In the car" else "On the phone")
         settingsNavigator.summary("phone-display", if (!controlled) "Stays on while connected"
             else if (prefs.phoneTimerEnabled) "Turns off while connected" else "Turned off by hand")
@@ -3278,6 +3280,12 @@ open class DexSetupActivity : Activity() {
         carCallsChoice.summary(waits.ifEmpty { "Answer, decline, mute and hang up. Also for the calls of WhatsApp, Messenger and others" })
         noticesChoice.summary(waits.ifEmpty { "As on the phone: what is silent or blocked in Android stays so" })
         noticeTextChoice.setEnabled(prefs.huNotificationsEnabled)
+        settingsNavigator.summary("messages", when {
+            prefs.carCalls && prefs.huNotificationsEnabled -> "On the car screen"
+            prefs.carCalls -> "Calls only"
+            prefs.huNotificationsEnabled -> "Notifications only"
+            else -> "On the phone only"
+        })
     }
 
     private fun chooseMicrophone() {
@@ -3313,7 +3321,7 @@ open class DexSetupActivity : Activity() {
     private fun requestCallPermission() {
         if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) { PermissionAnswer.openSettings(this); return }
         Sheet.Builder(this).setTitle("Phone calls")
-            .setMessage("NewEra learns from Android that a call goes on. It pauses the sound of your apps in the car and tells the head unit about the call. It never learns who calls.")
+            .setMessage("NewEra learns from Android that a call goes on. It pauses the sound of your apps in the car and tells the head unit about the call. Who calls is shown on your car screen only, and kept nowhere.")
             .setNegativeButton("Not now", null)
             .setPositiveButton("Allow") { _, _ -> requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), REQUEST_PHONE_CALLS) }.show()
     }

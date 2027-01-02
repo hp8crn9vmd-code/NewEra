@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 /**
  * An ICCOA CarLink head unit, on a USB cable or over Wi-Fi: it pairs with the phone, agrees on the picture, shows it, sends
@@ -90,11 +91,15 @@ public final class HeadUnit implements Closeable {
 
     /** Over the network that the phone has been given, see {@link Introduction}. */
     public HeadUnit(Pairing pairing, Display display, Listener listener) {
+        this(pairing, display, listener, Network::new);
+    }
+
+    HeadUnit(Pairing pairing, Display display, Listener listener, Function<Channels.Events, Channels> network) {
         this.pairing = pairing;
         this.display = display;
         this.listener = listener;
         pin = pairing.wirelessPin();
-        channels = new Network(events());
+        channels = network.apply(events());
         startOver();
     }
 

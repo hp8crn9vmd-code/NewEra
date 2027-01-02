@@ -28,6 +28,7 @@ import com.headswap.desk.desktop.AndroidDesktopActivity
 import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import com.headswap.desk.notify.CarNotices
+import com.headswap.desk.notify.NoticeRules
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -117,12 +118,6 @@ internal object NoticeProbe {
                             val folder = checkNotNull(context.getExternalFilesDir(null))
                             last[0]?.let { shot -> File(folder, "notices-$what.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) } }
                         }
-                        /** The modem of the emulator is reached from outside only. */
-                        fun modem(command: String) {
-                            shell(automation, "settings put global newera_gsm $command")
-                            await("the modem to take $command", 15_000) { shell(automation, "settings get global newera_gsm").trim() == "null" }
-                            step("modem $command")
-                        }
                         /** What is in front on each display. */
                         fun scene() = shell(automation, "dumpsys activity activities").lines().map(String::trim)
                             .filter { it.startsWith("Display #") || "ResumedActivity" in it || it.startsWith("* Hist") }.joinToString(" / ") { it.take(150) }.take(1500)
@@ -136,11 +131,25 @@ internal object NoticeProbe {
                             onMain(test) { found!!.performClick() }
                         }
                         fun told(file: String) = shell(automation, "run-as $FIXTURES cat files/$file").trim()
+                        /** What a tap in the car brought to the app. If it comes late, Android's own list of waiting work says why. */
+                        fun reached(what: String, file: String, words: String) {
+                            val from = SystemClock.elapsedRealtime()
+                            if (runCatching { await(what, 8_000) { told(file) == words } }.isSuccess) return
+                            val waiting = shell(automation, "dumpsys activity broadcasts").lines().map(String::trim)
+                                .filter { Regex("^(Active|Pending|Ordered).*roadcast|^BroadcastRecord|^BroadcastProcessQueue|nextReceiver|curReceiver=").containsMatchIn(it) }.take(12).joinToString(" / ") { it.take(170) }
+                            val came = runCatching { await(what, 40_000) { told(file) == words } }.isSuccess
+                            error("$what: ${if (came) "after ${SystemClock.elapsedRealtime() - from} ms" else "never"}, “${told(file)}”. Waiting: $waiting")
+                        }
                         fun post(what: String) { shell(automation, "am broadcast --include-stopped-packages -n $FIXTURES/com.headswap.desk.qa.NoticeFixture --es do $what"); step("post $what") }
                         fun reads(what: String, text: String, millis: Long = 10_000) = await("$what ($text)", millis, { texts() + " connected=${CarNotices.connected} phone=${CarNotices.notices.size}" }) { text in texts() }
 
+                        // What only older notifications need, on the Android that has to know it.
+                        for (hours in listOf(0, 3, 30, 300)) check(System.currentTimeMillis().let { NoticeRules.ago(it - hours * 3_600_000L, it) }.isNotEmpty())
                         shell(automation, "run-as $FIXTURES sh -c 'rm -f files/notice-*'")
                         await("Android to give NewEra the notifications", 15_000) { CarNotices.connected }
+                        // Other probes and Android itself may have left something behind, and the cards are counted here.
+                        onMain(test) { CarNotices.dismiss(CarNotices.notices.map { it.key }) }
+                        await("the old notifications to go", 8_000, { "${CarNotices.notices.size} stay" }) { CarNotices.notices.none { it.clearable && !it.silent } }
                         post("message")
                         reads("the card that slides in", "Shall we meet at seven?")
                         check("Sam Test" in texts() && "Reply" in texts() && "At seven" in texts()) { "The card lacks something: ${texts()}" }
@@ -148,7 +157,7 @@ internal object NoticeProbe {
                         // On a slow emulator the picture takes longer than the card stays. A tap on the clock brings it back.
                         if ("At seven" !in texts()) { step("the card had gone again"); onMain(test) { board().toggle() } }
                         press("At seven")
-                        await("the suggested answer in the app", 8_000, { told("notice-reply.txt") }) { told("notice-reply.txt") == "At seven" }
+                        reached("the suggested answer in the app", "notice-reply.txt", "At seven")
                         result.putString("answer", "a suggested answer reached the app without its page")
 
                         // Two conversations and a second message: one card, and a way through them.
@@ -181,15 +190,15 @@ internal object NoticeProbe {
                         picture("5-rings")
                         check("call" in texts()) { texts() }
                         press("Answer")
-                        await("the answer in the app", 8_000, { told("notice-call.txt") }) { told("notice-call.txt") == "answer" }
+                        reached("the answer in the app", "notice-call.txt", "answer")
                         reads("the running call", "0:")
                         picture("6-runs")
                         press("Hang up")
-                        await("the end in the app", 8_000, { told("notice-call.txt") }) { told("notice-call.txt") == "end" }
+                        reached("the end in the app", "notice-call.txt", "end")
                         await("the card of the call to go", 8_000, ::texts) { "Robin Test" !in texts() }
                         post("ring"); reads("the second call", "Robin Test")
                         onMain(test) { check(com.headswap.desk.desktop.DesktopHardwareUi.key(parent, android.view.KeyEvent.KEYCODE_ENDCALL)) { "The red button of the steering wheel did nothing" } }
-                        await("the refusal in the app", 8_000, { told("notice-call.txt") }) { told("notice-call.txt") == "decline" }
+                        reached("the refusal in the app", "notice-call.txt", "decline")
                         result.putString("call", "answered, ended and declined without a page of the app")
 
                         // What is cleared in the car is cleared on the phone.

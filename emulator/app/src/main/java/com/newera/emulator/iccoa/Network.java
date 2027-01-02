@@ -156,14 +156,18 @@ final class Network implements Channels {
 
     /** All but the connection on which the phone has just begun anew. */
     @Override public void reset() {
-        for (int service : open.keySet()) if (service != HeadUnit.AUTH) quietly(open.remove(service));
+        for (int service : open.keySet()) if (service != HeadUnit.AUTH) drop(service);
     }
 
     @Override public void close() {
         closed = true;
         quietly(door);
         quietly(picture);
-        for (int service : open.keySet()) quietly(open.remove(service));
+        for (int service : open.keySet()) drop(service);
+    }
+
+    void drop(int service) {
+        quietly(open.remove(service));
     }
 
     private static void quietly(java.io.Closeable old) {

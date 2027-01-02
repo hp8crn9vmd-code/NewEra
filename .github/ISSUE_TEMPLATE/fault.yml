@@ -12,7 +12,7 @@ body:
     attributes:
       label: NewEra version
       description: "Settings → Updates"
-      placeholder: 0.0.70
+      placeholder: 0.0.71
     validations: { required: true }
   - type: input
     id: phone

@@ -366,7 +366,13 @@ def watch_emulator():
     threading.Thread(target=note, daemon=True).start()
 
 
-def emulator_ended():
+def live_log(file):
+    """Follows the log from outside. What Android said last is otherwise lost together with the emulator."""
+    with open(file, "wb") as out:
+        return subprocess.Popen(["adb", "logcat", "-b", "main,system,events", "-v", "time"], stdout=out, stderr=subprocess.DEVNULL)
+
+
+def emulator_ended(live):
     """A probe without an answer may have lost its whole phone. Then this computer knows why, and Android does not."""
     if adb("get-state", check=False) == "device":
         return
@@ -377,6 +383,8 @@ def emulator_ended():
         if "dmesg" in command:
             said = [line for line in said if re.search(r"(?i)oom|out of memory|killed|segfault|trap|qemu", line)]
         print("\n".join("    " + line[:230] for line in said[-12:]), flush=True)
+    print("    What Android said last:")
+    print("\n".join("    " + line[:230] for line in live.read_text(errors="replace").splitlines()[-70:]), flush=True)
 
 
 def tap_build_number():
@@ -587,9 +595,12 @@ def probes(args, out):
             shell("settings put global development_settings_enabled 1")
             print("    " + developer_options().replace("\n", " "))
         modem = emulated_modem() if name == "phone-app" else None
+        live = out / f"{name}-live.txt"
+        follower = live_log(live)
         passed, text = instrument(name, 260 if name in ("av-playout", "ads-start", "unity-ads", "voice", "phone-pages", "phone-app", "notices", "car-lock-facts", "app-shapes", "live-picture") else 200 if name in ("phone-sleep", "pairing-search") else 480 if name in ("phone-sleep-pin", "phone-sleep-kinds") else 100)
         if modem:
             modem.set()
+        follower.kill()
         if name in ("phone-app", "notices"):
             for picture in shell(f"ls /sdcard/Android/data/{PACKAGE}/files/", check=False).split():
                 if re.fullmatch(name + r"-[\w-]+\.png", picture):
@@ -606,7 +617,8 @@ def probes(args, out):
             told = [line for line in log.splitlines() if re.search(r"(?i)ironsource|levelplay|unityads", line) and re.search(r"(?i)banner|error|fail|exception", line)]
             print("\n".join("    " + line[:330] for line in told[-25:]))
         if not passed:
-            emulator_ended()
+            emulator_ended(live)
+        live.unlink()
         if not passed:
             crash = shell("logcat -d -b crash", check=False).splitlines()[:25]
             told = [line for line in log.splitlines() if re.search(r" (NewEra|TestRunner|HeadSwap\w*|System.err) *:| (ActivityTaskManager|ActivityManager) *:.*newera| (PowerManagerService|Keyguard\w*|SystemUI\w*|MediaRouter\w*|WindowManager) *:", line)][-40:]

@@ -18,6 +18,7 @@ import carlinkpro.SessionOptions;
 import carlinkpro.Stream;
 import carlinkpro.TrustedDevices;
 import java.io.File;
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
@@ -29,6 +30,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import javax.crypto.spec.SecretKeySpec;
@@ -103,9 +105,11 @@ public class WirelessHeadUnitTest {
         session.get(5, TimeUnit.SECONDS);
     }
 
-    private void start() throws Exception {
+    private void start() throws Exception { start(Network::new); }
+
+    private void start(Function<Channels.Events, Channels> network) throws Exception {
         int waiting = events.size();
-        unit = new HeadUnit(pairing, new HeadUnit.Display(1280, 800, 160, 30, false), screen);
+        unit = new HeadUnit(pairing, new HeadUnit.Display(1280, 800, 160, 30, false), screen, network);
         session = new FutureTask<>(unit::run);
         new Thread(session, "head unit").start();
         await("the head unit", () -> events.size() > waiting);
@@ -129,8 +133,9 @@ public class WirelessHeadUnitTest {
         await("the picture", () -> video.size() >= 29);
         for (int i = 0; i < 29; i++) assertArrayEquals("frame " + i, HeadUnitTest.keyFrame(i * 977), video.get(i));
         unit.touch(0, new int[]{0}, new int[]{640}, new int[]{360});
-        unit.voice();
-        await("the touch and the voice button", () -> phone.touches.size() == 3);
+        await("the touch", () -> phone.touches.size() == 1);
+        unit.voice(); // On a connection of its own, which may be faster.
+        await("the voice button", () -> phone.touches.size() == 3);
         assertEquals(new UibcEvent.Touch(0, 1280, 720, List.of(new UibcEvent.Pointer(0, 640, 360))), phone.touches.get(0));
         assertEquals(new UibcEvent.Key(1, 84, 0), phone.touches.get(2));
 
@@ -149,6 +154,43 @@ public class WirelessHeadUnitTest {
         unit.close();
         assertEquals("", session.get(5, TimeUnit.SECONDS));
         assertEquals(End.DISCONNECTED, phone.end());
+    }
+
+    /** A car that leaves closes everything in the same moment, and the picture may be gone before its goodbye arrives. */
+    @Test(timeout = 40_000) public void theGoodbyeCountsAlsoAfterThePictureIsGone() throws Exception {
+        for (int first : new int[]{HeadUnit.RTSP, HeadUnit.RTP}) {
+            leave();
+            AtomicBoolean leaving = new AtomicBoolean();
+            start(events -> new Parting(new Network(events), first, leaving));
+            Phone phone = new Phone(with(pairing.wirelessPin()));
+            Stream stream = phone.stream();
+            stream.video(HeadUnitTest.keyFrame(977), 0, true);
+            await("the picture", () -> events.contains("playing"));
+            leaving.set(true);
+            unit.close();
+            for (int i = 1; i < 20 && !phone.result.isDone(); i++) {
+                try { stream.video(HeadUnitTest.keyFrame(i * 977), i * 33_000L, true); } catch (Exception gone) { break; }
+                Thread.sleep(10);
+            }
+            assertEquals("service " + first, End.DISCONNECTED, phone.end());
+        }
+    }
+
+    /** Closes one connection, and says goodbye a little later. */
+    private record Parting(Network network, int first, AtomicBoolean leaving) implements Channels {
+        @Override public void start() throws IOException { network.start(); }
+        @Override public boolean pump(int timeoutMs) throws IOException { return network.pump(timeoutMs); }
+        @Override public void open(int service, int kind) throws IOException { network.open(service, kind); }
+        @Override public boolean isOpen(int service) { return network.isOpen(service); }
+        @Override public void send(int service, byte[] data) throws IOException {
+            if (service == HeadUnit.CONTROL && leaving.compareAndSet(true, false)) {
+                network.drop(first);
+                try { Thread.sleep(200); } catch (InterruptedException stop) { throw new IOException(stop); }
+            }
+            network.send(service, data);
+        }
+        @Override public void reset() { network.reset(); }
+        @Override public void close() { network.close(); }
     }
 
     @Test(timeout = 40_000) public void aWrongPinAndThenTheRightOne() throws Exception {

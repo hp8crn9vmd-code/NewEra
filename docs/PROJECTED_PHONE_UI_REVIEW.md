@@ -11,7 +11,7 @@ NewEra 0.0.66 had a phone app of its own for the car, NewEra Phone, with recent 
 | Who shows an incoming call? | The car itself when the phone is connected to it over Bluetooth, and the phone |
 | Does a call take the map away? | No. Where Android shows the page of the call over the page of NewEra, NewEra comes back at once and the call goes on |
 | Who carries the voice? | Bluetooth, straight between the car and Android. CarLife and CarLink carry no calls |
-| What does NewEra learn about a call? | That there is one. The sound of the apps pauses, and head units that show it are told. Never who calls |
+| What does NewEra learn about a call? | That there is one. The sound of the apps pauses, and head units that show it are told. Who calls is on the card of the car screen, as the phone app says it in its notification, and is kept nowhere |
 
 **Bluetooth for calls** has a card on the home page of NewEra and a page **Calls and Bluetooth** in the settings. Both say who takes the calls: your car, or headphones, a watch or a speaker by name. Up to 0.0.66 NewEra took any of those for the car.
 

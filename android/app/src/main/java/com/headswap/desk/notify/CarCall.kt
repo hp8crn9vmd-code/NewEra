@@ -33,6 +33,8 @@ internal data class CallFacts(
 
 internal object CallRules {
     const val STYLE = "android.app.Notification\$CallStyle"
+    /** Android names it only from version 14 on (Notification.EXTRA_CALL_TYPE), and sends it before that too. */
+    const val TYPE = "android.callType"
 
     fun isCall(template: String?, category: String?) = template == STYLE || category == "call"
 
@@ -67,6 +69,9 @@ internal object CallRules {
         }
         return all.sortedWith(compareBy<CarCall> { it.state }.thenByDescending { it.since }.thenBy { it.key })
     }
+
+    /** The tap on its card has changed nothing. Somebody else may be calling by now. */
+    fun stays(call: CarCall, now: List<CarCall>) = now.any { it.key == call.key && it.who == call.who && it.state == call.state }
 
     /** 0:07, 12:40, 1:02:03. */
     fun length(millis: Long): String {

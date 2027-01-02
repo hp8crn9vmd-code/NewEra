@@ -67,7 +67,7 @@ internal class NoticeReader(private val context: Context) {
         fun intent(name: String) = extras.getParcelable(name, PendingIntent::class.java)
         val counts = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
         val buttons = n.actions.orEmpty().filter { it.actionIntent != null && !it.title.isNullOrBlank() }.take(3)
-        val state = CallRules.state(CallFacts(facts.template, n.category, extras.getInt(Notification.EXTRA_CALL_TYPE), n.fullScreenIntent != null,
+        val state = CallRules.state(CallFacts(facts.template, n.category, extras.getInt(CallRules.TYPE), n.fullScreenIntent != null,
             counts, sbn.isOngoing, buttons.size)) ?: return null
         val (app, icon) = app(sbn.packageName)
         val answer = intent(Notification.EXTRA_ANSWER_INTENT)

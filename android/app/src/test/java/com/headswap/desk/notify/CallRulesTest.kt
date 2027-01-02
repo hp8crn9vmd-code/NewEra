@@ -27,6 +27,12 @@ class CallRulesTest {
         assertNull(CallRules.state(CallFacts(null, "msg", fullScreen = true)))
     }
 
+    @Test fun aTapThatChangedNothingIsToldFromOneThatWorked() {
+        assertTrue(CallRules.stays(dialer, listOf(messenger, dialer.copy(actions = listOf("More")))))
+        for (next in listOf(emptyList(), listOf(messenger), listOf(dialer.copy(state = RUNNING)), listOf(dialer.copy(who = "Robin"))))
+            assertEquals(false, CallRules.stays(dialer, next))
+    }
+
     @Test fun aCallOfThePhoneIsShownAlsoWithoutItsApp() {
         val only = shown(ringing = true).single()
         assertEquals(CarCall.PHONE, only.key)

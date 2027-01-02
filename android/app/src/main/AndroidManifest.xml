@@ -29,7 +29,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- Whether a call goes on: the sound of the apps pauses, and the head unit is told. Never who calls. -->
+    <!-- Whether a call goes on: the sound of the apps pauses, the head unit is told, and the call gets its card on the car screen. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- Voice search on the car screen, only after a tap on the microphone. The speech service of the phone understands it. Without a microphone in the car, this is the one that listens. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

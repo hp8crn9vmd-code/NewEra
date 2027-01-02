@@ -132,7 +132,7 @@ class PhoneEngine(
         private val outbox = Executors.newSingleThreadExecutor { Thread(it, "CarLink-outbox").apply { isDaemon = true } }
         private var binding: Binding? = null
         private var confirmed = false
-        private var control = false
+        @Volatile private var control = false
         private var pending: Stream? = null
         private var announced = false
         private var sound: Int? = null // Only used in the outbox.
@@ -157,6 +157,14 @@ class PhoneEngine(
                 return true
             }
             return false
+        }
+        /**
+         * A connection of the picture has ended. A car that leaves on purpose says so on the control channel and closes
+         * the others in the same moment, in any order: its goodbye counts, or the phone would connect again at once.
+         */
+        private fun gone() {
+            if (control && !end.isDone) runCatching { end.get(GOODBYE_MS, TimeUnit.MILLISECONDS) }
+            finish(End.LOST)
         }
         override fun close() {
             finish(End.CANCELLED)
@@ -318,7 +326,7 @@ class PhoneEngine(
             }, onPlay = { play ->
                 try { startMedia(local, play) } catch (e: Exception) { onNote("Picture: ${e.javaClass.simpleName}"); finish(End.LOST) }
             }, onIdrRequest = { show(true) }, onStop = {
-                finish(if (it == "TEARDOWN") End.DISCONNECTED else End.LOST)
+                if (it == "TEARDOWN") finish(End.DISCONNECTED) else gone()
             }))
             source.preference = options.video
             source.expectedPeer = link.peer
@@ -354,7 +362,7 @@ class PhoneEngine(
                 try {
                     if (tcp != null) tcp.getOutputStream().write(TsRtpStreamer.tcpFrame(packet))
                     else udp!!.send(DatagramPacket(packet, packet.size, play.sink, play.rtpPort))
-                } catch (e: IOException) { finish(End.LOST); throw e }
+                } catch (e: IOException) { gone(); throw e }
             }, audio = aac, lpcm = lpcm)
             val picture = WfdFormats.encodeTarget(play.mode, play.carDisplay, options.picture)
             onNote("Picture: ${picture.width}x${picture.height} at ${picture.fps}, agreed ${play.mode.width}x${play.mode.height}; sound ${play.audioCodec ?: "none"}")
@@ -364,6 +372,7 @@ class PhoneEngine(
 
     private companion object {
         const val FAREWELL_MS = 250L
+        const val GOODBYE_MS = 500L
         const val KEYCODE_SEARCH = 84
         val REFUSED_STAGES = setOf("M3_FAILED", "M3_UNSUPPORTED", "M4_REJECTED")
     }

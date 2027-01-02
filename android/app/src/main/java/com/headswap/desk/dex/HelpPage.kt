@@ -103,7 +103,7 @@ internal object HelpAnswers {
                 "Swipe up or down for the next one. “All” shows the whole list.\n\n" +
                 "“Show who writes and what” decides whether others in the car can read along.", "messages", "Calls and notifications"),
         Answer("“I didn't hear anything”, but I spoke",
-            "• Speak after the tone, towards the phone. In a bag or under a cover it hears little.\n" +
+            "• Tap the microphone, wait a moment, then speak towards the phone. In a bag or under a cover it hears little.\n" +
                 "• If the car offers its own microphone, NewEra tries that one by itself. Sound → Microphone chooses it for good.\n" +
                 "• If it goes on, send the log. It says whether there was silence, or words that were not understood, but never the words.", "audio", "Sound"),
         Answer("Text and buttons are too small or too large",

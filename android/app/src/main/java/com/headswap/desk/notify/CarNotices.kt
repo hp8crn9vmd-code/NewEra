@@ -209,6 +209,8 @@ internal object CarNotices {
         AppLog.i("CALLS the voices go to device type $to, mode ${audio.mode}, Bluetooth offered: $bluetooth", false)
     }
 
+    fun ofPhone(call: CarCall) = call.pkg in phoneApps
+
     /** Whose notification tells about a call of the phone itself. */
     private fun phoneApps(context: Context): Set<String> = setOfNotNull(
         runCatching { context.getSystemService(android.telecom.TelecomManager::class.java).let { listOf(it.defaultDialerPackage, it.systemDialerPackage) } }
