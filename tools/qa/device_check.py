@@ -187,6 +187,20 @@ def prepare():
     close_message_of_another_app()
 
 
+def settle(most=240):
+    """
+    Right after its start a phone updates Google's apps for minutes. A probe with a call in that time froze the emulator of
+    Android 13 and 14 as a whole, ten times out of fourteen, and never later. So the calls wait until there is less to do.
+    """
+    started, calm, loads = time.time(), 0, []
+    while calm < 3 and time.time() - started < most:
+        loads.append(float((shell("cat /proc/loadavg", check=False).split() or ["99"])[0]))
+        calm = calm + 1 if loads[-1] < 3 else 0
+        if calm < 3:
+            time.sleep(5)
+    print(f"    the phone is {shell('cut -d. -f1 /proc/uptime', check=False)} s old, its load went from {loads[0]} to {loads[-1]} in {time.time() - started:.0f} s", flush=True)
+
+
 def close_message_of_another_app():
     """The message may be older than the setting that hides it. It goes with its app. One about NewEra stays and counts."""
     for app in re.findall(r"Application Not Responding: ([\w.]+)", focused()):
@@ -594,6 +608,8 @@ def probes(args, out):
         if name == "pairing-search":
             shell("settings put global development_settings_enabled 1")
             print("    " + developer_options().replace("\n", " "))
+        if name in ("phone-app", "notices"):
+            settle()
         modem = emulated_modem() if name == "phone-app" else None
         live = out / f"{name}-live.txt"
         follower = live_log(live)

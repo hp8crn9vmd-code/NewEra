@@ -39,7 +39,7 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
     private val faces = NoticeCards(look)
     private val main = Handler(Looper.getMainLooper())
     private val stack = NoticeStack()
-    private val control = CallControl(activity, { key -> calls.firstOrNull { it.key == key }?.let { openCall(it) } }, host::tell)
+    private val control = CallControl(activity, { key -> begun = null; calls.firstOrNull { it.key == key }?.let { openCall(it) } }, { begun = null; host.tell(it) })
     private var calls: List<CarCall> = emptyList()
     /** The driver has asked for the card, so the knob leads through it. */
     private var byHand = false
@@ -259,10 +259,22 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
     /** Two buttons fit beside each other, not three, and none beside a name. */
     private val narrow get() = (view.layoutParams?.width ?: 0) in 1 until look.dp(480)
 
+    /** What a tap has begun. Some phones hand it to the app only seconds later, and the driver must see that it was taken. */
+    private class Begun(val call: CarCall, val answer: Boolean, val until: Long)
+    private var begun: Begun? = null
+
+    private fun take(call: CarCall, answer: Boolean) {
+        begun = Begun(call, answer, SystemClock.elapsedRealtime() + BEGUN_MS)
+        count(call)
+        if (answer) control.answer(call) else control.end(call)
+    }
+
     private fun count(call: CarCall) {
+        val doing = begun?.takeIf { CallRules.stays(it.call, listOf(call)) && SystemClock.elapsedRealtime() < it.until }
         val time = if (call.since > 0) CallRules.length(System.currentTimeMillis() - call.since) else "In call"
         val named = call.who != call.app
         val said = when {
+            doing != null -> if (doing.answer) "Answering…" else if (call.state == CarCall.State.RINGING) "Declining…" else "Ending…"
             call.state == CarCall.State.RINGING -> if (!named) "Incoming call" else if (call.video) "${call.app} video call" else "${call.app} call"
             small || !named -> time
             else -> "${call.app}  ·  $time"
@@ -279,7 +291,7 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
         val ways = CarNotices.ways(call.key)
         val card = if (small) faces.smallCall(call, length) { largeUntil = SystemClock.elapsedRealtime() + LARGE_MS; drawCall() }
             else faces.call(call, ways?.icon, ways?.picture, control.isMuted, narrow, length, NoticeCards.Calls(
-                open = { openCall(call) }, answer = { control.answer(call) }, end = { control.end(call) },
+                open = { openCall(call) }, answer = { take(call, true) }, end = { take(call, false) },
                 act = { index -> ways?.actions?.getOrNull(index)?.let { if (!CarNotices.act(activity, it)) openCall(call) } },
                 mute = { if (!control.mute(!control.isMuted)) host.tell("This phone lets only the call app do that"); largeUntil = SystemClock.elapsedRealtime() + LARGE_MS; drawCall() }))
         callBox.removeAllViews()
@@ -303,8 +315,8 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
     fun key(code: Int): Boolean {
         if (!host.ready()) return false
         val call = calls.firstOrNull()
-        if (code == KeyEvent.KEYCODE_CALL && call != null && ringing) { control.answer(call); return true }
-        if (code == KeyEvent.KEYCODE_ENDCALL && call != null) { control.end(call); return true }
+        if (code == KeyEvent.KEYCODE_CALL && call != null && ringing) { take(call, true); return true }
+        if (code == KeyEvent.KEYCODE_ENDCALL && call != null) { take(call, false); return true }
         if (ringing) when (code) {
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> select(1)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> select(-1)
@@ -344,5 +356,6 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
         const val LOOKED_AT_MS = 15_000L
         const val SPEAKING_MS = 40_000L
         const val LARGE_MS = 8_000L
+        const val BEGUN_MS = 20_000L
     }
 }

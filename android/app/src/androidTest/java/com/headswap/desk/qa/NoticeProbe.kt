@@ -131,13 +131,17 @@ internal object NoticeProbe {
                             onMain(test) { found!!.performClick() }
                         }
                         fun told(file: String) = shell(automation, "run-as $FIXTURES cat files/$file").trim()
-                        /** What a tap in the car brought to the app. If it comes late, Android's own list of waiting work says why. */
+                        /**
+                         * What a tap in the car brought to the app. Android 13 delivers it in turn with all that waits in the background,
+                         * which takes seconds right after a start and is the same for its own shade. Later ones have to be quick.
+                         */
                         fun reached(what: String, file: String, words: String) {
                             val from = SystemClock.elapsedRealtime()
                             if (runCatching { await(what, 8_000) { told(file) == words } }.isSuccess) return
                             val waiting = shell(automation, "dumpsys activity broadcasts").lines().map(String::trim)
                                 .filter { Regex("^(Active|Pending|Ordered).*roadcast|^BroadcastRecord|^BroadcastProcessQueue|nextReceiver|curReceiver=").containsMatchIn(it) }.take(12).joinToString(" / ") { it.take(170) }
                             val came = runCatching { await(what, 40_000) { told(file) == words } }.isSuccess
+                            if (came && android.os.Build.VERSION.SDK_INT < 34) { step("$what only after ${SystemClock.elapsedRealtime() - from} ms"); return }
                             error("$what: ${if (came) "after ${SystemClock.elapsedRealtime() - from} ms" else "never"}, “${told(file)}”. Waiting: $waiting")
                         }
                         fun post(what: String) { shell(automation, "am broadcast --include-stopped-packages -n $FIXTURES/com.headswap.desk.qa.NoticeFixture --es do $what"); step("post $what") }
@@ -190,6 +194,8 @@ internal object NoticeProbe {
                         picture("5-rings")
                         check("call" in texts()) { texts() }
                         press("Answer")
+                        // Says at once that the tap was taken, unless the app was even quicker.
+                        check("Answering…" in texts() || told("notice-call.txt") == "answer") { "The card does not show the tap: ${texts()}" }
                         reached("the answer in the app", "notice-call.txt", "answer")
                         reads("the running call", "0:")
                         picture("6-runs")
