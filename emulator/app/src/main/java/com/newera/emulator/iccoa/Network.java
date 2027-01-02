@@ -24,6 +24,7 @@ final class Network implements Channels {
 
     private static final int[] PHONE_SERVICES = {HeadUnit.CONTROL, HeadUnit.MEDIA, HeadUnit.SENSOR, HeadUnit.RTSP, HeadUnit.TOUCH};
     private static final int CONNECT_MS = 3000, CHUNK = 65536, WAITING_MOST = 128;
+    private static final long FREE_WITHIN_MS = 3000;
 
     private final Events events;
     private final BlockingQueue<Event> arrived = new LinkedBlockingQueue<>(WAITING_MOST);
@@ -42,14 +43,7 @@ final class Network implements Channels {
     }
 
     private ServerSocket listen(int service) throws IOException {
-        ServerSocket server = new ServerSocket();
-        server.setReuseAddress(true);
-        try {
-            server.bind(new InetSocketAddress(service), 2);
-        } catch (IOException taken) {
-            server.close();
-            throw new IOException("Another app uses port " + service, taken);
-        }
+        ServerSocket server = bind(service);
         thread("CarLink " + service, () -> {
             try {
                 while (!closed) {
@@ -61,6 +55,27 @@ final class Network implements Channels {
             }
         });
         return server;
+    }
+
+    /** The system may hold a port for a moment after the session before this one has closed it. */
+    private ServerSocket bind(int service) throws IOException {
+        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(FREE_WITHIN_MS);
+        while (true) {
+            ServerSocket server = new ServerSocket();
+            try {
+                server.setReuseAddress(true);
+                server.bind(new InetSocketAddress(service), 2);
+                return server;
+            } catch (IOException taken) {
+                server.close();
+                if (closed || System.nanoTime() > end) throw new IOException("Another app uses port " + service, taken);
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException over) {
+                throw new IOException(over);
+            }
+        }
     }
 
     private static void thread(String name, Runnable work) {

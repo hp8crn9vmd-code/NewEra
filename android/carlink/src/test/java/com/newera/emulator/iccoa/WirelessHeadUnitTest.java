@@ -21,6 +21,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -154,6 +155,16 @@ public class WirelessHeadUnitTest {
         unit.close();
         assertEquals("", session.get(5, TimeUnit.SECONDS));
         assertEquals(End.DISCONNECTED, phone.end());
+    }
+
+    @Test(timeout = 40_000) public void waitsForAPortThatTheSessionBeforeStillHolds() throws Exception {
+        leave();
+        ServerSocket old = new ServerSocket(HeadUnit.RTP);
+        new Thread(() -> {
+            try { Thread.sleep(400); old.close(); } catch (Exception never) { throw new IllegalStateException(never); }
+        }).start();
+        start();
+        new Phone(with(pairing.wirelessPin())).stream();
     }
 
     /** A car that leaves closes everything in the same moment, and the picture may be gone before its goodbye arrives. */
