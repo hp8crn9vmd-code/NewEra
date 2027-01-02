@@ -30,49 +30,132 @@ internal class NoticeCards(private val look: CarLook) {
 
     /** What a card offers. An empty action leaves its button out. */
     class Notices(val open: () -> Unit, val list: (() -> Unit)?, val hide: () -> Unit, val speak: (() -> Unit)?,
-        val reply: (String) -> Unit, val act: (Int) -> Unit)
+        val reply: (String) -> Unit, val act: (Int) -> Unit, val listen: (() -> Unit)? = null, val listening: Boolean = false)
 
-    fun notice(notice: Notice, icon: Bitmap?, picture: Bitmap?, place: Int, count: Int, now: Long, narrow: Boolean, on: Notices): View = look.column().apply {
+    /** [news]: the driver has not seen it yet. [answer]: what is being spoken stands in the place of the buttons. */
+    fun notice(notice: Notice, icon: Bitmap?, picture: Bitmap?, place: Int, count: Int, now: Long, width: Int, news: Boolean, answer: VoiceLine?, on: Notices): View = GivingColumn(context).apply {
+        val narrow = width < NARROW_DP; val slim = width < SLIM_DP
         background = pressable(28, look.glass(28f))
         foreground = look.ring(28f)
         setPadding(look.dp(18), look.dp(6), look.dp(6), look.dp(12))
         isFocusable = true
         contentDescription = listOf(notice.app, notice.who, notice.text).filter(String::isNotBlank).distinct().joinToString(". ")
         setOnClickListener { on.open() }
+        val listen = on.listen?.let { tap -> listener(on.listening, tap) }
         addView(look.row().apply {
             addView(face(icon, null, 28, notice.app), LinearLayout.LayoutParams(look.dp(28), look.dp(28)))
-            val age = if (narrow) "" else NoticeRules.ago(notice.time, now)
-            addView(look.text(16f, color = colors.textMuted()).apply { text = if (age.isEmpty()) notice.app else "${notice.app}  ·  $age" },
-                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = look.dp(12) })
-            if (on.list != null) addView(pill(if (count > 1) "$place of $count" else "All", "All notifications", on.list),
+            addView(look.text(17f).apply { text = origin(notice, now, news, short = narrow) }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = look.dp(12) })
+            // On an upright screen this button stands with the others, so that the time has room here.
+            if (!narrow && listen != null) addView(listen, LinearLayout.LayoutParams(look.dp(60), look.dp(60)))
+            if (on.list != null) addView(pill(if (count <= 1) "All" else if (narrow) "$place/$count" else "$place of $count", "All notifications", "$place of $count".takeIf { count > 1 }, on.list),
                 LinearLayout.LayoutParams(-2, look.dp(48)).apply { leftMargin = look.dp(8) })
             addView(look.button(com.newera.launcher.R.drawable.nl_close, "Close the card", 18, 20f, on.hide).apply { background = Ui.pill(context, colors) },
-                LinearLayout.LayoutParams(look.dp(60), look.dp(60)))
+                LinearLayout.LayoutParams(look.dp(if (narrow) 52 else 60), look.dp(60)))
         }, LinearLayout.LayoutParams(-1, -2))
         addView(look.row().apply {
-            setPadding(0, 0, look.dp(12), 0)
             if (picture != null) addView(face(picture, null, 64, notice.who), LinearLayout.LayoutParams(look.dp(64), look.dp(64)).apply { rightMargin = look.dp(16) })
             addView(look.column().apply {
                 // When only the app speaks, its name stands above already.
-                if (notice.who != notice.app) addView(words(21f, 1, strong = true).apply { text = notice.who }, LinearLayout.LayoutParams(-1, -2))
-                addView(words(19f, 3, strong = false).apply { text = notice.text }, LinearLayout.LayoutParams(-1, -2))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+                if (notice.who != notice.app) addView(words(22f, 1, strong = true).apply { text = notice.who }, LinearLayout.LayoutParams(-1, -2))
+                val lines = if (slim) 5 else 3
+                addView(words(19f, lines, strong = false).apply { text = notice.text; texts += GivingColumn.Text(lines) { if (maxLines != it) maxLines = it } },
+                    LinearLayout.LayoutParams(-1, -2))
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = look.dp(12) })
+            if (count > 1) addView(Places(count, place - 1), LinearLayout.LayoutParams(look.dp(12), look.dp(64)).apply { rightMargin = look.dp(8) })
         }, LinearLayout.LayoutParams(-1, -2))
+        if (answer != null) {
+            // What was written to the driver gives way before what they are going to send.
+            texts += GivingColumn.Text(VoiceLine.CARD_LINES) { answer.lines = it }
+            addView(answer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = look.dp(8); rightMargin = look.dp(12) })
+            return@apply
+        }
         val buttons = ArrayList<View>()
         if (notice.answerable && on.speak != null) buttons += action("Reply", com.newera.launcher.R.drawable.nl_mic, main = true) { on.speak.invoke() }
-        val room = if (narrow) 2 else 3
+        val room = if (narrow && !slim) 2 else 3
         notice.replies.forEach { said -> if (buttons.size < room) buttons += action(said, 0, main = false) { on.reply(said) } }
         notice.actions.forEachIndexed { i, name -> if (buttons.size < room) buttons += action(name, 0, main = false) { on.act(i) } }
-        if (buttons.isNotEmpty()) addView(look.row().apply {
+        val beside = listen.takeIf { narrow }
+        if (buttons.isNotEmpty() || beside != null) addView(look.row().apply {
             setPadding(0, look.dp(10), look.dp(12), 0)
-            buttons.forEachIndexed { i, button -> addView(button, LinearLayout.LayoutParams(0, look.dp(60), 1f).apply { if (i > 0) leftMargin = look.dp(10) }) }
+            // On a slim card the words of two buttons would lose their ends. So the answer stands alone, and the others below it.
+            buttons.take(if (slim) 1 else room).forEachIndexed { i, button -> addView(button, LinearLayout.LayoutParams(0, look.dp(60), 1f).apply { if (i > 0) leftMargin = look.dp(10) }) }
+            if (beside != null) addView(beside.apply { background = look.pressableGlass(18f) },
+                LinearLayout.LayoutParams(look.dp(60), look.dp(60)).apply { if (buttons.isNotEmpty()) leftMargin = look.dp(10) })
         }, LinearLayout.LayoutParams(-1, -2))
+        if (slim && buttons.size > 1) addView(look.row().apply {
+            setPadding(0, look.dp(10), look.dp(12), 0)
+            buttons.drop(1).forEachIndexed { i, button -> addView(button, LinearLayout.LayoutParams(0, look.dp(56), 1f).apply { if (i > 0) leftMargin = look.dp(10) }) }
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /** Nothing waits, or nothing can come: one line that says it, and one that helps. */
+    fun note(title: String, detail: String, width: Int, hide: () -> Unit): View = look.row().apply {
+        val slim = width < SLIM_DP
+        background = pressable(28, look.glass(28f))
+        setPadding(look.dp(20), look.dp(14), look.dp(10), look.dp(14))
+        contentDescription = "$title. $detail"
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        // A long word would be torn in two on a slim card. There the bell of the bar has to do.
+        if (!slim) addView(look.picture(com.newera.launcher.R.drawable.nl_bell, colors.textMuted()), LinearLayout.LayoutParams(look.dp(36), look.dp(36)).apply { rightMargin = look.dp(18) })
+        addView(look.column().apply {
+            addView(words(if (slim) 18f else 21f, 3, strong = true).apply { text = title }, LinearLayout.LayoutParams(-1, -2))
+            addView(words(17f, 8, strong = false).apply { text = detail }, LinearLayout.LayoutParams(-1, -2))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(look.button(com.newera.launcher.R.drawable.nl_close, "Close the card", 18, 20f, hide).apply { background = Ui.pill(context, colors) },
+            LinearLayout.LayoutParams(look.dp(60), look.dp(60)))
+        setOnClickListener { hide() }
+    }
+
+    /**
+     * Which app, and when. The time of one that is new shines like the bell. [room]: where there is less, the name of the app
+     * loses its end and not the time. Its icon stands beside it anyway.
+     */
+    fun origin(notice: Notice, now: Long, news: Boolean, short: Boolean, paint: android.text.TextPaint? = null, room: Int = 0): CharSequence {
+        val age = NoticeRules.ago(notice.time, now)
+        if (age.isEmpty()) return muted(notice.app)
+        val said = android.text.SpannableStringBuilder()
+        val between = "  ·  "
+        val name = if (paint == null) notice.app
+            else TextUtils.ellipsize(notice.app, paint, room - Math.ceil(paint.measureText(between + age).toDouble()).toFloat(), TextUtils.TruncateAt.END)
+        if (!short && name.isNotEmpty()) said.append(muted("$name$between"))
+        val from = said.length
+        said.append(age)
+        said.setSpan(android.text.style.ForegroundColorSpan(if (news) colors.accent() else colors.textMuted()), from, said.length, 0)
+        return said
+    }
+
+    private fun muted(words: String) = android.text.SpannableString(words).apply { setSpan(android.text.style.ForegroundColorSpan(colors.textMuted()), 0, length, 0) }
+
+    private fun listener(running: Boolean, tap: () -> Unit) =
+        look.button(if (running) R.drawable.ic_stop else R.drawable.ic_listen, if (running) "Stop reading" else "Read it aloud", 17, 20f, tap).apply {
+            background = Ui.pill(context, colors)
+            if (running) imageTintList = ColorStateList.valueOf(colors.accent())
+        }
+
+    /** One dot above the other for the cards of the pile, the newest at the top: the finger goes up and down. */
+    private inner class Places(private val count: Int, private val at: Int) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        override fun onDraw(canvas: Canvas) {
+            val shown = minOf(count, MOST)
+            // With many cards the dots in the middle stand for more than one.
+            val lit = if (count <= MOST) at else Math.round(at * (MOST - 1f) / (count - 1))
+            val radius = look.dp(3).toFloat(); val step = look.dp(11).toFloat(); val long = look.dp(4).toFloat()
+            var y = height / 2f - ((shown - 1) * step) / 2
+            for (i in 0 until shown) {
+                paint.color = if (i == lit) colors.accent() else colors.outline()
+                val half = if (i == lit) radius + long / 2 else radius
+                canvas.drawRoundRect(width / 2f - radius, y - half, width / 2f + radius, y + half, radius, radius, paint)
+                y += step
+            }
+        }
     }
 
     class Calls(val open: () -> Unit, val answer: () -> Unit, val end: () -> Unit, val act: (Int) -> Unit, val mute: (() -> Unit)?)
 
     /** [length]: the view that counts, or what says that it rings. */
-    fun call(call: CarCall, icon: Bitmap?, picture: Bitmap?, muted: Boolean, narrow: Boolean, length: TextView, on: Calls): View {
+    /** [elsewhere]: why the voices are not heard in the car, or empty. */
+    fun call(call: CarCall, icon: Bitmap?, picture: Bitmap?, muted: Boolean, narrow: Boolean, length: TextView, elsewhere: String, on: Calls): View {
         val ringing = call.state == CarCall.State.RINGING
         val buttons = ArrayList<View>()
         // As on a phone: what ends the call is red and the first to the left, what takes it is green and the last.
@@ -87,6 +170,8 @@ internal class NoticeCards(private val look: CarLook) {
             addView(look.column().apply {
                 addView(words(23f, 1, strong = true).apply { text = call.who }, LinearLayout.LayoutParams(-1, -2))
                 addView(length, LinearLayout.LayoutParams(-1, -2))
+                if (elsewhere.isNotEmpty()) addView(look.text(15f, color = Palette.WARNING).apply { text = elsewhere; maxLines = 4; ellipsize = TextUtils.TruncateAt.END },
+                    LinearLayout.LayoutParams(-1, -2))
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val wide = { LinearLayout.LayoutParams(0, look.dp(if (ringing) 72 else 64), 1f) }
@@ -167,13 +252,23 @@ internal class NoticeCards(private val look: CarLook) {
         @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
+    companion object {
+        private const val MOST = 5
+        /** Two buttons fit beside each other, not three, and none beside a name. */
+        const val NARROW_DP = 480
+        /** An upright screen. Here a button needs the whole width for its words. */
+        private const val SLIM_DP = 340
+    }
+
     private fun pressable(radius: Int, glass: Drawable): Drawable =
         RippleDrawable(ColorStateList.valueOf(colors.accentDim()), glass, Ui.rounded(-1, look.dp(radius).toFloat()))
 
     private fun filled(fill: Int, radius: Int) = RippleDrawable(ColorStateList.valueOf(0x55ffffff), Ui.rounded(fill, look.dp(radius).toFloat()), Ui.rounded(-1, look.dp(radius).toFloat()))
 
+    /** The word becomes smaller rather than losing its end: with large letters "Reply" would be "Re…". */
     fun action(name: String, icon: Int, main: Boolean, tap: () -> Unit): TextView = look.text(17f, strong = true).apply {
         text = name
+        setAutoSizeTextTypeUniformWithConfiguration(13, maxOf(14, (17 * resources.configuration.fontScale).toInt()), 1, android.util.TypedValue.COMPLEX_UNIT_DIP)
         gravity = Gravity.CENTER
         setPadding(look.dp(14), 0, look.dp(14), 0)
         background = if (main) filled(colors.accent(), 18) else look.pressableGlass(18f)
@@ -182,12 +277,19 @@ internal class NoticeCards(private val look: CarLook) {
         if (icon != 0) {
             val picture = context.getDrawable(icon)!!.mutate().apply { setTint(if (main) colors.onAccent() else colors.text()); setBounds(0, 0, look.dp(24), look.dp(24)) }
             // Beside the word, not at the far edge of a wide button.
-            val said = android.text.SpannableString("   $name").apply { setSpan(Centered(picture), 0, 1, 0) }
+            // Never torn apart: a symbol alone on its line would be all that is left of the button.
+            val said = android.text.SpannableString("\u00a0\u00a0\u00a0" + name.replace(' ', '\u00a0')).apply { setSpan(Centered(picture), 0, 1, 0) }
             text = said
             contentDescription = name
         }
         Ui.asButton(this, null)
         setOnClickListener { tap() }
+    }
+
+    /** The microphone of a row, in the color of the button "Reply" on the card. */
+    fun reply(label: String, tap: () -> Unit) = look.button(com.newera.launcher.R.drawable.nl_mic, label, 13, 18f, tap).apply {
+        background = filled(colors.accent(), 18)
+        imageTintList = ColorStateList.valueOf(colors.onAccent())
     }
 
     /** In the middle of the small letters, where the eye sees the line. */
@@ -202,9 +304,9 @@ internal class NoticeCards(private val look: CarLook) {
         }
     }
 
-    private fun pill(value: String, label: String, tap: () -> Unit) = look.text(16f, strong = true, color = colors.accent()).apply {
+    private fun pill(value: String, label: String, place: String?, tap: () -> Unit) = look.text(16f, strong = true, color = colors.accent()).apply {
         text = value
-        contentDescription = "$label, $value"
+        contentDescription = if (place == null) label else "$label, $place"
         gravity = Gravity.CENTER
         setPadding(look.dp(18), 0, look.dp(18), 0)
         background = look.pressableGlass(24f)

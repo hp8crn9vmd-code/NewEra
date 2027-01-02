@@ -17,10 +17,12 @@ class VoiceDeliveryTest {
         override fun fields() = shown
         override fun tap(field: ScreenField) { log += "tap ${field.kind}"; onTap(field) }
         var onPaste: App.(String) -> Unit = {}
+        var onKey: App.(Key) -> Unit = {}
         var busy = false
         override fun press(key: Key): Boolean {
             if (busy) return false
             log += if (key == Key.PASTE) "paste $clip".also { onPaste(clip.orEmpty()) } else key.name
+            onKey(key)
             return true
         }
         override fun open(door: Door, words: String): Boolean = (door in doors).also { if (it) log += "$door $words" }
@@ -114,6 +116,17 @@ class VoiceDeliveryTest {
         assertEquals("Two fields and none chosen", Result.CHOOSE, App(listOf(field(Kind.TEXT), field(Kind.TEXT, 200))).say())
     }
 
+    @Test fun aBusyPageIsAskedOnceMore() {
+        var looks = 0
+        val page = App(listOf(field(Kind.SEARCH, focused = true)))
+        val busy = object : VoiceScreen by page { override fun fields() = if (looks++ == 0) null else page.fields() }
+        assertEquals(Result.SEARCHED, VoiceDelivery(busy).deliver("coffee"))
+        looks = 0
+        val silent = object : VoiceScreen by App(null) { override fun fields(): List<ScreenField>? { looks++; return null } }
+        assertEquals(Result.UNREADABLE, VoiceDelivery(silent).deliver("coffee"))
+        assertEquals("The driver does not wait for ever", 2, looks)
+    }
+
     @Test fun whatWasSeenWhileTheDriverSpokeHelpsOut() {
         val app = App(null, onTap = {})
         assertEquals(Result.MESSAGE, VoiceDelivery(app, listOf(field(Kind.MESSAGE))).deliver("hello"))
@@ -140,6 +153,43 @@ class VoiceDeliveryTest {
         }
         assertEquals(Result.MESSAGE, VoiceDelivery(app).deliver("hello"))
         assertEquals(listOf("END", "tap MESSAGE", "END", "paste hello"), app.page.log)
+    }
+
+    /** The next page has nothing but a magnifier, as most apps begin. */
+    @Test fun theSearchOfTheLastPageGoesOnWithTheButtonOfTheNext() {
+        fun after(kind: Kind) = App(listOf(ScreenField(kind, 0, 0, 1, 1, focused = true)), onTap = { shown = listOf(ScreenField(Kind.SEARCH, 0, 0, 200, 60, focused = true)) }).apply {
+            onKey = { key -> if (key == Key.END && shown?.single()?.placeless == true) shown = listOf(field(Kind.SEARCH_BUTTON)) }
+        }
+        val search = after(Kind.SEARCH)
+        assertEquals(Result.SEARCHED, search.say("coffee"))
+        assertEquals(listOf("END", "tap SEARCH_BUTTON", "SELECT_ALL", "paste coffee", "ENTER"), search.log)
+        val message = after(Kind.MESSAGE)
+        message.say("hello")
+        assertFalse("a message is no search", "tap SEARCH_BUTTON" in message.log)
+    }
+
+    /** "I searched" was said, and the field of the new page stayed empty. */
+    @Test fun aSearchFollowsTheAppToItsNextPage() {
+        val magnifier = listOf(field(Kind.SEARCH_BUTTON))
+        val bar = field(Kind.SEARCH, focused = true)
+        var changes = 1
+        fun app() = App(listOf(bar), onTap = { tapped -> if (tapped.kind == Kind.SEARCH_BUTTON) shown = listOf(bar) }).apply {
+            onPaste = { words -> shown = if (changes-- > 0) magnifier else listOf(bar.copy(length = words.length)) }
+        }
+        val once = app()
+        assertEquals(Result.SEARCHED, once.say("coffee"))
+        assertEquals(listOf("tap SEARCH", "SELECT_ALL", "paste coffee", "tap SEARCH_BUTTON", "SELECT_ALL", "paste coffee", "ENTER"), once.log)
+        changes = 99 // An app that searches by itself as soon as the words are there.
+        val always = app()
+        assertEquals(Result.SEARCHED, always.say("coffee"))
+        assertEquals(2, always.log.count { it == "paste coffee" })
+    }
+
+    /** A page that says nothing of the focus is believed, as before. */
+    @Test fun aFieldThatNeverToldOfItsFocusIsWrittenToOnce() {
+        val app = App(listOf(field(Kind.SEARCH)))
+        assertEquals(Result.SEARCHED, app.say("coffee"))
+        assertEquals(1, app.log.count { it == "paste coffee" })
     }
 
     private fun holding(letters: (String) -> Int): App = App(listOf(field(Kind.SEARCH, focused = true))).apply {
@@ -239,5 +289,43 @@ class VoiceDeliveryTest {
         assertTrue(runCatching { VoiceClipboard.again({ pauses += it }) { times++; throw SecurityException() } }.exceptionOrNull() is SecurityException)
         assertEquals("not for ever", 5, times)
         assertTrue(pauses.sum() < 2_000)
+    }
+
+    /** The driver has tapped a field, and the keyboard tells which one it is. */
+    private class Typed(private val kind: Kind, private vararg val lengths: Int, private val app: App = App(null)) : VoiceScreen by app {
+        val log get() = app.log
+        var keyboard = true
+        private var looks = 0
+        override fun keyboard() = if (!keyboard) CarKeyboard(false) else CarKeyboard(true, 45, ScreenField(kind, 0, 0, 1, 1, focused = true,
+            length = lengths.getOrElse(looks++) { lengths.lastOrNull() ?: -1 }))
+        override fun hideKeyboard() { log += "hide"; keyboard = false }
+    }
+
+    @Test fun aTappedFieldIsWrittenToWithoutLookingForOne() {
+        val search = Typed(Kind.SEARCH, 0, 9)
+        assertEquals(Result.SEARCHED, VoiceDelivery(search).deliverHere("مطعم قريب"))
+        assertEquals(listOf("SELECT_ALL", "paste مطعم قريب", "ENTER"), search.log)
+        val message = Typed(Kind.TEXT, -1)
+        assertEquals("It stands beside a send button", Result.MESSAGE, VoiceDelivery(message).deliverHere("أنا في الطريق", Kind.MESSAGE))
+        assertEquals(listOf("END", "paste أنا في الطريق"), message.log)
+        val number = Typed(Kind.NUMBER, -1)
+        assertEquals(Result.WRITTEN, VoiceDelivery(number).deliverHere("٠٧٩ ١٢٣"))
+        assertEquals(listOf("END", "paste 079123"), number.log)
+    }
+
+    /** The app has closed the field in the meantime. Then the words look for their place as always. */
+    @Test fun withoutAKeyboardTheFieldIsLookedFor() {
+        val app = App(listOf(field(Kind.SEARCH)), onTap = focusing())
+        val typed = Typed(Kind.SEARCH, app = app).apply { keyboard = false }
+        assertEquals(Result.SEARCHED, VoiceDelivery(typed).deliverHere("Maps"))
+        assertEquals("tap SEARCH", app.log.first())
+    }
+
+    @Test fun theKeyboardGoesWhenTheWordsAreWritten() {
+        val stays = Typed(Kind.SEARCH, 0)
+        VoiceDelivery(stays).putKeyboardAway()
+        assertEquals(listOf("hide"), stays.log)
+        VoiceDelivery(stays).putKeyboardAway()
+        assertEquals("Back would leave the page", listOf("hide"), stays.log)
     }
 }

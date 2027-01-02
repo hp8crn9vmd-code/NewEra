@@ -24,10 +24,11 @@ Groups from below, where the hand rests, with a fine line between them:
 2. **What to say: the microphone.** See [Voice search](NEWERA_LAUNCHER.md#voice-search).
 3. **The music** while something plays.
 4. **The apps:** the pinned ones, then the open ones, on the app page too, then suggestions. The app in front is always among those that are seen.
+5. **What has come: the bell,** below the clock. It counts the notifications and opens them, see [Calls and notifications](NEWERA_LAUNCHER.md#calls-and-notifications). On a low screen the buttons become a little lower for it, never below 48 dp, and one place for an app always stays.
 
 No button moves or vanishes: one that has nothing to do is dim. Up to 0.0.66 Close stood at the far end, where drivers did not find it, and Back was there only now and then, so the hand had to look for both.
 
-**Sizes** opens when the app in front is held in the dock. See [Sizes on the car screen](NEWERA_LAUNCHER.md#sizes-on-the-car-screen).
+Sizes are changed on the phone, and the car screen follows at once. See [Sizes on the car screen](NEWERA_LAUNCHER.md#sizes-on-the-car-screen).
 
 Considered and rejected:
 

@@ -38,6 +38,43 @@ class CarPictureTest {
         assertFalse(trial.trying)
     }
 
+    /** Seen on Android 13: 4 s from the power button to sleep, and then the car stayed dark for 10 s more. */
+    @Test fun aPhoneThatFallsAsleepSlowlyDoesNotKeepTheCarWaiting() {
+        val trial = PictureTrial()
+        assertTrue(trial.begins(0))
+        assertFalse("it goes on", trial.begins(300))
+        val due = 4_200 + trial.pause(4_200)
+        assertEquals("a picture that goes on would be looked at again much later", 4_200 + PictureTrial.CALM_MS, due)
+        assertEquals(Step.WATCH, trial.seen(4_250, DARK))
+        assertEquals(4_250 + PictureTrial.QUICK_MS, trial.next(4_250, due))
+        assertEquals(Step.WATCH, trial.seen(4_550, DARK))
+        assertEquals("it has not been seen going on since the button", Step.UNDO, trial.seen(4_850, DARK))
+    }
+
+    @Test fun aPhoneIsWatchedCloselyUntilItsScreenIsOff() {
+        val trial = PictureTrial()
+        trial.begins(0)
+        for (now in 300L..4_500L step 300) { trial.onItsWay(now); assertEquals(Step.WATCH, trial.seen(now, GOES_ON)) }
+        assertEquals("the screen went off just now", PictureTrial.QUICK_MS, trial.pause(5_000))
+        assertEquals(Step.WATCH, trial.seen(5_000, DARK))
+        assertEquals("that was the phone, not a video", Step.UNDO, trial.seen(5_600, DARK))
+        val never = PictureTrial()
+        never.begins(0)
+        for (now in 300L..20_000L step 300) { never.onItsWay(now); never.seen(now, GOES_ON) }
+        assertEquals("a phone whose screen stays on is left alone", PictureTrial.CALM_MS, never.pause(20_000))
+    }
+
+    @Test fun aLookThatFindsThePictureLeavesTheNextOneWhereItWas() {
+        val trial = PictureTrial()
+        trial.begins(0)
+        trial.seen(4_250, GOES_ON)
+        assertEquals(14_200L, trial.next(4_250, 14_200))
+        assertEquals("dark later: this may be a video", Step.WATCH, trial.seen(14_200, DARK))
+        assertEquals(14_500L, trial.next(14_200, 24_200))
+        assertEquals(Step.WATCH, trial.seen(14_800, DARK))
+        assertEquals(Step.UNDO, trial.seen(18_200, DARK))
+    }
+
     @Test fun aPictureThatStandsStillCountsAsWell() {
         val trial = PictureTrial()
         trial.begins(0)

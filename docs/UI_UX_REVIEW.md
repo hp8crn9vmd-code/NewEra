@@ -226,6 +226,25 @@ Changed in 0.0.71, drawn at 1280 × 720, 1024 × 600, 640 × 360 and 480 × 800:
 | Some phone apps give their calls plain buttons with text | Every call of the phone has the same red and green button |
 | “I didn't hear anything” was said for three different causes | Each has its own sentence, and NewEra tries a second way by itself |
 
+Changed in 0.0.72, drawn at 1280 × 720, 1280 × 480, 1000 × 600, 640 × 360, 480 × 800 and 400 × 720, also with large letters:
+
+| Strength | Made stronger |
+|---|---|
+| One card above every app, and a pile of them behind it | Dots at its side say where you are, new ones shine, and the newest is always the first. It can be read aloud |
+| The microphone is where the hand finds it | A tap on any text field is enough. The keyboard comes only when it is wanted |
+| Every button of the bar has one meaning | The clock only tells the time now. Notifications have a button of their own, the bell |
+
+| Weakness | Change |
+|---|---|
+| The launcher hid its notifications behind three dots, and the desktop behind the clock. Who did not know found neither | A bell in both bars with the number of what waits |
+| **Reply** on a card opened a panel at the lower edge. On a low screen it lay over the very buttons of the card, on an upright one its words had room for two letters | The answer stands inside the card, in place of its buttons |
+| The end of a long message was cut off in the panel, so a driver could send words that they had not seen | The card grows, and if something has to go it is the beginning |
+| A card was made anew whenever any notification changed, even below a finger, and the tap was lost | It changes only when its own content does, and never below a finger |
+| With large letters “Reply” became “Re…” | The word becomes a little smaller and stays whole. On an upright screen it has the row for itself |
+| Clearing one notification needed a swipe that nothing showed, and clearing all stood below the last one | Each has a cross, and **Clear all** stands at the top |
+| “No notifications” passed by as a small line | A card that says it, and what to do when Android has not given the access |
+| Sizes could be changed in two places, and the sheet in the car covered a part of what it changed | Only on the phone, and the car follows at once |
+
 Left as it is: on a screen lower than about 460 dp, which only a size chosen by hand makes, the dock of the desktop shows no clock. Its buttons keep their size instead.
 
 What the moving dots cost: at most 15 pictures in a second, each with few changes. None while an app covers the desktop, while the phone is hot or saves power, or with **Moving background** off.

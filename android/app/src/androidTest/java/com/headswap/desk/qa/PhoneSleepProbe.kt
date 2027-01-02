@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.Display
 import com.headswap.desk.aa.GlRelay
 import com.headswap.desk.dex.*
 import java.util.concurrent.CountDownLatch
@@ -126,13 +127,14 @@ internal object PhoneSleepProbe {
                 }
                 /** Like a person: opens the page for the PIN and enters it. */
                 fun unlock() {
-                    repeat(3) {
+                    repeat(4) { round ->
                         shell(automation, "wm dismiss-keyguard")
-                        SystemClock.sleep(1_500)
+                        // Keys that come before the page for the PIN are lost. A slow emulator needs seconds to light its screen.
+                        SystemClock.sleep(1_500L * (round + 1))
                         // The keys belong to the phone, whichever screen was touched last.
                         shell(automation, "input -d 0 text $PIN")
                         shell(automation, "input -d 0 keyevent KEYCODE_ENTER")
-                        val until = SystemClock.elapsedRealtime() + 3_000
+                        val until = SystemClock.elapsedRealtime() + 3_000L * (round + 1)
                         while (SystemClock.elapsedRealtime() < until) { if (!keyguard.isKeyguardLocked) return; SystemClock.sleep(50) }
                     }
                     error("The PIN did not unlock the phone: ${state()}; ${top(automation)}")
@@ -160,17 +162,22 @@ internal object PhoneSleepProbe {
                     await("the phone to wake up") { power.isInteractive && !PhoneSleepCover.shown }
                 }
                 /** Presses the power button and tells after how long everything was well for good. */
+                // When the phone's own screen was off. A slow system needs seconds for that, and the car goes dark only then.
+                var phoneOff: Long? = null
                 fun press(until: () -> Boolean): Long {
                     val at = SystemClock.elapsedRealtime()
+                    phoneOff = null
                     shell(automation, "input keyevent KEYCODE_POWER")
                     var since: Long? = null
                     while (true) {
                         SystemClock.sleep(50)
                         val now = SystemClock.elapsedRealtime()
+                        if (phoneOff == null && manager.getDisplay(Display.DEFAULT_DISPLAY)?.state != Display.STATE_ON) phoneOff = now - at
                         if (!until()) since = null else if (since == null) since = now
                         // The lock of Android may come a second after the button.
                         if (since != null && now - since > 2_000) return since - at
-                        check(now - at < 15_000) { "It did not come back: ${state()}" }
+                        // The way to sleep is the system's own. From there on NewEra has to be quick.
+                        check(phoneOff?.let { now - at - it < 10_000 } ?: (now - at < 20_000)) { "It did not come back, the phone's screen was off after $phoneOff ms: ${state()}" }
                     }
                 }
                 try {
@@ -290,7 +297,7 @@ internal object PhoneSleepProbe {
                     // Without the keeper: this is the fault that people see.
                     open(overLock = true)
                     shell(automation, "input keyevent KEYCODE_POWER")
-                    await("the car to go dark with the phone") { !power.isInteractive && car().second in 0..CarPicture.BLACK }
+                    await("the car to go dark with the phone", 20_000) { !power.isInteractive && car().second in 0..CarPicture.BLACK }
                     result.putString("without", "the car is dark while the phone sleeps, its display says state ${manager.getDisplay(id)?.state}")
                     wake()
 
@@ -324,7 +331,7 @@ internal object PhoneSleepProbe {
                     check(learned.state == CarLock.APART)
                     val noticed = press { power.isInteractive && PhoneSleepCover.shown && learned.state == CarLock.TOGETHER && bright() }
                     goesOn(2_000)
-                    result.putString("learned", "noticed after $noticed ms, by ${if (learned.proofs == 1) "the picture" else "the state of the display"}")
+                    result.putString("learned", "noticed after $noticed ms, the phone's screen was off after $phoneOff ms, by ${if (learned.proofs == 1) "the picture" else "the state of the display"}")
                     leave()
                     wake()
 
@@ -377,9 +384,18 @@ internal object PhoneSleepProbe {
                     result.putString("later", "with a PIN an ordinary app is back after $later ms when the button does not lock at once; after the drive the phone locks itself")
                     lockAtOnce(automation, true)
                     shell(automation, "input keyevent KEYCODE_WAKEUP")
-                    unlock()
+                    // The check is over, and the PIN goes away. A phone is unlocked before that, as in its settings. A person waits
+                    // for the screen first. Android 14 takes no keys for good if the page for the PIN is called before it is lit,
+                    // and an emulator needs up to four seconds for that.
+                    await("the phone's screen") { power.isInteractive && manager.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON }
+                    SystemClock.sleep(4_000)
+                    val typed = runCatching { unlock() }.isSuccess
                     shell(automation, "locksettings clear --old $PIN")
                     ownsPin = false
+                    if (!typed) {
+                        wake()
+                        await("the lock screen to go away", 30_000) { !keyguard.isKeyguardLocked && !keyguard.isDeviceSecure }
+                    }
 
                     // After the drive the button does what it always did.
                     leave()

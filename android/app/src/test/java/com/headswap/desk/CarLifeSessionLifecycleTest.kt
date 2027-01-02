@@ -298,6 +298,41 @@ class CarLifeSessionLifecycleTest {
         }
     }
 
+    /** HeadSwap ADR 0045: some head units open their microphone only after this. Which others do, only the driver can find out. */
+    @Test fun theDriverDecidesWhetherAnUnknownHeadUnitHearsAboutCalls() {
+        val told = java.util.concurrent.LinkedBlockingQueue<Int>()
+        val peer = object : Peer() {
+            override fun send(chan: Int, inner: ByteArray) {
+                if (chan != Ch.CMD) return
+                val type = java.nio.ByteBuffer.wrap(inner).getInt(4)
+                if (type in listOf(Msg.TELE_STATE_CHANGE_INCOMING, Msg.TELE_STATE_CHANGE_OUTGOING, Msg.TELE_STATE_CHANGE_IDLE)) told += type
+            }
+        }
+        lateinit var phone: (Int) -> Unit
+        val calls = object : CallStateSource {
+            override fun start(onState: (Int) -> Unit): Boolean { phone = onState; return false } // The permission comes later.
+            override fun stop() = Unit
+        }
+        val choice = java.util.concurrent.atomic.AtomicReference(com.headswap.desk.aa.CallsToCar.AUTOMATIC)
+        val session = CarLifeSession(peer, SessionConfig(), AaBridgeCore(log = { _, _ -> }), calls = calls, callsToCar = choice::get,
+            deviceInfoProvider = { DeviceInfo() }, onClosed = {})
+        try {
+            session.start()
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.HU_PROTOCOL_VERSION, byteArrayOf(8, 2, 16, 0)))
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.STATISTIC_INFO, byteArrayOf(34, 8) + "99999999".toByteArray(Charsets.US_ASCII)))
+            phone(CallStateSource.RINGING)
+            assertEquals("not known to need it", null, told.poll(1_500, TimeUnit.MILLISECONDS))
+            choice.set(com.headswap.desk.aa.CallsToCar.ALWAYS)
+            assertEquals("during the same call", Msg.TELE_STATE_CHANGE_INCOMING, told.poll(3, TimeUnit.SECONDS))
+            phone(CallStateSource.OFFHOOK)
+            assertEquals(Msg.TELE_STATE_CHANGE_OUTGOING, told.poll(3, TimeUnit.SECONDS))
+            choice.set(com.headswap.desk.aa.CallsToCar.NEVER)
+            assertEquals("what was told is taken back", Msg.TELE_STATE_CHANGE_IDLE, told.poll(3, TimeUnit.SECONDS))
+            phone(CallStateSource.IDLE)
+            assertEquals(null, told.poll(1_200, TimeUnit.MILLISECONDS))
+        } finally { session.close("test finished") }
+    }
+
     @Test fun aRefusedDesktopKeyFrameLeavesThePlaceholderOnTheScreen() {
         val peer = Peer()
         val session = session(peer, SessionConfig(desktopVideo = DesktopVideoSelection(DesktopResolution.DEFAULT, 0))) {}

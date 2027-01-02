@@ -501,6 +501,13 @@ internal object EmbeddedSessionRegistry {
         // Not among the calls that touches wait for: an app can take seconds to describe its page.
         return com.headswap.desk.voice.ScreenField.decode(lease.parent.remote.childFields(lease.token))
     }
+    /** The keyboard in this window. null if unknown. For the voice input of the host alone. */
+    internal fun keyboard(handle: Int): com.headswap.desk.voice.CarKeyboard? {
+        val lease = active(Process.myUid(), handle)
+        if (lease.packageName == null) return null
+        requireOpen(lease)
+        return com.headswap.desk.voice.CarKeyboard.decode(lease.parent.remote.childKeyboard(lease.token))
+    }
     /** One of the [com.headswap.desk.dex.ChildEditKeys]. True when the app has dealt with it. Waits for it, so never on the main thread. */
     internal fun edit(handle: Int, key: Int): Boolean {
         val lease = active(Process.myUid(), handle)

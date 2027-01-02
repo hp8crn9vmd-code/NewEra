@@ -26,8 +26,6 @@ import com.newera.launcher.apps.IconCache;
 import com.newera.launcher.core.CardGrid;
 import com.newera.launcher.core.CatalogIndex;
 import com.newera.launcher.core.SavedPairs;
-import com.newera.launcher.core.SavedWorkspaces;
-import com.newera.launcher.core.WorkspaceRestore;
 import com.newera.launcher.core.LaunchRequestGate;
 import com.newera.launcher.core.ClockText;
 import com.newera.launcher.core.AdaptiveWorkspace;
@@ -79,10 +77,10 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private final com.newera.launcher.core.AppWatch appWatch = new com.newera.launcher.core.AppWatch();
     private final Runnable appPoll = this::readAppStatus;
     private static final long APP_POLL_MS = 1000L;
-    /** The driver wants the whole screen for the app in front, or other sizes. NewEra answers with a page of its own. */
-    public static final String ACTION_SCREEN = "com.newera.app.PROJECTED_SCREEN";
     /** The size of the bar in percent. It comes with every start, and by itself when the person changes it. */
     public static final String ACTION_BAR = "com.newera.app.LAUNCHER_BAR", EXTRA_BAR = "bar_percent";
+    /** Whether a tap on a text field listens in place of the keyboard. In the same message as the bar. */
+    public static final String EXTRA_SPEAK = "speak";
     /** What the driver said while no app was open: one of the apps, or words to search for. */
     public static final String ACTION_VOICE = "com.newera.app.LAUNCHER_VOICE", EXTRA_APP = "app", EXTRA_WORDS = "words", EXTRA_DO = "do";
     private final com.newera.launcher.core.BackFallbackGate backFallback = new com.newera.launcher.core.BackFallbackGate();
@@ -108,6 +106,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private static final long GONE_MS = 30_000;
     private boolean started, resumed, ready, target;
     private int barPercent = 100;
+    private boolean speakOnTap;
     private ComponentName current;
     private ComponentName second;
     private boolean splitRequested, splitPending, splitConfirmed;
@@ -125,19 +124,11 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private int viewportWidth, viewportHeight;
     private int desiredEdge = -1, appliedEdge = -1, appliedEdgePx;
     private long workspaceTicket, lastWireRevision, choiceEpoch;
-    private boolean placementUserRequested;
     private boolean catalogRequested;
     private int catalogRatio = 650;
     private CatalogConfirmation.Applied catalogApplied;
     private WorkspaceRenderPlan renderedWorkspace;
     private WorkspaceMode observedMode;
-    /** Custom Workspace restore in progress, owned by one session; null when idle. */
-    private WorkspaceRestore workspaceRestore;
-    private int restoreSession;
-    private long restoreDeadline;
-    private boolean restoreActing;
-    private final Runnable restoreTick = this::advanceWorkspaceRestore;
-
     private final BroadcastReceiver clockTick = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { updateClock(); }
     };
@@ -180,7 +171,13 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             resetInterruptedSplit = state.getBoolean("split_interrupted");
         }
         barPercent = AdaptiveWorkspace.barPercent(state != null ? state.getInt("bar") : getIntent().getIntExtra(EXTRA_BAR, 100));
+        speakOnTap = getIntent().getBooleanExtra(EXTRA_SPEAK, false);
         buildViews();
+        drawer.onSearchTapped(() -> {
+            if (!speakOnTap || !host.canVoiceSearch()) return false;
+            voice();
+            return true;
+        });
         connection = session = host.attach(ProfileSession.from(getIntent()));
         desiredEdge = host.canEdgeWorkspace() ? prefs.dockEdge() : -1;
         if (!host.canSplit()) { splitRequested = false; second = null; resetInterruptedSplit = false; }
@@ -218,12 +215,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         super.onNewIntent(intent);
         setIntent(intent);
         setBar(intent.getIntExtra(EXTRA_BAR, barPercent));
+        speakOnTap = intent.getBooleanExtra(EXTRA_SPEAK, speakOnTap);
         connection = session = host.attach(ProfileSession.from(intent));
         workspaceTicket++;
         desiredEdge = host.canEdgeWorkspace() ? prefs.dockEdge() : -1;
         appliedEdge = -1;
         appliedEdgePx = 0;
-        placementUserRequested = false;
         catalogRequested = false;
         catalogApplied = null;
         target = false;
@@ -271,15 +268,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         choiceEpoch++;
         cancelCatalogGesture();
         drawer.cancelCatalogResize();
-        resumed = false;
-        invalidateNotifications();
-        host.hideNotificationEntry();
+        resumed = false; // The bell goes on: the bar is seen beside an app too.
         drawer.dismissSearchInput();
         super.onPause();
     }
 
     @Override protected void onStop() {
-        cancelWorkspaceRestore();
         invalidateNotifications();
         invalidateSingleLaunch();
         cancelCatalogGesture();
@@ -425,8 +419,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     private void arrange() {
         updateWorkspacePolicy();
-        dock.setEdgeAvailable(host.canEdgeWorkspace(), appliedEdge >= 0);
-        dock.setCatalogAvailable(host.canCatalogWorkspace(), catalogApplied != null);
+        dock.setOnEdge(appliedEdge >= 0);
         WorkspaceRenderPlan next = WorkspaceRenderPlan.measure(catalogApplied);
         // Reparent only if the composition or verified catalog rectangle actually changes.
         // A repeated host acknowledgment must not detach the active search/editor views.
@@ -447,179 +440,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         }
         positionCatalogDivider();
         updateCatalogControl();
-        dock.setWorkspacesAvailable(host.canEdgeWorkspace() || host.canCatalogWorkspace() || host.canSplit());
         refreshDock();
         traceWorkspaceMode();
-    }
-
-    private WorkspaceMode currentWorkspaceMode() {
-        return renderedWorkspace == null ? null : WorkspaceMode.observed(target && current != null, splitRequested,
-                splitConfirmed, renderedWorkspace.kind());
-    }
-
-    @Override public void saveWorkspace() {
-        WorkspaceMode mode = currentWorkspaceMode();
-        if (mode == null || workspaceRestore != null || splitPending || resetInterruptedSplit || launchRequests.pending()
-                || (catalogRequested && catalogApplied == null)) {
-            showStatus(R.string.nl_workspace_wait);
-            return;
-        }
-        String first = mode == WorkspaceMode.MINIMAL || current == null ? null : current.flattenToString();
-        String next = mode == WorkspaceMode.DUAL_APPS && second != null ? second.flattenToString() : null;
-        int ratio = mode == WorkspaceMode.DUAL_APPS ? prefs.splitRatio() : mode == WorkspaceMode.APP_CATALOG ? catalogRatio : 0;
-        if (!SavedWorkspaces.valid(appliedEdge, mode, first, next, ratio)) { showStatus(R.string.nl_workspace_wait); return; }
-        SavedWorkspaces saved = prefs.savedWorkspaces();
-        saved.save(new SavedWorkspaces.Workspace(appliedEdge, mode, first, next, ratio));
-        prefs.setSavedWorkspaces(saved);
-        toast(getString(R.string.nl_workspace_saved));
-    }
-
-    @Override public void chooseWorkspace() {
-        cancelWorkspaceRestoreByUser();
-        choiceEpoch++;
-        final WorkspaceChoice choiceToken = workspaceChoice();
-        if (choiceToken == null) { showStatus(R.string.nl_status_connecting); return; }
-        List<SavedWorkspaces.Workspace> available = new ArrayList<>();
-        for (SavedWorkspaces.Workspace w : prefs.savedWorkspaces().items())
-            if ((w.first() == null || catalog.find(w.first()) != null) && (w.second() == null || catalog.find(w.second()) != null))
-                available.add(w);
-        if (available.isEmpty()) { showStatus(R.string.nl_workspace_none); return; }
-        List<String> items = new ArrayList<>();
-        for (SavedWorkspaces.Workspace w : available) items.add(workspaceLabel(w));
-        items.add(getString(R.string.nl_workspace_remove));
-        new Sheet.Builder(this).setTitle(R.string.nl_dock_workspaces)
-                .setItems(items.toArray(new String[0]), (dialog, index) -> {
-                    if (!choiceToken.matches(workspaceChoice())) return;
-                    if (index < available.size()) startWorkspaceRestore(available.get(index));
-                    else removeWorkspace(available, choiceToken);
-                }).setNegativeButton(R.string.nl_action_cancel, null).show();
-    }
-
-    private void removeWorkspace(List<SavedWorkspaces.Workspace> available, WorkspaceChoice choiceToken) {
-        String[] labels = available.stream().map(this::workspaceLabel).toArray(String[]::new);
-        new Sheet.Builder(this).setTitle(R.string.nl_workspace_remove)
-                .setItems(labels, (dialog, index) -> {
-                    if (!choiceToken.matches(workspaceChoice())) return;
-                    SavedWorkspaces saved = prefs.savedWorkspaces();
-                    if (saved.remove(available.get(index))) {
-                        prefs.setSavedWorkspaces(saved);
-                        showStatus(R.string.nl_workspace_removed);
-                    }
-                }).setNegativeButton(R.string.nl_action_cancel, null).show();
-    }
-
-    private String workspaceLabel(SavedWorkspaces.Workspace w) {
-        int mode = switch (w.mode()) {
-            case MINIMAL -> R.string.nl_mode_minimal;
-            case FULL_APP -> R.string.nl_mode_full_app;
-            case DUAL_APPS -> R.string.nl_mode_dual_apps;
-            case APP_CATALOG -> R.string.nl_mode_app_catalog;
-            case CUSTOM -> R.string.nl_mode_minimal;
-        };
-        int edge = switch (w.edge()) {
-            case 0 -> R.string.nl_dock_placement_bottom;
-            case 1 -> R.string.nl_dock_placement_top;
-            case 2 -> R.string.nl_dock_placement_left;
-            case 3 -> R.string.nl_dock_placement_right;
-            default -> R.string.nl_dock_placement_legacy;
-        };
-        if (w.first() == null) return getString(R.string.nl_workspace_label, getString(mode), getString(edge));
-        String apps = appLabel(w.first());
-        if (w.second() != null) apps += " + " + appLabel(w.second());
-        if (w.ratio() > 0) {
-            int share = Math.round(w.ratio() / 10f);
-            apps += " (" + share + " / " + (100 - share) + ")";
-        }
-        return getString(R.string.nl_workspace_label_apps, getString(mode), apps, getString(edge));
-    }
-
-    private String appLabel(String component) {
-        AppEntry app = catalog.find(component);
-        return app == null ? component : app.label;
-    }
-
-    private void startWorkspaceRestore(SavedWorkspaces.Workspace w) {
-        cancelWorkspaceRestore();
-        if (!started || !ready) { showStatus(R.string.nl_status_connecting); return; }
-        workspaceRestore = new WorkspaceRestore(w);
-        restoreSession = session;
-        restoreDeadline = android.os.SystemClock.elapsedRealtime() + 45000L;
-        showStatus(R.string.nl_workspace_restoring);
-        splitTrace("workspace-restore-start=" + w.mode().name());
-        main.post(restoreTick);
-    }
-
-    private void cancelWorkspaceRestore() {
-        main.removeCallbacks(restoreTick);
-        workspaceRestore = null;
-    }
-
-    /** A deliberate user action supersedes a restore in progress; the restore's own steps do not. */
-    private void cancelWorkspaceRestoreByUser() {
-        if (restoreActing || workspaceRestore == null) return;
-        splitTrace("workspace-restore-superseded");
-        cancelWorkspaceRestore();
-    }
-
-    private void advanceWorkspaceRestore() {
-        WorkspaceRestore restore = workspaceRestore;
-        if (restore == null) return;
-        if (!started || session != restoreSession) { cancelWorkspaceRestore(); return; }
-        if (android.os.SystemClock.elapsedRealtime() >= restoreDeadline) { finishWorkspaceRestore(false); return; }
-        SavedWorkspaces.Workspace w = restore.target();
-        WorkspaceRestore.Action action = restore.next(new WorkspaceRestore.Observed(
-                !ready || splitPending || resetInterruptedSplit, host.canEdgeWorkspace(), host.canSplit(),
-                host.canCatalogWorkspace(), appliedEdge, placementUserRequested, target && current != null,
-                current == null ? null : current.flattenToString(), launchRequests.pending(), splitRequested,
-                splitConfirmed, second == null ? null : second.flattenToString(), prefs.splitRatio(),
-                catalogRequested, catalogApplied != null));
-        if (action != WorkspaceRestore.Action.WAIT) splitTrace("workspace-restore-step=" + action.name());
-        restoreActing = true;
-        try {
-            switch (action) {
-                case WAIT -> { }
-                case SET_EDGE -> {
-                    catalogRequested = false;
-                    desiredEdge = w.edge();
-                    placementUserRequested = true;
-                    target = false;
-                    showPage(Page.HOME);
-                    layoutChanged();
-                }
-                case EXIT_SPLIT -> stopSplit();
-                case CLOSE_CATALOG -> {
-                    catalogRequested = false;
-                    showPage(Page.HOME);
-                    layoutChanged();
-                }
-                case SHOW_HOME -> home();
-                case LAUNCH_FIRST -> {
-                    showPage(Page.HOME);
-                    launch(ComponentName.unflattenFromString(w.first()));
-                }
-                case OPEN_CATALOG -> {
-                    catalogRatio = w.ratio();
-                    toggleCatalog();
-                }
-                case REQUEST_SPLIT -> {
-                    prefs.setSplitRatio(w.ratio());
-                    saveConfirmedPair = false;
-                    requestSplit(ComponentName.unflattenFromString(w.first()), ComponentName.unflattenFromString(w.second()));
-                }
-                case DONE -> { finishWorkspaceRestore(true); return; }
-                case FAIL -> { finishWorkspaceRestore(false); return; }
-            }
-        } finally {
-            restoreActing = false;
-        }
-        main.postDelayed(restoreTick, 400);
-    }
-
-    private void finishWorkspaceRestore(boolean restored) {
-        splitTrace("workspace-restore-" + (restored ? "done" : "failed"));
-        cancelWorkspaceRestore();
-        if (restored) { hideStatus(); toast(getString(R.string.nl_workspace_restored)); }
-        else showStatus(R.string.nl_workspace_failed);
     }
 
     /** Diagnostic only: records the mode name on change, never an app identity. */
@@ -647,8 +469,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         root.addView(dock,index,vertical ? new LinearLayout.LayoutParams(dockPx,-1) : new LinearLayout.LayoutParams(-1,dockPx));
     }
 
-    @Override public void toggleCatalog() {
-        cancelWorkspaceRestoreByUser();
+    private void toggleCatalog() {
         if (launchRequests.pending()) return;
         if (!started || !ready || !host.canCatalogWorkspace() || splitPending || resetInterruptedSplit) return;
         if (catalogRequested) { catalogRequested=false; showPage(Page.HOME); layoutChanged(); return; }
@@ -772,28 +593,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 viewportWidth, viewportHeight, page.ordinal());
     }
 
-    @Override public void chooseDockEdge() {
-        cancelWorkspaceRestoreByUser();
-        if (!host.canEdgeWorkspace()) return;
-        choiceEpoch++;
-        final WorkspaceChoice choiceToken = workspaceChoice();
-        if (choiceToken == null) return;
-        String[] options = {getString(R.string.nl_dock_placement_bottom),getString(R.string.nl_dock_placement_top),
-                getString(R.string.nl_dock_placement_left),getString(R.string.nl_dock_placement_right),
-                getString(R.string.nl_dock_placement_legacy)};
-        new Sheet.Builder(this).setTitle(R.string.nl_dock_placement)
-                .setChoices(lines(options),appliedEdge < 0 ? 4 : appliedEdge,(dialog,choice) -> {
-                    if (!choiceToken.matches(workspaceChoice()) || !host.canEdgeWorkspace()) return;
-                    catalogRequested=false;
-                    desiredEdge = choice == 4 ? -1 : choice;
-                    placementUserRequested = true;
-                    target = false;
-                    showPage(Page.HOME);
-                    showStatus(R.string.nl_dock_placement_pending);
-                    layoutChanged();
-                }).setNegativeButton(R.string.nl_action_cancel,null).show();
-    }
-
     private static List<Sheet.Item> lines(String[] titles) {
         List<Sheet.Item> lines = new java.util.ArrayList<>();
         for (String title : titles) lines.add(new Sheet.Item(title, ""));
@@ -851,7 +650,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     private static final long READ_MS = 6_000;
     private static final java.util.Set<Integer> LASTING = java.util.Set.of(R.string.nl_status_standalone, R.string.nl_status_connecting,
-            R.string.nl_status_unavailable, R.string.nl_workspace_restoring, R.string.nl_split_choose_navigation, R.string.nl_dock_placement_pending);
+            R.string.nl_status_unavailable, R.string.nl_split_choose_navigation);
 
     private void hideStatus() { Ui.visible(status, false); }
 
@@ -904,7 +703,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     // ---------------------------------------------------------------- dock actions
 
     @Override public void home() {
-        cancelWorkspaceRestoreByUser();
         invalidateSingleLaunch();
         catalogRequested=false;
         cancelPendingSplit();
@@ -965,10 +763,11 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     // ---------------------------------------------------------------- the cards of Home
 
-    @Override public void sizes() { sendBroadcast(new Intent(ACTION_SCREEN).setPackage(getPackageName())); }
-
     private final BroadcastReceiver barSize = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { setBar(intent.getIntExtra(EXTRA_BAR, barPercent)); }
+        @Override public void onReceive(Context context, Intent intent) {
+            setBar(intent.getIntExtra(EXTRA_BAR, barPercent));
+            speakOnTap = intent.getBooleanExtra(EXTRA_SPEAK, speakOnTap);
+        }
     };
 
     /** At once, so that the person sees what they choose. The app in front gives or gets the room. */
@@ -1085,6 +884,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 case "APPS" -> apps();
                 case "BACK" -> back();
                 case "CLOSE" -> closeApp();
+                case "TYPE" -> { if (page != Page.APPS || target) apps(); drawer.typeSearch(); refreshDock(); }
                 default -> {}
             }
             AppEntry app = catalog.find(intent.getStringExtra(EXTRA_APP));
@@ -1099,7 +899,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override public void open(AppEntry app) {
-        cancelWorkspaceRestoreByUser();
         if (splitRequested) launchSplitApp(ProfileContract.PANE_SECOND, app.component);
         else launch(app.component);
     }
@@ -1112,7 +911,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override public void toggleSplit() {
-        cancelWorkspaceRestoreByUser();
         if (!host.canSplit() || splitPending || resetInterruptedSplit) return;
         if (splitRequested) {
             stopSplit();
@@ -1120,7 +918,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     }
 
     @Override public void configureSplit() {
-        cancelWorkspaceRestoreByUser();
         choiceEpoch++;
         final WorkspaceChoice choiceToken = workspaceChoice();
         if (!host.canSplit() || choiceToken == null || dockPx <= 0) {
@@ -1528,7 +1325,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     /** Takes an app off the bar. The app itself goes on, for example with its music, until Android ends it. */
     @Override public void holdOpenApp(AppEntry app) {
-        if (target && app.component.equals(current)) { sizes(); return; }
+        if (target && app.component.equals(current)) return; // It is in front. The cross closes it.
         openApps.closed(app.key);
         refreshDock();
         if (!target) toast(getString(R.string.nl_dock_removed, app.label));
@@ -1571,7 +1368,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         if (!started || splitPending) return;
         Display display = getDisplay();
         if (!host.connected() || display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY || !host.canChrome()) {
-            showNotifications(false, 0);
+            if (dock != null) dock.setNotifications(false, 0, false);
             showStatus(R.string.nl_status_standalone);
             return;
         }
@@ -1606,7 +1403,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             } else if (desiredEdge >= 0) {
                 android.util.Log.w("NewEraLauncher", "fallback; reason=request-rejected");
                 desiredEdge = -1;
-                placementUserRequested = false;
                 showStatus(R.string.nl_dock_placement_fallback);
                 layoutChanged();
             } else {
@@ -1630,11 +1426,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         host.setLayout(target,bottom,accepted -> {
             if (!started || run!=session || rev!=layoutRevision) return;
             if (accepted && (appliedEdge>=0 || catalogApplied!=null)) { appliedEdge=-1; appliedEdgePx=0; catalogApplied=null; arrange(); }
-            if (accepted && placementUserRequested && desiredEdge<0) {
-                prefs.setDockEdge(-1);
-                placementUserRequested=false;
-                toast(getString(R.string.nl_dock_placement_confirmed));
-            }
             done.accept(accepted);
         });
     }
@@ -1738,10 +1529,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                     if (appliedEdge!=edge || appliedEdgePx!=confirmed || catalogApplied!=null) {
                         appliedEdge=edge; appliedEdgePx=confirmed; catalogApplied=null; arrange();
                     }
-                    if (placementUserRequested) {
-                        prefs.setDockEdge(edge); placementUserRequested=false;
-                        toast(getString(R.string.nl_dock_placement_confirmed));
-                    }
                     android.util.Log.i("NewEraLauncher", "confirmed; edge=" + edge + "; split=" + enabled + "; visible=" + shown + "; revision=" + revision);
                     done.accept(true);
                 } else awaitWorkspace(run,ticket,revision,edge,thickness,width,height,enabled,shown,ratio,deadline,done);
@@ -1752,7 +1539,6 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private void failWorkspace(java.util.function.Consumer<Boolean> done) {
         android.util.Log.w("NewEraLauncher", "fallback; reason=observation-timeout-or-invalid-geometry");
         desiredEdge=-1;
-        placementUserRequested=false;
         showStatus(R.string.nl_dock_placement_fallback);
         done.accept(false);
     }
@@ -1798,13 +1584,12 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     // ---------------------------------------------------------------- polling
 
     private boolean notificationsWanted() {
-        return started && resumed && ready && !splitPending && !resetInterruptedSplit && host.canNotifications();
+        return started && ready && !splitPending && !resetInterruptedSplit && host.canNotifications();
     }
 
     private void invalidateNotifications() {
         notificationGate.invalidate();
         main.removeCallbacks(notificationPoll);
-        showNotifications(false, 0);
     }
 
     private void readNotifications() {
@@ -1819,14 +1604,9 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         host.notificationStatus(true, bundle -> {
             if (!notificationGate.complete(ticket, session) || !notificationsWanted()) return;
             boolean enabled = bundle != null && bundle.getBoolean("enabled");
-            showNotifications(enabled, bundle == null ? 0 : bundle.getInt("count"));
-            if (dock != null) dock.setFreshNotifications(enabled && bundle.getBoolean("fresh"));
+            if (dock != null) dock.setNotifications(enabled, enabled ? bundle.getInt("count") : 0, enabled && bundle.getBoolean("fresh"));
             main.postDelayed(notificationPoll, NOTIFICATION_POLL_MS);
         });
-    }
-
-    private void showNotifications(boolean available, int count) {
-        if (dock != null && dock.setNotifications(available, count)) refreshDock();
     }
 
     // ---------------------------------------------------------------- motion

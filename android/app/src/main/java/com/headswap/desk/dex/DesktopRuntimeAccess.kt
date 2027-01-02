@@ -22,6 +22,8 @@ internal interface DesktopRuntimeAccess {
     fun childFrontQuery(id: Int): () -> Array<String>? = { null }
     /** Encoded [com.headswap.desk.voice.ScreenField]s of the app in front on an owned child display. null means unknown. */
     fun childFieldsQuery(id: Int): () -> IntArray? = { null }
+    /** Encoded [com.headswap.desk.voice.CarKeyboard] of an owned child display. null means unknown. */
+    fun childKeyboardQuery(id: Int): () -> IntArray? = { null }
     /** Ends the app in front on an owned child display. Returns its package, or null if nothing was closed. */
     fun childClose(id: Int): () -> String? = { null }
     fun registerParentDisplay(id: Int, token: IBinder, width: Int, height: Int) {}

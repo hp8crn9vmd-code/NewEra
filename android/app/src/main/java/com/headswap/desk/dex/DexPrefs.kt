@@ -54,6 +54,10 @@ class DexPrefs(context: Context) {
     var voiceMicrophone: VoiceMicrophone
         get() = VoiceMicrophone.entries.firstOrNull { it.name == prefs.getString("voice_microphone", null) } ?: VoiceMicrophone.AUTOMATIC
         set(value) { prefs.edit().putString("voice_microphone", value.name).apply() }
+    /** A tap on a text field in the car starts to listen, in place of the keyboard. */
+    var voiceOnTap: Boolean
+        get() = prefs.getBoolean("voice_on_tap", true)
+        set(value) { prefs.edit().putBoolean("voice_on_tap", value).apply() }
     /** What NewEra has learned, not a choice: the car's microphone heard the driver when the phone's did not. */
     var voiceHeardByCar: Boolean
         get() = prefs.getBoolean("voice_heard_by_car", false)
@@ -332,7 +336,7 @@ class DexPrefs(context: Context) {
             "desktop_resolution", "desktop_custom_size", "desktop_scale", "desktop_density", "shizuku_density", "density",
             "desktop_bitrate_mbps", "desktop_fps", "app_scales", "dpi_correction_packages", "compact_map_symbols",
             "desktop_panel_control", "phone_screen_mode", "phone_idle_mode", "phone_idle_timer_enabled", "phone_idle_timeout",
-            "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "voice_microphone",
+            "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "voice_microphone", "voice_on_tap",
             "car_notices", "car_notice_text", "car_calls", "bar_size", "car_bluetooth", "moving_desktop")
     }
 }

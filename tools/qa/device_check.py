@@ -32,6 +32,11 @@ PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
 
 def adb(*args, timeout=120, check=True, binary=False):
     done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    if done.returncode and b"device offline" in done.stderr:
+        # Android starts its adb anew when Wireless debugging is switched. Nothing of the command has reached it.
+        subprocess.run(["adb", "reconnect", "offline"], capture_output=True, timeout=30)
+        subprocess.run(["adb", "wait-for-device"], capture_output=True, timeout=60)
+        done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
     if check and done.returncode:
         raise RuntimeError(f"adb {' '.join(args)}: {done.stdout.decode(errors='replace')} {done.stderr.decode(errors='replace')}")
     return done.stdout if binary else done.stdout.decode(errors="replace").strip()
@@ -163,6 +168,13 @@ def wait_for_network(seconds=60):
     return False
 
 
+def wait_for_no_network(seconds=20):
+    """Switching it off takes a slow system a moment. A download that began before waits for its answer first."""
+    end = time.time() + seconds
+    while time.time() < end and "Active default network: none" not in shell("dumpsys connectivity", check=False):
+        time.sleep(1)
+
+
 def may_install():
     return "allow" in shell(f"cmd appops get {PACKAGE} REQUEST_INSTALL_PACKAGES", check=False)
 
@@ -288,9 +300,13 @@ def offer(args, out):
     time.sleep(2)
     screen.show("updates")
     shell("svc wifi disable; svc data disable")
+    wait_for_no_network()
     screen.tap(r"^Install", wait=15)
-    time.sleep(5)
-    said = any("no internet connection" in node[0] for node in screen.show("without-internet"))
+    said, end = False, time.time() + 12
+    while not said and time.time() < end:
+        time.sleep(2)
+        said = any("no internet connection" in node[0] for node in screen.nodes())
+    screen.show("without-internet")
     shell("svc wifi enable; svc data enable")
     time.sleep(3)
     wait_for_network()
@@ -365,7 +381,9 @@ def instrument(name, seconds=100, **options):
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
     if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "notices", "pairing-search", "bluetooth", "desktop-knob", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
-        print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
+        # A failure is told by the last steps, not by the first ones.
+        cut = lambda line: line if len(line) <= (1500 if passed else 4000) else line[:1500] if passed else f"{line[:1000]} … {line[-3000:]}"
+        print("\n".join("    " + cut(line) for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)

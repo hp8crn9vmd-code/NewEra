@@ -49,6 +49,7 @@ public final class Sheet extends Dialog implements DialogInterface {
     private final List<View> rows = new ArrayList<>();
     private LinearLayout panel;
     private TextView message;
+    private Button headerButton;
 
     private Sheet(Builder spec) {
         super(spec.context, R.style.NlTheme_Sheet);
@@ -73,6 +74,9 @@ public final class Sheet extends Dialog implements DialogInterface {
 
     /** The button, or null where the sheet has none. */
     public Button getButton(int which) { return which < 0 && which >= -3 ? buttons[-which - 1] : null; }
+
+    /** What the head of the sheet offers beside the cross, or null. */
+    public Button getHeaderButton() { return headerButton; }
 
     /** The lines to choose from. */
     public List<View> rows() { return rows; }
@@ -110,7 +114,7 @@ public final class Sheet extends Dialog implements DialogInterface {
 
         panel = new LinearLayout(context) {
             @Override protected void onMeasure(int width, int height) {
-                int cap = dp(CARD_DP), given = MeasureSpec.getSize(width);
+                int cap = dp(spec.width), given = MeasureSpec.getSize(width);
                 super.onMeasure(wide && given > cap ? MeasureSpec.makeMeasureSpec(cap, MeasureSpec.EXACTLY) : width, height);
             }
         };
@@ -128,7 +132,7 @@ public final class Sheet extends Dialog implements DialogInterface {
         }
         panel.setClipToOutline(true);
         panel.setPadding(0, dp(wide ? 20 : 10), 0, dp(20));
-        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(-1, -2, wide ? spec.beside ? Gravity.RIGHT | Gravity.CENTER_VERTICAL : Gravity.CENTER : Gravity.BOTTOM);
+        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(-1, -2, wide ? Gravity.CENTER : Gravity.BOTTOM);
         ground.addView(panel, place);
 
         if (!wide) {
@@ -166,8 +170,7 @@ public final class Sheet extends Dialog implements DialogInterface {
         Window window = getWindow();
         window.setDecorFitsSystemWindows(false);
         window.setLayout(-1, -1);
-        if (Ui.motionReduced() || spec.beside) window.setWindowAnimations(0);
-        if (spec.beside) window.setDimAmount(.18f);
+        if (Ui.motionReduced()) window.setWindowAnimations(0);
         ground.setOnApplyWindowInsetsListener((view, insets) -> {
             Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
             int gap = wide ? dp(16) : 0;
@@ -200,7 +203,35 @@ public final class Sheet extends Dialog implements DialogInterface {
         title.setMaxLines(3);
         title.setAccessibilityHeading(true);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        if (spec.header != null) {
+            // Beside a button one long word would be torn apart. It becomes smaller instead.
+            title.setMaxLines(1);
+            title.setGravity(Gravity.CENTER_VERTICAL);
+            title.getLayoutParams().height = dp(48);
+            title.setAutoSizeTextTypeUniformWithConfiguration(dp(12), Math.max(dp(13), Math.round(title.getTextSize())), 1, TypedValue.COMPLEX_UNIT_PX);
+        }
         if (!close) return;
+        if (spec.header != null) {
+            headerButton = new Button(getContext());
+            headerButton.setText(spec.header);
+            headerButton.setAllCaps(false);
+            headerButton.setSingleLine();
+            headerButton.setTextSize(16);
+            headerButton.setTypeface(Ui.font(getContext(), true));
+            headerButton.setTextColor(colors.text());
+            headerButton.setMinHeight(0);
+            headerButton.setMinimumHeight(0);
+            headerButton.setMinWidth(0);
+            headerButton.setMinimumWidth(0);
+            headerButton.setStateListAnimator(null);
+            headerButton.setBackground(projected ? Ui.projectionButton(getContext(), colors, 24) : focusable(colors.surfaceHigh(), 24));
+            headerButton.setForeground(focus(24));
+            headerButton.setPadding(dp(20), 0, dp(20), 0);
+            headerButton.setOnClickListener(view -> spec.headerClick.run());
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, dp(48));
+            size.setMarginEnd(dp(8));
+            head.addView(headerButton, size);
+        }
         ImageButton cross = new ImageButton(getContext());
         CharSequence label = spec.negative == null ? getContext().getText(R.string.nl_action_cancel) : spec.negative;
         cross.setImageResource(R.drawable.nl_close);
@@ -413,8 +444,10 @@ public final class Sheet extends Dialog implements DialogInterface {
         OnCancelListener canceled;
         OnDismissListener dismissed;
         View content;
-        int selected = PLAIN;
-        boolean cancelable = true, destructive, keepOpen, beside, scroll = true;
+        CharSequence header;
+        Runnable headerClick;
+        int selected = PLAIN, width = CARD_DP;
+        boolean cancelable = true, destructive, keepOpen, scroll = true;
 
         public Builder(Context context) { this.context = context; }
 
@@ -434,8 +467,10 @@ public final class Sheet extends Dialog implements DialogInterface {
         public Builder setNegativeButton(int value, OnClickListener click) { return setNegativeButton(context.getText(value), click); }
         public Builder setNeutralButton(CharSequence value, OnClickListener click) { neutral = value; neutralClick = click; return this; }
         public Builder setNeutralButton(int value, OnClickListener click) { return setNeutralButton(context.getText(value), click); }
-        /** What the sheet changes stays in sight next to it. */
-        public Builder setBeside() { beside = true; return this; }
+        /** What concerns everything in the sheet, in its head. The sheet stays open. */
+        public Builder setHeaderButton(CharSequence value, Runnable click) { header = value; headerClick = click; return this; }
+        /** At most this wide on a wide screen. A list with long lines needs more than a question. */
+        public Builder setWidth(int dp) { width = dp; return this; }
         /** The main button removes something. */
         public Builder setDestructive() { destructive = true; return this; }
 

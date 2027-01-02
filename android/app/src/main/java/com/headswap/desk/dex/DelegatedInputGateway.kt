@@ -13,6 +13,8 @@ import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.headswap.desk.AppLog
+import com.headswap.desk.voice.ShellFields
+import com.headswap.desk.voice.ShellKeyboard
 
 /** TestApi calls stay in the already instrumented main process, not in ordinary helper ART. */
 internal class DelegatedInputGateway(context: Context,
@@ -181,6 +183,28 @@ internal class DelegatedInputGateway(context: Context,
         }
     }
 
+    override fun childKeyboard(displayId: Int, token: IBinder): IntArray? {
+        val requireOwnership = {
+            synchronized(this) {
+                requireActive()
+                requireTrustedDisplay(displayId)
+                check(registry.requireDisplay(displayId, token).parent != null) { "A widget display was expected" }
+            }
+        }
+        requireOwnership()
+        val ownerUid = synchronized(this) { displayOwnerUid(displayId) }
+        val cover = (if (ownerUid == Process.myUid()) ShellPanelClient.imeCover(displayId) else null)
+            ?: if (ShellDisplayIme.availableInActivation(context)) {
+            try { ShellDisplayIme.cover(displayId, ownerUid) }
+            catch (_: Exception) { null }
+            catch (_: LinkageError) { null }
+        } else null
+        val userId = context.applicationInfo.uid / 100000
+        // Only a keyboard that is there is worth borrowing rights for.
+        if (cover == null || cover == 0) return ShellKeyboard.read(displayId, userId, cover, requireOwnership)
+        return DelegatedDesktopInstrumentation.lending(ShellFields.permissions) { ShellKeyboard.read(displayId, userId, cover, requireOwnership) }
+    }
+
     @Synchronized override fun resizeDisplay(displayId: Int, token: IBinder, width: Int, height: Int) {
         requireActive(); requireTrustedDisplay(displayId)
         registry.resize(displayId, token, width, height)
@@ -291,8 +315,8 @@ internal class DelegatedInputGateway(context: Context,
         requireActive()
         requireOwnership()
         // Asked for only while the driver speaks, and given back right after.
-        return DelegatedDesktopInstrumentation.lending(com.headswap.desk.voice.ShellFields.permissions) {
-            com.headswap.desk.voice.ShellFields.readDelegated(displayId, context.applicationInfo.uid / 100000, requireOwnership)
+        return DelegatedDesktopInstrumentation.lending(ShellFields.permissions) {
+            ShellFields.readDelegated(displayId, context.applicationInfo.uid / 100000, requireOwnership)
         }
     }
 

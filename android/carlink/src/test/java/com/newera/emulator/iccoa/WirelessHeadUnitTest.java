@@ -19,6 +19,7 @@ import carlinkpro.Stream;
 import carlinkpro.TrustedDevices;
 import java.io.File;
 import java.io.IOException;
+import java.net.BindException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -157,9 +158,16 @@ public class WirelessHeadUnitTest {
         assertEquals(End.DISCONNECTED, phone.end());
     }
 
+    /** The head unit that has just left may itself still hold the port for a moment. */
+    private static ServerSocket held(int port) throws Exception {
+        for (long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(3); ; Thread.sleep(10)) {
+            try { return new ServerSocket(port); } catch (BindException taken) { if (System.nanoTime() > end) throw taken; }
+        }
+    }
+
     @Test(timeout = 40_000) public void waitsForAPortThatTheSessionBeforeStillHolds() throws Exception {
         leave();
-        ServerSocket old = new ServerSocket(HeadUnit.RTP);
+        ServerSocket old = held(HeadUnit.RTP);
         new Thread(() -> {
             try { Thread.sleep(400); old.close(); } catch (Exception never) { throw new IllegalStateException(never); }
         }).start();

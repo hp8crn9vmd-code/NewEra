@@ -57,7 +57,7 @@ internal class NoticeReader(private val context: Context) {
         val notice = Notice(sbn.key, sbn.packageName, app, who, what, if (n.`when` > 0) n.`when` else sbn.postTime, sbn.groupKey.orEmpty(),
             summary = n.flags and NoticeRules.GROUP_SUMMARY != 0, silent = importance < NotificationManager.IMPORTANCE_DEFAULT,
             clearable = sbn.isClearable, progress = progress, actions = own.map { it.title.toString().trim().take(40) },
-            answerable = reply != null, replies = suggested, rank = ranking?.rank ?: 0)
+            answerable = reply != null, replies = suggested)
         val picture = picture(last?.person?.icon?.toIcon(context)) ?: picture(n.getLargeIcon())
         return Read(notice, null, facts, CarNotices.Ways(sbn.packageName, n.contentIntent, own, reply,
             closes = n.flags and NoticeRules.AUTO_CANCEL != 0, picture, icon))

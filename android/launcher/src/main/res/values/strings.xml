@@ -4,28 +4,17 @@
 
     <!-- Dock -->
     <string name="nl_dock_home">Home</string>
-    <string name="nl_dock_more">More</string>
-    <string name="nl_catalog_workspace">App beside catalog</string>
     <string name="nl_catalog_ratio">Application width or height</string>
     <string name="nl_catalog_divider">Drag to resize application and catalog</string>
     <string name="nl_catalog_ratio_value">App space: %1$.1f%%</string>
     <string name="nl_catalog_unavailable">Open an app first and exit two-app mode.</string>
     <string name="nl_catalog_fallback">Catalog layout not confirmed. Restoring normal view.</string>
-    <string name="nl_dock_placement">Dock placement</string>
-    <string name="nl_dock_placement_bottom">Bottom</string>
-    <string name="nl_dock_placement_top">Top</string>
-    <string name="nl_dock_placement_left">Left</string>
-    <string name="nl_dock_placement_right">Right</string>
-    <string name="nl_dock_placement_legacy">Classic bottom layout</string>
-    <string name="nl_dock_placement_pending">Checking dock placement…</string>
-    <string name="nl_dock_placement_confirmed">Dock placement confirmed</string>
     <string name="nl_dock_placement_fallback">Dock placement not confirmed. Returning to the classic bottom layout.</string>
     <string name="nl_dock_back">Back</string>
     <string name="nl_dock_close">Close app</string>
     <string name="nl_dock_this_app">The app</string>
     <string name="nl_dock_not_closed">%1$s could not be closed</string>
     <string name="nl_dock_apps">Apps</string>
-    <string name="nl_dock_screen">Sizes</string>
     <string name="nl_dock_notifications">Notifications</string>
     <string name="nl_dock_notifications_new">New notifications</string>
 
@@ -56,29 +45,11 @@
     <string name="nl_split_pair_label">%1$s + %2$s (%3$s)</string>
     <string name="nl_split_pair_removed">Saved pair removed.</string>
     <string name="nl_split_change_size">Change window sizes</string>
-    <string name="nl_dock_workspaces">Workspaces</string>
-    <string name="nl_dock_workspace_save">Save this workspace</string>
-    <string name="nl_workspace_saved">Workspace saved.</string>
-    <string name="nl_workspace_wait">Wait until the layout is confirmed, then save.</string>
-    <string name="nl_workspace_none">No saved workspaces yet. Arrange a layout and choose Save this workspace.</string>
-    <string name="nl_workspace_remove">Remove a saved workspace…</string>
-    <string name="nl_workspace_removed">Saved workspace removed.</string>
-    <string name="nl_workspace_restoring">Restoring workspace…</string>
-    <string name="nl_workspace_restored">Workspace windows restored. Each app restores its own content, such as playback or a route.</string>
-    <string name="nl_workspace_failed">The workspace could not be fully restored.</string>
-    <string name="nl_workspace_label">%1$s · %2$s</string>
-    <string name="nl_workspace_label_apps">%1$s · %2$s · %3$s</string>
-    <string name="nl_mode_minimal">Minimal</string>
-    <string name="nl_mode_full_app">Full app</string>
-    <string name="nl_mode_dual_apps">Two apps</string>
-    <string name="nl_mode_app_catalog">App + catalog</string>
     <string name="nl_split_ratio">First / second window size</string>
     <string name="nl_split_rejected">Split request was declined. Try again.</string>
     <string name="nl_split_distinct_apps">Choose a different application for each window.</string>
     <string name="nl_action_cancel">Cancel</string>
     <string name="nl_action_ok">OK</string>
-    <string name="nl_on">On</string>
-    <string name="nl_off">Off</string>
 
     <!-- Home: nine cards of one size -->
     <string name="nl_home_empty">Hold an app in the list of apps to put it here</string>

@@ -74,6 +74,7 @@ internal class CarReach(private val context: Context) {
         }, Context.RECEIVER_EXPORTED)
         // The head unit says who it is some seconds after the picture has begun, or later.
         CarReachState.onTold = { status -> main.post { if (receiver === added && !wasThere) { round = 0; later(CarReachPolicy.Talk.pauseMs(status)) } } }
+        CarReachState.onCall = { if (receiver === added) callComes() }
         if (BluetoothSwitch.isOn(context)) {
             memory(context).edit().remove(LEAVE_OFF).apply()
             later(CarReachPolicy.pauseMs(0))
@@ -89,10 +90,18 @@ internal class CarReach(private val context: Context) {
         receiver = null
         pairing = null
         CarReachState.onTold = null
+        CarReachState.onCall = null
         main.removeCallbacks(tick)
         main.removeCallbacks(pairingOver)
         runCatching { context.unregisterReceiver(old) }
         CarReachState.tell(CarReachState.Now.IDLE)
+    }
+
+    /** Nobody waits for the next round while the phone rings, and the car may have come near since the last one. */
+    private fun callComes() {
+        if (!wasThere) round = 0
+        asked = 0
+        later(0)
     }
 
     private fun switched(state: Int) {
@@ -449,6 +458,8 @@ internal object CarReachState {
     private val watchers = CopyOnWriteArraySet<() -> Unit>()
     /** Comes on the thread of the connection, with what the head unit has said about its Bluetooth, [CarReachPolicy.Talk]. */
     @Volatile var onTold: ((status: Int?) -> Unit)? = null
+    /** A call rings or has begun: its voices need the car now. Main thread. */
+    var onCall: (() -> Unit)? = null
     /** Asks the head unit to begin with the pairing. null if it has not said that it can do that. */
     @Volatile var invite: (() -> Unit)? = null
 

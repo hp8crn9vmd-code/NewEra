@@ -30,6 +30,7 @@ NewEra 0.0.66 had a phone app of its own for the car, NewEra Phone, with recent 
 | The car plays the music, and nobody takes the calls | NewEra asks it for the calls too, after 20 seconds and once more after a minute |
 | The link breaks on the way | It is brought back after 8 seconds. A link that somebody ends by hand stays ended |
 | Several cars or devices are paired | **Car for calls** says which one is yours |
+| The phone rings and the car is not connected | NewEra calls the car at once, without waiting for the next round. Until the car has the voices, the card of the call says where they are heard |
 | You listen with headphones | They stay. NewEra never calls headphones, a speaker or a watch |
 
 The rules stand in `CarReachPolicy` and are tested. What a real head unit answers could not be tried without a car.

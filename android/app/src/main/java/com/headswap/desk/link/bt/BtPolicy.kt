@@ -79,4 +79,13 @@ object CarCallPolicy {
         val shown = car ?: connected.firstOrNull() ?: return Status(State.ALONE)
         return Status(if (car != null) State.CAR else State.OTHER, shown.name.trim(), shown.address)
     }
+
+    /** What the card of a call says when its voices are not heard in the car. Empty: a car or headphones have them. */
+    fun heard(state: State, connecting: Boolean): String = when {
+        state == State.CAR || state == State.OTHER -> ""
+        connecting -> "Connecting the sound to your car…"
+        state == State.ALONE -> "Sound on the phone. Your car is not connected"
+        state == State.OFF -> "Sound on the phone. Bluetooth is off"
+        else -> "Sound on the phone"
+    }
 }

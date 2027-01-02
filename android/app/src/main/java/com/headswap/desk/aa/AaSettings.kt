@@ -28,6 +28,11 @@ class AaPrefs(ctx: Context) {
         get() = sp.getInt("carVolume", CarVolume.MAX)
         set(value) { sp.edit().putInt("carVolume", value).apply() }
 
+    /** Whether the head unit is told about the calls of the phone. Read at every call. */
+    var callsToCar: CallsToCar
+        get() = CallsToCar.entries.firstOrNull { it.name == sp.getString("callsToCar", null) } ?: CallsToCar.AUTOMATIC
+        set(value) { sp.edit().putString("callsToCar", value.name).apply() }
+
     /** The last head unit, in one write: the time never stands next to the channel of another car. */
     var lastHeadUnit: HeadUnitId?
         get() = sp.getLong("lastHuAt", 0L).takeIf { it > 0 }?.let {

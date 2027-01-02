@@ -142,6 +142,8 @@ public final class AppDrawer extends LinearLayout {
     /** What the driver said. The keyboard stays away. */
     public void search(String words) { header.search(words); }
     public void toggleSearch() { header.toggleSearch(); }
+    public void typeSearch() { header.type(); }
+    public void onSearchTapped(java.util.function.BooleanSupplier speak) { header.onTapped(speak); }
     public boolean closeSearch() { return header.closeSearch(); }
     public boolean editingSearch() { return header.isEditing(); }
 

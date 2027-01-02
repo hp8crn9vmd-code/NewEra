@@ -1261,7 +1261,7 @@ class BridgeService : Service() {
     private fun startSession(transport: CarTransport) =
         startSession(transport.caps.kind, transport.label, abort = { transport.close() }) { core, cfg, lost, closed ->
             var created: HeadUnitSession? = null
-            CarLifeSession(transport, cfg, core, PhoneThermal(this), PhoneCalls(this),
+            CarLifeSession(transport, cfg, core, PhoneThermal(this), PhoneCalls(this), callsToCar = { AaPrefs(this).callsToCar },
                 brandArtwork = BrandArtwork.bitmap(resources),
                 onNavigationInterestChanged = { main.post {
                     if (!stopRequested && session === created) clusterNavigation?.subscriptionChanged()

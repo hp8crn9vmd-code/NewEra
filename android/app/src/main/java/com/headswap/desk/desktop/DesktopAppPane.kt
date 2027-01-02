@@ -15,6 +15,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
+import android.view.ViewConfiguration
 import com.headswap.desk.dex.FrontTask
 import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.embed.EmbeddedSessionRegistry
@@ -22,6 +23,7 @@ import com.headswap.desk.embed.FullscreenSlotBusyException
 import com.headswap.desk.embed.GuidancePaneVisibility
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.hypot
 
 /** The rail stays in the parent Activity. Android owns app tasks in this second, viewport-sized display. */
 internal class DesktopAppPane(
@@ -32,6 +34,8 @@ internal class DesktopAppPane(
     private val fullscreenDriveDeck: Boolean = false,
     private val ownDesktopProfile: Boolean = !fullscreenDriveDeck,
     private val guidanceVisibility: GuidancePaneVisibility? = null,
+    /** One finger has touched the app for a moment, without moving. */
+    private val onTapped: () -> Unit = {},
 ) : TextureView.SurfaceTextureListener {
     val view = TextureView(activity).apply {
         surfaceTextureListener = this@DesktopAppPane
@@ -510,6 +514,23 @@ internal class DesktopAppPane(
         work.schedule({ awaitBack(output, entry, serial, before, since, left) }, PaneBack.POLL_MS, TimeUnit.MILLISECONDS)
     }
 
+    private var downX = Float.NaN
+    private var downY = 0f
+    private val slop = ViewConfiguration.get(activity).scaledTouchSlop
+
+    /** Scrolling and holding open no text field. */
+    private fun watchTap(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y }
+            MotionEvent.ACTION_MOVE -> if (!downX.isNaN() && hypot(event.x - downX, event.y - downY) > slop) downX = Float.NaN
+            MotionEvent.ACTION_UP -> {
+                if (!downX.isNaN() && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) onTapped()
+                downX = Float.NaN
+            }
+            else -> downX = Float.NaN
+        }
+    }
+
     private fun forwardTouch(event: MotionEvent): Boolean {
         val output = current ?: return false
         if (wanted == null || event.pointerCount !in 1..2 || event.actionMasked !in TOUCH_ACTIONS) return false
@@ -543,6 +564,7 @@ internal class DesktopAppPane(
                 }
             }.onFailure { Log.w(TAG, "Desktop touch rejected", it) }
         }
+        watchTap(event)
         return true
     }
 

@@ -16,7 +16,9 @@ internal object EditorDump {
             if (name != packageName) continue
             val type = TYPE.find(about)?.groupValues?.get(1)?.toLongOrNull(16)?.toInt() ?: continue
             val options = OPTIONS.find(about)?.groupValues?.get(1)?.toLongOrNull(16)?.toInt() ?: 0
-            return kind(type, options)?.let { ScreenField(it, 0, 0, 1, 1, focused = true,
+            val hint = HINT.find(about)?.groupValues?.get(1)?.takeIf { it != "null" }
+            val named = NAME.find(about)?.groupValues?.get(1)?.takeIf { it != "null" }
+            return kind(type, options, hint, named)?.let { ScreenField(it, 0, 0, 1, 1, focused = true,
                 // A page that is drawn may not tell how its text grows. A search is then written once more, which does no harm.
                 length = if (it == Kind.SEARCH) letters(text, displayId, packageName) else -1) }
         }
@@ -44,17 +46,20 @@ internal object EditorDump {
     /** The keyboard has one partner at a time. */
     private fun here(text: CharSequence, displayId: Int) = CLIENT.find(text)?.groupValues?.get(1)?.toIntOrNull() == displayId
 
-    /** null: nothing takes text there, or it is a password. */
-    fun kind(inputType: Int, imeOptions: Int): Kind? {
+    /** null: nothing takes text there, or it is a password. Many fields say what they are for only in the [hint] that they show. */
+    fun kind(inputType: Int, imeOptions: Int, hint: String? = null, name: String? = null): Kind? {
+        fun says(topic: FieldWords.Topic) = FieldWords.says(hint, topic) || FieldWords.says(name, topic)
         val form = inputType and 0xf
         val variation = inputType and 0xff0
         return when {
             form == 0 -> null
             form == 1 && variation in setOf(0x80, 0x90, 0xe0) || form == 2 && variation == 0x10 -> null
-            form == 1 && variation == 0x10 -> Kind.SEARCH // An address bar searches too.
-            form == 1 && variation in setOf(0x40, 0x50) -> Kind.MESSAGE
-            form == 1 && (imeOptions and 0xff) in setOf(2, 3) -> Kind.SEARCH // "Go" and "Search"
-            form == 1 && (imeOptions and 0xff) == 4 -> Kind.MESSAGE // "Send"
+            says(FieldWords.Topic.PASSWORD) -> null
+            form != 1 -> Kind.NUMBER
+            variation == 0x10 || says(FieldWords.Topic.SEARCH) -> Kind.SEARCH // An address bar searches too.
+            variation in setOf(0x40, 0x50) || says(FieldWords.Topic.MESSAGE) -> Kind.MESSAGE
+            (imeOptions and 0xff) in setOf(2, 3) -> Kind.SEARCH // "Go" and "Search"
+            (imeOptions and 0xff) == 4 -> Kind.MESSAGE // "Send"
             else -> Kind.TEXT
         }
     }
@@ -68,5 +73,7 @@ internal object EditorDump {
     private val EDITOR = Regex("(?:mCurrentTextBoxAttribute|mCurrentEditorInfo|mCurAttribute|mCurEditorInfo|mInputEditorInfo):")
     private val TYPE = Regex("inputType=0x([0-9a-fA-F]+)")
     private val OPTIONS = Regex("imeOptions=0x([0-9a-fA-F]+)")
+    private val HINT = Regex("\\bhintText=([^\\n]{0,200}?) label=")
+    private val NAME = Regex("\\bfieldName=(\\S{1,100})")
     private val PACKAGE = Regex("packageName=([\\w.]+)")
 }

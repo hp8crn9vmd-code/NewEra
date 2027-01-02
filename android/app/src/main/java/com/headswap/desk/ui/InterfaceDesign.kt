@@ -43,12 +43,15 @@ internal object InterfaceDesign {
 
     /** Keep room for the workspace and other controls even on exceptionally small receivers. */
     data class Rail(val width: Int, val itemHeight: Int)
-    /** On a very low screen the buttons shrink, so that Back, Close and Home still leave one place for an app. */
-    fun carRail(width: Int, height: Int, target: Int, slots: Int = 4, clock: Int = 0): Rail {
-        require(width > 0 && height > 0 && target > 0 && slots > 0)
-        // A clock may cost the buttons a little of their height, but not more than a tenth.
+    /**
+     * On a very low screen the buttons shrink, so that Back, Close and Home still leave one place for an app.
+     * [least]: with this much of their height, in percent, all [slots] and the clock stay. Below it the clock goes, and the
+     * places for apps become fewer, down to [few] buttons.
+     */
+    fun carRail(width: Int, height: Int, target: Int, slots: Int = 4, clock: Int = 0, least: Int = 90, few: Int = slots): Rail {
+        require(width > 0 && height > 0 && target > 0 && few in 1..slots && least in 1..100)
         val besideClock = (height - clock) / slots
-        val item = if (besideClock >= target * 9 / 10) besideClock else height / slots
+        val item = if (besideClock * 100 >= target * least) besideClock else height / few
         return Rail(minOf(target, (width / 3).coerceAtLeast(1)), minOf(target, item.coerceAtLeast(1)))
     }
 

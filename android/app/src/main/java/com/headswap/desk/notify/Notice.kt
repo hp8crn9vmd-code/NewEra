@@ -31,8 +31,6 @@ internal data class Notice(
     val answerable: Boolean = false,
     /** Short answers that Android or the app suggests. */
     val replies: List<String> = emptyList(),
-    /** The place that Android gives it. */
-    val rank: Int = 0,
 ) {
     companion object { const val NONE = -2; const val ENDLESS = -1 }
 }
@@ -105,9 +103,9 @@ internal object NoticeRules {
         return title.trim().ifEmpty { app } to text.trim()
     }
 
-    /** The list as Android orders it: first what makes a sound, then the silent ones. */
+    /** The newest first. Below them what stays by itself, such as a download, and then the silent ones. */
     fun sorted(all: Collection<Notice>): List<Notice> =
-        all.sortedWith(compareBy<Notice> { it.silent }.thenBy { it.rank }.thenByDescending { it.time }.thenBy { it.key }).take(MOST)
+        all.sortedWith(compareBy<Notice> { it.silent }.thenBy { !it.clearable }.thenByDescending { it.time }.thenBy { it.key }).take(MOST)
 
     /** What is seen: a summary only if none of its group is there. The groups keep the place of their first one. */
     fun groups(all: List<Notice>): List<List<Notice>> {

@@ -18,6 +18,10 @@ internal interface VoiceScreen {
     /** null: they are no longer needed, once the app has handled the keys it was given. */
     fun clipboard(words: String?)
     fun pause(millis: Long)
+    /** The keyboard in the window of the app. null if Android does not say. */
+    fun keyboard(): CarKeyboard? = null
+    /** Nothing happens if there is none. */
+    fun hideKeyboard() = Unit
 }
 
 /** Where words go, decided from what is on the screen and nothing else. */
@@ -61,6 +65,11 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
     }
 
     private val until = clock() + LONGEST
+    /** The words go to the keyboard's own field, which can tell its length faster than the page. */
+    private var here = false
+    /** At the last look the app showed a place for words, but none that writes. So the page is another one than before. */
+    private var moved = false
+    private var again = false
 
     /** An app that has just been started shows nothing for a moment. */
     fun awaitPage(longestMs: Long) {
@@ -69,7 +78,9 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
     }
 
     fun deliver(words: String): Result {
-        val read = screen.fields() ?: earlier
+        // Android gives an app two seconds to tell what it shows. One that is just drawing its page misses them once, hardly
+        // twice. Asking again is less trouble than to have the driver say it all again.
+        val read = screen.fields() ?: earlier?.takeIf { !again } ?: screen.run { pause(PASTED); fields() }
         var fields = read.orEmpty()
         val first = VoiceRoute.pick(fields, search = search)
         val subject = SpokenCommand.subject(words)
@@ -85,7 +96,7 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
             val place = target ?: return@repeat
             // The keyboard writes there already, and where it stands is not known.
             if (place.placeless) {
-                val next = nextPage() ?: return write(words, if (searching) Kind.SEARCH else place.kind)
+                val next = nextPage(place.kind) ?: return write(words, if (searching) Kind.SEARCH else place.kind, seen = true)
                 fields = next
                 target = VoiceRoute.pick(next, tapped, search)
                 return@repeat
@@ -95,9 +106,9 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
             // A bar that opens a page of its own is another view afterwards.
             fields = settled(searching)
             val now = VoiceRoute.pick(if (searching) fields.filter { it.kind != Kind.MESSAGE || it.focused } else fields, tapped + place, search)
-            if (now != null && now.placeless) return write(words, if (searching) Kind.SEARCH else now.kind)
+            if (now != null && now.placeless) return write(words, if (searching) Kind.SEARCH else now.kind, seen = true)
             if (now != null && now.writable && (now.focused || tapped.any(now::samePlace) || !searching && now.samePlace(place)))
-                return write(words, if (searching) Kind.SEARCH else now.kind)
+                return write(words, if (searching) Kind.SEARCH else now.kind, seen = now.focused)
             if (now == null && place.writable) return write(words, place.kind) // The screen became unreadable after the tap.
             tapped += place
             target = now
@@ -108,6 +119,22 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
             fields.count { it.writable } > 1 -> Result.CHOOSE
             else -> Result.NO_PLACE
         }
+    }
+
+    /** Into the field that the keyboard writes to. The driver has tapped it, so there is nothing to look for. [known]: what it is for. */
+    fun deliverHere(words: String, known: Kind? = null): Result {
+        val field = screen.keyboard()?.field ?: return deliver(words)
+        here = true
+        return write(words, known ?: field.kind)
+    }
+
+    /** Most apps close the keyboard themselves after a search. The one that stays would cover what was found. */
+    fun putKeyboardAway() {
+        for (wait in GOING) {
+            if (screen.keyboard()?.shown != true) return
+            screen.pause(wait)
+        }
+        screen.hideKeyboard()
     }
 
     /** The driver pressed Send in the panel of NewEra. */
@@ -121,9 +148,10 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
      * While an app builds its next page, the keyboard still tells of the field on the last one. A key waits until the app is
      * done with that. null: the field is there as before.
      */
-    private fun nextPage(): List<ScreenField>? {
+    private fun nextPage(last: Kind): List<ScreenField>? {
         press(VoiceScreen.Key.END)
-        return screen.fields()?.takeIf { all -> all.any { it.writable } && all.none { it.writable && it.focused } }
+        // Many pages begin with a search button alone. A message never goes there.
+        return screen.fields()?.takeIf { all -> all.any { it.writable || last == Kind.SEARCH && it.kind == Kind.SEARCH_BUTTON } && all.none { it.writable && it.focused } }
     }
 
     /** Waits for the field that a tap opens, but not longer than a driver would. */
@@ -137,10 +165,17 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         return fields
     }
 
-    private fun write(words: String, kind: Kind): Result {
+    /** [seen]: the app told that the field has the focus. */
+    private fun write(words: String, kind: Kind, seen: Boolean = false): Result {
+        var there = true
         try {
-            if (kind == Kind.SEARCH) replace(SpokenCommand.subject(words)) else append(words)
+            when (kind) {
+                Kind.SEARCH -> there = replace(SpokenCommand.subject(words), seen && !again)
+                Kind.NUMBER -> append(SpokenDigits.of(words), gap = "")
+                else -> append(words)
+            }
         } finally { screen.clipboard(null) }
+        if (!there) { again = true; return deliver(words) }
         return when (kind) {
             Kind.SEARCH -> Result.SEARCHED
             Kind.MESSAGE -> Result.MESSAGE
@@ -150,29 +185,34 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
 
     private fun press(key: VoiceScreen.Key) = check(screen.press(key)) { "The app did not take the keys" }
 
-    /** A new search takes the place of the old one. */
-    private fun replace(words: String) {
+    /**
+     * A new search takes the place of the old one. False if the app went on to another page before the words came, and only
+     * then: with [follow], they are brought there.
+     */
+    private fun replace(words: String, follow: Boolean): Boolean {
         screen.clipboard(words)
         press(VoiceScreen.Key.SELECT_ALL)
         press(VoiceScreen.Key.PASTE)
-        if (!arrived(words.length)) {
+        if (!arrived(words.length, follow)) {
+            if (follow && moved) return false
             // To write the same once more in place of all that stands there does no harm.
             press(VoiceScreen.Key.SELECT_ALL)
             press(VoiceScreen.Key.PASTE)
             screen.pause(PASTED)
         }
         press(VoiceScreen.Key.ENTER)
+        return true
     }
 
     /**
      * A message goes on where it ended, and it is written once only: words that stand there twice are worse than words that
      * are spoken again. If the field tells that nothing has come, the driver hears about it.
      */
-    private fun append(words: String) {
+    private fun append(words: String, gap: String = " ") {
         press(VoiceScreen.Key.END)
         val before = held()
         // The second sentence does not stick to the first one.
-        val text = if (before > 0) " $words" else words
+        val text = if (before > 0) gap + words else words
         screen.clipboard(text)
         press(VoiceScreen.Key.PASTE)
         if (before < 0) { screen.pause(PASTED); return } // The app does not tell.
@@ -185,14 +225,21 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         error("The words did not arrive")
     }
 
-    private fun held() = screen.fields()?.firstOrNull { it.writable && it.focused }?.length ?: -1
+    private fun held(): Int {
+        if (here) screen.keyboard()?.field?.length?.takeIf { it >= 0 }?.let { return it }
+        val all = screen.fields()
+        val field = all?.firstOrNull { it.writable && it.focused }
+        moved = !here && field == null && all?.let { VoiceRoute.pick(it) } != null
+        return field?.length ?: -1
+    }
 
     /** Some apps take a moment to put the words into the field, and search for what it has by then. */
-    private fun arrived(length: Int): Boolean {
+    private fun arrived(length: Int, follow: Boolean): Boolean {
         for (wait in ARRIVING) {
             screen.pause(wait)
             val seen = held()
             if (seen == length) return true
+            if (follow && moved) continue // Perhaps it is only between two pages.
             if (seen < 0) { screen.pause(PASTED - wait); return true } // The app does not tell.
         }
         return false
@@ -208,5 +255,6 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         val LATE = longArrayOf(120, 250, 400, 600, 800, 1_000, 1_200, 1_200)
         val OPENING = longArrayOf(300, 350, 500)
         val SHORT = longArrayOf(250)
+        val GOING = longArrayOf(150, 200, 250)
     }
 }

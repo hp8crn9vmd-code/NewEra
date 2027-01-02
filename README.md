@@ -32,15 +32,15 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 ## Highlights
 
 - **A real desktop on the head unit.** Choose between Android Desktop, a calm desktop with a dock on the left and room for six of your apps, and NewEra Launcher, large cards for your apps and a bar with the open apps at the bottom.
-- **Voice.** Tap the microphone and speak: NewEra finds the search or the message box of the open app and writes there. It also follows “open WhatsApp”, “play Fairuz on YouTube”, “call Ahmed”, “take me to the airport” and “next song”, in English and Arabic. Messages are sent only when you tap or say Send.
-- **Calls and notifications.** They appear as one card above every app, also the calls of Messenger and WhatsApp, and no app has to be open for it. Answer with one tap, or with your voice. The phone app of your phone opens in the car like every other app. The voice of a call goes over Bluetooth. NewEra pairs your car when the head unit says who it is, connects it by itself, and says whether it takes the calls. See [Calls](docs/PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
+- **Voice.** Tap any text field on the car screen and speak: NewEra listens in place of the keyboard. Or tap the microphone, and NewEra finds the search or the message box of the open app by itself. It also follows “open WhatsApp”, “play Fairuz on YouTube”, “call Ahmed”, “take me to the airport” and “next song”, in English and Arabic. Messages are sent only when you tap or say Send.
+- **Calls and notifications.** They appear as one card above every app, also the calls of Messenger and WhatsApp, and no app has to be open for it. Answer with one tap or with your voice, or have a message read aloud. The bell in the bar leads back to them. The phone app of your phone opens in the car like every other app. The voice of a call goes over Bluetooth. NewEra pairs your car when the head unit says who it is, connects it by itself, and says whether it takes the calls. See [Calls](docs/PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
 - **One way to connect.** Plug in the cable and tap **Connect**: NewEra recognises CarLife and CarLink by itself. CarLink asks once for the PIN on the car screen. CarLink is also the way into a [BYD with DiLink](docs/CARLINK.md#byd-dilink). It has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to your wireless head unit, which it finds by itself after the first time.
 - **Sound in the car.** Music, navigation prompts, videos and games play through the car's speakers, with an equalizer, automatic audio/video sync and an optional manual offset.
 - **Keyboard on the head unit.** The system keyboard opens inside the app window on the car screen, even with the phone's panel off.
 - **Instrument cluster and HUD.** Current track info, the next maneuver and the street name are sent to compatible clusters and HUDs. The maneuver comes from Google Maps, Waze, Yandex Navigator and other apps that show it in their notification. Google Maps and Waze have not been tested in a car yet.
 - **Resume where you left off.** Playback pauses when USB disconnects and can resume once video and audio are back.
-- **A size for each app.** Make one app larger or smaller on the car screen, without changing the others or the phone.
+- **A size for everything, and for each app.** Change them on the phone and see the car follow at once. One app can be larger or smaller than the others.
 - **Phone screen.** NewEra can turn the phone's panel off or cover every app with a black page while projecting. Double-tap to wake it.
 - **Help that finds the fault.** A quick check lists what is missing and leads straight to the fix. It also tells what went wrong on the last drive, if the connections show it.
 - **Signed release builds in CI.** The head-unit authentication key is injected at build time and never stored in the source.
@@ -58,7 +58,7 @@ The pages on the phone: [home and settings](docs/ui/phone.png), [more pages](doc
 | Car screen | What appears on the head unit | What to install on the phone |
 | --- | --- | --- |
 | **Android Desktop** | A desktop with slowly drifting dots and up to six of your apps, all apps one tap away, and a dock with your apps, music, voice, Back and Close on the left | NewEra |
-| **NewEra Launcher** | Nine places of one size for your apps, arranged by dragging. A bar at the bottom has Home, Back and Close, the open apps and the clock, and stays below the open app | NewEra |
+| **NewEra Launcher** | Nine places of one size for your apps, arranged by dragging. A bar at the bottom has Home, Back and Close, the microphone, the open apps, the bell and the clock, and stays below the open app | NewEra |
 | **Desktop panel v1 profiles** | An independent car interface on NewEra's display, built with the panel SDK | NewEra and the compatible APK |
 | **Samsung DeX** | The DeX desktop on a compatible Samsung phone | NewEra plus Shizuku or the built-in ADB |
 

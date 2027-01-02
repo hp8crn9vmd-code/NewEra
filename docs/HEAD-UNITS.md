@@ -65,6 +65,9 @@ Not the same as in HeadSwap:
 3. Add a test and a line here, with the source.
 
 [ADR 0038]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0038-desktop-two-finger-volume.md
+**Calls.** Most head units know from their own Bluetooth that the phone rings. A VW Tharu (`20082122`) opens its microphone for a call only after the phone has told it over the cable ([ADR 0045]), so NewEra does that there. Which others need it can only be found out in the car: if the other side does not hear you, set **Settings → Calls and Bluetooth → Tell the head unit about calls** to **Always** and send the log.
+
+[ADR 0045]: https://github.com/YegorkaPomidorka/headswap/tree/main/docs/adr
 [ADR 0044]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0044-cn7-wait-hu-music-after-call.md
 [ADR 0047]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0047-bonauto-20362105-small-video-packets.md
 [ADR 0056]: https://github.com/YegorkaPomidorka/headswap/blob/main/docs/adr/0056-honda-20772122-idr-ceiling.md

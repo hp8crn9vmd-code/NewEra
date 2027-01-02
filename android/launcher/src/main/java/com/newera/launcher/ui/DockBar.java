@@ -35,8 +35,8 @@ import java.util.List;
  * cross on its red plate closes the app in front. Where Back or the cross have nothing to do, they are dimmed.
  * <li>What to say: the microphone.
  * <li>Apps: every open one, on every page, until it is closed.
+ * <li>What has come: the bell with the number of notifications, and the only clock of the launcher.
  * </ol>
- * The only clock of the launcher is the last.
  */
 public final class DockBar extends LinearLayout {
     public interface Actions {
@@ -46,10 +46,6 @@ public final class DockBar extends LinearLayout {
         void apps();
         void toggleSplit();
         void configureSplit();
-        void chooseDockEdge();
-        void toggleCatalog();
-        void saveWorkspace();
-        void chooseWorkspace();
         void notifications();
         void searchApps();
         void voice();
@@ -57,8 +53,6 @@ public final class DockBar extends LinearLayout {
         void typeSearch();
         void open(AppEntry app);
         void holdOpenApp(AppEntry app);
-        /** The sizes of the app in front, of the bar and of everything. */
-        void sizes();
     }
 
     /** A second tap this soon was meant for the picture that the first one saw. */
@@ -70,7 +64,8 @@ public final class DockBar extends LinearLayout {
     private static final int IDLE_ALPHA = 76;
 
     public final ImageButton start, back, voice, close;
-    private final ImageButton search, split, more;
+    private final ImageButton search, split;
+    private final BellButton bell;
     /** Before the microphone and before the apps. */
     private View[] lines = {};
     private final LinearLayout openApps, clock;
@@ -79,9 +74,8 @@ public final class DockBar extends LinearLayout {
     private final TextView time, date;
     private final IconCache icons;
     private final Actions actions;
-    private boolean vertical, edgeAvailable, edgeMode, catalogAvailable, catalogActive, workspacesAvailable;
-    private boolean notificationsAvailable, freshNotifications;
-    private int notificationCount;
+    private boolean vertical, edgeMode;
+    private boolean notificationsAvailable;
     private List<AppEntry> shown = List.of();
     private ComponentName frontApp;
     private boolean onHome = true;
@@ -121,7 +115,12 @@ public final class DockBar extends LinearLayout {
         close.setImageTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
         split = control(R.drawable.nl_split, R.string.nl_dock_split, v -> actions.toggleSplit());
         split.setOnLongClickListener(v -> { actions.configureSplit(); return true; });
-        more = control(R.drawable.nl_more, R.string.nl_dock_more, this::openMenu);
+        bell = new BellButton(context, Ui.palette());
+        bell.setBackground(Ui.dockControl(context));
+        bell.setFocusable(true);
+        bell.setOnClickListener(v -> actions.notifications());
+        bell.setVisibility(GONE);
+        pad(bell, GLYPH_DP);
 
         clock = new LinearLayout(context);
         clock.setOrientation(VERTICAL);
@@ -135,12 +134,6 @@ public final class DockBar extends LinearLayout {
         date.setPadding(0, dp(3), 0, 0);
         clock.addView(time, new LayoutParams(-2, -2));
         clock.addView(date, new LayoutParams(-2, -2));
-        // The notifications of the phone wait behind the clock, as on the phone itself.
-        clock.setBackground(Ui.dockControl(context));
-        clock.setOnClickListener(view -> actions.notifications());
-        clock.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> markClock());
-        clock.setClickable(false);
-        clock.setFocusable(false);
         assemble();
         show(EnumSet.noneOf(Control.class));
     }
@@ -153,6 +146,7 @@ public final class DockBar extends LinearLayout {
         size = percent / 100f;
         time.setTextSize(TIME_SP * size);
         date.setTextSize(DATE_SP * size);
+        bell.setSize(size);
         clock.setPadding(dp(12), 0, dp(14), 0);
         markFrontApp();
         assemble();
@@ -186,7 +180,7 @@ public final class DockBar extends LinearLayout {
             horizontalScroll.addView(openApps, new FrameLayout.LayoutParams(-2, -1));
             addView(horizontalScroll, new LayoutParams(0, -1, 1));
         }
-        for (View view : new View[]{split, more}) addView(view, cell());
+        for (View view : new View[]{split, bell}) addView(view, cell());
         // A column at the side is too narrow for the time beside its icons.
         if (!vertical) addView(clock, new LayoutParams(-2, -1));
     }
@@ -218,7 +212,7 @@ public final class DockBar extends LinearLayout {
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         if (!vertical) {
-            View[] fixedControls = {start, back, close, voice, search, split, more};
+            View[] fixedControls = {start, back, close, voice, search, split, bell};
             int visible = 0;
             for (View control : fixedControls) if (control.getVisibility() != GONE) visible++;
             int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
@@ -262,29 +256,6 @@ public final class DockBar extends LinearLayout {
         Ui.changeIcon(start, home ? R.drawable.nl_apps : R.drawable.nl_home);
     }
 
-    private void openMenu(View anchor) {
-        java.util.List<Sheet.Item> items = new java.util.ArrayList<>();
-        java.util.List<Runnable> run = new java.util.ArrayList<>();
-        add(items, run, R.string.nl_dock_screen, "", actions::sizes);
-        if (notificationsAvailable) add(items, run, R.string.nl_dock_notifications,
-                notificationCount > 0 ? String.valueOf(notificationCount) : "", actions::notifications);
-        if (edgeAvailable) add(items, run, R.string.nl_dock_placement, "", actions::chooseDockEdge);
-        if (catalogAvailable) add(items, run, R.string.nl_catalog_workspace,
-                getContext().getString(catalogActive ? R.string.nl_on : R.string.nl_off), actions::toggleCatalog);
-        if (workspacesAvailable) {
-            add(items, run, R.string.nl_dock_workspaces, "", actions::chooseWorkspace);
-            add(items, run, R.string.nl_dock_workspace_save, "", actions::saveWorkspace);
-        }
-        new Sheet.Builder(getContext()).setTitle(R.string.nl_dock_more)
-                .setItems(items, (sheet, index) -> run.get(index).run())
-                .setNegativeButton(R.string.nl_action_cancel, null).show();
-    }
-
-    private void add(java.util.List<Sheet.Item> items, java.util.List<Runnable> run, int title, String detail, Runnable action) {
-        items.add(new Sheet.Item(getContext().getString(title), detail));
-        run.add(action);
-    }
-
     private ImageButton control(int icon, int label, OnClickListener click) { return control(icon, label, GLYPH_DP, click); }
 
     private ImageButton control(int icon, int label, int pictureDp, OnClickListener click) {
@@ -313,11 +284,7 @@ public final class DockBar extends LinearLayout {
         return vertical ? new LayoutParams(-1, size) : new LayoutParams(size, -1);
     }
 
-    public void setCatalogAvailable(boolean available, boolean active) { catalogAvailable = available; catalogActive = active; }
-
-    public void setEdgeAvailable(boolean available, boolean active) { edgeAvailable = available; if (edgeMode != active) { edgeMode = active; paintGround(); } }
-
-    public void setWorkspacesAvailable(boolean available) { workspacesAvailable = available; }
+    public void setOnEdge(boolean active) { if (edgeMode != active) { edgeMode = active; paintGround(); } }
 
     public boolean onEdge() { return edgeMode; }
 
@@ -429,40 +396,15 @@ public final class DockBar extends LinearLayout {
     public void setClock(CharSequence now, CharSequence day) {
         if (!TextUtils.equals(time.getText(), now)) time.setText(now);
         if (!TextUtils.equals(date.getText(), day)) date.setText(day);
-        clock.setContentDescription(now + ", " + day + (notificationsAvailable ? ". " + getContext().getString(
-                freshNotifications ? R.string.nl_dock_notifications_new : R.string.nl_dock_notifications) : ""));
+        clock.setContentDescription(now + ", " + day);
     }
 
-    /** Returns true if the menu may have appeared or gone. */
-    public boolean setNotifications(boolean available, int count) {
-        int normalized = available ? Math.max(0, Math.min(999, count)) : 0;
-        if (notificationsAvailable == available && notificationCount == normalized) return false;
+    /** @param available NewEra may show them. @param count how many wait. @param fresh one of them has not been looked at */
+    public void setNotifications(boolean available, int count, boolean fresh) {
+        if (available) bell.show(Math.max(0, Math.min(999, count)), fresh); else bell.show(0, false);
+        if (notificationsAvailable == available) return;
         notificationsAvailable = available;
-        notificationCount = normalized;
-        clock.setClickable(available);
-        clock.setFocusable(available);
-        more.setContentDescription(getContext().getString(R.string.nl_dock_more)
-                + (normalized > 0 ? ", " + normalized + " " + getContext().getString(R.string.nl_dock_notifications) : ""));
-        return true;
-    }
-
-    /** A dot at the clock: something has come that the driver has not looked at. */
-    public void setFreshNotifications(boolean fresh) {
-        if (freshNotifications == fresh) return;
-        freshNotifications = fresh;
-        markClock();
-    }
-
-    private void markClock() {
-        clock.getOverlay().clear();
-        if (!freshNotifications || clock.getWidth() == 0) return;
-        int size = dp(9);
-        android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
-        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        dot.setColor(Ui.palette().accent());
-        int right = clock.getWidth() - dp(5), top = dp(8);
-        dot.setBounds(right - size, top, right, top + size);
-        clock.getOverlay().add(dot);
+        Ui.visible(bell, available);
     }
 
     /** A short line on the glass, below the icon of the app in front. */

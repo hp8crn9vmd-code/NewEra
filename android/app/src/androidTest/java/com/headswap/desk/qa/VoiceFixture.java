@@ -35,7 +35,7 @@ public abstract class VoiceFixture extends Activity {
                 view.setVisibility(View.GONE);
                 box = field("search_src_text", InputType.TYPE_CLASS_TEXT, "Find a song");
                 box.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-                box.setOnEditorActionListener((field, action, event) -> { done = field.getText().toString(); return true; });
+                box.setOnEditorActionListener((field, action, event) -> { done = field.getText().toString(); searches++; return true; });
                 box.requestFocus();
             });
         }
@@ -103,6 +103,10 @@ public abstract class VoiceFixture extends Activity {
     View first() { return page; }
     CharSequence written() { return box == null ? "" : box.getText(); }
 
+    /** Tells this page from the one before, which goes on recording until the new one stands in front. */
+    private final long born = android.os.SystemClock.uptimeMillis();
+    /** Of all pages together. */
+    static int searches;
     private boolean resumed;
     @Override public void onResume() { super.onResume(); resumed = true; }
     @Override public void onPause() { resumed = false; super.onPause(); }
@@ -163,7 +167,7 @@ public abstract class VoiceFixture extends Activity {
         // The page behind keeps quiet: both write into one file.
         if (getDisplay() == null || !resumed) return;
         String value = getClass().getSimpleName() + " box=[" + written() + "] done=[" + done + "] password=[" +
-            (password == null ? "" : password.getText()) + "] focus=" + hasWindowFocus() + " way=" + way;
+            (password == null ? "" : password.getText()) + "] focus=" + hasWindowFocus() + " born=" + born + " searches=" + searches + " way=" + way;
         File next = new File(getFilesDir(), "voice.next");
         try (FileOutputStream out = new FileOutputStream(next)) { out.write(value.getBytes(StandardCharsets.UTF_8)); }
         catch (Exception e) { throw new RuntimeException(e); }

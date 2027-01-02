@@ -60,4 +60,12 @@ class BtPolicyTest {
         assertFalse(says(CarConnMode.UNKNOWN, waiting = false))
         assertFalse(says(CarConnMode.UNKNOWN, session = true))
     }
+
+    @Test fun theCardSaysWhenTheVoicesAreNotInTheCar() {
+        for (connecting in listOf(true, false)) for (there in listOf(State.CAR, State.OTHER)) assertEquals("", CarCallPolicy.heard(there, connecting))
+        val said = listOf(State.ALONE, State.OFF, State.NONE).map { CarCallPolicy.heard(it, connecting = false) }
+        assertEquals("each has its own reason", 3, said.toSet().size)
+        assertTrue(said.all { it.startsWith("Sound on the phone") })
+        assertTrue(CarCallPolicy.heard(State.ALONE, connecting = true).startsWith("Connecting"))
+    }
 }
