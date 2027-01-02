@@ -18,6 +18,13 @@ internal class NoticeStack {
         at = 0
     }
 
+    /** To this one, wherever it lies. False if the pile does not hold it. */
+    fun show(key: String): Boolean {
+        val place = items.indexOfFirst { it.key == key }
+        if (place >= 0) at = place
+        return place >= 0
+    }
+
     /** False if nothing is left. */
     fun update(all: List<Notice>): Boolean {
         val before = now

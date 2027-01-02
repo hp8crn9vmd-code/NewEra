@@ -85,13 +85,15 @@ internal object HelpAnswers {
             "The cable carries the picture and the sound of your apps. The voice of a call reaches the car over Bluetooth only.\n\n" +
                 "1. Tap “Calls in the car” on the home page. NewEra says there what is missing and does it with one tap.\n" +
                 "2. If NewEra takes another device for your car, choose the right one under “Car for calls”. Leave “Phone calls” switched on for it in Android's Bluetooth settings.\n" +
-                "3. If a call is still heard on the phone, choose the car as its sound output in your phone app.\n\n" +
+                "3. If a call is still heard on the phone, choose the car as its sound output in your phone app.\n" +
+                "4. Some head units switch their loudspeaker to the call only when they are told about it: turn on “Tell the head unit about calls”.\n\n" +
                 "Once paired, NewEra connects the car by itself whenever its screen is used.", "calls", "Calls and Bluetooth"),
         Answer("How do I arrange my apps?",
             "Hold an app in the list of apps and carry it to its place. NewEra Launcher has nine places, Android Desktop has six. Hold it there to carry it on, or to take it off.",
             "car-screen", "Car screen"),
         Answer("What can I say to the microphone?",
-            "• With an app open, your words go into its search or its message. Say “Send” or tap it to send a message.\n" +
+            "• Tap a text field on the car screen and speak: NewEra listens instead of opening the keyboard. The keyboard is one more tap away, and “Speak instead of typing” turns this off.\n" +
+                "• With an app open, your words go into its search or its message. Say “Send” or tap it to send a message.\n" +
                 "• “Open WhatsApp”, “Open YouTube and play Fairuz”, “Play Fairuz”, “Take me to the airport”.\n• “Call Ahmed” finds Ahmed in your phone app. You tap to call.\n• “Home screen”, “Back”, “Close”, “All apps”.\n• “Play”, “Pause”, “Next song”, “Previous song”.\n\n" +
                 "English and Arabic both work, and the languages of your keyboard. If NewEra doesn't find the text field of an app, tap the field and speak again.", "audio", "Sound"),
         Answer("How do I call from the car?",
@@ -99,15 +101,17 @@ internal object HelpAnswers {
                 "An incoming call appears above whatever is open, with Answer and Decline, also one from Messenger or WhatsApp. No app has to be open for it. " +
                 "NewEra reads no contacts and no list of calls.", "calls", "Calls and Bluetooth"),
         Answer("Where are my notifications in the car?",
-            "A new message appears at the top of the car screen for a moment. Tap the clock, or pull down from the upper edge, to see it again. " +
-                "Swipe up or down for the next one. “All” shows the whole list.\n\n" +
+            "A new message appears at the top of the car screen for a moment. The bell in the bar counts what waits. Tap it, or pull down from the upper edge.\n\n" +
+                "• Swipe up for the older one, down for the newer one. A swipe to the side clears it.\n" +
+                "• “Reply” listens at once. You see your words in the card, and nothing is sent before you tap Send.\n" +
+                "• The loudspeaker reads the message aloud.\n• “1 of 3” opens the whole list, where you can clear everything.\n\n" +
                 "“Show who writes and what” decides whether others in the car can read along.", "messages", "Calls and notifications"),
         Answer("“I didn't hear anything”, but I spoke",
             "• Tap the microphone, wait a moment, then speak towards the phone. In a bag or under a cover it hears little.\n" +
                 "• If the car offers its own microphone, NewEra tries that one by itself. Sound → Microphone chooses it for good.\n" +
                 "• If it goes on, send the log. It says whether there was silence, or words that were not understood, but never the words.", "audio", "Sound"),
         Answer("Text and buttons are too small or too large",
-            "Interface size (DPI) changes everything on the car screen, also while the car is connected. App scaling changes a single app.", "video", "Picture"),
+            "Interface size (DPI) changes everything on the car screen, App scaling a single app, and Bar size the bar. You see each change in the car at once.", "video", "Picture"),
         Answer("The picture doesn't fill the car screen",
             "NewEra draws the size that the head unit asks for when it connects. Some ask for the size of a small window and go to the whole screen later: " +
                 "then black bars stay around the picture. Connect again while CarLife or CarLink fills the screen. If the bars stay, choose the size of your screen " +

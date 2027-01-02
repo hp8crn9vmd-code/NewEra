@@ -5,6 +5,11 @@ package com.headswap.desk.voice
  * below, or 0 if it floats or nobody knows. [field]: what it writes to, null for a password and for what is not known.
  */
 internal data class CarKeyboard(val shown: Boolean, val height: Int = 0, val field: ScreenField? = null) {
+    /** What the field takes. One that does not tell the keyboard may stand beside a send button in [page], or have a name there. */
+    fun kind(page: () -> List<ScreenField>?): ScreenField.Kind? = field?.kind?.let { told ->
+        if (told != ScreenField.Kind.TEXT) told else page()?.firstOrNull { it.writable && it.focused && !it.placeless }?.kind ?: told
+    }
+
     fun encode(): IntArray = if (!shown) intArrayOf(0) else intArrayOf(1 + height) + ScreenField.encode(listOfNotNull(field))
 
     companion object {

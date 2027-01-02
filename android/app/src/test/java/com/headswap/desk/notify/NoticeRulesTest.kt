@@ -11,7 +11,7 @@ class NoticeRulesTest {
     private val now = 1_800_000_000_000L
     private val message = NoticeFacts("chat", title = "Sam", text = "Hello", importance = NoticeRules.HIGH, saidAt = now)
     private fun notice(key: String, text: String = "Hello", group: String = "", summary: Boolean = false, silent: Boolean = false, clearable: Boolean = true,
-        rank: Int = 0, time: Long = now, pkg: String = "chat") = Notice(key, pkg, "Chat", "Sam", text, time, group, summary, silent, clearable, rank = rank)
+        time: Long = now, pkg: String = "chat") = Notice(key, pkg, "Chat", "Sam", text, time, group, summary, silent, clearable)
 
     @Test fun musicCallsAndNewEraItselfAreNotInTheList() {
         assertTrue(NoticeRules.shown(message, own))
@@ -57,10 +57,17 @@ class NoticeRulesTest {
     }
 
     @Test fun silentOnesStandBelowAndASummaryStandsOnlyAlone() {
-        val all = NoticeRules.sorted(listOf(notice("quiet", silent = true, rank = 0), notice("sum", group = "g", summary = true, rank = 1),
-            notice("one", group = "g", rank = 2), notice("two", group = "g", rank = 3), notice("lonely", group = "h", summary = true, rank = 4)))
+        val all = NoticeRules.sorted(listOf(notice("quiet", silent = true, time = now), notice("sum", group = "g", summary = true, time = now - 1),
+            notice("two", group = "g", time = now - 3), notice("one", group = "g", time = now - 2), notice("lonely", group = "h", summary = true, time = now - 4)))
         assertEquals(listOf(listOf("one", "two"), listOf("lonely"), listOf("quiet")), NoticeRules.groups(all).map { group -> group.map { it.key } })
         assertEquals(4, NoticeRules.count(all))
+    }
+
+    /** What Android thinks is important says nothing to a driver. What came last does. */
+    @Test fun theNewestStandsFirstAndWhatNeverEndsBelow() {
+        val all = NoticeRules.sorted(listOf(notice("download", clearable = false, time = now), notice("old", time = now - 60_000),
+            notice("quiet", silent = true, time = now), notice("new", time = now - 1_000)))
+        assertEquals(listOf("new", "old", "download", "quiet"), all.map { it.key })
     }
 
     @Test fun agesAreShort() {
@@ -107,6 +114,15 @@ class NoticeRulesTest {
         assertTrue(pile.update(listOf(b, notice("c"))))
         assertEquals("b", pile.now?.key)
         assertFalse(pile.update(emptyList()))
+    }
+
+    @Test fun theOneToAnswerIsTurnedUpWhereverItLies() {
+        val pile = NoticeStack()
+        pile.open(listOf(notice("a", time = now - 3), notice("b", time = now - 2)))
+        assertTrue(pile.show("a"))
+        assertEquals("a", pile.now?.key)
+        assertFalse("Not in the pile", pile.show("quiet"))
+        assertEquals("a", pile.now?.key)
     }
 
     @Test fun whatSlidInIsOnTopEvenIfThePileWouldNotHoldIt() {

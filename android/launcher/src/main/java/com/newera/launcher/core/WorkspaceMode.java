@@ -3,7 +3,7 @@ package com.newera.launcher.core;
 import java.util.Objects;
 
 /**
- * Names for the five plan modes, derived only from state the launcher has observed or
+ * Names for the four plan modes, derived only from state the launcher has observed or
  * rendered. It adds no capability: a mode is reported only when the existing composition
  * produces it, and availability says why the others cannot be shown now.
  *
@@ -12,12 +12,10 @@ import java.util.Objects;
  *   <li>FULL_APP: one placed application in the whole content area.</li>
  *   <li>DUAL_APPS: a host split pair whose apps and ratio the launcher observed.</li>
  *   <li>APP_CATALOG: a placed application beside the catalog at host-confirmed bounds.</li>
- *   <li>CUSTOM: a user-saved workspace ({@link SavedWorkspaces}) restored by {@link WorkspaceRestore}.
- *   Once restored it presents as its underlying mode, so it is never the observed mode.</li>
  * </ul>
  */
 public enum WorkspaceMode {
-    MINIMAL, FULL_APP, DUAL_APPS, APP_CATALOG, CUSTOM;
+    MINIMAL, FULL_APP, DUAL_APPS, APP_CATALOG;
 
     public enum Availability { AVAILABLE, HOST_UNSUPPORTED, NEEDS_APP }
 
@@ -43,8 +41,7 @@ public enum WorkspaceMode {
             case APP_CATALOG:
                 if (!hostCatalog) return Availability.HOST_UNSUPPORTED;
                 return appPlaced ? Availability.AVAILABLE : Availability.NEEDS_APP;
-            // Any presented mode can be saved; each restore step checks host support itself.
-            default: return Availability.AVAILABLE;
+            default: throw new AssertionError(this);
         }
     }
 }

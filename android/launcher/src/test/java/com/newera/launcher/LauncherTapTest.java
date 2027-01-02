@@ -635,14 +635,14 @@ public class LauncherTapTest {
     // ---------------------------------------------------------------- the bar
 
     /** NewEra answers with a page of its own: the whole screen for the app in front, and the sizes. */
-    @Test public void holdingTheAppInFrontAsksForTheScreenAndItsSize() {
-        var application = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication());
+    /** The app in front belongs to the cross. Holding its icon must not take it off the bar while it is still seen. */
+    @Test public void holdingTheAppInFrontLeavesItWhereItIs() {
         assertOpens("Chrome", tile("Chrome"));
         assertOpens("Files", tile("Files"));
         assertTrue(inBar("Files").performLongClick());
         settle();
-        assertEquals(1, application.getBroadcastIntents().stream().filter(intent -> LauncherActivity.ACTION_SCREEN.equals(intent.getAction())
-                && launcher.getPackageName().equals(intent.getPackage())).count());
+        assertEquals(List.of("Chrome", "Files"), bar());
+        assertTrue(inBar("Files").isSelected());
     }
 
     /** Phone, then another app, then the list of apps: the phone is one tap away. */
@@ -824,9 +824,62 @@ public class LauncherTapTest {
         assertFalse(cross().isEnabled());
     }
 
-    @Test public void homeOffersTheAppsAndMore() {
-        assertEquals("Behind More are the sizes, on every host", List.of("Apps", "More"), buttonsOfTheBar());
+    @Test public void homeOffersTheAppsAndNothingBesides() {
+        assertEquals("Sizes are chosen on the phone", List.of("Apps"), buttonsOfTheBar());
     }
+
+    /** The bell says how many there are, on Home and above an app, and a tap asks NewEra to show them. */
+    @Test public void theBellCountsTheNotificationsAndOpensThem() {
+        notifications(3, true);
+        assertEquals(List.of("Apps", "New notifications, 3"), buttonsOfTheBar());
+        host.actions.clear();
+        touch(bell(), 50, 0);
+        assertEquals(List.of(ProfileContract.DASH_NOTIFICATIONS), host.actions);
+        say(2, false);
+        assertEquals("Notifications, 2", String.valueOf(bell().getContentDescription()));
+        assertOpens("Chrome", tile("Chrome"));
+        controller.pause();
+        say(5, true);
+        assertEquals("An app in front does not take the bell away", "New notifications, 5", String.valueOf(bell().getContentDescription()));
+        assertTrue(bell().isShown());
+        controller.resume();
+        say(0, false);
+        assertEquals("Without any it stays at its place", "Notifications", String.valueOf(bell().getContentDescription()));
+        assertTrue(bell().isShown());
+    }
+
+    @Test public void thereIsNoBellWhereNotificationsAreSwitchedOff() {
+        notifications(3, true);
+        host.notices = new Bundle();
+        settle(); settle();
+        assertFalse(bell().isShown());
+    }
+
+    /** Every button of a full bar still has room for a finger. */
+    @Test public void theBellHasRoomBesideManyOpenApps() {
+        notifications(12, true);
+        for (String app : List.of("Chrome", "Files", "Radio", "Maps")) assertOpens(app, tile(app));
+        assertTrue(bell().isShown());
+        assertTrue("A finger needs 48 dp", bell().getWidth() >= 48 * launcher.getResources().getDisplayMetrics().density);
+        assertTrue(bell().getRight() <= shown(DockBar.class).get(0).getWidth());
+    }
+
+    private void notifications(int count, boolean fresh) {
+        host.more = ProfileContract.CAP_CLOSE_APP | ProfileContract.CAP_NOTIFICATIONS;
+        controller.newIntent(intent());
+        say(count, fresh);
+    }
+
+    private void say(int count, boolean fresh) {
+        Bundle status = new Bundle();
+        status.putBoolean("enabled", true);
+        status.putBoolean("fresh", fresh);
+        status.putInt("count", count);
+        host.notices = status;
+        settle(); settle();
+    }
+
+    private View bell() { return find(shown(DockBar.class).get(0), com.newera.launcher.ui.BellButton.class).get(0); }
 
     /** The phone is an app like every other: in the bar while it is open, and nowhere before. */
     @Test public void thePhoneIsInTheBarOnlyWhileItIsOpen() {
@@ -994,7 +1047,8 @@ public class LauncherTapTest {
         @Override public boolean sendMediaCommand(int command) { return true; }
         @Override public boolean setDashboardLayout(boolean music, boolean right, boolean target, int dock) { return true; }
         @Override public boolean sendDashboardAction(int action) { actions.add(action); return true; }
-        @Override public Bundle getNotificationStatus(boolean visible) { return null; }
+        volatile Bundle notices;
+        @Override public Bundle getNotificationStatus(boolean visible) { return notices; }
         @Override public boolean setSplitLayout(boolean enabled, int divider, int dock) { return false; }
         @Override public boolean requestLaunchInPane(int pane, String packageName, String activityName) { return false; }
         @Override public Bundle getSplitStatus() { return null; }

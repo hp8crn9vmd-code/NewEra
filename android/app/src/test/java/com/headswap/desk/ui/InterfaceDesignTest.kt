@@ -57,6 +57,19 @@ class InterfaceDesignTest {
             6 * InterfaceDesign.carRail(800, height, 76, slots = 6, clock = 40).itemHeight <= height)
     }
 
+    /** The bell is a button more. It may cost the others some height, but on no screen the last place for an app. */
+    @Test fun theBellLeavesRoomForAnAppOnEveryScreen() {
+        fun rail(height: Int) = InterfaceDesign.carRail(1280, height, 76, slots = 7, clock = 38, least = 78, few = 6)
+        assertEquals("The usual screen loses nothing", 76, rail(700).itemHeight)
+        assertEquals("Two places for apps and the clock", 60, rail(460).itemHeight)
+        assertEquals("One place, without the clock", 56, rail(340).itemHeight)
+        for (height in 300..900) {
+            val item = rail(height).itemHeight
+            assertTrue("A finger needs 48 dp at $height", item >= 48)
+            assertTrue("Back, Close, Home, microphone, bell and an app at $height", 6 * item <= height)
+        }
+    }
+
     @Test fun twoOverlaysFitVertically() {
         assertEquals(76, InterfaceDesign.carOverlayDiameter(480, 800, 76, 12, 8))
         val small = InterfaceDesign.carOverlayDiameter(140, 140, 76, 12, 8)

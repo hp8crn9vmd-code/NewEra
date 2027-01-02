@@ -6,7 +6,6 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -24,14 +23,10 @@ import com.newera.launcher.ui.Ui
 internal class VoiceSheet(context: Context, private val colors: Palette, keyboard: () -> Unit, cancel: () -> Unit, send: () -> Unit,
     more: () -> Unit) : LinearLayout(context) {
     private val wave = VoiceWave(context, colors).apply { contentDescription = "Say more"; setOnClickListener { more() } }
-    private val text = TextView(context).apply {
+    private val text = NewestWords(context).apply {
         textSize = 26f
         typeface = Ui.font(context, true)
-        ellipsize = TextUtils.TruncateAt.START // The newest words count.
         gravity = Gravity.CENTER_VERTICAL
-        textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     private val said = LinearLayout(context).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER_VERTICAL }
     private val keys = button(R.drawable.nl_keyboard, "Keyboard", colors.text(), keyboard)
@@ -57,7 +52,7 @@ internal class VoiceSheet(context: Context, private val colors: Palette, keyboar
     }
 
     fun show(message: String, words: Boolean, busy: Boolean, unsent: Boolean) {
-        text.text = message
+        text.words = message
         text.setTextColor(if (words) colors.text() else colors.textMuted())
         wave.busy = busy
         wave.isClickable = unsent

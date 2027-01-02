@@ -37,7 +37,8 @@ internal object CarNotices {
         /** A card may slide in. */
         fun peek(notice: Notice)
         fun calls(calls: List<CarCall>)
-        fun openShade()
+        /** The bell was tapped. */
+        fun toggle()
         fun open(key: String)
     }
 
@@ -64,10 +65,13 @@ internal object CarNotices {
         private set
     var calls: List<CarCall> = emptyList()
         private set
-    /** Something has come that the driver has not looked at. */
-    @Volatile var fresh = false
+    /** What has come and the driver has not looked at, by its key. */
+    @Volatile var unseen: Set<String> = emptySet()
         private set
-    fun seen() { if (fresh) { fresh = false; watcher?.changed() } }
+    val fresh get() = unseen.isNotEmpty()
+    /** The number at the bell: as many as the cards behind it. */
+    val waiting get() = NoticeStack.pile(notices).size
+    fun seen() { if (fresh) { unseen = emptySet(); watcher?.changed() } }
     /** Android has given NewEra access to the notifications. */
     val connected: Boolean get() = ClusterNavigationListener.connected != null
 
@@ -102,7 +106,7 @@ internal object CarNotices {
         phone?.stop(); phone = null
         phoneState = CallStateSource.IDLE
         reader = null
-        fresh = false
+        unseen = emptySet()
         all.clear(); told.clear(); ways.clear()
         notices = emptyList(); calls = emptyList()
     }
@@ -126,7 +130,7 @@ internal object CarNotices {
             val place = Ranking()
             var moved = false
             for ((key, notice) in all.entries.toList()) if (ranking.getRanking(key, place)) {
-                val next = notice.copy(rank = place.rank, silent = place.importance < NoticeRules.DEFAULT)
+                val next = notice.copy(silent = place.importance < NoticeRules.DEFAULT)
                 if (next != notice) { all[key] = next; moved = true }
             }
             if (moved) arrange()
@@ -166,7 +170,7 @@ internal object CarNotices {
         if (read.call != null && prefs.carCalls) told[key] = read.call else if (told.remove(key) == null && read.call != null) { ways -= key; return }
         if (read.notice != null && prefs.huNotificationsEnabled) {
             all[key] = read.notice
-            if (!first && !read.notice.silent && (before == null || before.text != read.notice.text)) fresh = true
+            if (!first && !read.notice.silent && (before == null || before.text != read.notice.text)) unseen += key
             arrange()
             if (!first && NoticeRules.peeks(before, read.notice, read.facts, System.currentTimeMillis())) watcher?.peek(read.notice)
         } else if (all.remove(key) != null) arrange()
@@ -175,13 +179,14 @@ internal object CarNotices {
 
     private fun drop(key: String) {
         ways -= key
+        unseen -= key
         if (all.remove(key) != null) arrange()
         if (told.remove(key) != null) callsChanged()
     }
 
     private fun arrange() {
         val next = NoticeRules.sorted(all.values)
-        if (next.isEmpty()) fresh = false
+        if (next.isEmpty()) unseen = emptySet()
         if (next == notices) return
         notices = next
         watcher?.changed()

@@ -148,10 +148,11 @@ internal object VoiceProbe {
                 val (nothing, patience) = tapped(WIDTH / 2f, HEIGHT - 60f)
                 check(nothing == null) { "a tap beside the field: $nothing" }
                 val (field, after) = tapped(message.centerX.toFloat(), message.centerY.toFloat())
-                result.putString("tapOnField", "$field after $after ms, one look $idle ms, a tap on nothing $patience ms")
-                check(field?.field?.kind == ScreenField.Kind.MESSAGE) { "the tapped box: $field now=${screen.keyboard()}" }
+                val kind = field?.kind(screen::fields)
+                result.putString("tapOnField", "$kind, $field after $after ms, one look $idle ms, a tap on nothing $patience ms")
+                check(kind == ScreenField.Kind.MESSAGE) { "the tapped box: $kind, $field now=${screen.keyboard()}, page ${kinds()}" }
                 val spoken = VoiceDelivery(screen)
-                said = spoken.deliverHere(WORDS, field?.field?.kind)
+                said = spoken.deliverHere(WORDS, kind)
                 await("words in the tapped box", ::page) { shows("Chat box=[$WORDS] done=[] password=[]") }
                 check(said == VoiceDelivery.Result.MESSAGE) { "tapped message: $said" }
                 check(tapped(message.centerX.toFloat(), message.centerY.toFloat()).first == null) { "listens again although the keyboard is open" }

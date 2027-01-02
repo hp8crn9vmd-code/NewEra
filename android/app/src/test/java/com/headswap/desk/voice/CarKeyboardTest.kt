@@ -44,6 +44,18 @@ class CarKeyboardTest {
         assertEquals("Known a moment later", open, Screen(none, CarKeyboard(true, 45), open).tapped())
     }
 
+    /** Some apps tell the keyboard nothing about their field. Then the page knows, and it is read only then. */
+    @Test fun aFieldWithoutANameIsLookedUpInThePage() {
+        val unnamed = CarKeyboard(true, 45, field.copy(kind = Kind.TEXT))
+        val send = ScreenField(Kind.SEND, 600, 300, 660, 360)
+        val box = ScreenField(Kind.MESSAGE, 20, 300, 580, 360, focused = true)
+        assertEquals(Kind.MESSAGE, unnamed.kind { listOf(send, box) })
+        assertEquals("Another field of the page says nothing about this one", Kind.TEXT, unnamed.kind { listOf(send, box.copy(focused = false)) })
+        assertEquals("The page cannot be read", Kind.TEXT, unnamed.kind { null })
+        assertEquals(Kind.MESSAGE, open.kind { error("Known already") })
+        assertNull(none.kind { error("No field") })
+    }
+
     @Test fun somebodyWhoTypesGoesOnTyping() {
         val screen = Screen(open)
         assertNull(screen.tapped())

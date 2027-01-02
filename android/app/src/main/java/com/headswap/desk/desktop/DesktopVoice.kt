@@ -1,19 +1,13 @@
 package com.headswap.desk.desktop
 
 import android.app.Activity
-import android.content.res.ColorStateList
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageButton
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import com.headswap.desk.AppLog
 import com.headswap.desk.dex.DexPrefs
 import com.headswap.desk.voice.CarKeyboard
@@ -25,9 +19,7 @@ import com.headswap.desk.voice.VoiceEar
 import com.headswap.desk.voice.VoiceLanguage
 import com.headswap.desk.voice.VoiceRoute
 import com.headswap.desk.voice.VoiceScreen
-import com.newera.launcher.R
 import com.newera.launcher.core.Palette
-import com.newera.launcher.ui.Ui
 import java.util.concurrent.Executors
 
 /**
@@ -66,8 +58,11 @@ internal class DesktopVoice(
     /** What the app showed while the driver spoke. */
     private var seen: List<ScreenField>? = null
     private var aim: Target? = null
-    /** Who gets the words instead of an app. */
-    private var answer: ((String) -> Unit)? = null
+    /** The answer to a notification: no app gets these words, and they are seen in the card. */
+    private class Letter(val to: String, val send: (String) -> Unit, val ended: () -> Unit)
+    private var letter: Letter? = null
+    /** What has been said for it so far. Every other sentence is added. */
+    private var written = ""
     private val hideUnsent = Runnable { if (state == State.UNSENT) leave() }
 
     /** The keyboard that [sheet] covers. The words belong to its field. null: [view] is shown, and the app is looked through. */
@@ -85,35 +80,9 @@ internal class DesktopVoice(
         }
     }
 
-    private val text = TextView(activity).apply {
-        textSize = 23f
-        typeface = Ui.font(activity, true)
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.START // The newest words count.
-        textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-    }
-    private val wave = VoiceWave(activity, colors)
-    private val send = button(R.drawable.nl_send, "Send") { sendMessage() }.apply { imageTintList = ColorStateList.valueOf(colors.accent()) }
-    private val keys = button(R.drawable.nl_keyboard, "Keyboard") { close(); type() }
-    private val cancel = button(R.drawable.nl_close, "Cancel") { close() }
-    val view = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutDirection = View.LAYOUT_DIRECTION_LTR
-        gravity = Gravity.CENTER_VERTICAL
-        background = Ui.projectionPanel(activity, colors, 28f, colors.accent()).apply { setLight(.06f, .5f) }
-        setPadding(dp(10), dp(6), dp(6), dp(6))
-        minimumHeight = dp(92)
-        isClickable = true // A tap beside a button must not reach the app below.
-        translationZ = dp(10).toFloat()
-        visibility = View.GONE
-        addView(wave, LinearLayout.LayoutParams(dp(76), dp(76)))
-        addView(text, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8); rightMargin = dp(8) })
-        addView(keys, LinearLayout.LayoutParams(dp(76), dp(76)))
-        addView(send, LinearLayout.LayoutParams(dp(76), dp(76)))
-        addView(cancel, LinearLayout.LayoutParams(dp(76), dp(76)))
-    }
+    val view = VoiceLine(activity, colors, card = false, VoiceLine.Buttons({ close(); type() }, ::close, ::sendMessage, null)).apply { translationZ = dp(10).toFloat() }
+    /** The same inside a card. Whoever asks for an answer with [dictate] gives it a place. */
+    val answer by lazy { VoiceLine(activity, colors, card = true, VoiceLine.Buttons(null, ::close, ::sendMessage, ::sayMore)) }
 
     /** In place of the keyboard, after a tap on a text field. */
     val sheet = VoiceSheet(activity, colors, keyboard = ::close, cancel = ::leave, send = ::sendMessage, more = ::sayMore)
@@ -182,7 +151,7 @@ internal class DesktopVoice(
         if (state != State.LISTENING) return
         // While the driver speaks: a field that does not say what it is for stands beside a send button, or has a name.
         if (keyboard.field?.kind == ScreenField.Kind.TEXT) worker.execute {
-            val kind = runCatching { app.screen.fields() }.getOrNull()?.firstOrNull { it.writable && it.focused && !it.placeless }?.kind ?: return@execute
+            val kind = runCatching { keyboard.kind(app.screen::fields) }.getOrNull()?.takeIf { it != ScreenField.Kind.TEXT } ?: return@execute
             main.post {
                 if (run != mine) return@post
                 over = keyboard.copy(field = keyboard.field.copy(kind = kind))
@@ -194,6 +163,12 @@ internal class DesktopVoice(
 
     /** One more sentence for the same message. */
     private fun sayMore() {
+        letter?.let {
+            if (state != State.UNSENT || !ready()) return
+            main.removeCallbacks(hideUnsent)
+            begin(written, letter = true)
+            return
+        }
         val app = aim ?: return
         val keyboard = over ?: return
         if (state != State.UNSENT || !ready()) return
@@ -229,12 +204,17 @@ internal class DesktopVoice(
         return mine
     }
 
-    /** The answer to a notification. It goes to [send] only after the driver has seen the words and tapped "Send". */
-    fun dictate(name: String, send: (String) -> Unit) {
+    /**
+     * The answer to a notification, spoken into [answer]. It goes to [send] only after the driver has seen the words and
+     * tapped "Send". [ended]: nobody speaks any more, whatever the reason. False if it could not begin.
+     */
+    fun dictate(name: String, send: (String) -> Unit, ended: () -> Unit): Boolean {
         close()
-        if (!ready()) return
-        answer = send
+        if (!ready()) return false
+        written = ""
+        letter = Letter(name, send, ended)
         begin("Reply to $name", letter = true)
+        return letter != null
     }
 
     /** Next time the microphone that has worked comes first. */
@@ -290,13 +270,15 @@ internal class DesktopVoice(
         leaving = false
         state = State.OFF
         aim = null
-        answer = null
+        val spoken = letter
+        letter = null
         seen = null
         listening = false
         opening = false
         ear.stop()
         view.visibility = View.GONE
         sheet.visibility = View.GONE
+        if (spoken != null) { answer.visibility = View.GONE; spoken.ended() }
     }
 
     fun destroy() { close(); worker.shutdownNow() }
@@ -310,6 +292,7 @@ internal class DesktopVoice(
             params.width = wide; params.bottomMargin = bottom
             params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             view.layoutParams = params
+            view.fit(wide)
         }
         cover()
     }
@@ -336,23 +319,19 @@ internal class DesktopVoice(
             view.visibility = View.GONE
             return
         }
-        text.text = message
-        text.setTextColor(if (words) colors.text() else colors.textMuted())
-        wave.busy = busy
-        send.visibility = if (state == State.UNSENT) View.VISIBLE else View.GONE
-        keys.visibility = if (state == State.LISTENING && aim == null && answer == null) View.VISIBLE else View.GONE
-        view.visibility = View.VISIBLE
+        (if (letter != null) answer else view).show(message, words, busy, unsent = state == State.UNSENT,
+            typing = state == State.LISTENING && aim == null && letter == null)
     }
 
-    override fun level(value: Float) { if (over != null) sheet.level(value) else wave.level = value }
+    override fun level(value: Float) { when { over != null -> sheet.level(value); letter != null -> answer.level(value); else -> view.level(value) } }
 
     override fun heard(words: String, complete: Boolean, others: List<String>) {
         if (state != State.LISTENING) return
-        if (!complete) { listening = true; show(words, words = true); return }
+        if (!complete) { listening = true; show(if (letter == null) words else "$written $words".trim(), words = true); return }
         restUntil = 0
         val app = aim
         if (!ready()) { close(); return }
-        if (answer != null) { state = State.UNSENT; show(words, words = true); main.postDelayed(hideUnsent, UNSENT_MS); return }
+        if (letter != null) { unsent("$written $words".trim()); return }
         // What was spoken into a tapped field is text and never a command.
         if (over != null && app != null) { write(app, words); return }
         val all = listOf(words) + others
@@ -364,6 +343,13 @@ internal class DesktopVoice(
             if (SpokenCommand.send(words) && seen.orEmpty().any { it.kind == ScreenField.Kind.SEND }) { state = State.UNSENT; show(words, words = true); sendMessage(); return }
         } else if (command(meant.ifEmpty { all })) { if (state == State.LISTENING) close(); return }
         write(app, words)
+    }
+
+    private fun unsent(words: String) {
+        written = words
+        state = State.UNSENT
+        show(words, words = true)
+        main.postDelayed(hideUnsent, UNSENT_MS)
     }
 
     private fun write(app: Target, words: String) {
@@ -410,8 +396,11 @@ internal class DesktopVoice(
         }
     }
 
+    /** The knob of the car presses what stands in front: the words that wait are sent. */
+    fun confirm() { if (state == State.UNSENT) sendMessage() }
+
     private fun sendMessage() {
-        answer?.let { send -> if (state == State.UNSENT) { val words = shownWords; close(); send(words) }; return }
+        letter?.let { if (state == State.UNSENT) { val words = written; close(); it.send(words) }; return }
         val app = aim ?: return
         if (state != State.UNSENT || !ready()) return
         main.removeCallbacks(hideUnsent)
@@ -428,6 +417,8 @@ internal class DesktopVoice(
     override fun failed(problem: VoiceEar.Problem) {
         if (state != State.LISTENING) return
         val here = over != null
+        // One more sentence was wanted and did not come. What was said before it is still there.
+        if (letter != null && written.isNotEmpty()) { ear.stop(); listening = false; unsent(written); tell(problem.message); return }
         close()
         if (!here) { tell(problem.message); return }
         // The keyboard is there instead. Whoever said nothing wants to type, and needs no message over the keys.
@@ -438,16 +429,6 @@ internal class DesktopVoice(
             else -> restUntil = SystemClock.elapsedRealtime() + REST_MS
         }
         tell(problem.message)
-    }
-
-    private fun button(icon: Int, label: String, action: () -> Unit) = ImageButton(activity).apply {
-        setImageResource(icon)
-        contentDescription = label
-        imageTintList = ColorStateList.valueOf(colors.text())
-        scaleType = ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(23), dp(23), dp(23), dp(23))
-        background = Ui.pill(activity, colors)
-        setOnClickListener { action() }
     }
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + .5f).toInt()

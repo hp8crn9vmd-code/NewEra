@@ -21,16 +21,6 @@ public class WorkspaceModeTest {
         assertNull(WorkspaceMode.observed(false, false, false, CATALOG));
     }
 
-    @Test public void customIsNeverObservedButIsAvailableToSave() {
-        for (boolean app : new boolean[]{false, true})
-            for (boolean split : new boolean[]{false, true})
-                for (boolean confirmed : new boolean[]{false, true})
-                    for (WorkspaceRenderPlan.Kind kind : WorkspaceRenderPlan.Kind.values())
-                        if (WorkspaceMode.observed(app, split, confirmed, kind) == WorkspaceMode.CUSTOM)
-                            throw new AssertionError("Custom observed");
-        assertEquals(AVAILABLE, WorkspaceMode.CUSTOM.availability(false, false, false));
-    }
-
     @Test public void availabilityExplainsWhyAModeCannotBeShown() {
         assertEquals(AVAILABLE, WorkspaceMode.MINIMAL.availability(false, false, false));
         assertEquals(NEEDS_APP, WorkspaceMode.FULL_APP.availability(false, true, true));

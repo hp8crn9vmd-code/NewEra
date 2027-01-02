@@ -35,9 +35,6 @@ public final class Prefs {
         int value = prefs.getInt("dock_edge", -1);
         return value >= 0 && value <= 3 ? value : -1;
     }
-    public void setDockEdge(int edge) {
-        if (edge >= -1 && edge <= 3) prefs.edit().putInt("dock_edge",edge).apply();
-    }
 
     public com.newera.launcher.core.Palette palette() { return com.newera.launcher.core.Palette.of(prefs.getString("theme", null)); }
     public void setPalette(com.newera.launcher.core.Palette value) { prefs.edit().putString("theme", value.id()).apply(); }
@@ -186,12 +183,5 @@ public final class Prefs {
     }
     public void setSavedPairs(com.newera.launcher.core.SavedPairs pairs) {
         prefs.edit().putString("saved_split_pairs", pairs.encode()).apply();
-    }
-
-    public com.newera.launcher.core.SavedWorkspaces savedWorkspaces() {
-        return com.newera.launcher.core.SavedWorkspaces.decode(prefs.getString("saved_workspaces", null));
-    }
-    public void setSavedWorkspaces(com.newera.launcher.core.SavedWorkspaces workspaces) {
-        prefs.edit().putString("saved_workspaces", workspaces.encode()).apply();
     }
 }
