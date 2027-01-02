@@ -143,9 +143,8 @@ Changed in 0.0.67, after drivers said that the cards jump, that Close is far awa
 | The bar on Home left out the apps that had a card | It shows every open app on every page |
 | Back on the first page of an app could uncover another app | It leads Home |
 | The light of an app on its card was hardly seen | Two colors of the icon light the card, dark enough for white text |
-| Sizes could be changed only on the phone, without seeing the car | **Screen and size** in the car, and every change is seen at once, the bar included |
+| Sizes could be changed only on the phone, without seeing the car | **Sizes** in the car, and every change is seen at once, the bar included |
 | Upright apps stood as a strip in the middle of a wide screen | They fill their window while they are on the car screen |
-| A film stood above the bar | It gets the whole screen and gives it back. A tab brings the bar at any time |
 | Cards in the colors of the apps were of different brightness, and yellow or orange ones looked muddy | Every card is equally dark, and the color is quieter |
 | The bar was a box with its own gradient and corners at the edge of the screen | It stands on the ground of the page and ends where the cards end |
 | Searching in an app meant typing on its small keyboard | A microphone in the bar that writes into the search or the message box of the open app |
@@ -167,7 +166,7 @@ Changed in 0.0.68, on both pages of the car screen:
 
 | Strength | Made stronger |
 |---|---|
-| Home, Back and Close never move | The whole dock stays. Nothing but the driver's own **Full screen** takes it away, and turning **Full-screen apps** off brings it back at once |
+| Home, Back and Close never move | The whole dock stays, whatever an app shows |
 | The open apps stand in the dock | Their buttons are kept when an app comes or goes. Before, all of them were built anew and blinked |
 | The microphone writes into the open app | It finds the field in three ways, in both panes of an app, and knows sentences such as “play … on …”, “take me to …” and “send” |
 | One look for everything | The glass of the dock and of the six places reflects what moves behind it. Names keep a contrast of more than 7:1 above the lights (`DotDriftTest`) |
@@ -180,9 +179,28 @@ Changed in 0.0.68, on both pages of the car screen:
 | To move an app, a menu had “Move up” and “Move down” | Hold it and carry it |
 | “This app has no text field” was also said when Android had told nothing about the app | Two sentences for two things: it has none, or it could not be read |
 | With a busy keyboard the words could come twice | Each key waits until the app has dealt with the one before, and the length of a search is checked |
-| A film took the dock away | It stays |
+| A film took the dock away | It stays. Since 0.0.69 nothing can send it away |
 | After a drive the phone said “Activate”, although on Android 17 only the car screen was missing | NewEra gets it back by itself and says “Ready to connect”. If it cannot, it names what is missing, and asks once for **Drive without Wi-Fi** |
 | The message about a failed activation stayed after it had worked | It goes away, and NewEra tries again by itself before it says anything |
+
+Changed in 0.0.69, after all pages of the phone, the launcher and the desktop were drawn once more in ordinary, low, narrow and upright sizes:
+
+| Strength | Made stronger |
+|---|---|
+| One state, one sentence, one button on a page of the phone | The page for calls has that button too: **Turn on Bluetooth**, **Pair my car**, **Choose my car** or **Connect my car**, whichever is the next step |
+| The dock is always there | The button and the setting that could send it away are gone |
+| Every change of a size is seen at once in the car | The knob and Back of the car work in that sheet as well. Before, they moved what lay behind it |
+| The microphone writes into the open app | Cancel can be tapped at any time, also while an app is opening. When the words did not arrive, the line says so |
+
+| Weakness | Change |
+|---|---|
+| On a low screen the third row of **Sizes** was below the edge; on a narrow one the numbers lay over the words | Two buttons stand beside each other, and on a narrow screen the buttons stand below the words |
+| Long names of apps on the desktop were cut in the middle of a word | All names become a little smaller together, until the longest word fits |
+| “My car” in the page for calls and “Your car” in the settings meant different things | The row is called **Car for calls** |
+| With Bluetooth off the page said so, and the way to change it was Android's settings | A button turns it on |
+| A car that was paired with music only looked connected, and calls stayed on the phone | The page says that calls are missing, and NewEra asks the car for them |
+
+Left as it is: on a screen lower than about 460 dp, which only a size chosen by hand makes, the dock of the desktop shows no clock. Its buttons keep their size instead.
 
 What the moving dots cost: at most 15 pictures in a second, each with few changes. None while an app covers the desktop, while the phone is hot or saves power, or with **Moving background** off.
 
@@ -193,8 +211,7 @@ What the moving dots cost: at most 15 pictures in a second, each with few change
 
 ## Not tested yet
 
-- Nothing here has been seen on a real phone or in a car. The pictures and the tests run on a computer.
-- The device tests (`qa/FirstRunProbe`, `qa/DesktopSettingsProbe`) follow the new screens and compile. Their checks of names and layout were run on a computer, but the tests themselves need an emulator or a phone.
-- The black page over other apps, the sample turn, and the turns of Google Maps and Waze: the rules are tested and the windows were opened in a simulated Android, not on a phone.
-- Closing an app with the cross: the rules are tested, and the call and its permission were checked in the code of Android 15, but no app has been closed on a phone yet.
+- Nothing here has been checked by us on a real phone or in a car. The pictures are drawn on a computer, and the tests run on emulators of Android 13 to 17 before each release.
+- Turns of Google Maps and Waze on a real instrument cluster.
+- Bluetooth with a real head unit: what it answers to a pairing or to the request for calls.
 - Reach, glare, reading distance and the knob of a real head unit need a test drive.

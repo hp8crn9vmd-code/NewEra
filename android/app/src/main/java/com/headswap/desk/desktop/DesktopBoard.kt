@@ -5,7 +5,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.text.TextPaint
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +19,7 @@ import com.newera.launcher.core.Palette
 import com.newera.launcher.ui.IconLight
 import com.newera.launcher.ui.ProjectionGlass
 import com.newera.launcher.ui.Ui
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -128,8 +131,13 @@ internal class DesktopBoard(context: Context, private val colors: Palette, priva
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
         places = DesktopLayoutPolicy.spots(measuredWidth, measuredHeight, dp(GAP_DP), dp(LEAST_DP), dp(MOST_DP))
         val scale = resources.configuration.fontScale
+        val largest = NAME_SP * scale.coerceAtMost(1.3f) / scale
+        // A long word such as WhatsApp is written smaller rather than cut off, and then every name is.
+        val wide = spots.mapNotNull { it.name.text?.toString() }.maxOfOrNull { longestWord(it, largest) } ?: 0f
+        val room = (places.width - 2 * dp(8)).coerceAtLeast(1)
+        val name = if (wide <= room) largest else (largest * room / wide).coerceAtLeast(largest * SMALLEST_PERCENT / 100)
         for (spot in spots) {
-            spot.name.textSize = NAME_SP * scale.coerceAtMost(1.3f) / scale
+            spot.name.textSize = name
             // One line of the name always has its place, two where there is room.
             val icon = minOf(dp(ICON_DP), places.width * 11 / 20, places.height - 2 * dp(PADDING_DP) - dp(10) - spot.name.lineHeight).coerceAtLeast(0)
             spot.name.maxLines = if (places.height - 2 * dp(PADDING_DP) - dp(10) - icon >= 2 * spot.name.lineHeight) 2 else 1
@@ -137,6 +145,13 @@ internal class DesktopBoard(context: Context, private val colors: Palette, priva
             spot.setPadding(dp(8), dp(PADDING_DP), dp(8), dp(PADDING_DP))
             spot.measure(MeasureSpec.makeMeasureSpec(places.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(places.height, MeasureSpec.EXACTLY))
         }
+    }
+
+    private val ruler = TextPaint()
+    private fun longestWord(text: String, sp: Float): Float {
+        ruler.typeface = strong
+        ruler.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        return text.split(' ').maxOfOrNull { ceil(ruler.measureText(it)) } ?: 0f
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = spots.forEachIndexed { place, spot ->
@@ -153,5 +168,6 @@ internal class DesktopBoard(context: Context, private val colors: Palette, priva
         const val PADDING_DP = 10
         const val ICON_DP = 128
         const val NAME_SP = 21f
+        const val SMALLEST_PERCENT = 66
     }
 }

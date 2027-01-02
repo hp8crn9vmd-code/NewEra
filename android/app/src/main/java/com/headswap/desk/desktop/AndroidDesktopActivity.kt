@@ -123,8 +123,6 @@ class AndroidDesktopActivity : Activity() {
     private val targetGuidance = GuidancePaneVisibility()
     private var dockHeightPx: Int? = null
     private var voiceBar = 0
-    private val room = FullscreenRoom()
-    private lateinit var roomTab: View
     private var screenSheet: Sheet? = null
     /** The app of the sheet, and the sheet that stands open again after this page took another size. */
     private var sheetApp: String? = null
@@ -404,8 +402,6 @@ class AndroidDesktopActivity : Activity() {
         ownershipDeadline = SystemClock.elapsedRealtime() + 10_000L
         main.removeCallbacks(awaitOwnership)
         main.post(awaitOwnership)
-        main.removeCallbacks(roomLook)
-        if (Build.VERSION.SDK_INT >= 36) main.postDelayed(roomLook, FullscreenRoom.POLL_MS)
     }
 
     override fun onPause() {
@@ -426,7 +422,6 @@ class AndroidDesktopActivity : Activity() {
         main.removeCallbacks(reloadCatalog)
         pinMenu?.dismiss()
         main.removeCallbacks(awaitOwnership)
-        main.removeCallbacks(roomLook)
         if (main.hasCallbacks(takeDensity)) { main.removeCallbacks(takeDensity); takeDensity.run() }
         super.onPause()
     }
@@ -939,10 +934,8 @@ class AndroidDesktopActivity : Activity() {
             }
             launching = null
             openingBehind = false
-            room.reset()
             refreshDock()
             if (dashboard) layoutDashboard() else targetGuidance.show(true)
-            giveRoom()
         }, onHome = {
             clearLaunchFeedback()
             autoOpenPanel = false
@@ -952,10 +945,8 @@ class AndroidDesktopActivity : Activity() {
             launching = null
             openingBehind = false
             openKey = null
-            room.reset()
             refreshDock()
             if (dashboard) { targetGuidance.show(false); layoutDashboard() }
-            giveRoom()
             updateStatus()
             updateCatalogEmpty()
             // Keep the previous scroll position when returning from an app.
@@ -1066,8 +1057,6 @@ class AndroidDesktopActivity : Activity() {
             }
         }
         stage.addView(voice.view, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        roomTab = tabForTheBar()
-        stage.addView(roomTab, FrameLayout.LayoutParams(dp(44), dp(132), Gravity.LEFT or Gravity.CENTER_VERTICAL))
         placeFeedback(0)
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -1485,7 +1474,7 @@ class AndroidDesktopActivity : Activity() {
             if (openEntries.any { it.key == entry.key } && entry.key != openKey)
                 add(PinChoice("Remove from dock", com.newera.launcher.R.drawable.nl_close) { openApps.closed(entry.key) })
             if (entry.key == openKey && pane.showsApp && menu.visibility != View.VISIBLE)
-                add(0, PinChoice("Screen and size", R.drawable.desktop_whole_screen) { showScreenSheet() })
+                add(0, PinChoice("Sizes", R.drawable.desktop_sizes) { showScreenSheet() })
             if (suggestedEntries.any { it.key == entry.key })
                 add(PinChoice("Don't suggest", com.newera.launcher.R.drawable.nl_close) { usage.reject(entry.key) })
         }
@@ -1511,57 +1500,7 @@ class AndroidDesktopActivity : Activity() {
 
     private class PinChoice(val label: String, val icon: Int, val action: () -> Unit)
 
-    // ---------------------------------------------------------------- the whole screen, and sizes
-
-    private val roomLook = object : Runnable {
-        override fun run() {
-            if (!visible || isDestroyed) return
-            main.postDelayed(this, FullscreenRoom.POLL_MS)
-            // Turned off, Android is not asked about the page in front at all.
-            if (!DexPrefs(this@AndroidDesktopActivity).fullscreenApps) { if (room.never()) giveRoom(); return }
-            if (menu.visibility == View.VISIBLE || dashboard && !targetVisible) return
-            pane.look { front ->
-                if (visible && ownsDisplay() && room.look(front?.fullscreen, SystemClock.elapsedRealtime())) giveRoom()
-            }
-        }
-    }
-
-    /** The app in front has the whole car screen. The pages of NewEra never do: they need the bar. */
-    private fun wholeScreen() = room.full && pane.showsApp && menu.visibility != View.VISIBLE && (!dashboard || targetVisible)
-
-    private fun giveRoom() {
-        if (!::roomTab.isInitialized) return
-        val whole = wholeScreen()
-        if (dashboard) layoutDashboard() else sidebar.visibility = if (whole) View.GONE else View.VISIBLE
-        if (whole == (roomTab.visibility == View.VISIBLE)) return
-        roomTab.visibility = if (whole) View.VISIBLE else View.GONE
-        roomTab.animate().cancel()
-        roomTab.alpha = 1f
-        // First to be seen, then out of the way of the picture.
-        if (whole) roomTab.animate().alpha(.45f).setStartDelay(3_500).setDuration(600).start()
-        AppLog.i("DESKTOP the app has the whole car screen: $whole", false)
-    }
-
-    /** At the edge where the driver sits, in the middle, where players and maps have no button. */
-    private fun tabForTheBar(): View = FrameLayout(this).apply {
-        visibility = View.GONE
-        contentDescription = "Show the bar"
-        Ui.asButton(this, null)
-        isFocusable = true
-        val plate = GradientDrawable().apply {
-            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(projectionColors.surface(), 224))
-            setStroke(dp(1).coerceAtLeast(1), projectionColors.outline())
-            cornerRadii = dp(14).toFloat().let { floatArrayOf(0f, 0f, it, it, it, it, 0f, 0f) }
-        }
-        addView(ImageView(context).apply {
-            background = plate
-            setImageResource(R.drawable.desktop_bar_show)
-            imageTintList = android.content.res.ColorStateList.valueOf(projectionColors.text())
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(3), dp(10), dp(3), dp(10))
-        }, FrameLayout.LayoutParams(dp(28), dp(92), Gravity.LEFT or Gravity.CENTER_VERTICAL))
-        setOnClickListener { room.choose(false, SystemClock.elapsedRealtime()); giveRoom() }
-    }
+    // ---------------------------------------------------------------- sizes
 
     /** The size of everything, for the whole car screen. This page starts again with it and shows the sheet again. */
     private val takeDensity = Runnable {
@@ -1573,7 +1512,7 @@ class AndroidDesktopActivity : Activity() {
         }
     }
 
-    /** The whole screen and the sizes, from the bar of either car page. Each tap is to be seen at once. */
+    /** The sizes, from the bar of either car page. Each tap is to be seen at once. */
     private fun showScreenSheet(again: String? = null) {
         if (!hardwareAvailable()) return
         sheetApp = again ?: openKey?.takeIf { pane.showsApp && menu.visibility != View.VISIBLE }
@@ -1582,7 +1521,6 @@ class AndroidDesktopActivity : Activity() {
         val now = com.headswap.desk.dex.CarScreen.of(prefs, com.headswap.desk.aa.AaPrefs(this))
         val content = ScreenSheet(this, app?.label, app?.let { prefs.appScales[it.packageName] }, barSize, now.dpi,
             now.dpi(com.headswap.desk.aa.InterfaceSize.AUTOMATIC),
-            fullscreen = { room.choose(true, SystemClock.elapsedRealtime()); giveRoom() },
             appScale = { scale ->
                 val pkg = checkNotNull(app).packageName
                 prefs.appScales = if (scale == null) prefs.appScales - pkg else prefs.appScales + (pkg to scale)
@@ -1748,7 +1686,6 @@ class AndroidDesktopActivity : Activity() {
         musicPane.view.visibility = View.GONE
         appsWindow.layoutParams = FrameLayout.LayoutParams(-1, -1)
         sidebar.visibility = View.VISIBLE
-        giveRoom()
         placeFeedback(0)
         refreshPins()
         panelButton.visibility = if (panelChoice != null) View.VISIBLE else View.GONE
@@ -1769,8 +1706,7 @@ class AndroidDesktopActivity : Activity() {
         val width = workspace.width
         val height = workspace.height
         if (width <= 0 || height <= 0) return
-        val viewport = if (wholeScreen()) DashboardViewport(width, height, providerVisible = false)
-            else DashboardViewport.measure(width, height, musicVisible, targetVisible, dockHeightPx ?: hostDp(39), hostDp(com.newera.launcher.core.DashboardGeometry.MAX_DOCK_DP))
+        val viewport = DashboardViewport.measure(width, height, musicVisible, targetVisible, dockHeightPx ?: hostDp(39), hostDp(com.newera.launcher.core.DashboardGeometry.MAX_DOCK_DP))
         profileExposed = viewport.providerVisible
         placeFeedback(height - viewport.appHeight)
         val gravity = (if (musicOnRight) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP
@@ -1832,7 +1768,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun ownedHardwareDialog(): Sheet? {
         if (!visible || isDestroyed || !ownsDisplay()) return null
-        return listOf(phoneConfirmation, categoryChoice, pinMenu).firstOrNull { it?.isShowing == true }
+        return listOf(phoneConfirmation, categoryChoice, pinMenu, screenSheet).firstOrNull { it?.isShowing == true }
     }
 
     private fun dispatchDialogKey(dialog: Sheet, code: Int, meta: Int = 0) {

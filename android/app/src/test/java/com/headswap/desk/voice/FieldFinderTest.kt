@@ -21,6 +21,16 @@ class FieldFinderTest {
     private fun edit(top: Int = 20, id: String? = null, hint: String? = null, type: Int = 1, focused: Boolean = false) =
         View("EditText", 100, top, 800, 60, id = id, hint = hint, inputType = type, focused = focused)
 
+    /** A number, by which NewEra sees that the words have arrived. */
+    @Test fun aFieldTellsHowManyLettersItHolds() {
+        fun letters(text: String?, hint: String? = "Message") = find(View("EditText", 100, 20, 800, 60, hint = hint, text = text, inputType = 1)).single().length
+        assertEquals(5, letters("hello"))
+        assertEquals(0, letters(""))
+        assertEquals("an empty field that shows its hint", 0, letters("Message"))
+        assertEquals(0, letters("", hint = null))
+        assertEquals("it does not tell", -1, letters(null))
+    }
+
     @Test fun aSearchBarIsKnownInTheLanguageOfTheApp() {
         for (hint in listOf("Search", "Search here", "Search or type web address", "بحث", "البحث في الخرائط", "ابحث عن أغنية", "إبحث هنا",
             "Поиск", "Suche", "Rechercher", "Buscar", "Ara", "検索", "검색", "ค้นหา", "搜索", "Where to?", "إلى أين؟", "Ask Meta AI or Search"))

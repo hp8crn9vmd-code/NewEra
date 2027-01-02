@@ -2,7 +2,7 @@
 
 NewEra is based on **HeadSwap Desktop 0.6.13 (versionCode 56)**. Its own version stands in `android/app/build.gradle.kts`. DriveDeck and CarBridge are no longer offered; the built-in Android Desktop is the default. [What changed in each version](CHANGELOG.md).
 
-Building the APK requires JDK 17 or newer (CI uses JDK 21) and the Android SDK with API 37 and Build Tools 36.0.0. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. Gradle downloads dependencies on the first run. The repository includes Gradle Wrapper 9.8.0.
+Building the APK requires JDK 17 or newer (CI uses JDK 21) and the Android SDK with API 37 and Build Tools 36.0.0. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. Gradle downloads dependencies on the first run. The repository includes Gradle Wrapper 9.8.0. Its file and the sum of the Gradle it downloads are compared with what Gradle publishes each time the code is checked.
 
 CarLife head-unit authentication needs the head-unit RSA key at build time. Pass it as the `CARLIFE_HU_AUTH_KEY` environment variable; in CI it comes from the repository secret `MY`. The key is never stored in the source.
 
@@ -10,7 +10,7 @@ From the project root on Linux or macOS, run:
 
 ```sh
 cd android
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest :launcher:testDebugUnitTest :app:lintDebug :launcher:lintDebug
 ```
 
 On Windows, the commands are the same; use `.\gradlew.bat` instead of `./gradlew`. The installable file is written to `android/app/build/outputs/apk/debug/app-debug.apk`. To check the signature, run `apksigner verify --print-certs app-debug.apk` from the APK's folder. `apksigner` is part of Android Build Tools.
@@ -30,13 +30,24 @@ python3 ../tools/qa/panel_probe.py --serial emulator-5554
 
 ## The release build and the check on real Android
 
-The release leaves out the parts of the libraries that nothing uses (R8, `android/app/proguard-rules.pro`). NewEra itself and the two protocol libraries stay whole, because much of them is started by name, and names are not changed, so the log of a phone stays readable. A library that finds its own parts by name needs a rule there: a missing part shows only when the app runs, and only in the release build. `android/app/src/main/baseline-prof.txt` names the code Android compiles ahead of time.
+The release leaves out the parts of the libraries that nothing uses (R8, `android/app/proguard-rules.pro`). NewEra itself and the two protocol libraries stay whole, because much of them is started by name, and names are not changed, so the log of a phone stays readable. A library that finds its own parts by name needs a rule there: a missing part shows only when the app runs, and only in the release build. `android/app/src/main/baseline-prof.txt` names the code Android compiles ahead of time. Android does that in a night on the charger; the activation asks for it at once (`PhoneActivationPolicy.settleCommand`).
 
 Therefore the workflow **Device check** starts real Android systems (13 and 15, and 17 for the probes) and runs `tools/qa/device_check.py`: the update from inside the app, the download after a lost connection, the probes against the debug and the release build, a real pairing with wireless debugging, the whole first activation on a phone where nothing is switched on yet, once with the code typed and once with NewEra reading it, the return after an update and a restart without Wi-Fi, the start of the ads as the public demo app, the drive time after NewEra was removed and installed again, and size, start time, memory and processor time against a published release. Run it after a change of the rules, of a library or of the update. The update from one published version to the next (`from`, `to`) runs once, by hand, right after a release and before the file of the older version is taken down. `./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -Pprobe` builds the release and the test APK that belongs to it.
 
 ## Release signing
 
 CI builds a signed release APK when these repository secrets are set: `KEYSTORE_BASE64` (the keystore, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. To sign locally, create `~/.android-keys/headswap-release.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, then run `./gradlew :app:assembleRelease`.
+
+## The workflows
+
+| Workflow | When | What |
+| --- | --- | --- |
+| **CI** | every pull request, and `main` | links of the documents, Gradle wrapper, unit tests, Android lint, debug APK, signed release APK |
+| **Device check** | a change of the probes or of the workflow, and by hand | real Android systems, see above |
+| **Release** | by hand | the signed candidate, and with **Publish** the release |
+| **Emulator** | a change below `emulator/` | the head unit for the computer |
+
+Actions of others are named by the commit, not by a version that can be moved: the release is signed in the same jobs.
 
 ## Publishing a release
 

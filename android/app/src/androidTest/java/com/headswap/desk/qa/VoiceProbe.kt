@@ -92,6 +92,12 @@ internal object VoiceProbe {
                 said = VoiceDelivery(screen).deliver(WORDS)
                 await("message", ::page) { shows("Chat box=[$WORDS] done=[] password=[]") }
                 check(said == VoiceDelivery.Result.MESSAGE) { "message: $said" }
+                // The number of letters, by which NewEra knows that the words have arrived. Up to Android 15 the keyboard tells it.
+                result.putString("cursor", shell(automation, "dumpsys input_method").lines().map(String::trim)
+                    .filter { Regex("urClient=|client state for|mActive=|CurImeId|CursorSel|mCurrentEditorInfo|initialSel|packageName=${active.fixturePackage}").containsMatchIn(it) }
+                    .take(40).joinToString(" | "))
+                val letters = screen.fields()?.firstOrNull { it.kind == ScreenField.Kind.MESSAGE }?.length
+                check(letters == WORDS.length) { "The box tells $letters letters of ${WORDS.length}" }
                 SystemClock.sleep(600)
                 check(shows("Chat box=[$WORDS] done=[] password=[]")) { "It was sent without the driver: ${page()}" }
                 check(VoiceDelivery(screen).send()) { "No send button" }
@@ -138,6 +144,19 @@ internal object VoiceProbe {
                     slow.append(seen.getOrElse { it.message.orEmpty() }).append(" | ")
                     result.putString("slowKeyboard", slow.toString())
                     check(seen.isSuccess && shows("Search box=[$WORDS] done=[$WORDS] password=[]")) { "slow keyboard $round: $slow" }
+                }
+
+                // A message that comes late is neither called lost nor written twice.
+                open("Chat")
+                shell(automation, "pidof $keyboard").trim().takeIf { it.isNotEmpty() && "uid=0" in shell(automation, "su 0 id") }?.let { pid ->
+                    shell(automation, "su 0 kill -STOP $pid")
+                    val wake = Thread { SystemClock.sleep(2_500); shell(automation, "su 0 kill -CONT $pid") }.apply { start() }
+                    val from = SystemClock.elapsedRealtime()
+                    try { said = VoiceDelivery(screen).deliver(WORDS) } finally { wake.join() }
+                    result.putString("slowMessage", "$said after ${SystemClock.elapsedRealtime() - from} ms")
+                    await("message with a slow keyboard", ::page) { shows("Chat box=[$WORDS] done=[] password=[]") }
+                    SystemClock.sleep(1_500)
+                    check(said == VoiceDelivery.Result.MESSAGE && shows("Chat box=[$WORDS] done=[] password=[]")) { "slow message: $said ${page()}" }
                 }
 
                 // What the usual apps of this system show. For the record: they differ between systems.

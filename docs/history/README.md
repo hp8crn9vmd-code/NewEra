@@ -1,6 +1,6 @@
 # History
 
-Papers from the time of HeadSwap Desktop 0.5 and 0.6, on which NewEra is built. They explain why parts of the code are the way they are. They are not kept up to date: what holds today is in [the documents above](../README.md).
+Papers from the time of HeadSwap Desktop 0.5 and 0.6, on which NewEra is built, and older reviews of NewEra itself. They explain why parts of the code are the way they are. They are not kept up to date: what holds today is in [the documents above](../README.md).
 
 ## What changed and how it was tested
 
@@ -20,6 +20,7 @@ Papers from the time of HeadSwap Desktop 0.5 and 0.6, on which NewEra is built. 
 - [Review of 19 requirements: HeadSwap Desktop 0.6.0](AUDIT-0.6.0.md)
 - [Settings in sections (0.6.0)](SETTINGS-UX-0.6.0.md)
 - [Review of the new original HeadSwap 4.1.1](UPSTREAM-RELEASE-0.6.0-REVIEW.md)
+- [Projected screens and phone calls at revision 2267118](PROJECTED_PHONE_REVIEW-2267118.md), from before 0.0.66
 
 ## Research and plans
 

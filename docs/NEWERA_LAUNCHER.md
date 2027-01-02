@@ -22,7 +22,7 @@ Nothing opens by itself when the car connects. The driver sees Home.
 | Back | Dim: there is nothing to go back to | Goes Home; ends a search first | One step back in the app. On its first page it goes Home, and never to another app |
 | Red cross | Dim | Dim | Closes the app |
 | Microphone | Opens an app by its name | The same; held down, the keyboard for the search | Writes into the app's search or conversation. “Open …” changes to another app |
-| App in the bar | Opens it | Opens it | Opens it. Held down, the app in front shows **Screen and size** |
+| App in the bar | Opens it | Opens it | Opens it. Held down, the app in front shows **Sizes** |
 
 A fine line stands between the groups. No button ever moves or vanishes: one that has nothing to do is dim. So the hand finds Home, Back and Close without a look.
 
@@ -32,7 +32,7 @@ A fine line stands between the groups. No button ever moves or vanishes: one tha
 
 **The open apps stay in the bar** in the order in which they were opened, and the one in front is marked. Open the phone, then another app, then all apps: a tap on the phone in the bar goes back to it, normally at the page where it was left. The bar holds eight apps; the one not used for the longest time makes room. Hold an icon to take it off the bar without closing the app. A new connection to the car starts with an empty bar.
 
-**Screen and size** stands behind **More** and behind the app in front when it is held. It gives the open app the whole screen without the bar, and changes the size of that app, of the bar and of everything. Each tap is seen at once, because the sheet stands at the side. See [Sizes on the car screen](#sizes-on-the-car-screen).
+**Sizes** stands behind **More** and behind the app in front when it is held. It changes the size of that app, of the bar and of everything. Each tap is seen at once, because the sheet stands at the side. See [Sizes on the car screen](#sizes-on-the-car-screen).
 
 **To put an app on Home,** hold it on the page with the apps. Then either move the finger: Home comes into sight, the free places show, and the app stays where you let go. Or let go at once and choose **Add to Home**: it takes the first free place. If all nine places are taken, the launcher asks which app it should replace.
 
@@ -40,7 +40,7 @@ A fine line stands between the groups. No button ever moves or vanishes: one tha
 
 Home starts with the map and the phone app of Android and a few useful apps of the phone. The places can also be filled on the phone under **Settings → Car screen → Arrange this screen**. An app that is removed from the phone gives up its place after half a minute, so an update does not cost it.
 
-The phone app of your phone opens in the car like every other app, and stands in the bar only while it is open. The voice of a call reaches the car over Bluetooth only: tap **Calls in the car** on the home page of NewEra and pair the car once with **Phone calls** switched on. See [Calls since 0.0.67](PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
+The phone app of your phone opens in the car like every other app, and stands in the bar only while it is open. The voice of a call reaches the car over Bluetooth only: tap **Calls in the car** on the home page of NewEra, and NewEra pairs or connects your car. See [Calls since 0.0.67](PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
 
 The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the nine places, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
 
@@ -119,14 +119,13 @@ The cross uses `CAP_CLOSE_APP`. NewEra ends the task in front on the launcher's 
 
 ## Sizes on the car screen
 
-All of these change the car screen at once, from the phone (**Settings → Picture**) and, but for the last, in the car too (**More → Screen and size**):
+All of these change the car screen at once, from the phone (**Settings → Picture**) and, but for the last, in the car too (**More → Sizes**):
 
 | Setting | What it does |
 |---|---|
 | Interface size (DPI) | Text and buttons of everything, apps and bar alike |
 | App scaling | One app alone |
 | Bar size | The bar with its buttons and symbols, from 80 to 130 %. The app gets or gives the room |
-| Full screen | The open app without the bar. A tab at the left edge brings the bar back. By itself the bar never goes. Who wants a film to fill the screen turns on **Full-screen apps** (from Android 16 on) |
 | Resolution | The picture itself. The phone asks whether the car shows it; without an answer the last size comes back after 15 seconds |
 
 Head units often have a low density: at 1280 × 720 and 128 DPI, the default of NewEra, 48 dp are only 38 pixels. The launcher draws itself larger there (`InterfaceScale`). How much larger follows from the pixels of the screen alone, so the chosen DPI changes the bar as much as the apps. A page lower than 380 dp would have no room for its buttons, so there the factor ends. The bar is 72 dp high, 64 dp on screens lower than 440 dp, and never higher than 128 dp of the display or a fifth of it.

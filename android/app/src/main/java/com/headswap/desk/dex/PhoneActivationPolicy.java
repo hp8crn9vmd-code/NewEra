@@ -56,6 +56,17 @@ public final class PhoneActivationPolicy {
             + "echo HEADSWAP_PHONE_DISPATCHED=" + token;
     }
 
+    /**
+     * After an installation or an update Android runs NewEra uncompiled, until a night in which the phone charges and nobody
+     * uses it. The shell may ask for the same work at once: the list of what is used often is put in its place, and Android
+     * compiles it in the background. Where that is done already Android skips it, so nothing has to be remembered.
+     */
+    static String settleCommand() {
+        return "sleep 5; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE " + ManualAccessPolicy.PACKAGE
+            + "/androidx.profileinstaller.ProfileInstallReceiver; log -t NewEra \"CODE compiled: $(cmd package compile -r bg-dexopt "
+            + ManualAccessPolicy.PACKAGE + " 2>&1)\"";
+    }
+
     static String quote(String value) { return "'" + value.replace("'", "'\"'\"'") + "'"; }
 
     static String resultPhase(int exit, String output, boolean requestedScreen) {

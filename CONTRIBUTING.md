@@ -17,13 +17,13 @@ Never post a pairing code, a password or a photo that shows other people's messa
 
   ```sh
   cd android
-  ./gradlew :app:testDebugUnitTest :launcher:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleDebug
+  ./gradlew :app:testDebugUnitTest :launcher:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleDebug :app:lintDebug :launcher:lintDebug
   python3 ../tools/qa/check_docs.py
   ```
 
 - One change for one pull request. Say what was wrong, what you changed and how you tried it, and also what you could not try.
 - Rules that can be tested without Android stand in small classes of their own (`…Policy`) with unit tests. What depends on Android gets a probe in `android/app/src/androidTest`, which the workflow **Device check** runs on Android 13 to 17.
-- A test is never switched off or loosened to get a green run.
+- A test is never switched off or loosened to get a green run. The same holds for Android lint: what it may leave out stands with its reason in `android/app/build.gradle.kts`.
 - All text in the app is English and short. Buttons for the car are at least 72 dp high, those for the phone 48 dp.
 - Nothing about a head unit is guessed. A rule for one car needs a log or a picture from that car.
 - Passwords, names, numbers and lists of installed apps never go into the log.

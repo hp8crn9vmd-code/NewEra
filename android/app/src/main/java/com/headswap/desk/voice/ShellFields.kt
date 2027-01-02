@@ -53,8 +53,18 @@ internal object ShellFields {
         if (!enough()) ShellAssist.front(displayId, userId, requireOwnership)?.let { front ->
             ShellActivityDump.keyboard(KEYBOARD_MS)?.let { EditorDump.field(it, displayId, front.pkg) }
         }?.let { seen = listOf(it) + seen.orEmpty() }
-        return seen?.let(ScreenField::encode)
+        return seen?.let { counted(it, displayId, userId, requireOwnership) }?.let(ScreenField::encode)
     }
+
+    /** The list of views knows no text. What stands in the field is then counted by what it tells the keyboard. */
+    private fun counted(all: List<ScreenField>, displayId: Int, userId: Int, requireOwnership: () -> Unit): List<ScreenField> {
+        if (all.none(::uncounted)) return all
+        val app = ShellAssist.front(displayId, userId, requireOwnership)?.pkg ?: return all
+        val letters = ShellActivityDump.keyboard(KEYBOARD_MS)?.let { EditorDump.letters(it, displayId, app) } ?: return all
+        return if (letters < 0) all else all.map { if (uncounted(it)) it.copy(length = letters) else it }
+    }
+
+    private fun uncounted(field: ScreenField) = field.writable && field.focused && !field.placeless && field.length < 0
 
     private fun fields(structure: AssistStructure, displayId: Int): List<ScreenField>? {
         val windows = (0 until structure.windowNodeCount).map(structure::getWindowNodeAt).filter { it.displayId == displayId }

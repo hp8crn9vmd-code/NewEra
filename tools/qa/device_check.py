@@ -721,6 +721,12 @@ def keeps_a_port():
     return port if port not in ("", "0", "-1") and int(shell("getprop ro.build.version.sdk")) >= 37 else ""
 
 
+def compiled():
+    """What Android says about the code of NewEra."""
+    told = re.search(r"\[" + re.escape(PACKAGE) + r"\]\n(.*?)(?=\n *\[[a-z]\w*\.|\Z)", shell("dumpsys package dexopt", check=False), re.S)
+    return " ".join(re.findall(r"\[(?:status|reason)=[^\]]*\]", told[1])) if told else ""
+
+
 def without_wifi(screen, step, until, what, ask=False):
     """Wi-Fi is for the activation. Then the phone leaves the house, a cable starts debugging anew, and NewEra is swept away.
     Returns whether Android 17 was allowed to drive without Wi-Fi."""
@@ -846,6 +852,15 @@ def by_itself(args, screen, step, until, places, what_android_did):
         step(f"After {what} the request is gone", until(lambda: not notice(76)[0], 15) is not None, str(notice(76)))
         if not done:
             print("\n".join("    " + line[:240] for line in shell("logcat -d -s NewEra:*", check=False).splitlines()[-40:]))
+        # An update runs uncompiled until a night on the charger, unless the activation asks for it. Android never does it for
+        # a debug build.
+        debug = bool(re.search(r"flags=\[[^\]]*\bDEBUGGABLE\b", shell(f"dumpsys package {PACKAGE}", check=False)))
+        took = None if debug else until(lambda: "status=speed-profile" in compiled(), 120)
+        if debug:
+            print(f"    a debug build: {compiled()}")
+        elif not step(f"After {what} Android has compiled NewEra", took is not None, f"after {took} s, {compiled()}"):
+            print("\n".join(line[:240] for line in shell("logcat -d -s NewEra:* ProfileInstaller:* ArtService:* artd:*", check=False).splitlines() if re.search("CODE|rofile|dexopt", line)))
+            print(shell(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE {PACKAGE}/androidx.profileinstaller.ProfileInstallReceiver; cmd package compile -v -r bg-dexopt {PACKAGE}", check=False))
         without_wifi(screen, step, until, what)
 
     # The way to debugging that Android 17 was allowed to keep lasts until the phone restarts, so an update needs no network.

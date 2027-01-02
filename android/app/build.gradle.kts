@@ -21,8 +21,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 124
-        versionName = "0.0.68"
+        versionCode = 125
+        versionName = "0.0.69"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
         // Devices with Android 13 or later: ARM, and x86_64 for tablets with it and the emulator of Android Studio.
@@ -95,8 +95,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Runs with every change. What is left out here is meant to be so in this app; an error ends the build.
+    lint {
+        disable += setOf(
+            "UseKtx", "SetTextI18n", // Plain Android calls, and an interface in English only.
+            "PrivateApi", "BatteryLife", // What the activation is made of. Each place has a way out for a phone without it.
+            "RtlHardcoded", "ViewConstructor", // The car's left is its left in every language, and no page is built from XML.
+            "AppBundleLocaleChanges", "GradleDependency", "TrustAllX509TrustManager") // No bundle; versions are chosen by hand; kadb trusts the phone itself.
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Several at once: the tests are independent of each other, and most of them wait for one core.
+        unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }
     }
     // The probes run against the release too. Built with it, their APK has no class of its own that hides one of the app.
     if (providers.gradleProperty("probe").isPresent) testBuildType = "release"
@@ -151,6 +162,8 @@ dependencies {
     implementation("com.unity3d.ads-mediation:adquality-sdk") { version { strictly("9.13.0") } }
     implementation("com.unity3d.coherence:coherencelib") { version { strictly("0.3.0") } }
     implementation("androidx.startup:startup-runtime:1.1.1")
+    // Android compiles NewEra by baseline-prof.txt. The 1.3.0 that the ad libraries bring does nothing from Android 14 on.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.google.android.gms:play-services-appset:16.0.2")
     implementation("com.google.android.gms:play-services-ads-identifier:18.2.0")
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs

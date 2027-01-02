@@ -112,6 +112,7 @@ internal object BluetoothProbe {
             await("Bluetooth that NewEra switches on", 20_000) { adapter.isEnabled }
             SystemClock.sleep(9_000) // The first round: nothing is paired.
             check(CarReachState.now == CarReachState.Now.IDLE) { "Called somebody: ${CarReachState.now}" }
+            val pairing = asked(context, test, reach)
             switch(false) // By hand now.
             SystemClock.sleep(1_500)
             onMain(test) { reach.stop(); reach.start() }
@@ -119,8 +120,28 @@ internal object BluetoothProbe {
             check(!adapter.isEnabled) { "Switched on again although it had been switched off by hand" }
             switch(true)
             onMain(test) { reach.stop() }
-            return "$answers, Bluetooth switched on by itself once, and left off when it was switched off by hand"
+            return "$answers, $pairing, Bluetooth switched on by itself once, and left off when it was switched off by hand"
         } finally { DelegatedDesktopInstrumentation.grants(null); ui.dropShellPermissionIdentity() }
+    }
+
+    /**
+     * The head unit says over the cable who it is, and this phone is not paired with it: NewEra begins to pair. Nobody is near
+     * an emulator, so Android must report that, and NewEra must not take it for the answer of a person.
+     */
+    private fun asked(context: android.content.Context, test: Instrumentation, reach: CarReach): String {
+        val stranger = "AA:BB:CC:00:11:22"
+        val since = SystemClock.elapsedRealtime()
+        onMain(test) { CarReachState.told(stranger) }
+        check(CarReach.unpaired(context) == stranger) { "The head unit is taken for paired" }
+        await("the pairing that begins by itself", 15_000, { "${CarReachState.now}" }) { CarReachState.now == CarReachState.Now.PAIRING }
+        val begun = SystemClock.elapsedRealtime() - since
+        await("the end of it", 95_000, { "${CarReachState.now}" }) { CarReachState.now != CarReachState.Now.PAIRING }
+        val over = SystemClock.elapsedRealtime() - since
+        val asked = context.getSharedPreferences("car_reach", 0).getStringSet("asked", null).orEmpty()
+        check(stranger !in asked) { "Nobody was there, and it counts as answered" }
+        onMain(test) { CarReachState.forget() }
+        check(CarReach.unpaired(context) == null)
+        return "pairing began after $begun ms and ended after $over ms"
     }
 
     private fun field(owner: Any, name: String): Any? = owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)

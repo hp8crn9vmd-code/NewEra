@@ -26,6 +26,7 @@ import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.desktop.AndroidDesktopActivity
 import com.headswap.desk.desktop.DesktopAppCatalog
+import com.headswap.desk.desktop.DesktopHardwareUi
 import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import java.util.concurrent.CountDownLatch
@@ -34,8 +35,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Apps of every shape on a wide and on an upright car screen: each fills its window, a film takes the whole screen and
- * gives it back, Back on the first page leads to the list of apps, and after the drive an app turns on the phone as ever.
+ * Apps of every shape on a wide and on an upright car screen: each fills its window, the bar stays whatever an app does,
+ * Back on the first page leads to the list of apps, and after the drive an app turns on the phone as ever.
  */
 internal object AppShapesProbe {
     private const val TEST = "com.newera.app.test"
@@ -67,8 +68,6 @@ internal object AppShapesProbe {
                 for (name in shapes) car.fills(name)
                 check(switched().isNotEmpty()) { "Android does not know the switch" }
                 car.barStays()
-                try { car.film() } finally { DexPrefs(test.targetContext).fullscreenApps = false }
-                car.byHand()
                 car.back()
                 car.sizes()
                 car.ownShape()
@@ -94,7 +93,6 @@ internal object AppShapesProbe {
         private fun said(name: String) = shell("logcat -d -s QaShape:I -v raw").lines().lastOrNull { it.startsWith("$name ") }.orEmpty()
         private fun end() { shell("am force-stop $TEST"); SystemClock.sleep(700) }
         private fun window() = Rect().also { at -> onMain(test) { (field(page(), "appsWindow") as View).getGlobalVisibleRect(at) } }
-        private fun tab() = field(page(), "roomTab") as View
         private fun bar() = (field(page(), "sidebar") as View).visibility == View.VISIBLE
         private fun near(a: Rect, b: Rect) = listOf(a.left - b.left, a.top - b.top, a.right - b.right, a.bottom - b.bottom).all { it in -2 * STEP..2 * STEP }
 
@@ -129,48 +127,17 @@ internal object AppShapesProbe {
             end()
         }
 
-        /** The bar never goes by itself, whatever the app does with the bars of the system. */
+        /** The bar never goes, whatever the app does with the bars of the system. */
         fun barStays() {
-            check(!DexPrefs(test.targetContext).fullscreenApps) { "The bar makes room without being asked to" }
             appears("Film")
+            val place = window()
             val end = SystemClock.elapsedRealtime() + 7_000
             while (SystemClock.elapsedRealtime() < end) {
-                check(bar() && tab().visibility != View.VISIBLE) { "The film has taken the bar" }
+                check(bar() && window() == place) { "The film has taken the bar" }
                 SystemClock.sleep(60)
             }
+            check("film:" in shell("logcat -d -s QaShape:I -v raw")) { "The film did not hide the bars of the system" }
             result.putString("$name film", "the bar stayed")
-            end()
-        }
-
-        /** With the switch on and from Android 16 on, where Android tells that a page has hidden the bars. */
-        fun film() {
-            DexPrefs(test.targetContext).fullscreenApps = true
-            appears("Film")
-            check(bar() && tab().visibility != View.VISIBLE) { "The list of films has no bar" }
-            if (Build.VERSION.SDK_INT >= 36) {
-                wait("the film has the whole screen") { !bar() && tab().isShown && near(seen.get(), display) }
-                val stayed = SystemClock.elapsedRealtime()
-                val took = wait("the bar comes back with the list", 12) { bar() && tab().visibility != View.VISIBLE && near(seen.get(), window()) }
-                check(SystemClock.elapsedRealtime() - stayed > 2_500) { "The bar came back during the film" }
-                result.putString("$name film with the switch on", "the whole screen, and the bar again after $took ms")
-            }
-            end()
-        }
-
-        /** The way for every Android: chosen on the car screen, and back with the tab at the edge. */
-        fun byHand() {
-            appears("Free")
-            onMain(test) {
-                val room = checkNotNull(field(page(), "room"))
-                room.javaClass.getMethod("choose", Boolean::class.javaPrimitiveType, Long::class.javaPrimitiveType).invoke(room, true, SystemClock.elapsedRealtime())
-                AndroidDesktopActivity::class.java.getDeclaredMethod("giveRoom").apply { isAccessible = true }.invoke(page())
-            }
-            val took = wait("the app has the whole screen") { !bar() && near(seen.get(), display) }
-            SystemClock.sleep(1_500)
-            check(!bar()) { "The choice of the driver did not stay" }
-            onMain(test) { check(tab().performClick()) { "No tab" } }
-            val back = wait("the tab brings the bar back") { bar() && near(seen.get(), window()) }
-            result.putString("$name by hand", "the whole screen after $took ms, the bar again after $back ms")
             end()
         }
 
@@ -180,6 +147,17 @@ internal object AppShapesProbe {
             fun look(view: View) { if (view.contentDescription == key && view.isShown) found += view; (view as? android.view.ViewGroup)?.let { for (i in 0 until it.childCount) look(it.getChildAt(i)) } }
             look(checkNotNull(sheet()?.window) { "No sheet" }.decorView)
             check(found.single().performClick()) { "$key does nothing" }
+        }
+
+        /** The knob of the car goes from button to button of the sheet, and its press is a tap. */
+        private fun turnTo(key: String) = onMain(test) {
+            val display = page().display!!.displayId
+            fun there() = sheet()?.window?.decorView?.findFocus()?.contentDescription
+            var turns = 0
+            while (there() != key) {
+                check(turns++ < 12 && DesktopHardwareUi.rotate(display, 1)) { "The knob does not reach $key, it is at ${there()}" }
+            }
+            check(DesktopHardwareUi.key(display, android.view.KeyEvent.KEYCODE_DPAD_CENTER)) { "The press of the knob does nothing" }
         }
 
         /** The sheet of the car screen: the bar and the size of everything change behind it, and it stays open. */
@@ -193,14 +171,18 @@ internal object AppShapesProbe {
                 appears("Free")
                 val normal = width(); val dpi = density(); val first = page()
                 onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("showScreenSheet", String::class.java).apply { isAccessible = true }.invoke(first, null) }
-                tap("Bar larger")
+                turnTo("Bar larger")
                 val bar = wait("the bar is larger", 3, condition = soon { width() > normal })
                 check(page() === first && sheet()?.isShowing == true) { "The sheet closed with the bar" }
                 tap("Everything larger"); tap("Everything larger")
                 val everything = wait("everything is larger and the sheet is there again", 15, { "density $dpi, now ${runCatching(::density)}" }, soon {
                     density() > dpi * 1.05f && page() !== first && sheet()?.isShowing == true && field(page(), "openKey") != null })
                 check(prefs.desktopDensity == 144) { "Two taps lead from 128 to ${prefs.desktopDensity}" }
-                onMain(test) { sheet()!!.dismiss() }
+                onMain(test) {
+                    val back = checkNotNull(DesktopHardwareUi.captureBack(page().display!!.displayId))
+                    check(back.modal && back.dispatch()) { "Back does not belong to the sheet" }
+                }
+                check(sheet()?.isShowing != true && field(page(), "openKey") != null) { "Back closed more than the sheet" }
                 wait("the app fills its window in the new size", 12, condition = soon { near(seen.get(), window()) })
                 result.putString("$name sizes", "the bar $normal -> ${width()} after $bar ms; 128 -> 144 DPI with the app and the sheet after $everything ms")
             } finally {
@@ -267,7 +249,7 @@ internal object AppShapesProbe {
                     val parent = service.startDesktopSized(pixels.surface, token, width, height, density, DesktopModePolicy.ANDROID_DESKTOP)
                     EmbeddedSessionRegistry.activate(owner, service, parent, calls, DesktopModePolicy.ANDROID_DESKTOP, density)
                     DexState.displayId = parent; DexState.running = true; CarLifeState.running = true
-                    fun page() = (monitor.lastActivity as? AndroidDesktopActivity)?.takeIf { !it.isDestroyed && fieldOrNull(it, "roomTab") != null }
+                    fun page() = (monitor.lastActivity as? AndroidDesktopActivity)?.takeIf { !it.isDestroyed && fieldOrNull(it, "sidebar") != null }
                     val car = Car(test, "${width}x$height", result, shell, seen, middle, Rect(0, 0, width, height)) { checkNotNull(page()) { "The page is gone" } }
                     val end = SystemClock.elapsedRealtime() + 15_000
                     while (page() == null || car.entry("Film") == null) { check(SystemClock.elapsedRealtime() < end) { "No list of apps" }; SystemClock.sleep(50) }
@@ -293,7 +275,7 @@ internal object AppShapesProbe {
         return Color.rgb(plane.buffer.get(at).toInt() and 255, plane.buffer.get(at + 1).toInt() and 255, plane.buffer.get(at + 2).toInt() and 255)
     }
 
-    /** The place of the app's color in the picture that goes to the car. The tab of NewEra may lie on it. */
+    /** The place of the app's color in the picture that goes to the car. */
     private fun magenta(image: Image): Rect {
         val plane = image.planes[0]
         val place = Rect(Int.MAX_VALUE, Int.MAX_VALUE, -1, -1)
