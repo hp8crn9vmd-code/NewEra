@@ -7,6 +7,8 @@ import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -45,6 +47,8 @@ internal object CarNotices {
         val closes: Boolean, val picture: Bitmap?, val icon: Bitmap?, val answer: PendingIntent? = null, val end: PendingIntent? = null)
 
     private val main = Handler(Looper.getMainLooper())
+    /** A messenger opens its sound some moments after the answer. */
+    private const val SOUND_AFTER_MS = 4_000L
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "newera-notices").apply { isDaemon = true } }
     @Volatile private var watcher: Watcher? = null
     @Volatile private var reader: NoticeReader? = null
@@ -188,8 +192,21 @@ internal object CarNotices {
         val next = if (!enabled) emptyList() else CallRules.shown(told.values, phoneState == CallStateSource.RINGING,
             phoneState == CallStateSource.OFFHOOK, phoneApps)
         if (next == calls) return
+        val begun = next.any { it.state == CarCall.State.RUNNING } && calls.none { it.state == CarCall.State.RUNNING }
         calls = next
         watcher?.calls(next)
+        if (begun) main.postDelayed(::noteSound, SOUND_AFTER_MS)
+    }
+
+    /**
+     * Where the voices of a call come out is decided by Android and the app that calls, not by NewEra: with the car on
+     * Bluetooth it is the car. The log says it, for the day somebody hears nothing.
+     */
+    private fun noteSound() {
+        val audio = app?.takeIf { calls.any { it.state == CarCall.State.RUNNING } }?.getSystemService(AudioManager::class.java) ?: return
+        val to = runCatching { audio.communicationDevice?.type }.getOrNull()
+        val bluetooth = runCatching { audio.availableCommunicationDevices.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET } }.getOrDefault(false)
+        AppLog.i("CALLS the voices go to device type $to, mode ${audio.mode}, Bluetooth offered: $bluetooth", false)
     }
 
     /** Whose notification tells about a call of the phone itself. */
