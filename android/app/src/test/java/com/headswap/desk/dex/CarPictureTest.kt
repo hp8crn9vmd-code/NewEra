@@ -38,6 +38,30 @@ class CarPictureTest {
         assertFalse(trial.trying)
     }
 
+    /** Seen on Android 13: 4 s from the power button to sleep, and then the car stayed dark for 10 s more. */
+    @Test fun aPhoneThatFallsAsleepSlowlyDoesNotKeepTheCarWaiting() {
+        val trial = PictureTrial()
+        assertTrue(trial.begins(0))
+        assertFalse("it goes on", trial.begins(300))
+        val due = 4_200 + trial.pause(4_200)
+        assertEquals("a picture that goes on would be looked at again much later", 4_200 + PictureTrial.CALM_MS, due)
+        assertEquals(Step.WATCH, trial.seen(4_250, DARK))
+        assertEquals(4_250 + PictureTrial.QUICK_MS, trial.next(4_250, due))
+        assertEquals(Step.WATCH, trial.seen(4_550, DARK))
+        assertEquals("it has not been seen going on since the button", Step.UNDO, trial.seen(4_850, DARK))
+    }
+
+    @Test fun aLookThatFindsThePictureLeavesTheNextOneWhereItWas() {
+        val trial = PictureTrial()
+        trial.begins(0)
+        trial.seen(4_250, GOES_ON)
+        assertEquals(14_200L, trial.next(4_250, 14_200))
+        assertEquals("dark later: this may be a video", Step.WATCH, trial.seen(14_200, DARK))
+        assertEquals(14_500L, trial.next(14_200, 24_200))
+        assertEquals(Step.WATCH, trial.seen(14_800, DARK))
+        assertEquals(Step.UNDO, trial.seen(18_200, DARK))
+    }
+
     @Test fun aPictureThatStandsStillCountsAsWell() {
         val trial = PictureTrial()
         trial.begins(0)

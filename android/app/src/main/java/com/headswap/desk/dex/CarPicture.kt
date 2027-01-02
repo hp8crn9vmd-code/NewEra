@@ -32,12 +32,22 @@ internal class PictureTrial {
     enum class Step { WATCH, UNDO, PROVEN, MISTAKEN }
     private var began: Long? = null
     private var lostSince: Long? = null
+    /** How long the picture has to stay away this time. */
+    private var sure = LATE_MS
+    private var looked = false
     private var undoneAt: Long? = null
     var over = false
         private set
     val trying: Boolean get() = undoneAt != null
 
-    fun begins(now: Long) { if (began == null) { began = now; lostSince = null } }
+    /** true if it has just begun: then the first look is due at once. */
+    fun begins(now: Long): Boolean {
+        if (began != null) return false
+        began = now
+        lostSince = null
+        looked = false
+        return true
+    }
     fun ends() { began = null; if (!trying) lostSince = null }
 
     fun seen(now: Long, picture: CarPicture): Step {
@@ -49,16 +59,22 @@ internal class PictureTrial {
             return if (picture == CarPicture.GOES_ON) Step.PROVEN else Step.MISTAKEN
         }
         val start = began ?: return Step.WATCH
+        val first = !looked
+        looked = true
         if (!picture.lost) { lostSince = null; return Step.WATCH }
-        val since = lostSince ?: now.also { lostSince = it }
-        // Right after it, the darkness is hardly a coincidence. Later it may well be the scene of a video.
-        if (now - since < if (since - start < EARLY_MS) SURE_MS else LATE_MS) return Step.WATCH
+        // Right after it, the darkness is hardly a coincidence. Later it may well be the scene of a video. A slow phone may
+        // need seconds to fall asleep: if the very first look finds the picture gone, nobody has seen it go on since.
+        val since = lostSince ?: now.also { lostSince = it; sure = if (first || it - start < EARLY_MS) SURE_MS else LATE_MS }
+        if (now - since < sure) return Step.WATCH
         undoneAt = now
         return Step.UNDO
     }
 
     /** How long until the next look. A picture that goes on is only checked now and then. */
     fun pause(now: Long): Long = if (trying || lostSince != null || now - (began ?: now) < EARLY_MS) QUICK_MS else CALM_MS
+
+    /** When to look again after an answer. [due] was set before it, and a picture that is gone cannot wait that long. */
+    fun next(now: Long, due: Long): Long = if (pause(now) == QUICK_MS) minOf(due, now + QUICK_MS) else due
 
     companion object {
         const val EARLY_MS = 3_000L

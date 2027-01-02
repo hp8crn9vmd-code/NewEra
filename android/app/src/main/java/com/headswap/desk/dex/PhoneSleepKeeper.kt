@@ -233,10 +233,11 @@ internal class PhoneSleepKeeper(
     /** true while a look at the picture is due soon. */
     private fun watchPicture(now: Long, awake: Boolean, known: Boolean): Boolean {
         val slept = asleepSince
-        if (slept == null) sleepTrial.ends() else sleepTrial.begins(slept)
+        // The next look may still be seconds away, set while all was well.
+        if (slept == null) sleepTrial.ends() else if (sleepTrial.begins(slept)) nextPicture = 0L
         if (awake && panelOff()) { if (panelSince == null) panelSince = now } else panelSince = null
         val dark = panelSince
-        if (dark == null) panelTrial.ends() else panelTrial.begins(dark)
+        if (dark == null) panelTrial.ends() else if (panelTrial.begins(dark)) nextPicture = 0L
         val trial = when {
             sleepTrial.trying -> sleepTrial
             panelTrial.trying -> panelTrial
@@ -247,7 +248,17 @@ internal class PhoneSleepKeeper(
         if (now < nextPicture) return nextPicture - now < PictureTrial.CALM_MS / 2
         val pause = trial.pause(now)
         nextPicture = now + pause
-        picture { seen -> if (active) judge(trial, trial.seen(SystemClock.uptimeMillis(), seen), seen) }
+        picture { seen -> if (active) {
+            val at = SystemClock.uptimeMillis()
+            val step = trial.seen(at, seen)
+            val sooner = trial.next(at, nextPicture)
+            if (sooner < nextPicture) {
+                nextPicture = sooner
+                main.removeCallbacks(tick)
+                main.postDelayed(tick, sooner - at)
+            }
+            judge(trial, step, seen)
+        } }
         return pause < PictureTrial.CALM_MS
     }
 
