@@ -115,7 +115,7 @@ One card at the upper edge, above every app, in NewEra Launcher and in Android D
 
 | What happens | What the car shows |
 |---|---|
-| The phone rings, or an app for calls over the internet such as Messenger or WhatsApp | Who calls, with **Answer** and **Decline**, until it is over. The microphone of the call can be switched off while it runs |
+| The phone rings, or an app for calls over the internet such as Messenger or WhatsApp | Who calls, with **Answer** and **Decline**, until it is over. After a tap the card says “Answering…” until the app has taken it: Android 13 hands it over seconds later when the phone is busy. The microphone of the call can be switched off while it runs |
 | A message arrives that Android would show on the phone at once | A card with sender and text for some seconds. It can be answered with the voice, with the answers that the app suggests, or opened in the car |
 | There are several | The others lie behind the card like a pile. A swipe up or down, or the knob of the car, goes from one to the next |
 | A tap on the clock, or a pull from the upper edge | The card with the newest one. **All** opens the list |

@@ -189,12 +189,17 @@ def prepare():
 
 def settle(most=240):
     """
-    Right after its start a phone updates Google's apps for minutes. A probe with a call in that time froze the emulator of
-    Android 13 and 14 as a whole, ten times out of fourteen, and never later. So the calls wait until there is less to do.
+    Right after its start a phone updates Google's apps for minutes, and Android 13 then delivers a tap many seconds late.
+    So the calls and notifications wait until there is less to do. This does not cure the emulator of Android 13 and 14 that
+    freezes as a whole: "phone-app" still met that on Android 14, four to five minutes after the start. The cause is not known.
     """
     started, calm, loads = time.time(), 0, []
     while calm < 3 and time.time() - started < most:
-        loads.append(float((shell("cat /proc/loadavg", check=False).split() or ["99"])[0]))
+        load = shell("cat /proc/loadavg", check=False).split()
+        if not load:
+            print("    the phone does not answer, so there is nothing to wait for", flush=True)
+            return
+        loads.append(float(load[0]))
         calm = calm + 1 if loads[-1] < 3 else 0
         if calm < 3:
             time.sleep(5)
