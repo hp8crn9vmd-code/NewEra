@@ -19,7 +19,8 @@ class PairingTest {
     private val store get() = TrustedDevices(root, key)
     private fun issue(request: ProvisionRequest, pair: KeyPair = identity) =
         Provision(pair, "own-id".toByteArray(), "test-phone",
-            if (request.authorization == Authorization.RESUME_USB) null else "123456".toByteArray(), Long.MAX_VALUE)
+            if (request.known) null else "123456".toByteArray(), Long.MAX_VALUE)
+    private fun pairAgain(block: () -> Unit) = assertEquals(End.PAIR_AGAIN_REQUIRED, assertThrows(RouteFailure::class.java) { block() }.end)
 
     @After fun clean() { usb.close(); root.toFile().deleteRecursively() }
 
@@ -37,14 +38,10 @@ class PairingTest {
         enroll()
         val file = root.toFile().listFiles()!!.single { it.name.endsWith(".peer") }
         assertEquals(92L, file.length())
-        assertThrows(AEADBadTagException::class.java) {
-            store.authorize("peer", usb) { issue(it, signer.generateKeyPair()) }
-        }
-        assertThrows(AEADBadTagException::class.java) {
-            store.authorize("peer", usb) { issue(it).apply { clientId[0]++ } }
-        }
+        pairAgain { store.authorize("peer", usb) { issue(it, signer.generateKeyPair()) } }
+        pairAgain { store.authorize("peer", usb) { issue(it).apply { clientId[0]++ } } }
         file.writeBytes(file.readBytes().apply { this[lastIndex]++ })
-        assertThrows(AEADBadTagException::class.java) { store.authorize("peer", usb) { issue(it) } }
+        pairAgain { store.authorize("peer", usb) { issue(it) } }
         assertTrue(store.forget("peer", TransportKind.USB))
         assertFalse(store.forget("peer", TransportKind.USB))
     }
@@ -72,13 +69,48 @@ class PairingTest {
         }
     }
 
-    @Test fun pinAloneCannotReplaceKnownWirelessReceiver() {
+    @Test fun overWifiAKnownPhoneNamesItselfButSendsNoPin() {
+        enroll(Route(loop))
+        store.authorize("peer", Route(loop)) { issue(it) }!!.use { grant ->
+            grant.auth(false).use { auth ->
+                val reader = com.google.protobuf.CodedInputStream.newInstance(ExperimentalAuthWire.requestBody(auth.request()))
+                val tags = mutableListOf<Int>()
+                while (!reader.isAtEnd) { val tag = reader.readTag(); tags.add(tag ushr 3); reader.skipField(tag) }
+                assertEquals(listOf(1,4,5,6,7,8,10,11), tags)
+            }
+        }
+    }
+
+    @Test fun aStrangerWithAnotherKeyIsNotTheKnownCar() {
         enroll(Route(loop))
         store.authorize("peer", Route(loop)) { issue(it) }!!.use { grant ->
             grant.auth(false).use { auth ->
                 assertEquals(PeerCheck.BAD_PROOF, auth.verify(ExperimentalNormalAuthTest().peer(auth.request())))
             }
         }
+    }
+
+    @Test fun aNewPinReplacesTheRecordOnlyOnceTheConnectionStands() {
+        fun record() = root.toFile().listFiles()!!.single { it.name.endsWith(".peer") }.readBytes()
+        enroll(Route(loop))
+        val first = record()
+        fun withPin(accept: Boolean) = store.authorize("peer", Route(loop)) {
+            assertTrue(it.known)
+            Provision(identity, "own-id".toByteArray(), "test-phone", "123456".toByteArray(), Long.MAX_VALUE)
+        }!!.use { grant ->
+            grant.auth(false).use { auth ->
+                assertEquals(PeerCheck.VERIFIED_PROOF_AND_SIGNATURE, auth.verify(ExperimentalNormalAuthTest().peer(auth.request())))
+                if (accept) grant.binding!!.accept()
+            }
+        }
+        withPin(accept = false)
+        assertArrayEquals(first, record())
+        withPin(accept = true)
+        assertFalse(first.contentEquals(record()))
+    }
+
+    @Test fun withoutARecordAPinIsNeeded() {
+        assertNull(store.authorize("peer", usb) { Provision(identity, "own-id".toByteArray(), "test-phone", null, Long.MAX_VALUE) })
     }
 
     @Test fun transportAndGrantAreSingleUse() {

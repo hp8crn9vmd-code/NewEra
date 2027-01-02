@@ -58,9 +58,4 @@ class ObservedProtocolTest {
             try { UCarFrameReader.read(ByteArrayInputStream(bytes)); fail("Accepted truncation") } catch (_: EOFException) { }
         }
     }
-    @Test fun onlyObservedUuidsBecomeHints() {
-        assertEquals(setOf(AdvertisementEvidence.ADVERTISED_SERVICE), AdvertisementEvidence.recognizedServices(
-            listOf(AdvertisementEvidence.ADVERTISED_SERVICE.uppercase(), "private-other-service")))
-        assertTrue(AdvertisementEvidence.recognizedServices(listOf("AION", "CarLink")).isEmpty())
-    }
 }

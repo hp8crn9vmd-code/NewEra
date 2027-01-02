@@ -68,7 +68,7 @@ class RecoveryTest {
             val task = FutureTask { engine.run() }
             Thread(task).start()
             try {
-                server.accept().use { ExperimentalAuthExchangeTest().peer(it, false) }
+                server.accept().use { AuthExchangeTest().peer(it, false) }
                 Socket(loop, 57219).use {
                     val body = if (bad) ByteArray(21) else ByteArray(0)
                     it.getOutputStream().write(UCarFrameWriter.frame(

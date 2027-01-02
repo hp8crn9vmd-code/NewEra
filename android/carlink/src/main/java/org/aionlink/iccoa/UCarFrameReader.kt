@@ -5,9 +5,7 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Independently implemented from docs/protocol-research/UCAR_OBSERVED_FORMAT.md.
- * Offline analysis only. No encoder, socket, authentication, or session acceptance.
- */
+/** The header in front of every message, independently implemented. */
 data class ObservedUCarHeader(
     val totalBytes: Int, val sequence: Long, val timestampSeconds: Long,
     val source: Int, val format: Int, val messageType: Int,

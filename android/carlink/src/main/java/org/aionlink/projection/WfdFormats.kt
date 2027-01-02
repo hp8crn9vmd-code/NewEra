@@ -13,11 +13,11 @@ data class WfdClientRtp(val port: Int, val tcp: Boolean)
 /** The car's own screen as reported in wfd_car_display_mode ("mode=0;display=1920:960;dpi=160;fps=30"). */
 data class CarDisplayMode(val mode: Int, val width: Int, val height: Int, val dpi: Int, val fps: Int)
 
-/** Size, rate and bitrate the phone actually encodes; may differ from the CEA mode declared in M4. */
-data class EncodeTarget(val width: Int, val height: Int, val fps: Int, val bitrate: Int, val source: String)
+/** Size, rate and bitrate the phone encodes; may differ from the CEA mode declared in M4. */
+data class EncodeTarget(val width: Int, val height: Int, val fps: Int, val bitrate: Int)
 
 object WfdFormats {
-    /** Subset of the public Wi-Fi Display CEA resolution table that AionLink can encode. */
+    /** Subset of the public Wi-Fi Display CEA resolution table that phones can encode. */
     private val cea = mapOf(0 to Triple(640, 480, 60), 5 to Triple(1280, 720, 30), 6 to Triple(1280, 720, 60),
         7 to Triple(1920, 1080, 30))
     enum class Preference(internal val order: List<Int>) {
@@ -52,7 +52,7 @@ object WfdFormats {
     const val AAC_48K_STEREO = "AAC 00000001 00"
     const val LPCM_48K_STEREO = "LPCM 00000002 00"
 
-    /** Samsung's library prefers AAC ("Using AAC audio."); AionLink streams AAC-LC 48 kHz stereo. LPCM uses 48 kHz stereo PCM16. */
+    /** Samsung's library prefers AAC ("Using AAC audio."); NewEra streams AAC-LC 48 kHz stereo. LPCM uses 48 kHz stereo PCM16. */
     fun chooseAudio(sinkValue: String?): String? {
         val value = sinkValue?.trim() ?: return null
         if (value.isEmpty() || value.equals("none", true)) return null
@@ -97,17 +97,14 @@ object WfdFormats {
     }
 
     /**
-     * High quality encodes at the car's native screen size, as Samsung's library does after reading
-     * wfd_car_display_mode ("change video_bitrate to %d as 1080P"); otherwise the negotiated CEA mode is kept.
-     * Sizes are rounded down to multiples of 16 for hardware encoders. The rate never exceeds the negotiated one,
-     * because the receiver's decoder queue grows when frames arrive faster than it renders (see LAG_SAVINGS_026).
+     * The picture to encode. Head units name one of the standard sizes, but their decoder takes the size of the stream:
+     * Samsung's library and FT both send the size of the car's own screen. [size] chooses it, or null for the agreed mode.
+     * The rate never exceeds the agreed one, because the receiver's queue grows when frames arrive faster than it renders.
      */
-    fun encodeTarget(mode: WfdVideoMode, car: CarDisplayMode?, highQuality: Boolean): EncodeTarget {
-        if (!highQuality || car == null) return EncodeTarget(mode.width, mode.height, mode.fps, videoBitrate(mode.width, mode.height, mode.fps), "CEA")
-        val width = car.width / 16 * 16
-        val height = car.height / 16 * 16
-        val fps = minOf(car.fps, mode.fps)
-        return EncodeTarget(width, height, fps, videoBitrate(width, height, fps), "PANTALLA_DEL_COCHE")
+    fun encodeTarget(mode: WfdVideoMode, car: CarDisplayMode?, size: (CarDisplayMode) -> Pair<Int, Int>?): EncodeTarget {
+        val (width, height) = car?.let(size) ?: (mode.width to mode.height)
+        val fps = if (width == mode.width && height == mode.height) mode.fps else minOf(car!!.fps, mode.fps)
+        return EncodeTarget(width, height, fps, videoBitrate(width, height, fps))
     }
 
     /**
@@ -117,15 +114,6 @@ object WfdFormats {
     fun videoBitrate(width: Int, height: Int, fps: Int): Int =
         (width.toLong() * height * fps / 5).coerceIn(4_000_000L, 16_000_000L).toInt()
 
-    /**
-     * Car mode content (Android Auto through OpenHeadunit Lite, or AionLink's panel): mostly static interface that
-     * arrives already compressed (Android Auto sent about 0.8 Mbps in the 2026-11-10 measurement). About 0.07 bits per
-     * pixel per frame, bounded to 2.5–6 Mbps: 1920x960p30 → 3.9 Mbps, a third of [videoBitrate], so the Wi-Fi radio
-     * and the encoder work less. Mirror mode keeps [videoBitrate] because it can carry video.
-     */
-    fun relayBitrate(width: Int, height: Int, fps: Int): Int =
-        (width.toLong() * height * fps / 14).coerceIn(2_500_000L, 6_000_000L).toInt()
-
     /** Printable, bounded copy for diagnostics; the value describes the car display, not the user. */
-    fun safeExcerpt(value: String?): String = value?.filter { it in ' '..'~' }?.take(160) ?: "ausente"
+    fun safeExcerpt(value: String?): String = value?.filter { it in ' '..'~' }?.take(160) ?: "none"
 }

@@ -27,12 +27,21 @@ private val KOREAN = CarSettings(musicRate = MusicRate.HZ32)
 private val CRV_2026 = CarSettings(WIDE_HD, maxFps = 30, limitedRange = true, steadyPace = true)
 
 /**
- * The cars and their settings from HeadSwap (`CarPreset`, GPL-3.0), where drivers tried them; hNNN is the report there.
+ * The cars and their settings from HeadSwap (`CarPreset`, GPL-3.0), where drivers tried them; hNNN is the report there. The
+ * two of BYD have sources of their own.
  * Only what concerns a desktop is here: NewEra always encodes once and picks the density itself. A size that HeadSwap
  * merely has by default is left out, then the head unit decides. What the bridge finds out by itself (`hu…` in
  * [AaBridgeCore], [HeadUnitVideoLimits]) is not repeated. The names are stored in the settings: do not rename them.
  */
 enum class CarPreset(val title: String, val settings: CarSettings = CarSettings()) {
+    /**
+     * The car that DiLink-Auto was tested in: the entry-level DiLink 4.0 with 1280×800, H.264 up to 1080 lines and Wi-Fi at
+     * 2.4 GHz (github.com/andersonlucasg3/dilink-auto-android, "Tested hardware"). Not yet tried with NewEra. Over CarLink the
+     * car names its size itself; this is for CarLife on it, with NewEra Emulator.
+     */
+    BYD_QIN_PLUS_2023("BYD Qin PLUS DM-i 2023 (DiLink 4.0)", CarSettings(CarPicture(1280, 800), maxFps = 30)),
+    /** The BYD with Baidu CarLife from the factory, named in Baidu's own code for head units. Not yet tried with NewEra. */
+    BYD_SONG_2015("BYD Song, from November 2015"),
     /** The head unit is 1920×640 (h269). */
     CITROEN_C5_X("Citroen C5 X", CarSettings(CarPicture(1920, 640))),
     /** 1024×600 and a weak USB (h277); the bridge limits the bitrate by itself. */
@@ -106,6 +115,7 @@ enum class CarPreset(val title: String, val settings: CarSettings = CarSettings(
 
         /** Head units that several models share: a hint for the person, never a decision. */
         private val SHARED_CHANNELS = mapOf(
+            "20211100" to listOf(BYD_SONG_2015),
             "20622116" to listOf(MAZDA_CX5_2025),
             "20622111" to listOf(MAZDA_3_CN_2025),
             "21520001" to listOf(MAZDA_CX50),

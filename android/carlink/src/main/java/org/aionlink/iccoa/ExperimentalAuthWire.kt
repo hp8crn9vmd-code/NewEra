@@ -19,7 +19,9 @@ object ExperimentalAuthWire {
         val version: Int, val authPoint: ByteArray, val proof: ByteArray,
         val agreementPoint: ByteArray, val agreementSignature: ByteArray,
         val nonce: ByteArray, val clientId: ByteArray, val model: String,
-        val confirmed: Boolean, val workModes: Int, val productName: String, internal val resume: Boolean = false
+        val confirmed: Boolean, val workModes: Int,
+        /** Null over USB when the phone is known: head units were only seen to take the request without it. */
+        val productName: String?, internal val resume: Boolean = false
     ) {
         override fun toString() = "AuthRequest(redacted)"
     }
@@ -31,7 +33,7 @@ object ExperimentalAuthWire {
         else require(value.authPoint.size == 64 && value.proof.size == 32 && value.confirmed)
         require(value.agreementSignature.size in 8..80 && value.nonce.size == 32)
         require(value.clientId.size in 1..64 && value.model.toByteArray(Charsets.UTF_8).size in 1..64)
-        require(value.productName.toByteArray(Charsets.UTF_8).size in 1..64)
+        require(value.productName == null || value.productName.toByteArray(Charsets.UTF_8).size in 1..64)
         val out = ByteArrayOutputStream()
         fun number(field: Int, n: Int) { varint(out, (field shl 3).toLong()); varint(out, n.toLong()) }
         fun blob(field: Int, data: ByteArray) {
@@ -43,7 +45,7 @@ object ExperimentalAuthWire {
         blob(7, value.clientId); blob(8, value.model.toByteArray(Charsets.UTF_8))
         if (!value.resume) number(9, 1)
         number(10, value.workModes)
-        if (!value.resume) blob(11, value.productName.toByteArray(Charsets.UTF_8))
+        value.productName?.let { blob(11, it.toByteArray(Charsets.UTF_8)) }
         return out.toByteArray().also { require(it.size <= MAX_BODY) }
     }
 
@@ -79,8 +81,12 @@ object ExperimentalAuthWire {
         val header = parsed.header
         require(input.available() == 0 && header.sequence == expectedSequence && header.source == 0 &&
             header.authMessageLabel == "AUTH_RESPONSE_STATIC_CANDIDATE") { "Unexpected AUTH response" }
+        return response(parsed.bodyCopy())
+    }
+
+    /** Takes over [body] and wipes it. */
+    fun response(body: ByteArray): Response {
         val fields = mutableMapOf<Int, Any>()
-        val body = parsed.bodyCopy()
         try {
             val cursor = ByteArrayInputStream(body)
             while (cursor.available() > 0) {

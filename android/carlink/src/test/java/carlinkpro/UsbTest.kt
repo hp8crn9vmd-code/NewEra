@@ -5,7 +5,6 @@ import java.io.*
 import java.net.*
 import java.nio.ByteBuffer
 import java.util.concurrent.*
-import org.aionlink.wifi.ExperimentalAuthExchangeTest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -101,7 +100,7 @@ class UsbTest {
         peer.control(15550, -1, 1, 2)
         val auth = peer.expect(57209, 2, 1)
         assertTrue(auth in 2..240)
-        peer.channel(auth).use { ExperimentalAuthExchangeTest().peer(it, false) }
+        peer.channel(auth).use { AuthExchangeTest().peer(it, false) }
         for (port in listOf(57219, 57229, 57239)) assertEquals(-1, peer.expect(port, 1, 1))
         peer.control(57219, 14, 2, 1)
         peer.control(7236, 27, 2, 2)
@@ -131,7 +130,7 @@ class UsbTest {
                 peer.control(57209, -1, 1, 1)
                 peer.control(15550, -1, 1, 2)
                 val auth = peer.expect(57209, 2, 1)
-                peer.channel(auth).use { ExperimentalAuthExchangeTest().peer(it, true) }
+                peer.channel(auth).use { AuthExchangeTest().peer(it, true) }
                 peer.detach()
                 assertEquals(End.REJECTED, task.get(3, TimeUnit.SECONDS))
                 assertTrue(streams.isEmpty())

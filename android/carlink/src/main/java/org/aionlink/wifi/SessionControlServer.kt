@@ -17,23 +17,26 @@ import java.util.concurrent.atomic.AtomicLong
 data class ControlChannelStatus(
     val stage: String = "IDLE", val received: Int = 0, val heartbeatsReceived: Int = 0,
     val heartbeatsSent: Int = 0, val acksSent: Int = 0, val lastMethods: List<Int> = emptyList(),
-    val decryptFailures: Int = 0, val carConfig: String = "sin respuesta"
+    val decryptFailures: Int = 0, val carConfig: String = "no answer"
 )
 
-/** Header of a frame received from the car; the payload stays inside the channel. */
-data class CarFrame(val category: Int, val method: Int, val messageType: Int)
+/** A message from the car. [body] is wiped as soon as the receiver returns. */
+class CarFrame(val category: Int, val method: Int, val messageType: Int, val body: ByteArray)
 
 /**
  * Phone-side CONTROL listener observed in Samsung (r5/f.java: SocketChannel(CONTROL, server=true, encrypted=true),
  * bound to the phone's group address on port 57219). Headers are clear; bodies use the AUTH session envelope.
  * Sends the observed 2 s heartbeat (method 1), an empty BluetoothMacInfo (method 22, SEND_SYNC) on connect and one
  * GetUCarConfigRequest (method 24, REQ, as in Samsung lb/g.d), acknowledges SEND_SYNC frames and answers the
- * fusion cast app requests with [CarAppMessages]. Payloads are never exported, except the allowlisted fields of
- * [CarConfigSummary].
+ * fusion cast app requests with [CarAppMessages]. Payloads go to [onFrame] only, and to no log except the allowlisted
+ * fields of [CarConfigSummary].
  */
 class SessionControlServer(
     private val local: InetAddress, sessionKey: ByteArray, private val port: Int = PORT,
-    /** false = passive encrypted listener (Samsung MEDIA 57229 / SENSOR 57239 server channels): ACK only. */
+    /**
+     * false = passive encrypted listener (Samsung MEDIA 57229 / SENSOR 57239 server channels): ACK only. The car opens
+     * these when it needs them, some of them more than once, so they wait without a limit and take the next connection.
+     */
     private val active: Boolean = true,
     private val onFrame: (CarFrame) -> Unit = {},
     private val onSent: (String) -> Unit = {},
@@ -48,9 +51,15 @@ class SessionControlServer(
         const val MEDIA_PORT = 57229
         const val SENSOR_PORT = 57239
         const val METHOD_HEARTBEAT = 1
+        const val METHOD_GET_PORT_REQUEST = 2
+        const val METHOD_GET_PORT_RESPONSE = 3
         const val METHOD_CAR_TO_FOREGROUND = 4
         const val METHOD_CAR_TO_BACKGROUND = 5
+        const val METHOD_MICROPHONE_STATE = 6
+        const val METHOD_AUDIO_PLAYER_STATE = 8
+        const val METHOD_PHONE_STATE = 9
         const val METHOD_CUSTOM_KEY_EVENT = 12
+        const val METHOD_VOICE_ASSISTANT = 16
         const val METHOD_DISCONNECT = 23
         const val METHOD_GET_CONFIG_REQUEST = 24
         const val METHOD_GET_CONFIG_RESPONSE = 25
@@ -60,6 +69,11 @@ class SessionControlServer(
         const val METHOD_GET_APP_DETAIL_RESPONSE = 29
         const val METHOD_INVOKE_APP = 30
         const val METHOD_APP_STATE_CHANGED = 31
+        /** FT found that cars send this too when they cover the picture. */
+        const val METHOD_COVERED = 41
+        /** On the media channel: what the car's microphone hears, PCM16 mono at 16 kHz. */
+        const val CATEGORY_MEDIA = 4
+        const val METHOD_MICROPHONE_DATA = 9
 
         /**
          * The car sends a heartbeat about every 2 s (66 received for 67 sent in the 2026-11-06 session). Twenty seconds
@@ -83,7 +97,7 @@ class SessionControlServer(
             "get_app_list_response", "get_app_detail_info_request", "get_app_detail_info_response", "invoke_app",
             "app_state_changed", "app_list_changed", "poi_address", "call_info", "pick_up_call")
 
-        fun methodName(method: Int): String = if (method == 0) "ack" else METHOD_NAMES.getOrNull(method - 1) ?: "desconocido"
+        fun methodName(method: Int): String = if (method == 0) "ack" else METHOD_NAMES.getOrNull(method - 1) ?: "unknown"
     }
     private val key = sessionKey.copyOf().also { sessionKey.fill(0) }
     private val sequence = AtomicLong(1)
@@ -95,7 +109,8 @@ class SessionControlServer(
     @Volatile private var client: Socket? = null
     @Volatile private var closed = false
     @Volatile private var stage = "IDLE"
-    @Volatile private var carConfig = "sin respuesta"
+    @Volatile private var carConfig = "no answer"
+    @Volatile private var outgoing: OutputStream? = null
 
     private fun publish(next: String? = null) {
         if (next != null) stage = next
@@ -111,39 +126,56 @@ class SessionControlServer(
         socket.reuseAddress = true
         socket.bind(InetSocketAddress(local, port), 1)
         publish("LISTENING")
-        Thread({ acceptLoop(socket) }, "AionLink-control").apply { isDaemon = true; start() }
+        Thread({ acceptLoop(socket) }, "CarLink-$port").apply { isDaemon = true; start() }
     }
 
     val boundPort: Int get() = server?.localPort ?: -1
 
     private fun acceptLoop(listener: ServerSocket) {
         try {
-            listener.soTimeout = 30000
-            val peer = listener.accept()
-            client = peer
-            if (closed || (expectedPeer != null && peer.inetAddress != expectedPeer)) {
-                peer.close()
-                throw IOException("Unexpected peer")
+            if (active) listener.soTimeout = 30000
+            while (!closed) {
+                val peer = listener.accept()
+                client = peer
+                if (closed) { peer.close(); return }
+                // Something else in the same network. It doesn't take the car's place.
+                if (expectedPeer != null && peer.inetAddress != expectedPeer) { peer.close(); continue }
+                if (active) { serve(peer); return }
+                try { serve(peer) } catch (_: IOException) { } catch (_: IllegalArgumentException) { } finally { peer.close() }
+                if (!closed) publish("LISTENING")
             }
-            peer.tcpNoDelay = true; peer.keepAlive = true
-            if (active) peer.soTimeout = carSilenceMs
-            publish("CONNECTED")
-            val output = peer.getOutputStream()
-            if (active) {
-                // Samsung r5/f.onConnect: BluetoothMacInfo{op=ADD(0), mac=""} when no adapter address is available.
-                send(output, UCarFrameWriter.flags(1, UCarFrameWriter.FORMAT_PB3, UCarFrameWriter.TYPE_SEND_SYNC), 22, ByteArray(0))
-                val worker = Thread({ heartbeatLoop(output) }, "AionLink-control-heartbeat")
-                worker.isDaemon = true
-                heartbeat = worker
-                if (!closed) worker.start()
-            }
-            readLoop(DataInputStream(peer.getInputStream()), output)
         } catch (_: java.net.SocketTimeoutException) { if (!closed) publish(if (stage == "CONNECTED") "CAR_SILENT" else "NO_CONNECTION_30S") }
         catch (_: EOFException) { if (!closed) publish("CLOSED_BY_RECEIVER") }
         catch (_: IOException) { if (!closed) publish("IO_FAILURE") }
         catch (_: IllegalArgumentException) { if (!closed) publish("INVALID_FRAME") }
         finally { close() }
     }
+
+    private fun serve(peer: Socket) {
+        peer.tcpNoDelay = true; peer.keepAlive = true
+        if (active) peer.soTimeout = carSilenceMs
+        val output = peer.getOutputStream()
+        outgoing = output
+        publish("CONNECTED")
+        if (active) {
+            // Samsung r5/f.onConnect: BluetoothMacInfo{op=ADD(0), mac=""} when no adapter address is available.
+            send(output, UCarFrameWriter.flags(1, UCarFrameWriter.FORMAT_PB3, UCarFrameWriter.TYPE_SEND_SYNC), 22, ByteArray(0))
+            val worker = Thread({ heartbeatLoop(output) }, "CarLink-heartbeat")
+            worker.isDaemon = true
+            heartbeat = worker
+            if (!closed) worker.start()
+        }
+        readLoop(DataInputStream(peer.getInputStream()), output)
+    }
+
+    /** Sends a control message. May wait for the network, so never on the main thread. False when there is no car. */
+    fun send(method: Int, plain: ByteArray = ByteArray(0)): Boolean = try {
+        val output = outgoing
+        if (closed || output == null) false else {
+            send(output, UCarFrameWriter.flags(1, UCarFrameWriter.FORMAT_PB3, UCarFrameWriter.TYPE_SEND), method, plain)
+            true
+        }
+    } catch (_: IOException) { false }
 
     private fun readLoop(input: DataInputStream, output: OutputStream) {
         val header = ByteArray(UCarFrameReader.HEADER_BYTES)
@@ -171,9 +203,8 @@ class SessionControlServer(
                 acks.incrementAndGet()
             }
             if (active && control && plain != null) answerCarApp(parsed.method, parsed.messageType, parsed.sequence, plain, output)
-            plain?.fill(0)
             publish()
-            onFrame(CarFrame(parsed.category, parsed.method, parsed.messageType))
+            if (plain != null) try { onFrame(CarFrame(parsed.category, parsed.method, parsed.messageType, plain)) } finally { plain.fill(0) }
         }
     }
 
@@ -183,6 +214,8 @@ class SessionControlServer(
         when {
             method == METHOD_GET_APP_LIST_REQUEST && type == UCarFrameWriter.TYPE_REQ ->
                 send(output, pbResponse, METHOD_GET_APP_LIST_RESPONSE, CarAppMessages.appList(), sequence)
+            // Without the mark of a request the same number only asks whether the phone is there, as FT found.
+            method == METHOD_GET_APP_LIST_REQUEST -> send(METHOD_GET_APP_LIST_RESPONSE)
             method == METHOD_GET_APP_DETAIL_REQUEST && type == UCarFrameWriter.TYPE_REQ ->
                 send(output, pbResponse, METHOD_GET_APP_DETAIL_RESPONSE, CarAppMessages.appDetail(), sequence)
             // UCarAdapter.startApp pauses the cast unless STARTED or RESUMED arrives within 3 s. The car's parser only
@@ -191,7 +224,7 @@ class SessionControlServer(
                 val fields = mutableListOf<String>()
                 ProtoScan.walk(it, onVarint = { field, value -> fields += "$field=$value" })
                 send(output, UCarFrameWriter.flags(1, UCarFrameWriter.FORMAT_PB3, UCarFrameWriter.TYPE_SEND_SYNC), METHOD_APP_STATE_CHANGED, it)
-                onSent("app_state_changed; tipo=3; campos=$fields")
+                onSent("app_state_changed; type=3; fields=$fields")
             }
         }
     }

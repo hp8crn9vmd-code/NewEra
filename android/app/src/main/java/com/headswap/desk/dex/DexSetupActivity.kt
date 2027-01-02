@@ -65,7 +65,7 @@ import com.headswap.desk.link.carlink.CarLinkPairing
 import com.headswap.desk.link.carlink.CarLinkState
 import com.headswap.desk.link.carlink.HeadUnitPin
 import com.headswap.desk.link.carlink.NearbyHeadUnits
-import carlinkpro.sdk.WirelessTarget
+import carlinkpro.wireless.WirelessTarget
 import com.headswap.desk.ui.LogShare
 import com.headswap.desk.voice.VoiceEar
 import com.headswap.desk.voice.VoiceLanguage
@@ -916,7 +916,7 @@ open class DexSetupActivity : Activity() {
     /** How the phone and the car find each other. */
     private fun buildConnectionSettings() {
         val page = settingsNavigator.subpage("connection", "Connection", "", R.drawable.ic_plug, "usb cable wifi bluetooth pairing pin start carlife carlink",
-            "Connect with", "Wireless head unit", "Connect automatically", "Forget the paired head unit")
+            "Connect with", "Wireless head unit", "Connect automatically", "Forget paired head units")
         connectionCard = ui.card(page)
         val options = connectionCard.rows
         connectionModeChoice = ui.choice(options, "Connect with", R.drawable.ic_car) {
@@ -940,7 +940,7 @@ open class DexSetupActivity : Activity() {
             if (!autoConnectReverting) applyAutoConnectSetting(checked)
         }
         // Only a head unit that asked for a PIN has something to forget.
-        forgetPairingButton = ui.action(options, "Forget the paired head unit", "Its PIN is asked for again next time", R.drawable.ic_close) { confirmForgetPairing() }
+        forgetPairingButton = ui.action(options, "Forget paired head units", "For CarLink, with and without a cable. The PIN is asked for again next time", R.drawable.ic_close) { confirmForgetPairing() }
     }
 
     /** Chosen once and then rarely again, so it has a page of its own and no place on the home page. */
@@ -959,12 +959,12 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun confirmForgetPairing() {
-        Sheet.Builder(this).setTitle("Forget the paired head unit?")
+        Sheet.Builder(this).setTitle("Forget paired head units?")
             .setMessage("NewEra asks for the PIN on the car screen the next time.")
             .setNegativeButton("Cancel", null)
             .setDestructive().setPositiveButton("Forget") { _, _ ->
                 val app = applicationContext
-                Thread({ CarLinkPairing.forgetUsb(app) }, "carlink-forget").start()
+                Thread({ CarLinkPairing.forgetAll(app) }, "carlink-forget").start()
                 forgetPairingButton.visible(false)
             }.show()
     }
@@ -1647,7 +1647,7 @@ open class DexSetupActivity : Activity() {
         selectAll()
     }
 
-    /** While the car shows the picture, another size of it is taken at once. Not in CarLink: there the head unit decides. */
+    /** While the car shows the picture, another size of it is taken at once. In CarLink it counts from the next connection. */
     private fun pictureChangeable() = !accessChoiceLocked() || CarLifeState.running && LivePicture.takesSize
     private fun qualityChangeable() = !accessChoiceLocked() || CarLifeState.running && LivePicture.takesQuality
 
@@ -2426,7 +2426,7 @@ open class DexSetupActivity : Activity() {
             WirelessCarLife.hasConfiguredCar(this) -> "Set up"
             else -> "Not set up yet"
         })
-        forgetPairingButton.visible(CarLinkPairing.usbPaired(this))
+        forgetPairingButton.visible(CarLinkPairing.anyPaired(this))
         forgetPairingButton.enabled = enabled
         connectionCard.footer(lockedNote(enabled))
         val panel = selectedPanel?.takeIf { prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP }
@@ -3125,7 +3125,7 @@ open class DexSetupActivity : Activity() {
     private fun askPin(source: PinFor, title: String, message: String, use: (String) -> Unit) {
         if (!visible || isFinishing || pinFor != null || pinDeclined) return
         pinFor = source
-        pinDialog = HeadUnitPin.ask(this, ui, title, message, cancelled = {
+        pinDialog = HeadUnitPin.ask(this, ui, title, message, wireless = source == PinFor.WIRELESS, cancelled = {
             pinFor = null
             pinDeclined = true
             if (source == PinFor.CABLE) showUsbResult(Actions.lastUsbResult) // says how to come back to it
@@ -3167,7 +3167,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun askWirelessPin(unit: WirelessTarget) = askPin(PinFor.WIRELESS, NearbyHeadUnits.name(unit),
-        "This head unit is nearby. Enter the PIN shown on the car screen. A wireless connection needs it every time.") { pin ->
+        "This head unit is nearby. Enter the PIN shown on the car screen. It is needed only once.") { pin ->
         if (!CarLinkLauncher.wifi(this, unit, pin)) showLastNote()
     }
 

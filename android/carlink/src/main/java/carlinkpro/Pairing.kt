@@ -13,12 +13,19 @@ import javax.crypto.spec.GCMParameterSpec
 import org.aionlink.iccoa.ExperimentalAuthCrypto
 
 enum class TransportKind { USB, IP }
-enum class Authorization { PAIR, RESUME_USB, PINNED_IP }
+
+/** With a PIN the head unit is met for the first time, or once more. Without one both prove that they know each other. */
+enum class Authorization { PAIR, RESUME }
 
 /** peerId is the OEM's stable identifier for a selected receiver, never a transient IP. */
-class ProvisionRequest(val peerId: String, val transport: TransportKind, val authorization: Authorization)
+class ProvisionRequest(val peerId: String, val transport: TransportKind,
+                       /** A record of this receiver exists. Without one a [Provision] needs a PIN. */
+                       val known: Boolean)
 
-/** Implement in the owning security domain. Return null on denial. Never return a shared PIN buffer. */
+/**
+ * Implement in the owning security domain. Return null on denial. Never return a shared PIN buffer. A PIN for a known
+ * receiver replaces its record, but only once the new connection stands.
+ */
 fun interface OemProvisioner {
     fun issue(request: ProvisionRequest): Provision?
 }
@@ -90,34 +97,30 @@ class TrustedDevices(private val directory: Path, private val master: SecretKey)
         } finally { Files.deleteIfExists(tmp) }
     }
 
-    /** Call once per attempt. Existing unreadable records fail closed, without automatic re-pairing. */
+    /** Call once per attempt. An unreadable record asks for a new PIN: nothing but that replaces it. */
     fun authorize(peerId: String, route: Route, oem: OemProvisioner): Grant? {
         val kind = if (route is UsbRoute) TransportKind.USB else TransportKind.IP
         val path = name(peerId, kind)
-        val pairing = locked { Files.notExists(path, LinkOption.NOFOLLOW_LINKS) }
-        val mode = when {
-            pairing -> Authorization.PAIR
-            kind == TransportKind.USB -> Authorization.RESUME_USB
-            else -> Authorization.PINNED_IP
-        }
-        val issued = oem.issue(ProvisionRequest(peerId, kind, mode)) ?: return null
+        val known = locked { Files.exists(path, LinkOption.NOFOLLOW_LINKS) }
+        val issued = oem.issue(ProvisionRequest(peerId, kind, known)) ?: return null
         issued.use {
             if (System.currentTimeMillis() >= it.expiresAtMillis) return null
             require(it.clientId.size in 1..64 && it.model.toByteArray().size in 1..64)
-            require((it.pin == null) == (mode == Authorization.RESUME_USB))
+            val mode = if (it.pin != null) Authorization.PAIR else Authorization.RESUME
+            if (mode == Authorization.RESUME && !known) return null
             val pub = it.signingKey.public as ECPublicKey
             val p256 = AlgorithmParameters.getInstance("EC").apply {
                 init(java.security.spec.ECGenParameterSpec("secp256r1"))
             }.getParameterSpec(java.security.spec.ECParameterSpec::class.java)
             require(pub.params.curve == p256.curve && pub.params.generator == p256.generator && pub.params.order == p256.order)
             val aad = path.fileName.toString().toByteArray() + MessageDigest.getInstance("SHA-256").digest(pub.encoded) + it.clientId
-            val expected = if (pairing) null else locked { read(path, aad) }
+            val expected = if (mode == Authorization.PAIR) null else try { locked { read(path, aad) } } catch (e: Exception) {
+                throw RouteFailure(End.PAIR_AGAIN_REQUIRED, "the record of the head unit is unusable (${e.javaClass.simpleName})")
+            }
             val binding = Binding(it.signingKey, expected, mode, it.expiresAtMillis, route, MessageDigest.getInstance("SHA-256").digest(it.clientId)) { point ->
                 locked {
-                    if (pairing) {
-                        check(Files.notExists(path, LinkOption.NOFOLLOW_LINKS))
-                        save(path, aad, point)
-                    } else check(MessageDigest.isEqual(point, read(path, aad)))
+                    if (mode == Authorization.PAIR) save(path, aad, point)
+                    else check(MessageDigest.isEqual(point, read(path, aad)))
                 }
             }
             return Grant(it.pin?.copyOf() ?: ByteArray(0), it.clientId.copyOf(), it.model).also { grant ->

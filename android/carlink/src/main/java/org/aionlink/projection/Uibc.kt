@@ -54,22 +54,6 @@ class UibcParser {
     }
 }
 
-/** Maps a point of the W×H video frame back to the phone screen mirrored into it (scaled to fit, centered). */
-object UibcMapper {
-    fun map(x: Int, y: Int, videoWidth: Int, videoHeight: Int, screenWidth: Int, screenHeight: Int): Pair<Float, Float>? {
-        if (videoWidth <= 0 || videoHeight <= 0 || screenWidth <= 0 || screenHeight <= 0) return null
-        val limit = 1 shl 20 // Keeps every product inside Long; far beyond any display.
-        if (maxOf(videoWidth, videoHeight, screenWidth, screenHeight) > limit || x !in -limit..limit || y !in -limit..limit) return null
-        // Exact rational inverse with integer bounds checks; one correctly rounded division per axis.
-        val w = videoWidth.toLong(); val h = videoHeight.toLong(); val sw = screenWidth.toLong(); val sh = screenHeight.toLong()
-        val xn: Long; val xd: Long; val yn: Long; val yd: Long
-        if (w * sh <= h * sw) { xn = x * sw; xd = w; yn = 2L * y * sw - (h * sw - sh * w); yd = 2 * w }
-        else { xn = 2L * x * sh - (w * sh - sw * h); xd = 2 * h; yn = y * sh; yd = h }
-        if (xn < 0 || yn < 0 || xn >= sw * xd || yn >= sh * yd) return null
-        return (xn.toDouble() / xd).toFloat() to (yn.toDouble() / yd).toFloat()
-    }
-}
-
 /**
  * Phone-side UIBC listener (Samsung binds TCP 4321 and accepts the receiver). Plain JSON by default; when the
  * receiver encrypts, [decrypt] may unwrap a session envelope. Event content is never exported.
@@ -92,51 +76,54 @@ class UibcServer(
         listener.reuseAddress = true
         listener.bind(InetSocketAddress(local, port), 1)
         onStatus("LISTENING")
-        Thread({ run(listener) }, "AionLink-uibc").apply { isDaemon = true; start() }
+        Thread({ run(listener) }, "CarLink-touch").apply { isDaemon = true; start() }
     }
 
     val boundPort: Int get() = server?.localPort ?: -1
 
     private fun run(listener: ServerSocket) {
         try {
-            listener.soTimeout = 60000
-            val socket = listener.accept()
-            client = socket
-            if (closed || (expectedPeer != null && socket.inetAddress != expectedPeer)) {
-                socket.close()
-                throw IOException("Unexpected peer")
-            }
-            onStatus("CONNECTED")
-            val parser = UibcParser()
-            val input = java.io.DataInputStream(java.io.BufferedInputStream(socket.getInputStream()))
-            val buffer = ByteArray(3000)
-            // TCP reads may split or coalesce GCM envelopes. Select the stream format once.
-            input.mark(1)
-            val encrypted = input.read() == 0
-            input.reset()
             while (!closed) {
-                val data = if (encrypted) {
-                    val ivSize = input.readInt()
-                    if (ivSize !in 12..16) throw IOException("Bad UIBC IV length")
-                    val iv = ByteArray(ivSize).also { input.readFully(it) }
-                    val size = input.readInt()
-                    if (size !in 16..65552) throw IOException("Bad UIBC ciphertext length")
-                    val frame = java.nio.ByteBuffer.allocate(8 + ivSize + size)
-                        .putInt(ivSize).put(iv).putInt(size).array()
-                    input.readFully(frame, 8 + ivSize, size)
-                    decrypt?.invoke(frame) ?: throw IOException("Invalid UIBC envelope")
-                } else {
-                    val count = input.read(buffer)
-                    if (count < 0) { onStatus("CLOSED_BY_RECEIVER"); break }
-                    buffer.copyOf(count)
-                }
-                try {
-                    parser.feed(String(data, Charsets.UTF_8)).forEach { events++; onEvent(it) }
-                } finally { data.fill(0) }
+                val socket = listener.accept()
+                client = socket
+                if (closed || (expectedPeer != null && socket.inetAddress != expectedPeer)) { socket.close(); continue }
+                onStatus("CONNECTED")
+                // The car opens the channel again after it was covered, so its end is no reason to stop listening.
+                val end = try { socket.use(::serve); "CLOSED_BY_RECEIVER" } catch (_: IOException) { "IO_FAILURE" }
+                if (!closed) onStatus(end)
             }
-        } catch (_: java.net.SocketTimeoutException) { if (!closed) onStatus("NO_CONNECTION_60S") }
-        catch (_: IOException) { if (!closed) onStatus("IO_FAILURE") }
+        } catch (_: IOException) { if (!closed) onStatus("IO_FAILURE") }
         finally { close() }
+    }
+
+    private fun serve(socket: Socket) {
+        val parser = UibcParser()
+        val input = java.io.DataInputStream(java.io.BufferedInputStream(socket.getInputStream()))
+        val buffer = ByteArray(3000)
+        // TCP reads may split or coalesce GCM envelopes. Select the stream format once.
+        input.mark(1)
+        val encrypted = input.read() == 0
+        input.reset()
+        while (!closed) {
+            val data = if (encrypted) {
+                val ivSize = input.readInt()
+                if (ivSize !in 12..16) throw IOException("Bad UIBC IV length")
+                val iv = ByteArray(ivSize).also { input.readFully(it) }
+                val size = input.readInt()
+                if (size !in 16..65552) throw IOException("Bad UIBC ciphertext length")
+                val frame = java.nio.ByteBuffer.allocate(8 + ivSize + size)
+                    .putInt(ivSize).put(iv).putInt(size).array()
+                input.readFully(frame, 8 + ivSize, size)
+                decrypt?.invoke(frame) ?: throw IOException("Invalid UIBC envelope")
+            } else {
+                val count = input.read(buffer)
+                if (count < 0) return
+                buffer.copyOf(count)
+            }
+            try {
+                parser.feed(String(data, Charsets.UTF_8)).forEach { events++; onEvent(it) }
+            } finally { data.fill(0) }
+        }
     }
 
     @Synchronized override fun close() {

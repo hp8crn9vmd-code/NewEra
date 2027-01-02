@@ -21,6 +21,11 @@ object CarBtState {
         done(devices.any { if (mac == null) BtKind.isCar(it.deviceClass) else CarMac.same(it.address, mac) })
     }
 
+    /** The devices that are connected now and say that they are a car. */
+    internal fun cars(ctx: Context, done: (List<BtDevice>) -> Unit) = BtDevices.connected(ctx, PROFILES) { devices ->
+        done(devices.filter { BtKind.isCar(it.deviceClass) })
+    }
+
     /** The chosen car or any other, for what must not happen while somebody sits in one. */
     fun anyCar(ctx: Context, done: (Boolean) -> Unit) = BtDevices.connected(ctx, PROFILES) { devices ->
         val mine = CarProfile(ctx).btMac

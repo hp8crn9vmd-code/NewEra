@@ -34,6 +34,13 @@ For all head units: each track has its own number, because some keep the first c
 
 The list of cars and their settings is HeadSwap's: the size of the picture, the rate of the music (32 kHz for Hyundai and Kia) and the values of the Honda CR-V 2026 (30 frames on an even grid, limited colours, at most 6 Mbit/s over Wi-Fi).
 
+Two cars of BYD come from elsewhere. Neither has been tried with NewEra yet:
+
+| Car | Source | What NewEra does |
+|---|---|---|
+| BYD Qin PLUS DM-i 2023, entry-level DiLink 4.0 | The [tested hardware](https://github.com/andersonlucasg3/dilink-auto-android#tested-hardware) of DiLink-Auto: 1280 × 800, H.264 up to 1080 lines, Wi-Fi at 2.4 GHz | 1280 × 800 with at most 30 frames, for CarLife through [NewEra Emulator](../emulator/README.md) on the car. Over [CarLink](CARLINK.md) the car names its size itself |
+| BYD Song, from November 2015 | Baidu's own code for head units gives it the channel `20211100` | The name at the top of the list for this head unit, no settings |
+
 **NewEra never names a car that the person did not choose.** The channel and the name in `HU_INFO` tell the head unit, not the car: a Hyundai Elantra has a board that calls itself IX35, and `2008…` is in Volkswagen and in Jetta. The page says "Head unit recognised" or "Which car is it?" instead. A choice belongs to the head unit it was made for (`CarChoices`), so in a rented car the own one is neither shown nor used.
 
 **Whose settings count**, in this order:

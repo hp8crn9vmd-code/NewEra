@@ -1,8 +1,9 @@
 package carlinkpro.sdk
 
+import carlinkpro.PhoneCondition
+import carlinkpro.RouteFailure
+import carlinkpro.Step
 import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -10,8 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
-enum class Mode { USB_ONLY, USB_DEBUGGING, WIRELESS_DEBUGGING, WIRELESS }
-enum class Phase { IDLE, CONNECTING, NEGOTIATING, CONNECTED, PLAYING, PAUSED, RETRYING, CLOSED }
+enum class Mode { USB_ONLY, WIRELESS }
+enum class Phase { IDLE, CONNECTING, NEGOTIATING, CONNECTED, PLAYING, RETRYING, CLOSED }
 enum class Reason { CANCELLED, LOST, TIMEOUT, DENIED, REJECTED, PAIR_AGAIN, APPROVAL_REQUIRED, INVALID, DISCONNECTED, ERROR }
 enum class Audio { NONE, PCM16_LE, AAC_ADTS }
 enum class Avc { BASELINE, CONSTRAINED_BASELINE, CONSTRAINED_HIGH }
@@ -41,7 +42,8 @@ data class Touch(val action: Int, val width: Int, val height: Int, val points: L
     private companion object { const val LIMIT = 1 shl 20 } // Keeps every product inside Long; far beyond any display.
 }
 
-data class Event(val phase: Phase, val attempt: Int, val elapsedMs: Long, val reason: Reason? = null)
+/** [step] is where the connection was, which tells more about its end than [reason] alone. */
+data class Event(val phase: Phase, val attempt: Int, val elapsedMs: Long, val reason: Reason? = null, val step: Step? = null)
 data class Diagnostics(val mode: Mode, val events: List<Event>, val videoFrames: Long,
                        val audioPackets: Long, val dropped: Long, val callbackErrors: Long)
 
@@ -52,6 +54,11 @@ interface Listener {
     fun onTouch(touch: Touch) {}
     /** Protocol key code. A null action is an instantaneous key. */
     fun onKey(code: Int, action: Int?, modifiers: Int) {}
+    fun onStep(step: Step) {}
+    /** PCM16 mono at 16 kHz from the car's microphone. Valid during the call only. */
+    fun onMicrophone(pcm: ByteArray) {}
+    /** For the log. Never names networks, people, PINs or keys. */
+    fun onNote(text: String) {}
 }
 
 class Endpoint internal constructor(val mode: Mode, internal val connect: (Attempt) -> Reason)
@@ -107,6 +114,13 @@ internal class Attempt(val counts: Counters, private val listener: Listener,
     @Volatile var lost = false
         private set
     val active get() = !closed.get()
+    @Volatile var step: Step? = null
+        private set
+    @Volatile var microphone: (Boolean, PhoneCondition) -> Boolean = { _, _ -> false }
+
+    fun step(value: Step) { if (active && step != value) { step = value; signal { onStep(value) } } }
+    /** Also after the end: that is when a log is read. */
+    fun note(text: String) { try { listener.onNote(text) } catch (_: Exception) { counts.errors.incrementAndGet() } }
 
     fun failLink() { lost = true; close() }
     fun own(release: () -> Unit) {
@@ -120,18 +134,10 @@ internal class Attempt(val counts: Counters, private val listener: Listener,
         if (active) try { listener.block() } catch (_: Exception) { counts.errors.incrementAndGet() }
     }
     fun phase(value: Phase) { if (active) emit(value) }
-    fun pause() { output = null; phase(Phase.PAUSED) }
     fun publish(value: Output) {
         output = value
         phase(Phase.PLAYING)
         signal { onStream(value) }
-    }
-    fun tunnel(port: Int): Socket {
-        val socket = Socket()
-        own { socket.close() }
-        socket.tcpNoDelay = true
-        socket.connect(InetSocketAddress("127.0.0.1", port), 5000)
-        return socket
     }
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -158,6 +164,7 @@ class ProjectionSession(
     private val history = ArrayDeque<Event>()
     private var origin = 0L
     @Volatile private var attempt = 0
+    @Volatile private var lastStep: Step? = null
     @Volatile private var current: Attempt? = null
     @Volatile var state = Event(Phase.IDLE, 0, 0)
         private set
@@ -181,12 +188,13 @@ class ProjectionSession(
                         if (!run.active) break
                         endpoint.connect(run)
                     } catch (_: SecurityException) { Reason.DENIED }
+                    catch (e: RouteFailure) { run.note(e.message!!); e.end.reason }
                     catch (_: SocketTimeoutException) { Reason.TIMEOUT }
                     catch (_: IOException) { Reason.LOST }
                     catch (_: InterruptedException) { Reason.CANCELLED }
                     catch (_: IllegalArgumentException) { Reason.INVALID }
                     catch (_: Exception) { Reason.ERROR }
-                    finally { run.close(); run.awaitCleanup(); current = null }
+                    finally { lastStep = run.step; run.close(); run.awaitCleanup(); current = null }
                     if (run.lost && result == Reason.CANCELLED) result = Reason.LOST
                     if (index == retries || cancelled.count == 0L ||
                         (result != Reason.LOST && result != Reason.TIMEOUT)) break
@@ -204,7 +212,7 @@ class ProjectionSession(
     private fun record(phase: Phase, reason: Reason? = null, expected: Int = attempt) {
         val event = synchronized(history) {
             if (state.phase == Phase.CLOSED || expected != attempt) return
-            val event = Event(phase, attempt, (System.nanoTime() - origin) / 1_000_000, reason)
+            val event = Event(phase, attempt, (System.nanoTime() - origin) / 1_000_000, reason, current?.step ?: lastStep)
             state = event
             if (history.size == 64) history.removeFirst()
             history.addLast(event)
@@ -215,6 +223,9 @@ class ProjectionSession(
 
     fun diagnostics() = Diagnostics(endpoint.mode, synchronized(history) { history.toList() },
         counts.video.get(), counts.audio.get(), counts.dropped.get(), counts.errors.get())
+
+    /** Switches the car's microphone, which then comes through [Listener.onMicrophone]. False while no car is connected. */
+    fun microphone(on: Boolean, phone: PhoneCondition = PhoneCondition()): Boolean = current?.microphone?.invoke(on, phone) ?: false
 
     fun awaitClosed(timeoutMs: Long) = done.await(timeoutMs, TimeUnit.MILLISECONDS)
     override fun close() {

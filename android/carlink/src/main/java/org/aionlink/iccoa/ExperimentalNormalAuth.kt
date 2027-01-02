@@ -18,7 +18,7 @@ class ExperimentalNormalAuth internal constructor(pinInput: ByteArray, clientId:
     private val binding: carlinkpro.Binding?) : AutoCloseable {
     constructor(pinInput: ByteArray, clientId: ByteArray, model: String, workModes: Int, usb: Boolean = false)
         : this(pinInput, clientId, model, workModes, usb, null)
-    private val resume = binding?.mode == carlinkpro.Authorization.RESUME_USB
+    private val resume = binding?.mode == carlinkpro.Authorization.RESUME
     private var pin: ByteArray? = null
     private var authPair: KeyPair? = null
     private var agreementPair: KeyPair? = null
@@ -29,7 +29,7 @@ class ExperimentalNormalAuth internal constructor(pinInput: ByteArray, clientId:
     private var issued = false
     private var sessionKey: ByteArray? = null
     init {
-        if (resume) require(usb && pinInput.isEmpty() && binding?.expected?.size == 64)
+        if (resume) require(pinInput.isEmpty() && binding?.expected?.size == 64)
         else require((pinInput.size == 6 && pinInput.all { it in 48..57 }) || (usb && ExperimentalAuthCrypto.usbPin(pinInput)))
         require(id.size in 1..64 && phoneModel.toByteArray(Charsets.UTF_8).size in 1..64 && modes >= 0)
         val generator = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }
@@ -59,7 +59,8 @@ class ExperimentalNormalAuth internal constructor(pinInput: ByteArray, clientId:
             }
             val proof = if (resume) ByteArray(0) else ExperimentalAuthCrypto.pinProof(authPublic, nonce, pin!!)
             return ExperimentalAuthWire.Request(1793, if (resume) ByteArray(0) else authPublic, proof,
-                agreementPublic, signature, nonce.copyOf(), id.copyOf(), phoneModel, !resume, modes, "AionLink Open", resume)
+                agreementPublic, signature, nonce.copyOf(), id.copyOf(), phoneModel, !resume, modes,
+                if (resume && usb) null else ClientName.APP_NAME, resume)
         } catch (error: Exception) { close(); throw error }
     }
 
@@ -67,16 +68,16 @@ class ExperimentalNormalAuth internal constructor(pinInput: ByteArray, clientId:
     fun verify(response: ExperimentalAuthWire.Response): PeerCheck {
         check(issued && pin != null) { "Attempt unavailable" }
         try {
-            // The USB receiver may select v1.5 normal cast. All cryptographic checks below remain mandatory.
-            val usb15 = usb && response.version == 1281 && response.workModes == 1
-            if ((!usb15 && response.version != 1793) || (response.result ?: 0) != 0) return PeerCheck.BAD_VERSION_OR_RESULT
+            // Head units answer with their own version: 1281 and 1793 were seen. The checks below decide.
+            if ((response.result ?: 0) != 0) return PeerCheck.BAD_VERSION_OR_RESULT
             if (response.workModes != null && (response.workModes and modes) == 0)
                 return PeerCheck.BAD_VERSION_OR_RESULT
             val peerAuth = if (resume) {
-                if (response.authPoint != null || response.proof != null) return PeerCheck.MISSING_OR_INVALID_FIELDS
-                checkNotNull(binding?.expected)
+                // A head unit may repeat its key. It has to be the known one.
+                val known = checkNotNull(binding?.expected)
+                if (response.authPoint != null && !MessageDigest.isEqual(known, response.authPoint)) return PeerCheck.BAD_PROOF
+                known
             } else response.authPoint ?: return PeerCheck.MISSING_OR_INVALID_FIELDS
-            binding?.expected?.let { if (!MessageDigest.isEqual(it, peerAuth)) return PeerCheck.BAD_PROOF }
             val peerAgreement = response.agreementPoint ?: return PeerCheck.MISSING_OR_INVALID_FIELDS
             val peerSignature = response.agreementSignature ?: return PeerCheck.MISSING_OR_INVALID_FIELDS
             val peerNonce = response.nonce ?: return PeerCheck.MISSING_OR_INVALID_FIELDS

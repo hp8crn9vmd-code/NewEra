@@ -1,10 +1,11 @@
-package org.aionlink.wifi
+package carlinkpro
 
 import com.google.protobuf.CodedInputStream
 import com.google.protobuf.CodedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.math.BigInteger
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -16,17 +17,19 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import org.aionlink.iccoa.UCarFrameReader
+import org.aionlink.iccoa.UCarFrameWriter
 import org.aionlink.iccoa.ExperimentalAuthCrypto
 import org.junit.Assert.*
 import org.junit.Test
 
-class ExperimentalAuthExchangeTest {
+class AuthExchangeTest {
     private fun encoded(key: ECPublicKey): ByteArray {
         fun coordinate(n: BigInteger): ByteArray {
             val raw = n.toByteArray(); val size = minOf(32, raw.size)
@@ -100,25 +103,56 @@ class ExperimentalAuthExchangeTest {
         }
         check(String(plain) == socket.inetAddress.hostAddress + ":0")
     }
-    @Test fun loopbackPeerAuthenticatesProofAndRejectsWrongPin() {
-        for (wrong in listOf(false, true)) ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+    private val loop = InetAddress.getByName("127.0.0.1") as Inet4Address
+    private fun grant() = Grant("123456".toByteArray(), "test-only".toByteArray(), "test-phone")
+
+    /** Runs the pairing against [car], which serves one connection after the other. */
+    private fun exchange(grant: Grant = grant(), listened: () -> Unit = {}, confirmed: () -> Unit = {}, car: (Socket, Int) -> Unit): End? =
+        ServerSocket(0, 2, loop).use { server ->
             server.soTimeout = 3000
             val worker = Executors.newSingleThreadExecutor()
             try {
-                val serverResult = worker.submit { server.accept().use { peer(it, wrong) } }
-                val pin = "123456".toByteArray(); val id = "test-only".toByteArray()
-                val result = ExperimentalAuthExchange.run(Socket(), InetAddress.getLoopbackAddress(), server.localPort, pin, id, "test-phone") { }
-                assertEquals(if (wrong) "RESPONSE_BAD_PROOF; resultado=0; versión=EXPECTED; workModes=AUSENTE"
-                    else "RESPONSE_VERIFIED_PROOF_AND_SIGNATURE; resultado=0; versión=EXPECTED; workModes=AUSENTE; " +
-                        "CONFIRM_SENT; tras confirmación=CERRADO_POR_RECEPTOR", result)
-                assertTrue(pin.all { it == 0.toByte() }); assertTrue(id.all { it == 0.toByte() })
-                serverResult.get(4, TimeUnit.SECONDS)
+                val count = AtomicInteger()
+                val served = worker.submit { while (!server.isClosed) try { server.accept().use { car(it, count.getAndIncrement()) } } catch (e: java.net.SocketException) { return@submit } }
+                val result = grant.use { Route(loop, server.localPort).authenticate({ it }, it, { _, _ -> listened() }, confirmed) { } }
+                Thread.sleep(50)
+                server.close()
+                served.get(4, TimeUnit.SECONDS)
+                result
             } finally { worker.shutdownNow() }
         }
+
+    /** An answer that carries a result only. */
+    private fun answer(socket: Socket, result: Int) {
+        UCarFrameReader.read(socket.getInputStream())
+        socket.getOutputStream().write(UCarFrameWriter.frame(UCarFrameWriter.flags(0, 1, 2), 3, 2,
+            UCarFrameWriter.varintField(1, 1793) + UCarFrameWriter.varintField(7, result.toLong()), 1, 1))
     }
-    @Test fun bindFailureDoesNotConnectAndClearsInputs() {
-        val pin = "123456".toByteArray(); val id = "test-only".toByteArray()
-        val result = ExperimentalAuthExchange.run(Socket(), InetAddress.getLoopbackAddress(), 1, pin, id, "test-phone") { throw java.io.IOException() }
-        assertEquals("BIND_FAILED", result); assertTrue(pin.all { it == 0.toByte() }); assertTrue(id.all { it == 0.toByte() })
+
+    @Test fun aCarThatKnowsThePinIsAcceptedAndOneThatDoesNotIsRefused() {
+        val order = mutableListOf<String>()
+        assertNull(exchange(listened = { order += "listen" }, confirmed = { order += "confirmed" }) { socket, _ -> peer(socket, wrongPin = false) })
+        assertEquals("the phone listens before the car is told", listOf("listen", "confirmed"), order)
+        assertEquals(End.REJECTED, exchange(listened = { fail("listened for a stranger") }) { socket, _ -> peer(socket, wrongPin = true) })
+    }
+    @Test fun eachAnswerHasItsMeaning() {
+        for ((result, end) in mapOf(1 to End.REJECTED, 2 to End.APPROVAL_REQUIRED, 3 to End.REJECTED))
+            assertEquals("$result", end, exchange { socket, _ -> answer(socket, result) })
+        for ((result, end) in mapOf(0 to null, 1 to End.PAIR_AGAIN_REQUIRED, 2 to End.APPROVAL_REQUIRED, 3 to End.PAIR_AGAIN_REQUIRED, 4 to End.INVALID))
+            assertEquals("$result", end, refusal(result, quick = true))
+    }
+    @Test fun aCarThatRefusesTheModesIsOfferedThePlainOne() {
+        val modes = mutableListOf<Int>()
+        val end = exchange { socket, _ ->
+            val body = CodedInputStream.newInstance(UCarFrameReader.read(socket.getInputStream())!!.bodyCopy())
+            while (true) { val tag = body.readTag(); if (tag == 0) break; if (tag == 80) modes += body.readInt32() else body.skipField(tag) }
+            socket.getOutputStream().write(UCarFrameWriter.frame(UCarFrameWriter.flags(0, 1, 2), 3, 2, UCarFrameWriter.varintField(7, 4), 1, 1))
+        }
+        assertEquals(End.INVALID, end)
+        assertEquals(listOf(261, 1), modes)
+    }
+    @Test fun aCarThatHangsUpIsLostAndNonsenseIsInvalid() {
+        assertEquals(End.LOST, exchange { socket, _ -> UCarFrameReader.read(socket.getInputStream()) })
+        assertEquals(End.INVALID, exchange { socket, _ -> UCarFrameReader.read(socket.getInputStream()); socket.getOutputStream().write(ByteArray(64) { 9 }) })
     }
 }

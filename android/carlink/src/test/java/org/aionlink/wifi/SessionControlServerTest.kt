@@ -53,7 +53,7 @@ class SessionControlServerTest {
         val carFrames = java.util.concurrent.LinkedBlockingQueue<CarFrame>()
         val configs = java.util.concurrent.LinkedBlockingQueue<String>()
         SessionControlServer(InetAddress.getLoopbackAddress(), key, port = 0, onFrame = { carFrames += it }) {
-            if (it.carConfig != "sin respuesta") configs += it.carConfig
+            if (it.carConfig != "no answer") configs += it.carConfig
         }.use { server ->
             server.start()
             Socket(InetAddress.getLoopbackAddress(), server.boundPort).use { car ->
@@ -73,16 +73,16 @@ class SessionControlServerTest {
                 car.getOutputStream().write(UCarFrameWriter.frame(UCarFrameWriter.flags(0, 1, UCarFrameWriter.TYPE_RES), 1,
                     SessionControlServer.METHOD_GET_CONFIG_RESPONSE, ExperimentalAuthCrypto.sessionSeal(testKey, response), request.sequence, 0))
                 val summary = configs.poll(3, java.util.concurrent.TimeUnit.SECONDS)
-                assertEquals("vídeoAncho=1920; sdk=v1", summary)
+                assertEquals("videoWidth=1920; sdk=v1", summary)
                 car.getOutputStream().write(UCarFrameWriter.frame(UCarFrameWriter.flags(0, 1, UCarFrameWriter.TYPE_SEND), 1,
                     SessionControlServer.METHOD_DISCONNECT, ByteArray(0), 90, 0))
                 var last: CarFrame? = null
                 repeat(2) { last = carFrames.poll(3, java.util.concurrent.TimeUnit.SECONDS) }
-                assertEquals(CarFrame(1, SessionControlServer.METHOD_DISCONNECT, UCarFrameWriter.TYPE_SEND), last)
+                assertEquals(listOf(1, SessionControlServer.METHOD_DISCONNECT, UCarFrameWriter.TYPE_SEND), last?.run { listOf(category, method, messageType) })
             }
         }
         assertEquals("disconnect", SessionControlServer.methodName(23))
-        assertEquals("desconocido", SessionControlServer.methodName(99))
+        assertEquals("unknown", SessionControlServer.methodName(99))
         assertEquals("ack", SessionControlServer.methodName(0))
     }
 
@@ -114,7 +114,7 @@ class SessionControlServerTest {
                 val state = until(SessionControlServer.METHOD_APP_STATE_CHANGED)
                 // parseAppStateChangedMessage in the car rejects any other type.
                 assertEquals(UCarFrameWriter.TYPE_SEND_SYNC, state.first.messageType); assertNotEquals(42L, state.first.sequence)
-                assertEquals("app_state_changed; tipo=3; campos=[2=1]", sent.poll(3, java.util.concurrent.TimeUnit.SECONDS))
+                assertEquals("app_state_changed; type=3; fields=[2=1]", sent.poll(3, java.util.concurrent.TimeUnit.SECONDS))
                 assertArrayEquals(byteArrayOf(16, 1), state.second) // isNeedShow; id, display and STARTED are 0.
                 carSend(UCarFrameWriter.TYPE_REQ, SessionControlServer.METHOD_GET_APP_DETAIL_REQUEST, ByteArray(0), 41)
                 val detail = until(SessionControlServer.METHOD_GET_APP_DETAIL_RESPONSE)
@@ -137,7 +137,7 @@ class SessionControlServerTest {
         assertEquals(18, list.readTag())
         val app = CodedInputStream.newInstance(list.readByteArray())
         assertEquals(8, app.readTag()); assertEquals(CarAppMessages.APP_ID, app.readInt32())
-        assertEquals(18, app.readTag()); assertEquals("AionLink", app.readString())
+        assertEquals(18, app.readTag()); assertEquals("NewEra", app.readString())
         assertEquals(24, app.readTag()); assertEquals(1, app.readInt32())
         assertTrue(list.isAtEnd)
         val detail = CodedInputStream.newInstance(CarAppMessages.appDetail())
@@ -151,12 +151,13 @@ class SessionControlServerTest {
         assertArrayEquals(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte()), icon.copyOf(4))
     }
 
+    private fun fields(body: ByteArray): Map<Int, Long> {
+        val out = mutableMapOf<Int, Long>()
+        ProtoScan.walk(body, onVarint = { field, value -> out[field] = value })
+        return out
+    }
+
     @Test fun appStateFollowsTheInvocationAndIgnoresBadInput() {
-        fun fields(body: ByteArray): Map<Int, Long> {
-            val out = mutableMapOf<Int, Long>()
-            ProtoScan.walk(body, onVarint = { field, value -> out[field] = value })
-            return out
-        }
         // id=7, RESUME, displayMode=1.
         val resume = UCarFrameWriter.varintField(1, 7) + UCarFrameWriter.varintField(3, 3) + UCarFrameWriter.varintField(4, 1)
         assertEquals(mapOf(1 to 7L, 2 to 1L, 3 to 1L, 4 to 3L), fields(CarAppMessages.appState(resume)!!))
@@ -183,8 +184,8 @@ class SessionControlServerTest {
     }
 
     @Test fun truncatedConfigIsMarkedAndNeverThrows() {
-        assertEquals("vídeoAlto=960; truncado=sí", CarConfigSummary.of(UCarFrameWriter.varintField(6, 960) + byteArrayOf(0x12, 0x7F)))
-        assertEquals("respuesta sin campos conocidos", CarConfigSummary.of(byteArrayOf()))
+        assertEquals("videoHeight=960; truncated=yes", CarConfigSummary.of(UCarFrameWriter.varintField(6, 960) + byteArrayOf(0x12, 0x7F)))
+        assertEquals("no known fields", CarConfigSummary.of(byteArrayOf()))
     }
 
     @Test fun passiveChannelOnlyAcknowledges() {
@@ -230,5 +231,70 @@ class SessionControlServerTest {
                 stages.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS)?.let { seen += it }
             assertTrue(seen.toString(), seen.any { it in SessionControlServer.LOST_STAGES })
         }
+    }
+
+    private fun open(body: ByteArray, key: ByteArray) = ExperimentalAuthCrypto.sessionOpen(key, body)
+
+    @Test fun aPassiveChannelTakesTheNextConnection() {
+        val key = ByteArray(16) { 5 }
+        val heard = java.util.concurrent.LinkedBlockingQueue<Pair<Int, List<Byte>>>()
+        SessionControlServer(InetAddress.getLoopbackAddress(), key.copyOf(), port = 0, active = false,
+            onFrame = { heard += it.method to it.body.toList() }) { }.use { server ->
+            server.start()
+            for (round in 1..3) Socket(InetAddress.getLoopbackAddress(), server.boundPort).use { car ->
+                car.getOutputStream().write(UCarFrameWriter.frame(UCarFrameWriter.flags(0, 0, 0), SessionControlServer.CATEGORY_MEDIA,
+                    SessionControlServer.METHOD_MICROPHONE_DATA, ExperimentalAuthCrypto.sessionSeal(key, byteArrayOf(round.toByte(), 0)), 1, 0))
+                assertEquals(9 to listOf(round.toByte(), 0.toByte()), heard.poll(3, java.util.concurrent.TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    @Test fun aStrangerInTheNetworkTakesNobodysPlace() {
+        val stages = java.util.concurrent.LinkedBlockingQueue<String>()
+        val any = InetAddress.getByName("0.0.0.0")
+        SessionControlServer(any, ByteArray(16), port = 0) { stages += it.stage }.use { server ->
+            server.expectedPeer = InetAddress.getByName("127.0.0.3")
+            server.start()
+            Socket().use { stranger ->
+                stranger.bind(java.net.InetSocketAddress("127.0.0.2", 0))
+                stranger.connect(java.net.InetSocketAddress("127.0.0.1", server.boundPort))
+                stranger.soTimeout = 3000
+                assertEquals(-1, stranger.getInputStream().read())
+            }
+            assertEquals(listOf("LISTENING"), stages.toList())
+            Socket().use { car ->
+                car.bind(java.net.InetSocketAddress("127.0.0.3", 0))
+                car.connect(java.net.InetSocketAddress("127.0.0.1", server.boundPort))
+                car.soTimeout = 3000
+                assertTrue("greeted", car.getInputStream().read() >= 0)
+            }
+        }
+    }
+
+    @Test fun thePhoneSendsItsOwnMessages() {
+        val key = ByteArray(16) { 6 }
+        SessionControlServer(InetAddress.getLoopbackAddress(), key.copyOf(), port = 0) { }.use { server ->
+            assertFalse("nobody is there", server.send(6))
+            server.start()
+            Socket(InetAddress.getLoopbackAddress(), server.boundPort).use { car ->
+                car.soTimeout = 3000
+                val input = car.getInputStream()
+                UCarFrameReader.read(input)
+                assertTrue(server.send(SessionControlServer.METHOD_MICROPHONE_STATE, ControlMessages.microphone(true)))
+                val frame = generateSequence { UCarFrameReader.read(input) }.first { it.header.method == SessionControlServer.METHOD_MICROPHONE_STATE }
+                assertEquals(mapOf(1 to 1L, 2 to 16000L, 3 to 1L, 4 to 2L), fields(open(frame.bodyCopy(), key)))
+            }
+        }
+    }
+
+    @Test fun whatThePhoneSaysOfItself() {
+        assertEquals(mapOf(4 to 1L), fields(ControlMessages.phoneState(true, carlinkpro.PhoneCondition())))
+        assertEquals(mapOf(2 to 1L, 5 to 1L, 6 to 1L), fields(ControlMessages.phoneState(false, carlinkpro.PhoneCondition(true, true, true))))
+        assertEquals(mapOf(1 to 0L, 2 to 16000L, 3 to 1L, 4 to 2L), fields(ControlMessages.microphone(false)))
+        val sound = ControlMessages.sound(ControlMessages.SOUND_STARTED)
+        assertEquals(mapOf(1 to 16L, 2 to 0L, 3 to 48000L, 4 to 2L, 5 to 2L), fields(sound))
+        assertTrue(String(sound, Charsets.ISO_8859_1).endsWith("audio/mp4a-latm"))
+        assertEquals(mapOf(1 to 1L, 2 to 57239L), fields(ControlMessages.port(byteArrayOf(8, 1))!!))
+        for (other in listOf(byteArrayOf(), byteArrayOf(8, 2), byteArrayOf(8, 1, 16, 1))) assertNull(ControlMessages.port(other))
     }
 }

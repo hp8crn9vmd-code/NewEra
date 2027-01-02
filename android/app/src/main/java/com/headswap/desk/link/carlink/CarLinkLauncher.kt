@@ -6,9 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
+import carlinkpro.SessionOptions
+import carlinkpro.WirelessOptions
 import carlinkpro.sdk.Endpoint
 import carlinkpro.sdk.Routes
-import carlinkpro.sdk.WirelessTarget
+import carlinkpro.wireless.WirelessTarget
 import com.headswap.desk.AppLog
 import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
@@ -19,19 +21,13 @@ import com.headswap.desk.link.car.WirelessCarLife
 import com.headswap.desk.ui.Actions
 import java.util.concurrent.atomic.AtomicReference
 
-/** One connection the user asked for. It holds the PIN in memory, so it is handed over in-process and used once. */
-internal class CarLinkRequest(val kind: String, val label: String, val endpoint: Endpoint,
-    val onPicture: () -> Unit = {})
+/** One connection, asked for by the person or begun because the head unit was heard. It may hold a PIN, so it is used once. */
+internal class CarLinkRequest(val kind: String, val label: String, val endpoint: Endpoint, /** Names the head unit's record. */ val unit: String,
+    val size: CarLinkPictureSize, val onPicture: () -> Unit = {})
 
 /** Starts CarLink through the same foreground service, and past the same gates, as CarLife. */
 internal object CarLinkLauncher {
     private val pending = AtomicReference<CarLinkRequest?>()
-
-    /**
-     * Since Android 10 an ordinary app gets the placeholder 02:00:00:00:00:00 instead of the phone's own Wi-Fi Direct
-     * address. CarLinkPro sends it to the head unit only when told to, and otherwise ends every Wi-Fi connection here.
-     */
-    const val SEND_HIDDEN_ADDRESS = true
 
     /** BridgeService only: a request is never started twice. */
     fun take(): CarLinkRequest? = pending.getAndSet(null)
@@ -58,18 +54,35 @@ internal object CarLinkLauncher {
     fun usb(context: Context, accessory: UsbAccessory, pin: String?): Boolean {
         val app = context.applicationContext
         val pairing = CarLinkPairing(app, CarLinkPairing.USB_RECEIVER, pin)
-        val endpoint = Routes(pairing::authorize).usb(app.getSystemService(UsbManager::class.java), accessory)
-        return start(app, CarLinkRequest(CarLinkKind.USB, "CarLink over USB", endpoint,
+        val size = CarLinkPictureSize(app, CarLinkPairing.USB_RECEIVER)
+        if (pin != null) size.forget()
+        val endpoint = Routes(pairing::authorize, options(app, size)).usb(app.getSystemService(UsbManager::class.java), accessory)
+        return start(app, CarLinkRequest(CarLinkKind.USB, "CarLink over USB", endpoint, CarLinkPairing.USB_RECEIVER, size,
             onPicture = { CarLinkPairing.rememberUsb(app, true) }))
     }
 
-    fun wifi(context: Context, target: WirelessTarget, pin: String): Boolean {
+    /**
+     * Without a [pin] for a head unit that is paired. [byItself]: the service has heard it while it waited for the car, and
+     * nobody has touched the phone.
+     */
+    fun wifi(context: Context, target: WirelessTarget, pin: String?, byItself: Boolean = false): Boolean {
         val app = context.applicationContext
-        val pairing = CarLinkPairing(app, CarLinkPairing.wifiReceiver(target.device.address), pin)
-        val endpoint = Routes(pairing::authorize).wireless(app, target, consentToAnonymized = SEND_HIDDEN_ADDRESS,
-            bootstrap = pairing::bootstrap)
-        Actions.resumeUsbAutoStart(explicit = true)
-        return start(app, CarLinkRequest(CarLinkKind.WIFI, "CarLink over Wi-Fi", endpoint))
+        val units = KnownHeadUnits(app)
+        val unit = units.entry(target)
+        val pairing = CarLinkPairing(app, unit.id, pin)
+        val size = CarLinkPictureSize(app, unit.id)
+        if (pin != null) size.forget()
+        var network = unit.network
+        val endpoint = Routes(pairing::authorize, options(app, size).copy(authTimeoutMillis = AIR_PAIRING_MS)).wireless(app, target,
+            WirelessOptions(pairing.name(), units.inventedMac, unit.network) { network = it }, pairing::introduce)
+        if (!byItself) Actions.resumeUsbAutoStart(explicit = true)
+        return start(app, CarLinkRequest(CarLinkKind.WIFI, "CarLink over Wi-Fi", endpoint, unit.id, size,
+            onPicture = { units.save(unit.copy(network = network, paired = true)) }))
+    }
+
+    private fun options(app: Context, size: CarLinkPictureSize): SessionOptions {
+        val selection = DexPrefs(app).desktopVideoSelection()
+        return SessionOptions(picture = { size.choose(it.width, it.height, selection) })
     }
 
     private fun start(app: Context, request: CarLinkRequest): Boolean {
@@ -86,4 +99,7 @@ internal object CarLinkLauncher {
             false
         }
     }
+
+    /** On Wi-Fi the head unit may still be starting its side, and the driver may have to agree on its screen. */
+    private const val AIR_PAIRING_MS = 40_000L
 }

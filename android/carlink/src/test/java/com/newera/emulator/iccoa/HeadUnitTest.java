@@ -171,7 +171,7 @@ public class HeadUnitTest {
             }, () -> {
                 keyFrames.incrementAndGet();
                 return Unit.INSTANCE;
-            }, new SessionOptions(), stream -> {
+            }, new SessionOptions(), pcm -> Unit.INSTANCE, step -> Unit.INSTANCE, note -> Unit.INSTANCE, stream -> {
                 streams.add(stream);
                 return Unit.INSTANCE;
             });
@@ -300,10 +300,10 @@ public class HeadUnitTest {
         KeyPair identity = generator.generateKeyPair();
         TrustedDevices trusted = new TrustedDevices(folder.newFolder().toPath(), new SecretKeySpec(new byte[16], "AES"));
         byte[] pin = pairing.pin().getBytes(StandardCharsets.US_ASCII);
-        List<String> asked = new ArrayList<>();
+        List<Boolean> asked = new ArrayList<>();
         Function<Route, Grant> authorize = route -> trusted.authorize("usb", route, request -> {
-            asked.add(request.getAuthorization().name());
-            boolean resume = request.getAuthorization().name().equals("RESUME_USB");
+            asked.add(request.getKnown());
+            boolean resume = request.getKnown();
             return new Provision(identity, "client".getBytes(StandardCharsets.US_ASCII), "Test phone", resume ? null : pin, Long.MAX_VALUE);
         });
         Phone first = new Phone(cable, authorize);
@@ -319,7 +319,7 @@ public class HeadUnitTest {
         start(false);
         Phone second = new Phone(cable, authorize);
         second.stream();
-        assertEquals(List.of("PAIR", "RESUME_USB"), asked);
+        assertEquals(List.of(false, true), asked);
         unit.close();
         assertEquals("", session.get(5, TimeUnit.SECONDS));
         second.end();

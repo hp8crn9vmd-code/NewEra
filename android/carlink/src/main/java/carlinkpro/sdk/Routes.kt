@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package carlinkpro.sdk
 
-import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
 import carlinkpro.*
 import carlinkpro.Phase as EnginePhase
-import java.net.Inet4Address
+import carlinkpro.wireless.WirelessTarget
 import org.aionlink.iccoa.UsbAccessoryIdentity
 import org.aionlink.projection.UibcEvent
-import org.aionlink.projection.WfdFormats
 
 internal fun accepts(accessory: UsbAccessory) = UsbAccessoryIdentity.isObservedIccoa(
     accessory.manufacturer, accessory.model, accessory.version)
@@ -21,30 +19,13 @@ class Routes(private val authorize: (Route) -> Grant?, private val options: Sess
         return connection(Mode.USB_ONLY) { openAccessory(manager, accessory) }
     }
 
-    /** A pre-authorized reverse tunnel to an ICCOA USB mux peer, never an adbd endpoint. */
-    fun debug(mode: Mode, port: Int): Endpoint {
-        require(mode == Mode.USB_DEBUGGING || mode == Mode.WIRELESS_DEBUGGING)
-        require(port in 1..65535)
-        return connection(mode) {
-            val socket = it.tunnel(port)
-            UsbRoute(socket.getInputStream(), socket.getOutputStream(), socket)
+    /** The head unit is met over Bluetooth, which names its Wi-Fi. [grant] may wait for the driver and the PIN. */
+    fun wireless(context: Context, target: WirelessTarget, wireless: WirelessOptions, grant: () -> Grant?) =
+        connection(Mode.WIRELESS) { attempt ->
+            val link = WirelessLink(context.applicationContext, target, wireless, grant, attempt::step, attempt::note)
+            attempt.own { link.close() }
+            link.route()
         }
-    }
-
-    fun wireless(context: Context, device: BluetoothDevice, accessPointPeer: Inet4Address? = null,
-                 consentToAnonymized: Boolean = false, bootstrap: () -> Grant?) = connection(Mode.WIRELESS) {
-        val link = WirelessLink(context.applicationContext, device, consentToAnonymized, accessPointPeer, bootstrap)
-        it.own { link.close() }
-        link.route()
-    }
-
-    fun wireless(context: Context, target: WirelessTarget, accessPointPeer: Inet4Address? = null,
-                 consentToAnonymized: Boolean = false, bootstrap: () -> Grant?) =
-        wireless(context, target.device, accessPointPeer, consentToAnonymized, bootstrap)
-
-    /** A known receiver on an already approved network. */
-    fun wireless(peer: Inet4Address, bind: (java.net.Socket) -> Unit = {}) =
-        connection(Mode.WIRELESS) { Route(peer, bind = bind) }
 
     /** For a connection whose bytes the caller moves itself. */
     fun endpoint(mode: Mode, open: () -> Route): Endpoint = connection(mode) { open() }
@@ -68,23 +49,21 @@ class Routes(private val authorize: (Route) -> Grant?, private val options: Sess
                     }
                 }
             }
-        }, onIdr = { run.signal { onKeyFrameRequest() } }, options = options) { stream ->
-            val m = stream.mode
+        }, onIdr = { run.signal { onKeyFrameRequest() } }, options = options,
+            onMicrophone = { run.signal { onMicrophone(it) } }, onStep = run::step, onNote = run::note) { stream ->
+            val m = stream.picture
             val audio = when {
                 stream.aac -> Audio.AAC_ADTS
                 stream.lpcm -> Audio.PCM16_LE
                 else -> Audio.NONE
             }
-            val format = Format(m.width, m.height, m.fps, WfdFormats.videoBitrate(m.width, m.height, m.fps),
-                if (m.profile == 1) Avc.CONSTRAINED_BASELINE else Avc.CONSTRAINED_HIGH,
+            val format = Format(m.width, m.height, m.fps, m.bitrate,
+                if (stream.mode.profile == 1) Avc.CONSTRAINED_BASELINE else Avc.CONSTRAINED_HIGH,
                 audio, if (audio == Audio.NONE) 0 else 48000)
             val headers = java.util.concurrent.atomic.AtomicReference(ByteArray(0))
             run.publish(Output(format, run, headers::set, { data, time, key ->
                 val csd = headers.get()
-                if (stream.isActive) {
-                    stream.video(if (key && csd.isNotEmpty()) csd + data else data, time, key)
-                    true
-                } else false
+                stream.isActive && stream.video(if (key && csd.isNotEmpty()) csd + data else data, time, key)
             }, { packet, time ->
                 if (stream.isActive) {
                     if (stream.aac) stream.audio(packet, time) else stream.pcm16Le(packet, time)
@@ -93,17 +72,20 @@ class Routes(private val authorize: (Route) -> Grant?, private val options: Sess
             }))
         }
         run.own { engine.close() }
-        when (engine.run()) {
-            End.CANCELLED -> Reason.CANCELLED
-            End.DENIED -> Reason.DENIED
-            End.REJECTED -> Reason.REJECTED
-            End.PAIR_AGAIN_REQUIRED -> Reason.PAIR_AGAIN
-            End.APPROVAL_REQUIRED -> Reason.APPROVAL_REQUIRED
-            End.INVALID -> Reason.INVALID
-            End.DISCONNECTED -> Reason.DISCONNECTED
-            End.LOST -> Reason.LOST
-            End.TIMEOUT -> Reason.TIMEOUT
-            End.LOCAL_ERROR -> Reason.ERROR
-        }
+        run.microphone = engine::microphone
+        engine.run().reason
     }
+}
+
+internal val End.reason: Reason get() = when (this) {
+    End.CANCELLED -> Reason.CANCELLED
+    End.DENIED -> Reason.DENIED
+    End.REJECTED -> Reason.REJECTED
+    End.PAIR_AGAIN_REQUIRED -> Reason.PAIR_AGAIN
+    End.APPROVAL_REQUIRED -> Reason.APPROVAL_REQUIRED
+    End.INVALID -> Reason.INVALID
+    End.DISCONNECTED -> Reason.DISCONNECTED
+    End.LOST -> Reason.LOST
+    End.TIMEOUT -> Reason.TIMEOUT
+    End.LOCAL_ERROR -> Reason.ERROR
 }

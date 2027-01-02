@@ -3,6 +3,7 @@ package com.headswap.desk.link.carlink
 import android.graphics.Bitmap
 import android.os.SystemClock
 import carlife.phone.video.AnnexB
+import carlinkpro.Step
 import carlinkpro.sdk.Audio
 import carlinkpro.sdk.Endpoint
 import carlinkpro.sdk.Event
@@ -48,13 +49,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * One connection to a CarLink (ICCOA) head unit. CarLinkPro pairs and negotiates; this class puts NewEra's desktop on
+ * One connection to a CarLink (ICCOA) head unit. The library pairs and negotiates; this class puts NewEra's desktop on
  * the agreed stream. To [AaBridgeCore] it is the same kind of link as a CarLife session, so the desktop, its encoder,
  * audio capture, touch and recovery are shared and CarLife's own code path is not involved.
  *
- * A session carries exactly one stream and is never retried on its own after a loss: a Wi-Fi session needs the head
- * unit's current PIN each time. BridgeService keeps the desktop warm meanwhile. Only the start over a cable is repeated,
- * see [startsOver].
+ * A session carries exactly one stream and is never retried on its own after a loss: BridgeService decides about that and
+ * keeps the desktop warm meanwhile. Only the start over a cable is repeated, see [startsOver].
  *
  * Threads: library callbacks only hand work to [sched]; [writer] is the only thread that writes to the head unit.
  */
@@ -130,7 +130,7 @@ internal class CarLinkSession(
     override fun healthyDesktopForIdleTimer(): Boolean = !closed.get() && delivery.hasPicture() && isWritingOutput()
     override fun hasFreshDesktopVideo(): Boolean = !closed.get() && delivery.isFlowing(clockMs())
 
-    /** The head unit alone decides about the size of a CarLink picture. */
+    /** The size is settled before the first picture, see [CarLinkPictureSize]. Another one counts from the next connection. */
     override val takesSize: Boolean get() = false
     override fun takeSize(selection: com.headswap.desk.aa.DesktopVideoSelection) = Unit
     override fun takeQuality(bps: Int) {
@@ -198,7 +198,7 @@ internal class CarLinkSession(
         onClosed(reason)
     }
 
-    // ---------------- CarLinkPro callbacks (library I/O threads: return promptly) ----------------
+    // ---------------- callbacks of the library (its I/O threads: return promptly) ----------------
 
     private fun later(block: () -> Unit) {
         try {
@@ -225,11 +225,22 @@ internal class CarLinkSession(
             }
             Phase.CLOSED -> {
                 val reason = event.reason ?: Reason.ERROR
-                if (!startsOver(reason)) close(CarLinkText.end(reason), reason)
+                if (!startsOver(reason)) close(CarLinkText.end(reason, event.step, isAir), reason)
             }
             else -> Unit
         }
     }
+
+    override fun onStep(step: Step) {
+        when (step) {
+            Step.BLUETOOTH -> later { report("Meeting the head unit over Bluetooth…") }
+            Step.NETWORK -> later { report("Joining the head unit's Wi-Fi…") }
+            Step.PAIRING -> if (isAir) later { report("Pairing…") }
+            Step.PICTURE, Step.RUNNING -> Unit
+        }
+    }
+
+    override fun onNote(text: String) = AppLog.i("CARLINK $text", false)
 
     /**
      * The cable stays in when a connection breaks, and the head unit may still have a touch or a heartbeat for the old

@@ -14,10 +14,10 @@ import java.net.Socket
 data class WfdPlay(val sink: InetAddress, val rtpPort: Int, val mode: WfdVideoMode, val audioCodec: String?, val uibc: Boolean,
                    val rtpTcp: Socket? = null, val carDisplay: CarDisplayMode? = null)
 
-data class WfdStatus(val stage: String = "IDLE", val detail: String = "", val carDisplayMode: String = "ausente",
-                     val sinkVideoFormats: String = "ausente", val sinkAudioCodecs: String = "ausente",
-                     val sinkUibc: String = "ausente", val sinkRtpPorts: String = "ausente",
-                     val sinkOther: String = "ausente")
+data class WfdStatus(val stage: String = "IDLE", val detail: String = "", val carDisplayMode: String = "none",
+                     val sinkVideoFormats: String = "none", val sinkAudioCodecs: String = "none",
+                     val sinkUibc: String = "none", val sinkRtpPorts: String = "none",
+                     val sinkOther: String = "none")
 
 /**
  * Independent Wi-Fi Display (Miracast) source RTSP session, following the public WFD message sequence
@@ -77,7 +77,7 @@ class WfdSource(
         sinkLogLines++
         // Bare lines count too: wfd_idr_request and GET_PARAMETER bodies carry no colon.
         val names = message.body.lines().map { it.substringBefore(':').trim() }.filter { it.isNotEmpty() }
-        onLog("RTSP del receptor: ${message.method}; parámetros=${names.map(WfdFormats::safeExcerpt)}")
+        onLog("From the head unit: ${message.method}; parameters=${names.map(WfdFormats::safeExcerpt)}")
     }
 
     private fun publish(stage: String, detail: String = "") { status = status.copy(stage = stage, detail = detail); onStatus(status) }
@@ -92,7 +92,7 @@ class WfdSource(
         listener.reuseAddress = true
         listener.bind(InetSocketAddress(local, port), 1)
         publish("LISTENING")
-        Thread({ run(listener) }, "AionLink-rtsp").apply { isDaemon = true; start() }
+        Thread({ run(listener) }, "CarLink-rtsp").apply { isDaemon = true; start() }
     }
 
     val boundPort: Int get() = server?.localPort ?: -1
@@ -101,12 +101,10 @@ class WfdSource(
         var reason = "CLOSED"
         try {
             listener.soTimeout = 30000
-            val socket = listener.accept()
+            var socket = listener.accept()
+            while (expectedPeer != null && socket.inetAddress != expectedPeer) { socket.close(); socket = listener.accept() }
             sink = socket
-            if (closed || (expectedPeer != null && socket.inetAddress != expectedPeer)) {
-                socket.close()
-                throw IOException("Unexpected peer")
-            }
+            if (closed) { socket.close(); return }
             socket.tcpNoDelay = true
             publish("SINK_CONNECTED")
             val input = BufferedInputStream(socket.getInputStream())
@@ -144,10 +142,10 @@ class WfdSource(
                 val video = WfdFormats.chooseVideo(values["wfd_video_formats"], preference)
                 val rtp = WfdFormats.clientRtpPorts(values["wfd_client_rtp_ports"])
                 if (video == null || rtp == null) {
-                    publish("M3_UNSUPPORTED", "vídeo=${video != null}; puertoRTP=${rtp != null}"); return
+                    publish("M3_UNSUPPORTED", "video=${video != null}; rtpPort=${rtp != null}"); return
                 }
                 mode = video; clientPort = rtp.port
-                publish("M3_OK", "modo=${video.width}x${video.height}p${video.fps}; transporte=${if (rtp.tcp) "TCP" else "UDP"}")
+                publish("M3_OK", "mode=${video.width}x${video.height}p${video.fps}; transport=${if (rtp.tcp) "TCP" else "UDP"}")
                 val body = buildString {
                     append("wfd_video_formats: ").append(video.m4Value()).append("\r\n")
                     audioCodec = WfdFormats.chooseAudio(values["wfd_audio_codecs"])
@@ -195,14 +193,14 @@ class WfdSource(
                 val tcp = transport.startsWith("RTP/AVP/TCP")
                 // The sink listens before sending SETUP; AOSP-derived sources connect to it while handling SETUP.
                 if (tcp && !connectRtpTcp(socket.inetAddress, rtp)) {
-                    publish("M6_TCP_FAILED", "puertoRTP=$rtp"); respond(output, seq, emptyList(), 500, "Internal Server Error"); return
+                    publish("M6_TCP_FAILED", "rtpPort=$rtp"); respond(output, seq, emptyList(), 500, "Internal Server Error"); return
                 }
                 val profile = if (tcp) "TCP" else "UDP"
                 // MiAuto's sink rejects anything other than server_port=<even>-<even+1>, whatever client_port had.
                 respond(output, seq, listOf("Session: $sessionId;timeout=30",
                     "Transport: RTP/AVP/$profile;unicast;client_port=$clientPart;server_port=$rtpServerPort-${rtpServerPort + 1}"))
                 setupComplete = true
-                publish("M6_SETUP", "puertoRTP=$rtp; transporte=$profile")
+                publish("M6_SETUP", "rtpPort=$rtp; transport=$profile")
             }
             "PLAY" -> {
                 if (expectedPeer != null && !setupComplete) {
@@ -253,7 +251,7 @@ class WfdSource(
                     request(output, "GET_PARAMETER rtsp://localhost/wfd1.0 RTSP/1.0", listOf("Session: $sessionId"), "", "KEEPALIVE")
                 }
             } catch (_: InterruptedException) { } catch (_: IOException) { }
-        }, "AionLink-rtsp-keepalive").apply { isDaemon = true; start() }
+        }, "CarLink-rtsp-keepalive").apply { isDaemon = true; start() }
     }
 
     private fun request(output: OutputStream, line: String, headers: List<String>, body: String, label: String) {
@@ -269,7 +267,7 @@ class WfdSource(
         val text = buildString {
             append(line).append("\r\n")
             append("Date: ").append(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC))).append("\r\n")
-            append("Server: AionLinkOpen/0.28\r\n")
+            append("Server: NewEra\r\n")
             headers.forEach { append(it).append("\r\n") }
             if (bytes.isNotEmpty()) append("Content-Length: ${bytes.size}\r\n")
             append("\r\n")

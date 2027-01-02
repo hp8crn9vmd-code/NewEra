@@ -29,6 +29,7 @@ class UsbRoute(input: InputStream, private val output: OutputStream,
     private var rtpOffered = false
     private val services = mapOf(7236 to 2, 4321 to 2, 57219 to 1, 57229 to 1, 57239 to 1)
 
+    override val optionalLanes get() = emptyList<Int>()
     override fun localPort(port: Int) = 0
     override fun bound(port: Int, actual: Int) { listeners[port] = actual }
 
@@ -159,11 +160,11 @@ class UsbRoute(input: InputStream, private val output: OutputStream,
         }
     }
 
-    override fun authenticate(socket: Socket, grant: Grant, listen: (Inet4Address, ByteArray) -> Unit,
-                              sent: () -> Unit): End? {
+    override fun authenticate(own: (Socket) -> Socket, grant: Grant, listen: (Inet4Address, ByteArray) -> Unit,
+                              sent: () -> Unit, note: (String) -> Unit): End? {
         try {
             ready.get(5, TimeUnit.SECONDS)
-            grant.auth(true).use { auth ->
+            grant.auth(usb = true).use { auth ->
                 val seq = ExperimentalAuthWire.FIRST_SEQUENCE
                 val request = auth.request()
                 try {
@@ -172,14 +173,10 @@ class UsbRoute(input: InputStream, private val output: OutputStream,
                 val reply = response.get(5, TimeUnit.SECONDS)
                 val responseFrame = try { ExperimentalAuthWire.responseFrame(reply, seq) }
                                     finally { reply.fill(0) }
-                if (grant.binding?.mode == Authorization.RESUME_USB) {
-                    when (responseFrame.result) {
-                        1 -> return End.PAIR_AGAIN_REQUIRED
-                        2 -> return End.APPROVAL_REQUIRED
-                    }
-                }
+                note("Pairing: result ${responseFrame.result ?: 0}, version ${responseFrame.version}, modes ${responseFrame.workModes}")
+                refusal(responseFrame.result, quick = grant.binding?.mode == Authorization.RESUME)?.let { return it }
                 val check = auth.verify(responseFrame)
-                if (check != PeerCheck.VERIFIED_PROOF_AND_SIGNATURE) return End.REJECTED
+                if (check != PeerCheck.VERIFIED_PROOF_AND_SIGNATURE) { note("Pairing: $check"); return End.REJECTED }
                 listen(peer, auth.sessionKeyCopy())
                 val sealed = auth.confirmCipher(peer.hostAddress!!)
                 try { send(authChannel, ExperimentalAuthWire.confirmFrame(sealed, seq + 1, System.currentTimeMillis() / 1000)) }

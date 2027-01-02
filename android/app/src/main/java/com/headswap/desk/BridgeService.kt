@@ -46,13 +46,17 @@ import com.headswap.desk.link.PortTakenException
 import com.headswap.desk.link.StreamTransport
 import com.headswap.desk.link.Tcp6Listener
 import com.headswap.desk.link.TransportCaps
+import com.headswap.desk.link.carlink.CarLinkAtHand
+import com.headswap.desk.link.carlink.CarLinkEnd
 import com.headswap.desk.link.carlink.CarLinkKind
 import com.headswap.desk.link.carlink.CarLinkLauncher
 import com.headswap.desk.link.carlink.CarLinkPairing
 import com.headswap.desk.link.carlink.CarLinkRequest
 import com.headswap.desk.link.carlink.CarLinkRetry
+import com.headswap.desk.link.carlink.CarLinkSearch
 import com.headswap.desk.link.carlink.CarLinkSession
 import com.headswap.desk.link.carlink.CarLinkState
+import com.headswap.desk.link.carlink.KnownHeadUnits
 import com.headswap.desk.link.bt.CarBtState
 import com.headswap.desk.link.bt.CarlifeBtProbe
 import com.headswap.desk.link.car.AutoOffDebounce
@@ -486,6 +490,7 @@ class BridgeService : Service() {
             wifiBMode = true
             autoStarted = false      // manual start: the car leaving over Bluetooth does not stop it
             stopRequested = false
+            carLinkAnew()
             beginWait()
             startWifiB()
             btProbe.start()      // after WLog.begin in startWifiB: t= in WL bt lines counted from the start of the attempt
@@ -584,6 +589,7 @@ class BridgeService : Service() {
             main.postDelayed(hintTick, AUTO_HINT_MS)
         }
         if (linkWaiting) scheduleCarNet()
+        lookForCarLink()
     }
 
     /**
@@ -614,6 +620,75 @@ class BridgeService : Service() {
      */
     private fun reachCar() {
         if (!stopRequested && alive && (session != null || wifiBMode && CarProfile(this).isSet)) carReach.start() else carReach.stop()
+        lookForCarLink()
+    }
+
+    // ---------------- CarLink without a cable ----------------
+
+    private val carLinkRetry = CarLinkRetry()
+    private val carLinkAtHand = CarLinkAtHand()
+    private val carLinkSearch by lazy { CarLinkSearch(this, quiet = true, ::onCarLinkHeard) }
+    /** The CarLink connection that runs now. */
+    private var carLinkRequest: CarLinkRequest? = null
+
+    /** While NewEra waits for the car over the air, a CarLink head unit that it is paired with may be the one that comes. */
+    private fun lookForCarLink() {
+        if (alive && wifiBMode && !stopRequested && session == null && KnownHeadUnits(this).anyPaired) carLinkSearch.start() else carLinkSearch.stop()
+    }
+
+    /** The person has asked for a connection, or the car has just come: whatever was before doesn't count. */
+    private fun carLinkAnew() {
+        carLinkRetry.reset()
+        carLinkAtHand.clear()
+    }
+
+    private fun onCarLinkHeard(target: carlinkpro.wireless.WirelessTarget) {
+        if (!wifiBMode || stopRequested || session != null) return
+        // The car is already talking CarLife with the phone.
+        if (btAcceptsThisWait > 0 || p2pThisWait || sixReady) return
+        val unit = KnownHeadUnits(this).find(target)?.takeIf { it.paired } ?: return
+        if (!carLinkAtHand.heard(unit.id, SystemClock.elapsedRealtime()) || CarLinkLauncher.blocker(this) != null) return
+        WLog.ev(WLog.LINK, "carlink-heard")
+        markCarSeen()
+        carLinkSearch.stop()
+        CarLinkLauncher.wifi(this, target, pin = null, byItself = true)
+    }
+
+    /**
+     * A head unit without a cable comes back like one with CarLife: the same wait, which also listens for it. One that ended the
+     * connection itself, or that fails again and again, has to go silent first. See [CarLinkAtHand].
+     */
+    private fun waitAgainForCarLink(request: CarLinkRequest, end: CarLinkEnd?) {
+        if (stopRequested || end == null) return
+        val next = carLinkRetry.next(end)
+        if (next != CarLinkRetry.Next.AGAIN) carLinkAtHand.hold(request.unit, SystemClock.elapsedRealtime())
+        // The car had come by itself, and has left again while it was connected.
+        if (next == CarLinkRetry.Next.PIN || autoStarted && !autoMode) return
+        if (!DexPrefs(this).autoConnectUsb || WirelessCarLife.unavailableReason(this) != null) return
+        wifiBMode = true
+        beginWait()
+        btProbe.start()
+    }
+
+    /**
+     * Nobody has to choose a Bluetooth device for a CarLink head unit, but it is the one that wakes NewEra when the car comes.
+     * If exactly one car is connected while the picture is there, it is this one.
+     */
+    private val rememberCarBluetooth = Runnable {
+        if (session?.transportKind != CarLinkKind.WIFI || CarProfile(this).isSet || !DexPrefs(this).autoConnectUsb) return@Runnable
+        CarBtState.cars(this) { cars ->
+            val car = cars.singleOrNull() ?: return@cars
+            if (session?.transportKind != CarLinkKind.WIFI || CarProfile(this).isSet) return@cars
+            CarProfile(this).save(car.address, car.name.ifEmpty { null }, -1)
+            CarProfile.enableTrigger(this, true)
+            WLog.ev(WLog.TRIGGER, "car-learned", "dev" to WLog.maskMac(car.address))
+        }
+    }
+
+    private fun carLinkHasPicture(request: CarLinkRequest) {
+        request.onPicture()
+        if (request.kind != CarLinkKind.WIFI) return
+        for (delay in CAR_BLUETOOTH_MS) main.postDelayed(rememberCarBluetooth, delay)
     }
 
     private fun markCarSeen() {
@@ -796,6 +871,7 @@ class BridgeService : Service() {
         hintShown = false
         wifiBMode = true
         stopRequested = false
+        carLinkAnew()
         beginWait()
         startWifiB()
         btProbe.start()
@@ -1141,6 +1217,7 @@ class BridgeService : Service() {
                             cancelHint()
                             stopCarNet(CarNetEvent.AUTO_OFF, "gave-up")      // waiting is over: the car network is no longer needed
                             btProbe.stop("wait ended: $end")
+                            lookForCarLink()
                             CarLifeState.wireless = when (end) {
                                 WaitRoundPolicy.End.PORTS_TAKEN -> getString(R.string.wl_state_ports_taken)
                                 WaitRoundPolicy.End.FAILED -> getString(R.string.wl_state_failed)
@@ -1209,11 +1286,16 @@ class BridgeService : Service() {
             failStart()
             return
         }
+        // Whether the car came by itself outlives the wait: then it also ends when the car is gone.
+        val (auto, started) = autoMode to autoStarted
         cancelWirelessWaiting("CarLink")
+        autoMode = auto
+        autoStarted = started
+        carLinkRequest = request
         val selection = prefs.desktopVideoSelection()
         startSession(request.kind, request.label, abort = {}) { core, cfg, lost, closed ->
             CarLinkSession(request.kind, request.label, request.endpoint, core, selection::densityFor, cfg.desktopBitrateBps,
-                request.onPicture, PhoneThermal(this), BrandArtwork.bitmap(resources),
+                { carLinkHasPicture(request) }, PhoneThermal(this), BrandArtwork.bitmap(resources),
                 onDesktopOutputLost = lost, onClosed = closed)
         }
     }
@@ -1612,9 +1694,19 @@ class BridgeService : Service() {
         })
         Actions.clearManualConnectionRequest()
         val end = (s as? CarLinkSession)?.end?.takeIf { !stopRequested }
-        if (end?.reason?.let(CarLinkRetry::asksPin) == true) CarLinkPairing.rememberUsb(this, false)
+        val carLink = carLinkRequest.also { carLinkRequest = null }?.takeIf { s is CarLinkSession }
+        main.removeCallbacks(rememberCarBluetooth)
+        carLink?.size?.ended(end, s.connectionRecord?.picture == true, s.connectionRecord?.seconds ?: 0)
+        if (end?.reason?.let(CarLinkRetry::asksPin) == true) {
+            if (overCable(s.transportKind)) CarLinkPairing.rememberUsb(this, false)
+            else carLink?.let { request -> KnownHeadUnits(this).change(request.unit) { it.copy(paired = false) } }
+        }
         when {
-            s.transportKind == CarLinkKind.WIFI -> { CarLinkState.note = end?.text; Actions.onUsbSessionClosed() }
+            s.transportKind == CarLinkKind.WIFI -> {
+                CarLinkState.note = end?.text
+                Actions.onUsbSessionClosed()
+                if (usbHandoffFrom !== s) carLink?.let { waitAgainForCarLink(it, end) }
+            }
             overCable(s.transportKind) -> {
                 // A head unit that stopped reading is still on the cable, and Android announces a cable only once.
                 val again = Actions.onUsbSessionClosed(end) || !stopRequested && StreamTransport.STALL_REASON in reason
@@ -1718,6 +1810,7 @@ class BridgeService : Service() {
         cancelLinkWait()
         btProbe.stop("service destroyed")
         carReach.stop()
+        carLinkSearch.stop()
         powerDiagnostics?.stop()
         powerDiagnostics = null
         phoneIdleTimer?.stop()
@@ -1780,6 +1873,8 @@ class BridgeService : Service() {
         /** Pause before a new wait after a wireless session drop. */
         private const val WIFI_B_REARM_MS = 1_500L
         private const val USB_AGAIN_MS = 1_500L
+        /** NewEra also brings the Bluetooth of the car back during a connection, which takes a moment. */
+        private val CAR_BLUETOOTH_MS = longArrayOf(15_000L, 60_000L, 180_000L)
         /** Auto mode: how long to wait for a new ACL_CONNECTED after ACL_DISCONNECTED before stopping the wait. */
         private const val AUTO_OFF_DEBOUNCE_MS = 10_000L
         /** Auto mode: after how much waiting without 6/6 to show the Wi-Fi hint. */

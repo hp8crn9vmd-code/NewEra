@@ -4,8 +4,8 @@ import org.aionlink.iccoa.UCarFrameWriter
 import java.io.ByteArrayOutputStream
 
 /**
- * Independently encoded app messages of fusion cast, from the UCarProto field numbers in MiAuto. AionLink exposes
- * one app, the phone's mirrored screen, in the category UCarAdapter uses for its normal cast stand-in.
+ * Independently encoded app messages of fusion cast, from the UCarProto field numbers in MiAuto. The head unit sees
+ * one app, the whole desktop, in the category UCarAdapter uses for its normal cast stand-in.
  * Only fixed labels leave the phone: never the installed apps, their names or their icons.
  */
 object CarAppMessages {
@@ -15,8 +15,8 @@ object CarAppMessages {
     const val PRODUCT_ID = 1
     /** Original 48x48 solid colour PNG. */
     const val ICON_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAO0lEQVR42u3OQQ0AAAgEoKtiaYtawBbOBxsBSPW8EiEhISEhISEhISEhISEhISEhISEhISEhISGhu9ACF0X602a+pTEAAAAASUVORK5CYII="
-    private const val LABEL = "AionLink"
-    private const val PACKAGE = "org.aionlink.open"
+    private const val LABEL = "NewEra"
+    private const val PACKAGE = "com.newera.app"
     private const val CATEGORY_MEDIA = 1L
     private const val INVOKE_START = 0L
     private const val INVOKE_RESUME = 3L

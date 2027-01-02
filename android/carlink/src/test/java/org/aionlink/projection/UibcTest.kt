@@ -19,15 +19,6 @@ class UibcTest {
         assertTrue(parser.feed("{\"type\":1,\"action\":0,\"count\":1}").isEmpty()) // missing coordinates
     }
 
-    @Test fun mapsLetterboxedPortraitScreen() {
-        // 1080x2400 portrait phone mirrored into 1280x720: scale 0.3, 478 px bars on each side.
-        val center = UibcMapper.map(640, 360, 1280, 720, 1080, 2400)!!
-        assertEquals(540f, center.first, 0.5f); assertEquals(1200f, center.second, 0.5f)
-        assertNull(UibcMapper.map(10, 360, 1280, 720, 1080, 2400)) // inside the black bar
-        val corner = UibcMapper.map(1279, 719, 1280, 1280 * 720 / 1280, 1280, 720)!!
-        assertEquals(1279f, corner.first, 0.01f)
-    }
-
     @Test fun serverDeliversEventsFromReceiver() {
         val received = CountDownLatch(2)
         val events = java.util.Collections.synchronizedList(mutableListOf<UibcEvent>())
@@ -41,5 +32,16 @@ class UibcTest {
             }
         }
         assertEquals(listOf(0, 1), events.map { (it as UibcEvent.Touch).action })
+    }
+
+    @Test fun theCarMayOpenTheChannelAgain() {
+        val keys = java.util.concurrent.LinkedBlockingQueue<UibcEvent>()
+        UibcServer(InetAddress.getLoopbackAddress(), port = 0, onEvent = { keys += it }, onStatus = { }).use { server ->
+            server.start()
+            for (code in 1..3) Socket(InetAddress.getLoopbackAddress(), server.boundPort).use { car ->
+                car.getOutputStream().write("{\"type\":2,\"action\":0,\"keycode\":$code}".toByteArray())
+                assertEquals(UibcEvent.Key(0, code, 0), keys.poll(3, TimeUnit.SECONDS))
+            }
+        }
     }
 }

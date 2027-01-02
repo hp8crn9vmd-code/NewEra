@@ -49,7 +49,7 @@ class EngineTest {
             Thread(task).start()
             try {
                 repeat(2) { round ->
-                    server.accept().use { ExperimentalAuthExchangeTest().peer(it, false) }
+                    server.accept().use { AuthExchangeTest().peer(it, false) }
                     Socket(loop, 57219).use { control ->
                         control.soTimeout = 3000
                         assertTrue(control.getInputStream().read() >= 0)
@@ -91,7 +91,7 @@ class EngineTest {
             val task = FutureTask { engine.run() }
             Thread(task).start()
             try {
-                server.accept().use { ExperimentalAuthExchangeTest().peer(it, true) }
+                server.accept().use { AuthExchangeTest().peer(it, true) }
                 assertEquals(End.REJECTED, task.get(3, TimeUnit.SECONDS))
                 assertEquals(1, calls)
             } finally { engine.close() }
