@@ -92,7 +92,10 @@ internal object VoiceProbe {
                 said = VoiceDelivery(screen).deliver(WORDS)
                 await("message", ::page) { shows("Chat box=[$WORDS] done=[] password=[]") }
                 check(said == VoiceDelivery.Result.MESSAGE) { "message: $said" }
-                // The number of letters, by which NewEra knows that the words have arrived.
+                // The number of letters, by which NewEra knows that the words have arrived. Up to Android 15 the keyboard tells it.
+                result.putString("cursor", shell(automation, "dumpsys input_method").lines().map(String::trim)
+                    .filter { Regex("urClient=|client state for|mActive=|CurImeId|CursorSel|mCurrentEditorInfo|initialSel|packageName=${active.fixturePackage}").containsMatchIn(it) }
+                    .take(40).joinToString(" | "))
                 val letters = screen.fields()?.firstOrNull { it.kind == ScreenField.Kind.MESSAGE }?.length
                 check(letters == WORDS.length) { "The box tells $letters letters of ${WORDS.length}" }
                 SystemClock.sleep(600)

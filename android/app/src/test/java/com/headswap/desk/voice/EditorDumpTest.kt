@@ -20,6 +20,39 @@ class EditorDumpTest {
         |    packageName=$app autofillId=null fieldId=1 fieldName=null
         |""".trimMargin()
 
+    private fun counted(start: Int, end: Int = start, ime: String = "com.keyboard/.Service", active: Boolean = true, display: Int = 7, app: String = "com.example") = """
+        |  mCurClient=ClientState{5f2b mUid=10203 mPid=60 mSelfReportedDisplayId=$display} mCurSeq=12
+        |  mCurrentEditorInfo:
+        |    packageName=$app autofillId=null
+        |Input method client state for android.view.inputmethod.InputMethodManager@1:
+        |  mFallbackInputConnection=null
+        |  mActive=$active mRestartOnNextWindowFocus=false mBindSequence=12 mCurImeId=$ime
+        |  mCurrentEditorInfo:
+        |    inputType=0x1 imeOptions=0x3 privateImeOptions=null
+        |    initialSelStart=0 initialSelEnd=0 initialToolType=0 initialCapsMode=0x0
+        |    packageName=$app autofillId=null fieldId=1 fieldName=null
+        |  mCursorRect=Rect(0, 0 - 0, 0)
+        |  mCursorSelStart=$start mCursorSelEnd=$end
+        |Input method client state for android.view.inputmethod.InputMethodManager@2:
+        |  mActive=true mRestartOnNextWindowFocus=false mBindSequence=12 mCurImeId=com.keyboard/.Service
+        |  mCurrentEditorInfo:
+        |    packageName=com.another autofillId=null
+        |  mCursorSelStart=99 mCursorSelEnd=99
+        |""".trimMargin()
+
+    @Test fun theCursorTellsHowManyLettersStandThere() {
+        fun letters(text: String) = EditorDump.letters(text, 7, "com.example")
+        assertEquals(0, letters(counted(0)))
+        assertEquals(19, letters(counted(19)))
+        assertEquals("Selected", -1, letters(counted(0, 19)))
+        assertEquals("The field does not say", -1, letters(counted(-1)))
+        assertEquals("Nobody is told of a change", -1, letters(counted(0, ime = "null")))
+        assertEquals("No longer in use", -1, letters(counted(0, active = false)))
+        assertEquals("The phone's own screen", -1, letters(counted(4, display = 0)))
+        assertEquals("Another app", -1, letters(counted(4, app = "com.example.other")))
+        assertEquals("Nothing about a cursor", -1, letters(dump()))
+    }
+
     private fun kind(text: String) = EditorDump.field(text, 7, "com.example")?.let { assertTrue(it.focused && it.placeless); it.kind }
 
     @Test fun theFieldWithTheKeyboardIsKnownWithoutAPlace() {
