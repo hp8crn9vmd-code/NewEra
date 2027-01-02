@@ -114,6 +114,17 @@ class VoiceDeliveryTest {
         assertEquals("Two fields and none chosen", Result.CHOOSE, App(listOf(field(Kind.TEXT), field(Kind.TEXT, 200))).say())
     }
 
+    @Test fun aBusyPageIsAskedOnceMore() {
+        var looks = 0
+        val page = App(listOf(field(Kind.SEARCH, focused = true)))
+        val busy = object : VoiceScreen by page { override fun fields() = if (looks++ == 0) null else page.fields() }
+        assertEquals(Result.SEARCHED, VoiceDelivery(busy).deliver("coffee"))
+        looks = 0
+        val silent = object : VoiceScreen by App(null) { override fun fields(): List<ScreenField>? { looks++; return null } }
+        assertEquals(Result.UNREADABLE, VoiceDelivery(silent).deliver("coffee"))
+        assertEquals("The driver does not wait for ever", 2, looks)
+    }
+
     @Test fun whatWasSeenWhileTheDriverSpokeHelpsOut() {
         val app = App(null, onTap = {})
         assertEquals(Result.MESSAGE, VoiceDelivery(app, listOf(field(Kind.MESSAGE))).deliver("hello"))

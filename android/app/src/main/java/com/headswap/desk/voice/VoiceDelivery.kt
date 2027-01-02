@@ -75,7 +75,9 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
     }
 
     fun deliver(words: String): Result {
-        val read = screen.fields() ?: earlier
+        // Android gives an app two seconds to tell what it shows. One that is just drawing its page misses them once, hardly
+        // twice. Asking again is less trouble than to have the driver say it all again.
+        val read = screen.fields() ?: earlier ?: screen.run { pause(PASTED); fields() }
         var fields = read.orEmpty()
         val first = VoiceRoute.pick(fields, search = search)
         val subject = SpokenCommand.subject(words)

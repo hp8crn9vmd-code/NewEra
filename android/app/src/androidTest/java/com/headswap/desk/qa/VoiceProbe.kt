@@ -164,6 +164,8 @@ internal object VoiceProbe {
                 open("Search")
                 val magnifier = checkNotNull(screen.fields()?.firstOrNull()) { "no magnifier" }
                 val (secret, looked) = tapped(WIDTH / 2f, magnifier.centerY - 80f)
+                // On a slow phone the keyboard may come later than NewEra looks for it. Then it has nothing to say either.
+                runCatching { await("the keyboard of the password", { "${screen.keyboard()}" }) { screen.keyboard()?.shown == true } }
                 val typed = screen.keyboard()
                 result.putString("tapOnPassword", "$secret after $looked ms, keyboard $typed")
                 check(secret == null && typed?.shown == true && typed.field == null) { "a password: $secret $typed" }
