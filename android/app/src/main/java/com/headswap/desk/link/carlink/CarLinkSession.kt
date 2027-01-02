@@ -30,6 +30,7 @@ import com.headswap.desk.aa.NativeDesktopGeometry
 import com.headswap.desk.aa.ThermalLevel
 import com.headswap.desk.aa.ThermalSource
 import com.headswap.desk.aa.ThermalThrottle
+import com.headswap.desk.link.CarMicrophone
 import com.headswap.desk.aa.TranscodeOutput
 import com.headswap.desk.aa.VideoGeometry
 import com.headswap.desk.aa.VideoQueueLimit
@@ -189,6 +190,7 @@ internal class CarLinkSession(
         DesktopConnectionState.detach(delivery)
         queue.close()
         session?.close()
+        CarMicrophone.withdraw(microphone)
         bridge.onCarlifeClosed(this)
         sched.shutdownNow()
         stopPlaceholder()
@@ -239,6 +241,14 @@ internal class CarLinkSession(
             Step.PICTURE, Step.RUNNING -> Unit
         }
     }
+
+    private val microphone = object : CarMicrophone.Line {
+        override fun open() = session?.microphone(true) ?: false
+        override fun close() { session?.microphone(false) }
+    }
+
+    /** The library wipes the packet as soon as this returns. */
+    override fun onMicrophone(pcm: ByteArray) { CarMicrophone.heard(microphone, pcm.copyOf()) }
 
     override fun onNote(text: String) = AppLog.i("CARLINK $text", false)
 
@@ -294,6 +304,7 @@ internal class CarLinkSession(
         delivery.start(clockMs())
         report("Connected. Starting the desktop…")
         bridge.onCarlifeStart()
+        CarMicrophone.offer(microphone)
         if (bannerText != null) startPlaceholder()
     }
 

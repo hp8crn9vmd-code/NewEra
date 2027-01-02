@@ -189,14 +189,14 @@ class DesktopPrefsTest {
             setCustomDesktopSize(1024, 600); interfaceSize = InterfaceSize.LARGEST; desktopDensity = 300; desktopBitrateMbps = 2
             appScales = mapOf("com.waze" to AppScale.LARGER); desktopPanelControl = true; phoneScreenMode = PhoneIdleMode.CURTAIN
             phoneTimerEnabled = false; phoneIdleTimeout = PhoneIdleTimeout.entries.last(); usbPlaybackAudio = false; autoMusicPlayback = false
-            voiceLanguage = "ar"; huNotificationsEnabled = true; movingDesktop = false
+            voiceLanguage = "ar"; voiceMicrophone = com.headswap.desk.voice.VoiceMicrophone.CAR; huNotificationsEnabled = true; movingDesktop = false
             barSize = com.headswap.desk.desktop.BarSize.LARGEST
             hasPaired = true; readerAgreed = true; agreedGrants = setOf("CALLS"); initialSetupCompleted = true; autoConnectUsb = true
         }
         prefs.restoreDefaults()
         fun choices(of: DexPrefs) = listOf(of.desktopResolution, of.interfaceSize, of.desktopDensity, of.desktopBitrateMbps, of.desktopFps, of.appScales,
             of.desktopPanelControl, of.phoneScreenMode, of.phoneTimerEnabled, of.phoneIdleTimeout, of.usbPlaybackAudio, of.autoMusicPlayback,
-            of.voiceLanguage, of.huNotificationsEnabled, of.movingDesktop, of.barSize, of.customDesktopWidth)
+            of.voiceLanguage, of.voiceMicrophone, of.huNotificationsEnabled, of.movingDesktop, of.barSize, of.customDesktopWidth)
         assertEquals(choices(fresh), choices(prefs))
         assertTrue(prefs.hasPaired && prefs.readerAgreed && prefs.initialSetupCompleted && prefs.autoConnectUsb)
         assertEquals(setOf("CALLS"), prefs.agreedGrants)

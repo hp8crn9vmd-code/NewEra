@@ -6,20 +6,26 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.inputmethod.InputMethodManager
+import com.headswap.desk.AppLog
+import com.headswap.desk.link.CarMicrophone
 
 /**
- * One question to the speech service of the phone, through the microphone of the phone. NewEra gets words, never
- * sound, and keeps neither. Main thread only.
+ * One question to the speech service of the phone, through the microphone of the phone or of the car. The phone's
+ * microphone gives NewEra words only; the sound of the car's is passed on. Neither is kept. Main thread only.
  */
 internal class VoiceEar(context: Context, private val events: Events) {
     interface Events {
@@ -32,6 +38,8 @@ internal class VoiceEar(context: Context, private val events: Events) {
         /** The service has given up in the middle of a sentence. It listens once more, and [recording] follows. */
         fun again()
         fun failed(problem: Problem)
+        /** Words have come, through the microphone of the car or of the phone. */
+        fun through(car: Boolean) = Unit
     }
 
     enum class Problem(val message: String) {
@@ -39,6 +47,9 @@ internal class VoiceEar(context: Context, private val events: Events) {
         NO_SERVICE("This phone has no speech recognition. Install or turn on Speech Services by Google"),
         CALL("Voice search is off during a call"),
         SILENCE("I didn't hear anything. Tap the microphone to try again"),
+        UNCLEAR("I heard you, but not the words. Tap the microphone and say it again"),
+        BLOCKED("Android keeps the phone's microphone closed. Check Microphone access in the phone's Quick Settings, or whether another app records"),
+        CAR("The car sends no sound from its microphone. On your phone, open NewEra → Settings → Sound → Microphone and choose Phone"),
         NETWORK("Speech recognition can't reach the internet"),
         LANGUAGE("The phone doesn't recognize this language yet. Choose another in NewEra → Settings → Sound → Voice search"),
         OTHER("Voice search didn't work. Tap the microphone to try again")
@@ -55,15 +66,27 @@ internal class VoiceEar(context: Context, private val events: Events) {
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
     private var last = ""
-    private val giveUp = Runnable { last.let { words -> finish { if (words.isEmpty()) events.failed(Problem.SILENCE) else events.heard(words, true) } } }
+    private val giveUp = Runnable { last.let { words -> val why = nothingHeard(); finish { if (words.isEmpty()) events.failed(why) else events.heard(words, true) } } }
     /** On a loud road the service does not notice that the driver has finished. */
     private val enough = Runnable { recognizer?.let { runCatching { it.stopListening() } }; ended = true; waitForTheRest() }
     /** The service does not listen any more, and works out what it has heard. */
     private var ended = false
     private var again: Runnable? = null
     private var turns = VoiceTurns(emptyList(), false)
+    private var carVoice: CarVoice? = null
+    /** The loudest moment of this turn, 0..1. Tells silence from words that were not understood. */
+    private var peak = 0f
+    /** Android hands out silence instead of sound, for example while another app holds the microphone. */
+    private var closedByAndroid = false
+    private val recorders = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+            // Whose recording it is, Android does not say. A speech service listens with this source.
+            if (configs.any { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_RECOGNITION && it.isClientSilenced }) closedByAndroid = true
+        }
+    }
 
-    fun listen(languages: List<String>) {
+    /** @param ears which microphone, if the car offers one. Otherwise it is the phone's. */
+    fun listen(languages: List<String>, ears: VoiceTurns.Ears = VoiceTurns.Ears.PHONE) {
         stop()
         when {
             app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { events.failed(Problem.MICROPHONE); return }
@@ -75,9 +98,11 @@ internal class VoiceEar(context: Context, private val events: Events) {
         audio.requestAudioFocus(focus)
         quiet = true
         val online = SpeechRecognizer.isRecognitionAvailable(app)
-        turns = VoiceTurns(languages, online && SpeechRecognizer.isOnDeviceRecognitionAvailable(app))
+        turns = VoiceTurns(languages, online && SpeechRecognizer.isOnDeviceRecognitionAvailable(app),
+            if (CarMicrophone.offered) ears else VoiceTurns.Ears.PHONE)
+        runCatching { audio.registerAudioRecordingCallback(recorders, main) }
         main.postDelayed(giveUp, LONGEST_MS)
-        start(VoiceTurns.Turn(languages, choosing = languages.size > 1, onDevice = !online))
+        begin(turns.first(onDevice = !online))
     }
 
     fun stop() = finish { }
@@ -89,8 +114,38 @@ internal class VoiceEar(context: Context, private val events: Events) {
         main.postDelayed(giveUp, REST_MS)
     }
 
+    /** The car is asked for its microphone first, and the speech service only once sound has come. */
+    private fun begin(turn: VoiceTurns.Turn) {
+        if (!turn.car) { start(turn); return }
+        val mine = ++attempt
+        fun without() {
+            AppLog.i("VOICE: no sound from the car's microphone", false)
+            carVoice?.close(); carVoice = null
+            val next = turns.withoutCar(turn)
+            if (next == null) finish { events.failed(Problem.CAR) } else begin(next)
+        }
+        val voice = CarVoice { main.post { if (attempt == mine) { again?.let(main::removeCallbacks); again = null; start(turn) } } }
+        carVoice = voice
+        again = Runnable { again = null; if (attempt == mine) without() }.also { main.postDelayed(it, CAR_MS) }
+        if (!voice.open()) { again?.let(main::removeCallbacks); again = null; without() }
+    }
+
+    private fun nothingHeard() = when {
+        peak >= VOICE_LEVEL -> Problem.UNCLEAR
+        closedByAndroid && !fromCar -> Problem.BLOCKED
+        else -> Problem.SILENCE
+    }
+    private var fromCar = false
+
+    /** What a photo of the car screen cannot tell. No word, and no language, is written down. */
+    private fun note(turn: VoiceTurns.Turn, end: String) = AppLog.i("VOICE: $end, microphone ${if (turn.car) "car" else "phone"}, " +
+        "languages ${turn.languages.size}${if (turn.choosing) " to choose from" else ""}${if (turn.onDevice) ", on the phone alone" else ""}, " +
+        "loudest ${(peak * 100).toInt()} %${if (closedByAndroid) ", closed by Android" else ""}", false)
+
     private fun start(turn: VoiceTurns.Turn) {
         val mine = ++attempt
+        peak = 0f
+        fromCar = turn.car
         val service = runCatching {
             if (turn.onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(app) else SpeechRecognizer.createSpeechRecognizer(app)
         }.getOrNull() ?: return finish { events.failed(Problem.NO_SERVICE) }
@@ -105,7 +160,12 @@ internal class VoiceEar(context: Context, private val events: Events) {
             override fun onEndOfSpeech() { if (live()) { events.level(0f); ended = true; waitForTheRest() } }
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
             // The services report about -2 for silence and 10 for a loud voice.
-            override fun onRmsChanged(rmsdB: Float) { if (live() && rmsdB.isFinite()) events.level(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
+            override fun onRmsChanged(rmsdB: Float) {
+                if (!live() || !rmsdB.isFinite()) return
+                val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                peak = maxOf(peak, level)
+                events.level(level)
+            }
             override fun onPartialResults(results: Bundle?) {
                 val words = words(results)
                 if (!live() || words.isEmpty() || words == last) return
@@ -118,6 +178,8 @@ internal class VoiceEar(context: Context, private val events: Events) {
                 val all = all(results)
                 val words = all.firstOrNull() ?: last
                 if (words.isEmpty()) return onError(SpeechRecognizer.ERROR_NO_MATCH)
+                note(turn, "understood")
+                events.through(turn.car)
                 finish { events.heard(words, true, all.filter { it != words }) }
             }
             override fun onError(error: Int) {
@@ -128,29 +190,37 @@ internal class VoiceEar(context: Context, private val events: Events) {
                     finish { events.heard(words, true) }
                     return
                 }
-                turns.next(turn, error)?.let { next ->
+                note(turn, "error $error")
+                turns.next(turn, error, voice = peak >= VOICE_LEVEL || words.isNotEmpty())?.let { next ->
                     release()
                     attempt++
                     if (words.isNotEmpty()) events.again()
                     main.removeCallbacks(giveUp)
                     main.postDelayed(giveUp, LONGEST_MS)
-                    again = Runnable { again = null; start(next) }.also { main.postDelayed(it, next.pauseMs) }
+                    again = Runnable { again = null; begin(next) }.also { main.postDelayed(it, next.pauseMs) }
                     return
                 }
                 // Without the internet the phone knows fewer languages. That is not for the driver to change in the settings.
-                finish { events.failed(problem(error).let { if (it == Problem.LANGUAGE && turns.cutOff) Problem.NETWORK else it }) }
+                val why = problem(error).let { if (it == Problem.LANGUAGE && turns.cutOff) Problem.NETWORK else if (it == Problem.SILENCE) nothingHeard() else it }
+                finish { events.failed(why) }
             }
         })
-        runCatching { service.startListening(question(turn.languages, turn.choosing)) }
+        runCatching { service.startListening(question(turn.languages, turn.choosing, carVoice?.source)) }
             .onFailure { finish { events.failed(if (it is SecurityException) Problem.MICROPHONE else Problem.OTHER) } }
     }
 
-    private fun question(languages: List<String>, choosing: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    private fun question(languages: List<String>, choosing: Boolean, car: ParcelFileDescriptor?) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, languages.first())
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, app.packageName)
+        if (car != null) {
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, car)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, CarMicrophone.SAMPLE_RATE)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+        }
         if (choosing && Build.VERSION.SDK_INT >= 34) {
             val all = ArrayList(languages)
             putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
@@ -177,11 +247,14 @@ internal class VoiceEar(context: Context, private val events: Events) {
         main.removeCallbacks(enough)
         recognizer?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
         recognizer = null
+        carVoice?.close()
+        carVoice = null
     }
 
     private fun finish(tell: () -> Unit) {
         // Also when no speech service has started: the music has to come back.
-        if (quiet) audio.abandonAudioFocusRequest(focus)
+        if (quiet) { audio.abandonAudioFocusRequest(focus); runCatching { audio.unregisterAudioRecordingCallback(recorders) } }
+        closedByAndroid = false
         quiet = false
         attempt++
         main.removeCallbacks(giveUp)
@@ -195,6 +268,10 @@ internal class VoiceEar(context: Context, private val events: Events) {
         private const val LONGEST_MS = 20_000L
         private const val QUIET_MS = 2_500L
         private const val REST_MS = 3_000L
+        /** A head unit that has not sent any sound by then will not. */
+        private const val CAR_MS = 2_000L
+        /** Silence in a car stays below this. */
+        private const val VOICE_LEVEL = .4f
 
         fun available(context: Context) = SpeechRecognizer.isRecognitionAvailable(context) ||
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)

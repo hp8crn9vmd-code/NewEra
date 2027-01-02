@@ -40,4 +40,38 @@ class VoiceTurnsTest {
         assertNull(turns.next(first, ERROR_NO_MATCH))
         assertNull("A missing permission does not come back by asking", turns.next(first, ERROR_INSUFFICIENT_PERMISSIONS))
     }
+
+    @Test fun aPhoneThatHearsNothingLeavesItToTheCar() {
+        val turns = VoiceTurns(both, offline = true, VoiceMicrophone.AUTOMATIC.ears(heardByCar = false))
+        val phone = turns.first(onDevice = false)
+        assertFalse(phone.car)
+        val car = turns.next(phone, ERROR_SPEECH_TIMEOUT)!!
+        assertTrue(car.car)
+        assertNull("Two microphones have heard nothing", turns.next(car, ERROR_SPEECH_TIMEOUT))
+    }
+
+    @Test fun theCarComesFirstOnceItHasHeardMore() {
+        val turns = VoiceTurns(both, offline = true, VoiceMicrophone.AUTOMATIC.ears(heardByCar = true))
+        val car = turns.first(onDevice = false)
+        assertTrue(car.car)
+        assertFalse("A car that sends no sound leaves it to the phone", turns.withoutCar(car)!!.car)
+        assertFalse("And is not asked again", turns.next(turns.first(onDevice = false).copy(car = false), ERROR_NO_MATCH)!!.car)
+    }
+
+    @Test fun theChosenMicrophoneStays() {
+        val phone = VoiceTurns(both, offline = true, VoiceMicrophone.PHONE.ears(heardByCar = true))
+        assertFalse(phone.next(phone.first(onDevice = false), ERROR_NO_MATCH)!!.car)
+        val car = VoiceTurns(both, offline = true, VoiceMicrophone.CAR.ears(heardByCar = false))
+        val turn = car.first(onDevice = false)
+        assertTrue(turn.car && car.next(turn, ERROR_NO_MATCH)!!.car)
+        assertNull(car.withoutCar(turn))
+        assertTrue("Without the internet the same microphone goes on", VoiceTurns(both, true, VoiceTurns.Ears.CAR).next(turn, ERROR_NETWORK)!!.car)
+    }
+
+    @Test fun aVoiceWithoutWordsWasPerhapsTheOtherLanguage() {
+        val turns = VoiceTurns(both, offline = true, VoiceTurns.Ears.EITHER)
+        val second = turns.next(turns.first(onDevice = false), ERROR_NO_MATCH, voice = true)!!
+        assertEquals(listOf("en-US", "ar-SA"), second.languages)
+        assertFalse("It was heard, so the microphone is the right one", second.car)
+    }
 }

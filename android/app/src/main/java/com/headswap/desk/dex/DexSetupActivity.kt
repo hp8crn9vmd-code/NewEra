@@ -69,6 +69,7 @@ import carlinkpro.wireless.WirelessTarget
 import com.headswap.desk.ui.LogShare
 import com.headswap.desk.voice.VoiceEar
 import com.headswap.desk.voice.VoiceLanguage
+import com.headswap.desk.voice.VoiceMicrophone
 import com.newera.launcher.ui.Sheet
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -95,6 +96,7 @@ open class DexSetupActivity : Activity() {
     private var notificationsAskedAgain = false
     private val grantSheet by lazy { GrantSheet(this, ui) { refreshGrants(); renderAccessControls() } }
     private lateinit var voiceRow: DesktopSetupViews.Row
+    private lateinit var microphoneRow: DesktopSetupViews.Row
     /** On the home page: whether a call is heard in the car. One tap leads to what is missing. */
     private lateinit var carCalls: DesktopSetupViews.Card
     private lateinit var carCallsRow: DesktopSetupViews.Row
@@ -1133,7 +1135,7 @@ open class DexSetupActivity : Activity() {
 
     private fun buildOutputSettings() {
         val audio = settingsNavigator.subpage("audio", "Sound", "", R.drawable.ic_equalizer, "audio volume speaker delay media microphone language bass",
-            "Play in the car", "Resume music", "Equalizer", "Sound and picture in sync", "Voice search")
+            "Play in the car", "Resume music", "Equalizer", "Sound and picture in sync", "Voice search", "Microphone")
         audioCard = ui.card(audio)
         usbAudioChoice = ui.toggle(audioCard.rows, "Play in the car", prefs.usbPlaybackAudio) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked() && prefs.useDelegated) {
@@ -1146,6 +1148,7 @@ open class DexSetupActivity : Activity() {
         equalizerRow = ui.navigation(audioCard.rows, "Equalizer") { startActivity(Intent(this, EqualizerActivity::class.java)) }
         audioSyncRow = ui.choice(audioCard.rows, "Sound and picture in sync") { showReceiverAudioTiming() }
         voiceRow = ui.choice(audioCard.rows, "Voice search") { chooseVoiceLanguage() }
+        microphoneRow = ui.choice(audioCard.rows, "Microphone") { chooseMicrophone() }
         renderVoiceSearch()
 
 
@@ -3249,6 +3252,21 @@ open class DexSetupActivity : Activity() {
             prefs.voiceLanguage == VoiceLanguage.AUTOMATIC -> "In your languages"
             else -> VoiceLanguage.name(prefs.voiceLanguage)
         })
+        microphoneRow.summary(prefs.voiceMicrophone.label)
+    }
+
+    private fun chooseMicrophone() {
+        val all = VoiceMicrophone.entries
+        ui.choose("Microphone for voice search", all.map {
+            DesktopSetupViews.Option(it.label, when (it) {
+                VoiceMicrophone.AUTOMATIC -> "The phone listens. If it hears nothing, the car listens, if it has a microphone for the phone"
+                VoiceMicrophone.PHONE -> "For a phone in a holder, near you"
+                VoiceMicrophone.CAR -> "For a phone in a bag or a pocket. Not every head unit offers its microphone"
+            })
+        }, all.indexOf(prefs.voiceMicrophone)) { index ->
+            prefs.voiceMicrophone = all[index]
+            renderVoiceSearch()
+        }
     }
 
     /** The microphone first. Without it no language helps. */

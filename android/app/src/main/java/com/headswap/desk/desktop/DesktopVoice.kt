@@ -107,7 +107,9 @@ internal class DesktopVoice(
         val mine = ++run
         invited = aim?.label ?: "Say the name of an app"
         show("One moment", words = false)
-        ear.listen(VoiceLanguage.spoken(DexPrefs(activity).voiceLanguage, VoiceEar.phoneLanguages(), VoiceEar.keyboardLanguages(activity)))
+        val choice = DexPrefs(activity)
+        ear.listen(VoiceLanguage.spoken(choice.voiceLanguage, VoiceEar.phoneLanguages(), VoiceEar.keyboardLanguages(activity)),
+            choice.voiceMicrophone.ears(choice.voiceHeardByCar))
         if (state != State.LISTENING) return
         // While the driver speaks: what does this app take?
         aim?.let { app -> worker.execute {
@@ -122,6 +124,9 @@ internal class DesktopVoice(
             }
         } }
     }
+
+    /** Next time the microphone that has worked comes first. */
+    override fun through(car: Boolean) { DexPrefs(activity).voiceHeardByCar = car }
 
     override fun recording() {
         if (state != State.LISTENING || listening) return
