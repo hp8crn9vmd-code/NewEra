@@ -17,10 +17,12 @@ class VoiceDeliveryTest {
         override fun fields() = shown
         override fun tap(field: ScreenField) { log += "tap ${field.kind}"; onTap(field) }
         var onPaste: App.(String) -> Unit = {}
+        var onKey: App.(Key) -> Unit = {}
         var busy = false
         override fun press(key: Key): Boolean {
             if (busy) return false
             log += if (key == Key.PASTE) "paste $clip".also { onPaste(clip.orEmpty()) } else key.name
+            onKey(key)
             return true
         }
         override fun open(door: Door, words: String): Boolean = (door in doors).also { if (it) log += "$door $words" }
@@ -151,6 +153,43 @@ class VoiceDeliveryTest {
         }
         assertEquals(Result.MESSAGE, VoiceDelivery(app).deliver("hello"))
         assertEquals(listOf("END", "tap MESSAGE", "END", "paste hello"), app.page.log)
+    }
+
+    /** The next page has nothing but a magnifier, as most apps begin. */
+    @Test fun theSearchOfTheLastPageGoesOnWithTheButtonOfTheNext() {
+        fun after(kind: Kind) = App(listOf(ScreenField(kind, 0, 0, 1, 1, focused = true)), onTap = { shown = listOf(ScreenField(Kind.SEARCH, 0, 0, 200, 60, focused = true)) }).apply {
+            onKey = { key -> if (key == Key.END && shown?.single()?.placeless == true) shown = listOf(field(Kind.SEARCH_BUTTON)) }
+        }
+        val search = after(Kind.SEARCH)
+        assertEquals(Result.SEARCHED, search.say("coffee"))
+        assertEquals(listOf("END", "tap SEARCH_BUTTON", "SELECT_ALL", "paste coffee", "ENTER"), search.log)
+        val message = after(Kind.MESSAGE)
+        message.say("hello")
+        assertFalse("a message is no search", "tap SEARCH_BUTTON" in message.log)
+    }
+
+    /** "I searched" was said, and the field of the new page stayed empty. */
+    @Test fun aSearchFollowsTheAppToItsNextPage() {
+        val magnifier = listOf(field(Kind.SEARCH_BUTTON))
+        val bar = field(Kind.SEARCH, focused = true)
+        var changes = 1
+        fun app() = App(listOf(bar), onTap = { tapped -> if (tapped.kind == Kind.SEARCH_BUTTON) shown = listOf(bar) }).apply {
+            onPaste = { words -> shown = if (changes-- > 0) magnifier else listOf(bar.copy(length = words.length)) }
+        }
+        val once = app()
+        assertEquals(Result.SEARCHED, once.say("coffee"))
+        assertEquals(listOf("tap SEARCH", "SELECT_ALL", "paste coffee", "tap SEARCH_BUTTON", "SELECT_ALL", "paste coffee", "ENTER"), once.log)
+        changes = 99 // An app that searches by itself as soon as the words are there.
+        val always = app()
+        assertEquals(Result.SEARCHED, always.say("coffee"))
+        assertEquals(2, always.log.count { it == "paste coffee" })
+    }
+
+    /** A page that says nothing of the focus is believed, as before. */
+    @Test fun aFieldThatNeverToldOfItsFocusIsWrittenToOnce() {
+        val app = App(listOf(field(Kind.SEARCH)))
+        assertEquals(Result.SEARCHED, app.say("coffee"))
+        assertEquals(1, app.log.count { it == "paste coffee" })
     }
 
     private fun holding(letters: (String) -> Int): App = App(listOf(field(Kind.SEARCH, focused = true))).apply {

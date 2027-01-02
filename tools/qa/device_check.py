@@ -381,7 +381,9 @@ def instrument(name, seconds=100, **options):
         print("    " + " ".join(told)[:300])
     # What the apps of this system show to the voice search, and each step after a failure. How late sound and picture were.
     if name in ("voice", "av-playout", "picture-cost", "phone-pages", "phone-app", "notices", "pairing-search", "bluetooth", "desktop-knob", "ads-config", "car-lock-facts", "live-density", "live-picture", "app-shapes", "phone-sleep", "phone-sleep-pin", "phone-sleep-kinds"):
-        print("\n".join("    " + line[:1500] for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
+        # A failure is told by the last steps, not by the first ones.
+        cut = lambda line: line if len(line) <= (1500 if passed else 4000) else line[:1500] if passed else f"{line[:1000]} … {line[-3000:]}"
+        print("\n".join("    " + cut(line) for line in text.splitlines() if "RESULT: " in line and "RESULT: error=" not in line))
     reason = "" if passed else re.sub(r"\s+", " ", text)[-900 if "error=" not in text else 0:][:3000]
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {time.time() - started:.0f} s  {reason}", flush=True)
     shell(f"am force-stop {PACKAGE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME", check=False)
