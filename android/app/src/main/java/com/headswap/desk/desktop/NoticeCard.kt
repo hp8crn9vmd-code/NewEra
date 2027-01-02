@@ -30,7 +30,7 @@ internal class NoticeCards(private val look: CarLook) {
 
     /** What a card offers. An empty action leaves its button out. */
     class Notices(val open: () -> Unit, val list: (() -> Unit)?, val hide: () -> Unit, val speak: (() -> Unit)?,
-        val reply: (String) -> Unit, val act: (Int) -> Unit)
+        val reply: (String) -> Unit, val act: (Int) -> Unit, val listen: (() -> Unit)? = null, val listening: Boolean = false)
 
     fun notice(notice: Notice, icon: Bitmap?, picture: Bitmap?, place: Int, count: Int, now: Long, narrow: Boolean, on: Notices): View = look.column().apply {
         background = pressable(28, look.glass(28f))
@@ -44,6 +44,10 @@ internal class NoticeCards(private val look: CarLook) {
             val age = if (narrow) "" else NoticeRules.ago(notice.time, now)
             addView(look.text(16f, color = colors.textMuted()).apply { text = if (age.isEmpty()) notice.app else "${notice.app}  ·  $age" },
                 LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = look.dp(12) })
+            if (on.listen != null) addView(look.button(if (on.listening) R.drawable.ic_stop else R.drawable.ic_listen, if (on.listening) "Stop reading" else "Read it aloud", 17, 20f, on.listen).apply {
+                background = Ui.pill(context, colors)
+                if (on.listening) imageTintList = ColorStateList.valueOf(colors.accent())
+            }, LinearLayout.LayoutParams(look.dp(60), look.dp(60)))
             if (on.list != null) addView(pill(if (count > 1) "$place of $count" else "All", "All notifications", on.list),
                 LinearLayout.LayoutParams(-2, look.dp(48)).apply { leftMargin = look.dp(8) })
             addView(look.button(com.newera.launcher.R.drawable.nl_close, "Close the card", 18, 20f, on.hide).apply { background = Ui.pill(context, colors) },
@@ -72,7 +76,8 @@ internal class NoticeCards(private val look: CarLook) {
     class Calls(val open: () -> Unit, val answer: () -> Unit, val end: () -> Unit, val act: (Int) -> Unit, val mute: (() -> Unit)?)
 
     /** [length]: the view that counts, or what says that it rings. */
-    fun call(call: CarCall, icon: Bitmap?, picture: Bitmap?, muted: Boolean, narrow: Boolean, length: TextView, on: Calls): View {
+    /** [elsewhere]: why the voices are not heard in the car, or empty. */
+    fun call(call: CarCall, icon: Bitmap?, picture: Bitmap?, muted: Boolean, narrow: Boolean, length: TextView, elsewhere: String, on: Calls): View {
         val ringing = call.state == CarCall.State.RINGING
         val buttons = ArrayList<View>()
         // As on a phone: what ends the call is red and the first to the left, what takes it is green and the last.
@@ -87,6 +92,8 @@ internal class NoticeCards(private val look: CarLook) {
             addView(look.column().apply {
                 addView(words(23f, 1, strong = true).apply { text = call.who }, LinearLayout.LayoutParams(-1, -2))
                 addView(length, LinearLayout.LayoutParams(-1, -2))
+                if (elsewhere.isNotEmpty()) addView(look.text(15f, color = Palette.WARNING).apply { text = elsewhere; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
+                    LinearLayout.LayoutParams(-1, -2))
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val wide = { LinearLayout.LayoutParams(0, look.dp(if (ringing) 72 else 64), 1f) }

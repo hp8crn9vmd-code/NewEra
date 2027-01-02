@@ -83,6 +83,8 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     public static final String ACTION_SCREEN = "com.newera.app.PROJECTED_SCREEN";
     /** The size of the bar in percent. It comes with every start, and by itself when the person changes it. */
     public static final String ACTION_BAR = "com.newera.app.LAUNCHER_BAR", EXTRA_BAR = "bar_percent";
+    /** Whether a tap on a text field listens in place of the keyboard. In the same message as the bar. */
+    public static final String EXTRA_SPEAK = "speak";
     /** What the driver said while no app was open: one of the apps, or words to search for. */
     public static final String ACTION_VOICE = "com.newera.app.LAUNCHER_VOICE", EXTRA_APP = "app", EXTRA_WORDS = "words", EXTRA_DO = "do";
     private final com.newera.launcher.core.BackFallbackGate backFallback = new com.newera.launcher.core.BackFallbackGate();
@@ -108,6 +110,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     private static final long GONE_MS = 30_000;
     private boolean started, resumed, ready, target;
     private int barPercent = 100;
+    private boolean speakOnTap;
     private ComponentName current;
     private ComponentName second;
     private boolean splitRequested, splitPending, splitConfirmed;
@@ -180,7 +183,13 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
             resetInterruptedSplit = state.getBoolean("split_interrupted");
         }
         barPercent = AdaptiveWorkspace.barPercent(state != null ? state.getInt("bar") : getIntent().getIntExtra(EXTRA_BAR, 100));
+        speakOnTap = getIntent().getBooleanExtra(EXTRA_SPEAK, false);
         buildViews();
+        drawer.onSearchTapped(() -> {
+            if (!speakOnTap || !host.canVoiceSearch()) return false;
+            voice();
+            return true;
+        });
         connection = session = host.attach(ProfileSession.from(getIntent()));
         desiredEdge = host.canEdgeWorkspace() ? prefs.dockEdge() : -1;
         if (!host.canSplit()) { splitRequested = false; second = null; resetInterruptedSplit = false; }
@@ -218,6 +227,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
         super.onNewIntent(intent);
         setIntent(intent);
         setBar(intent.getIntExtra(EXTRA_BAR, barPercent));
+        speakOnTap = intent.getBooleanExtra(EXTRA_SPEAK, speakOnTap);
         connection = session = host.attach(ProfileSession.from(intent));
         workspaceTicket++;
         desiredEdge = host.canEdgeWorkspace() ? prefs.dockEdge() : -1;
@@ -968,7 +978,10 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
     @Override public void sizes() { sendBroadcast(new Intent(ACTION_SCREEN).setPackage(getPackageName())); }
 
     private final BroadcastReceiver barSize = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { setBar(intent.getIntExtra(EXTRA_BAR, barPercent)); }
+        @Override public void onReceive(Context context, Intent intent) {
+            setBar(intent.getIntExtra(EXTRA_BAR, barPercent));
+            speakOnTap = intent.getBooleanExtra(EXTRA_SPEAK, speakOnTap);
+        }
     };
 
     /** At once, so that the person sees what they choose. The app in front gives or gets the room. */
@@ -1085,6 +1098,7 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
                 case "APPS" -> apps();
                 case "BACK" -> back();
                 case "CLOSE" -> closeApp();
+                case "TYPE" -> { if (page != Page.APPS || target) apps(); drawer.typeSearch(); refreshDock(); }
                 default -> {}
             }
             AppEntry app = catalog.find(intent.getStringExtra(EXTRA_APP));

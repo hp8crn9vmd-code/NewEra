@@ -14,14 +14,16 @@ internal data class ScreenField(val kind: Kind, val left: Int, val top: Int, val
         /** Sends what stands in the message box. */
         SEND,
         /** Any other text field, such as a note or a form. Password fields are never reported. */
-        TEXT
+        TEXT,
+        /** Takes digits only: a telephone number, an amount, a date. */
+        NUMBER
     }
 
     val centerX get() = (left + right) / 2
     val centerY get() = (top + bottom) / 2
     /** Known from the keyboard alone: it has the focus already, and nobody knows where it stands. */
     val placeless get() = left == 0 && top == 0 && right == 1 && bottom == 1
-    val writable get() = kind == Kind.SEARCH || kind == Kind.MESSAGE || kind == Kind.TEXT
+    val writable get() = kind == Kind.SEARCH || kind == Kind.MESSAGE || kind == Kind.TEXT || kind == Kind.NUMBER
 
     fun moved(x: Int, y: Int) = if (x == 0 && y == 0) this else copy(left = left + x, top = top + y, right = right + x, bottom = bottom + y)
 

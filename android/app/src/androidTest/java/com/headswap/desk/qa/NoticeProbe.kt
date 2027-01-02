@@ -180,6 +180,24 @@ internal object NoticeProbe {
                         onMain(test) { (field(page(), "noticeSheet") as android.app.Dialog).dismiss() }
                         result.putString("pile", "two conversations, one card, the knob leads through them, and the list shows both")
 
+                        // Read aloud with the voice of the phone, heard where the directions are heard.
+                        val sound = context.getSystemService(android.media.AudioManager::class.java)
+                        fun speaks() = sound.activePlaybackConfigurations.any { it.audioAttributes.usage == android.media.AudioAttributes.USAGE_ASSISTANT }
+                        val voices = context.packageManager.queryIntentServices(Intent("android.intent.action.TTS_SERVICE"), 0).map { it.serviceInfo.packageName }
+                        onMain(test) { board().toggle() }
+                        val from = SystemClock.elapsedRealtime()
+                        press("Read it aloud")
+                        val heard = runCatching { await("the voice", 12_000) { speaks() } }.isSuccess
+                        result.putString("aloud", "voices of $voices, heard=$heard after ${SystemClock.elapsedRealtime() - from} ms, ${texts()}")
+                        check(heard || voices.isEmpty()) { "Nobody reads: voices $voices ${shell(automation, "logcat -d -s TextToSpeech:* TTS:* HeadSwap:* NewEra:*").lines().takeLast(14)}" }
+                        if (heard) {
+                            picture("4-aloud")
+                            press("Stop reading")
+                            await("silence", 5_000) { !speaks() }
+                            reads("the card after reading", "1 of 2")
+                        }
+                        onMain(test) { board().hideCard() }
+
                         // A tap opens the app in the car, and then the page that the notification means.
                         onMain(test) { page().let { p -> ((field(p, "notices\$delegate") as Lazy<*>).value as com.headswap.desk.desktop.NoticeBoard).open(
                             CarNotices.notices.first { it.pkg == FIXTURES && it.who == "Alex Test" }.key) } }

@@ -19,6 +19,9 @@ internal object RemotePanelWire {
     const val GUIDANCE_REPLY = 16 // Framed separately from synchronous panel/IME acknowledgements.
     const val END_ACTIVATION = 8
     const val READ_GUIDANCE_WITH_ROAD = 9 // Explicit opt-in; READ_GUIDANCE never extracts street text.
+    const val IME_COVER = 10
+    /** Added to the answer of [IME_COVER], see [ShellDisplayIme.cover], to tell it from the others. */
+    const val COVER_REPLY = 100
     const val UNAVAILABLE = 2
     const val HIDDEN = 3
     const val OK = 0

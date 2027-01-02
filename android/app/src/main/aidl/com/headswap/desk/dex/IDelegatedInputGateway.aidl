@@ -26,4 +26,6 @@ interface IDelegatedInputGateway {
     @nullable int[] childFields(int displayId, IBinder token);
     /** Protocol 25: a key for a registered child. True when the app in front there has dealt with it. */
     boolean injectKeyAndWait(int displayId, IBinder token, in KeyEvent key);
+    /** Protocol 26: the keyboard on a registered child, see CarKeyboard. null if unknown. */
+    @nullable int[] childKeyboard(int displayId, IBinder token);
 }

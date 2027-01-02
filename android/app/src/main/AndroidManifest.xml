@@ -55,6 +55,8 @@
     <!-- Other apps NewEra has to see: Android hides what is not listed. -->
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <!-- The voice of the phone, for a notification that the driver wants to hear. -->
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.DIAL" /></intent>
         <!-- Which page answers says whether Android has switched Developer options on. -->
         <intent><action android:name="android.settings.APPLICATION_DEVELOPMENT_SETTINGS" /></intent>

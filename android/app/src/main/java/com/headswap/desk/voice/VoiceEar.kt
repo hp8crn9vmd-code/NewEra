@@ -85,14 +85,20 @@ internal class VoiceEar(context: Context, private val events: Events) {
         }
     }
 
-    /** @param ears which microphone, if the car offers one. Otherwise it is the phone's. */
-    fun listen(languages: List<String>, ears: VoiceTurns.Ears = VoiceTurns.Ears.PHONE) {
+    /** The words are for a person: with commas and capitals, and with time to think in the middle. */
+    private var letter = false
+
+    /**
+     * @param ears which microphone, if the car offers one. Otherwise it is the phone's.
+     * @param letter the words are a message or a text, and neither a search nor a command
+     */
+    fun listen(languages: List<String>, ears: VoiceTurns.Ears = VoiceTurns.Ears.PHONE, letter: Boolean = false) {
         stop()
+        this.letter = letter
         when {
             app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { events.failed(Problem.MICROPHONE); return }
             !available(app) -> { events.failed(Problem.NO_SERVICE); return }
-            audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE ->
-                { events.failed(Problem.CALL); return }
+            calling(audio) -> { events.failed(Problem.CALL); return }
         }
         // Music would be recognized as words.
         audio.requestAudioFocus(focus)
@@ -170,7 +176,7 @@ internal class VoiceEar(context: Context, private val events: Events) {
                 val words = words(results)
                 if (!live() || words.isEmpty() || words == last) return
                 last = words
-                if (ended) waitForTheRest() else { main.removeCallbacks(enough); main.postDelayed(enough, QUIET_MS) }
+                if (ended) waitForTheRest() else { main.removeCallbacks(enough); main.postDelayed(enough, if (letter) THINKING_MS else QUIET_MS) }
                 events.heard(words, false)
             }
             override fun onResults(results: Bundle?) {
@@ -215,6 +221,13 @@ internal class VoiceEar(context: Context, private val events: Events) {
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, app.packageName)
+        // Names of apps and people that the service itself knows from this phone. NewEra tells it none.
+        putExtra(RecognizerIntent.EXTRA_ENABLE_BIASING_DEVICE_CONTEXT, true)
+        // A search and a command are better without: "Open Maps." is no name of an app.
+        if (letter) {
+            putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+            putExtra(RecognizerIntent.EXTRA_HIDE_PARTIAL_TRAILING_PUNCTUATION, true)
+        }
         if (car != null) {
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, car)
             putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, CarMicrophone.SAMPLE_RATE)
@@ -267,6 +280,7 @@ internal class VoiceEar(context: Context, private val events: Events) {
     companion object {
         private const val LONGEST_MS = 20_000L
         private const val QUIET_MS = 2_500L
+        private const val THINKING_MS = 3_800L
         private const val REST_MS = 3_000L
         /** A head unit that has not sent any sound by then will not. */
         private const val CAR_MS = 2_000L
@@ -275,6 +289,13 @@ internal class VoiceEar(context: Context, private val events: Events) {
 
         fun available(context: Context) = SpeechRecognizer.isRecognitionAvailable(context) ||
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+
+        fun calling(audio: AudioManager) = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION ||
+            audio.mode == AudioManager.MODE_RINGTONE
+
+        /** Somebody can listen now: allowed, possible, and nobody is on the phone. */
+        fun free(context: Context) = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            available(context) && !calling(context.getSystemService(AudioManager::class.java))
 
         fun phoneLanguages(): List<String> = Resources.getSystem().configuration.locales.let { all ->
             (0 until all.size()).map { all[it].toLanguageTag() }

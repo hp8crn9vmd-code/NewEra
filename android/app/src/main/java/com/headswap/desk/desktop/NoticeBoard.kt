@@ -11,6 +11,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.headswap.desk.link.bt.CarCallPolicy
+import com.headswap.desk.link.bt.CarCalls
+import com.headswap.desk.link.bt.CarReachState
 import com.headswap.desk.notify.CallControl
 import com.headswap.desk.notify.CallRules
 import com.headswap.desk.notify.CarCall
@@ -40,7 +43,12 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
     private val main = Handler(Looper.getMainLooper())
     private val stack = NoticeStack()
     private val control = CallControl(activity, { key -> begun = null; calls.firstOrNull { it.key == key }?.let { openCall(it) } }, { begun = null; host.tell(it) })
+    private val aloud = com.headswap.desk.notify.ReadAloud(activity, ::readingChanged, host::tell)
     private var calls: List<CarCall> = emptyList()
+    /** Who takes the voices, looked at only while there is a call. */
+    private val sound = CarCalls(activity) { heard() }
+    private var unwatchReach: (() -> Unit)? = null
+    private var elsewhere = ""
     /** The driver has asked for the card, so the knob leads through it. */
     private var byHand = false
     private var fingerDown = false
@@ -93,6 +101,8 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
 
     fun destroy() {
         CarNotices.unwatch(this)
+        listen(false)
+        aloud.destroy()
         main.removeCallbacksAndMessages(null)
         control.over()
         sheet?.dismiss()
@@ -102,7 +112,7 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
 
     override fun peek(notice: Notice) {
         if (!host.ready() || ringing || sheet?.isShowing == true) return
-        val reading = pile.visibility == View.VISIBLE && (fingerDown || SystemClock.elapsedRealtime() - touchedAt < READING_MS)
+        val reading = pile.visibility == View.VISIBLE && (fingerDown || aloud.key != null || SystemClock.elapsedRealtime() - touchedAt < READING_MS)
         // While the driver looks at another one, the new one waits in the pile and the number grows.
         if (reading) return
         byHand = false
@@ -161,8 +171,18 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
         pile.animate().translationY(0f).alpha(1f).setDuration(200).start()
     }
 
+    private fun listenTo(notice: Notice) { if (aloud.key == notice.key) aloud.stop() else aloud.read(notice) }
+
+    /** The card stays as long as it is read, and a little longer for the answer. */
+    private fun readingChanged() {
+        if (pile.visibility != View.VISIBLE) return
+        draw()
+        if (aloud.key == null) stay() else main.removeCallbacks(hide)
+    }
+
     private fun stay() {
         main.removeCallbacks(hide)
+        if (aloud.key != null) return
         if (pile.visibility == View.VISIBLE && !fingerDown) main.postDelayed(hide, if (byHand) LOOKED_AT_MS else READING_MS)
     }
 
@@ -172,16 +192,21 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
         if (pile.visibility != View.VISIBLE) return
         pile.animate().cancel()
         pile.visibility = View.GONE
+        aloud.stop()
     }
 
     private fun draw() {
         val notice = stack.now ?: return
+        // Another card: who swipes on has heard enough.
+        if (aloud.key != null && aloud.key != notice.key) { aloud.stop(); return }
         val ways = CarNotices.ways(notice.key)
+        val readable = notice.progress == Notice.NONE && notice.text.isNotBlank() && NoticeRules.textAllowed(activity)
         val many = stack.items.size
         pile.below = (many - 1 - stack.at).coerceIn(0, 2)
         val card = faces.notice(notice, ways?.icon, ways?.picture?.takeIf { NoticeRules.textAllowed(activity) }, stack.at + 1, many, System.currentTimeMillis(), narrow,
             NoticeCards.Notices({ open(notice.key) }, if (count > 1) ::list else null, ::hideCard, host.speaker()?.let { { answer(notice) } },
-                { said -> reply(notice, said, suggested = true) }, { index -> act(notice, index) }))
+                { said -> reply(notice, said, suggested = true) }, { index -> act(notice, index) },
+                if (readable) { { listenTo(notice) } } else null, aloud.key == notice.key))
         // Without a finger the same movement is offered as actions.
         if (stack.can(1)) card.accessible("Next notification") { pile.turn(1) }
         if (stack.can(-1)) card.accessible("Previous notification") { pile.turn(-1) }
@@ -202,6 +227,7 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
 
     private fun answer(notice: Notice) {
         val speak = host.speaker() ?: return
+        aloud.stop()
         // The card stays above the words, so that the driver sees whom they go to.
         main.removeCallbacks(hide)
         main.postDelayed(hide, SPEAKING_MS)
@@ -229,18 +255,37 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
         val now = calls.firstOrNull()
         if (now == null) {
             control.over()
+            listen(false)
             main.removeCallbacks(tick)
             callBox.removeAllViews(); callBox.visibility = View.GONE
             return
         }
         if (now.key != before?.key || now.state != before.state) largeUntil = SystemClock.elapsedRealtime() + LARGE_MS
+        aloud.stop()
         if (ringing) hideCard()
+        listen(true)
         drawCall()
         if (callBox.visibility != View.VISIBLE) {
             callBox.visibility = View.VISIBLE
             callBox.translationY = -look.dp(80).toFloat(); callBox.alpha = 0f
             callBox.animate().translationY(0f).alpha(1f).setDuration(200).start()
         }
+    }
+
+    private fun listen(on: Boolean) {
+        if (on == (unwatchReach != null)) return
+        unwatchReach?.invoke()
+        unwatchReach = if (on) CarReachState.watch { main.post { if (unwatchReach != null) heard() } } else null
+        elsewhere = ""
+        if (on) sound.start() else sound.stop()
+    }
+
+    private fun heard() {
+        val now = CarCallPolicy.heard(sound.status.state, CarReachState.now == CarReachState.Now.CONNECTING)
+        if (now == elsewhere || calls.isEmpty()) return
+        elsewhere = now
+        knob = -1 // The buttons are new ones.
+        drawCall()
     }
 
     private val length = look.text(18f, color = look.colors.text()).apply { fontFeatureSettings = "tnum"; maxLines = 1 }
@@ -290,7 +335,7 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
         (length.parent as? ViewGroup)?.removeView(length)
         val ways = CarNotices.ways(call.key)
         val card = if (small) faces.smallCall(call, length) { largeUntil = SystemClock.elapsedRealtime() + LARGE_MS; drawCall() }
-            else faces.call(call, ways?.icon, ways?.picture, control.isMuted, narrow, length, NoticeCards.Calls(
+            else faces.call(call, ways?.icon, ways?.picture, control.isMuted, narrow, length, elsewhere, NoticeCards.Calls(
                 open = { openCall(call) }, answer = { take(call, true) }, end = { take(call, false) },
                 act = { index -> ways?.actions?.getOrNull(index)?.let { if (!CarNotices.act(activity, it)) openCall(call) } },
                 mute = { if (!control.mute(!control.isMuted)) host.tell("This phone lets only the call app do that"); largeUntil = SystemClock.elapsedRealtime() + LARGE_MS; drawCall() }))

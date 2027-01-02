@@ -3,10 +3,12 @@ package com.headswap.desk.dex
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Build
 import android.os.IBinder
 import android.view.WindowInsets
 import android.view.WindowManager
+import com.headswap.desk.voice.CarKeyboard
 
 /** Display names also form part of Android 13/14's persisted per-display settings key.
  * Use one name per simultaneous viewport, not an increasing session or Android display ID. */
@@ -90,21 +92,33 @@ internal object ShellDisplayIme {
 
     /** The same per-display state as WindowMetrics, without constructing a UI Context in app_process.
      * getImeDisplayId() only predicts where an IME could appear, even if there is no keyboard. */
-    fun isVisible(id: Int, ownerUid: Int): Boolean {
+    fun isVisible(id: Int, ownerUid: Int): Boolean = shown(id, ownerUid) != null
+
+    /** 0: no keyboard. Else 1 + the [com.headswap.desk.voice.CarKeyboard.height] of it. */
+    fun cover(id: Int, ownerUid: Int): Int {
+        val (state, source) = shown(id, ownerUid) ?: return 0
+        return 1 + try {
+            val window = insetsType.getMethod("getDisplayFrame").invoke(state) as Rect
+            val frame = source?.let { it.javaClass.getMethod("getFrame").invoke(it) as Rect }
+            if (frame == null) 0 else CarKeyboard.height(frame.top - window.top, frame.bottom - window.top, window.height())
+        } catch (_: Exception) { 0 } catch (_: LinkageError) { 0 }
+    }
+
+    /** The state of the display and the keyboard in it. null: none is shown. */
+    private fun shown(id: Int, ownerUid: Int): Pair<Any, Any?>? {
         requireOwned(id, ownerUid)
         val state = insetsType.getConstructor().newInstance()
         if (Build.VERSION.SDK_INT == 33) {
+            val ime = 19 // InsetsState.ITYPE_IME on Android 13
             queryInsets.invoke(windowManager, WindowManager.LayoutParams(), id, state)
-            return insetsType.getMethod("getSourceOrDefaultVisibility", Int::class.javaPrimitiveType)
-                .invoke(state, 19 /* InsetsState.ITYPE_IME on Android 13 */) == true
+            if (insetsType.getMethod("getSourceOrDefaultVisibility", Int::class.javaPrimitiveType).invoke(state, ime) != true) return null
+            return state to runCatching { insetsType.getMethod("getSource", Int::class.javaPrimitiveType).invoke(state, ime) }.getOrNull()
         }
         queryInsets.invoke(windowManager, id, null, state)
         val size = insetsType.getMethod("sourceSize").invoke(state) as Int
         val sourceAt = insetsType.getMethod("sourceAt", Int::class.javaPrimitiveType)
-        return (0 until size).any {
-            val source = sourceAt.invoke(state, it)
-            source.javaClass.getMethod("getType").invoke(source) == WindowInsets.Type.ime() &&
-                source.javaClass.getMethod("isVisible").invoke(source) == true
-        }
+        return (0 until size).map { sourceAt.invoke(state, it) }.firstOrNull {
+            it.javaClass.getMethod("getType").invoke(it) == WindowInsets.Type.ime() && it.javaClass.getMethod("isVisible").invoke(it) == true
+        }?.let { state to it }
     }
 }

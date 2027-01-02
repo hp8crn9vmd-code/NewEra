@@ -137,7 +137,7 @@ class AndroidDesktopActivity : Activity() {
 
     /** One voice search for both car screens. It writes into the app that the driver sees. */
     private val voice by lazy { DesktopVoice(this, { visible && !isFinishing && !isDestroyed && ownsDisplay() },
-        ::voiceTarget, ::spokenCommand, ::spokenOpen, ::spokenWithoutApp) { showFeedback(it, InterfaceDesign.DANGER, 8_000) } }
+        ::voiceTarget, ::spokenCommand, ::spokenOpen, ::spokenWithoutApp, { showFeedback(it, InterfaceDesign.DANGER, 8_000) }, ::appArea, ::typeForApps) }
     /** Calls and notifications, above every app and every launcher. */
     private val notices by lazy { NoticeBoard(this, object : NoticeBoard.Host {
         override fun ready() = visible && !isFinishing && !isDestroyed && ownsDisplay()
@@ -505,7 +505,7 @@ class AndroidDesktopActivity : Activity() {
     @Deprecated("The desktop remains open until its CarLife session ends")
     override fun onBackPressed() {
         if (::pane.isInitialized && ownsDisplay()) {
-            if (voice.active) { voice.close(); return }
+            if (voice.active) { voice.leave(); return }
             if (notices.back()) return
             if (menu.isShown && (!dashboard || targetVisible) && catalogHeader.closeSearch()) return
             if (!dashboard && menu.isShown) { showList(false); return }
@@ -998,7 +998,7 @@ class AndroidDesktopActivity : Activity() {
             updateStatus()
             updateCatalogEmpty()
             // Keep the previous scroll position when returning from an app.
-        }, onError = ::showError, guidanceVisibility = targetGuidance)
+        }, onError = ::showError, guidanceVisibility = targetGuidance, onTapped = { voice.tapped() })
         // Keep the app display alive behind the opaque catalog, preserving tasks across Home.
         appsWindow.addView(pane.view, FrameLayout.LayoutParams(-1, -1))
         val body = LinearLayout(this).apply {
@@ -1013,6 +1013,7 @@ class AndroidDesktopActivity : Activity() {
         body.addView(catalogVoice, LinearLayout.LayoutParams(dp(InterfaceDesign.CAR_TARGET_DP), dp(InterfaceDesign.CAR_TARGET_DP)).apply { gravity = Gravity.END })
         catalogHeader = CatalogBar(this, projectionColors, { body.requestFocus() }, ::searchCatalog)
         catalogHeader.onSearchChanged(::placeControls)
+        catalogHeader.onTapped { (desktopPrefs.voiceOnTap && VoiceEar.free(this)).also { if (it) voice.toggle() } }
         body.addView(catalogHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         status = TextView(this).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -1104,6 +1105,7 @@ class AndroidDesktopActivity : Activity() {
                 insets
             }
         }
+        stage.addView(voice.sheet, FrameLayout.LayoutParams(0, 0))
         stage.addView(voice.view, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         stage.addView(notices.view, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
         placeFeedback(0)
@@ -1366,6 +1368,29 @@ class AndroidDesktopActivity : Activity() {
         if (menu.isShown || dashboard && !targetVisible) return null
         val screen = pane.voiceScreen() ?: return null
         return DesktopVoice.Target(openKey, entries.firstOrNull { it.key == openKey }?.label ?: "this app", screen)
+    }
+
+    /** The window of the open app, where the keyboard and what takes its place belong. */
+    private fun appArea(): android.graphics.Rect? {
+        val window = pane.view
+        if (window.width <= 0 || window.height <= 0) return null
+        val at = IntArray(2); val stageAt = IntArray(2)
+        window.getLocationInWindow(at); stage.getLocationInWindow(stageAt)
+        val left = at[0] - stageAt[0]; val top = at[1] - stageAt[1]
+        return android.graphics.Rect(left, top, left + (window.width * window.scaleX).toInt(), top + (window.height * window.scaleY).toInt())
+            .takeIf { it.intersect(0, 0, stage.width, stage.height) }
+    }
+
+    /** The driver would rather type the name of an app than say it. */
+    private fun typeForApps() {
+        if (!ownsDisplay()) return
+        if (dashboard && ownPages && !menu.isShown) {
+            sendBroadcast(Intent(com.newera.launcher.LauncherActivity.ACTION_VOICE).setPackage(packageName)
+                .putExtra(com.newera.launcher.LauncherActivity.EXTRA_DO, "TYPE"))
+            return
+        }
+        if (!dashboard && !listOpen) showList(true)
+        catalogHeader.type()
     }
 
     /** On Home and in the app list the words are a command or the name of an app. Anything else is searched among the apps. */
@@ -1725,6 +1750,7 @@ class AndroidDesktopActivity : Activity() {
             providerPane.openComponent(entry) { intent ->
                 session.attach(intent)
                 if (entry.builtIn) intent.putExtra(com.newera.launcher.LauncherActivity.EXTRA_BAR, barSize.percent)
+                    .putExtra(com.newera.launcher.LauncherActivity.EXTRA_SPEAK, desktopPrefs.voiceOnTap)
             }
         } catch (e: Exception) {
             providerPane.home()
@@ -1761,10 +1787,11 @@ class AndroidDesktopActivity : Activity() {
         pane.open(entry, requestedByPanel, DesktopAppPane.DashboardLaunch(owner, current))
     }
 
-    /** The bar of the launcher has the size that the person chose for it. */
+    /** The bar of the launcher has the size that the person chose for it, and its search listens or waits for keys. */
     private fun tellBarSize() {
         if (dashboard && ownPages) sendBroadcast(Intent(com.newera.launcher.LauncherActivity.ACTION_BAR).setPackage(packageName)
-            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_BAR, barSize.percent))
+            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_BAR, barSize.percent)
+            .putExtra(com.newera.launcher.LauncherActivity.EXTRA_SPEAK, desktopPrefs.voiceOnTap))
     }
 
     private fun enterDashboard() {

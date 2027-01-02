@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import com.newera.launcher.R;
 import com.newera.launcher.core.Palette;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** The search above the apps. It takes no space until the driver asks for it, and the keyboard appears only on request. */
@@ -25,6 +26,7 @@ public final class CatalogBar extends LinearLayout {
     private final EditText editor;
     private final Runnable restoreFocus;
     private Runnable searchChanged = () -> {};
+    private BooleanSupplier speak = () -> false;
 
     public CatalogBar(Context context, Palette colors, Runnable restoreFocus,
                       Consumer<String> queryChanged) {
@@ -54,10 +56,11 @@ public final class CatalogBar extends LinearLayout {
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editor.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         editor.setShowSoftInputOnFocus(false);
+        editor.setFocusableInTouchMode(false); // A tap is a tap, and does not only take the focus.
         editor.setBackground(null);
         editor.setPadding(Ui.dp(context, 12), Ui.dp(context, 8), 0, Ui.dp(context, 8));
         editor.setMinimumHeight(Ui.dp(context, 52));
-        editor.setOnClickListener(view -> typeSearch());
+        editor.setOnClickListener(view -> { if (editor.hasFocus() || !speak.getAsBoolean()) typeSearch(); });
         editor.setOnEditorActionListener((view, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
             dismissInput();
@@ -111,6 +114,12 @@ public final class CatalogBar extends LinearLayout {
         searchChanged.run();
     }
 
+    /** With the keyboard, whatever was there before. */
+    public void type() { if (isSearching()) typeSearch(); else openSearch(); }
+
+    /** A tap on the field: true if somebody listens to the driver, who then needs no keyboard. */
+    public void onTapped(BooleanSupplier speak) { this.speak = speak; }
+
     /** Shows what matches these words, without the keyboard. */
     public void search(String words) {
         dismissInput();
@@ -135,9 +144,11 @@ public final class CatalogBar extends LinearLayout {
         if (ime != null && editor.getWindowToken() != null) ime.hideSoftInputFromWindow(editor.getWindowToken(), 0);
         restoreFocus.run();
         editor.clearFocus();
+        editor.setFocusableInTouchMode(false);
     }
 
     private void typeSearch() {
+        editor.setFocusableInTouchMode(true);
         editor.requestFocus();
         InputMethodManager ime = getContext().getSystemService(InputMethodManager.class);
         if (ime != null) ime.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);

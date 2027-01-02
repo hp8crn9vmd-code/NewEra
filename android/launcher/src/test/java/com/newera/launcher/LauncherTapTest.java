@@ -583,6 +583,29 @@ public class LauncherTapTest {
         assertEquals(List.of(ProfileContract.DASH_VOICE_SEARCH), host.actions);
     }
 
+    /** As in every app: a tap on the field asks for the voice, and the keyboard comes only if nobody listens. */
+    @Test public void aTapOnTheSearchSpeaksInsteadOfTyping() {
+        host.more |= ProfileContract.CAP_VOICE_SEARCH;
+        controller.newIntent(intent().putExtra(LauncherActivity.EXTRA_SPEAK, true));
+        settle();
+        answer(new Intent(LauncherActivity.ACTION_VOICE).putExtra(LauncherActivity.EXTRA_WORDS, "chrom"));
+        EditText field = shown(EditText.class).get(0);
+        touch(field, 80, 0);
+        assertEquals(List.of(ProfileContract.DASH_VOICE_SEARCH), host.actions);
+        assertFalse("No keyboard", field.hasFocus());
+
+        answer(new Intent(LauncherActivity.ACTION_VOICE).putExtra(LauncherActivity.EXTRA_DO, "TYPE"));
+        assertTrue("The driver has chosen the keyboard", field.hasFocus());
+        touch(field, 80, 0);
+        assertEquals("Somebody who types goes on typing", 1, host.actions.size());
+
+        answer(new Intent(LauncherActivity.ACTION_BAR).putExtra(LauncherActivity.EXTRA_SPEAK, false));
+        answer(new Intent(LauncherActivity.ACTION_VOICE).putExtra(LauncherActivity.EXTRA_WORDS, "chrom"));
+        touch(field, 80, 0);
+        assertEquals("Switched off", 1, host.actions.size());
+        assertTrue("One tap is enough", field.hasFocus());
+    }
+
     @Test public void theSpokenAppOpensAndOtherWordsAreSearched() {
         answer(new Intent(LauncherActivity.ACTION_VOICE).putExtra(LauncherActivity.EXTRA_APP, key("Radio")));
         assertEquals(List.of(component("Radio").getPackageName()), host.opened);

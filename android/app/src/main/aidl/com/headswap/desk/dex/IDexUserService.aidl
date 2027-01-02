@@ -58,6 +58,8 @@ interface IDexUserService {
     void setDesktopDensity(int density) = 31;
     /** Protocol 24: lets these apps take the shape of the car screen instead of the one they ask for, see AppFill. */
     void letAppsFill(in String[] packageNames, boolean on) = 32;
+    /** Protocol 26: the keyboard on a live child display and the kind of field it writes to, see CarKeyboard. null if unknown. No text. */
+    @nullable int[] childKeyboard(IBinder childToken) = 33;
     // Reserved destroy transaction from the official Shizuku UserService sample.
     void destroy() = 16777114;
 }

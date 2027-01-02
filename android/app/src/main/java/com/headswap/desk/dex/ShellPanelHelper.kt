@@ -164,14 +164,15 @@ object ShellPanelHelper {
                         }
                         continue
                     }
-                    if (op == RemotePanelWire.LOCAL_IME || op == RemotePanelWire.IME_VISIBLE) {
+                    if (op == RemotePanelWire.LOCAL_IME || op == RemotePanelWire.IME_VISIBLE || op == RemotePanelWire.IME_COVER) {
                         val target = input.readLong()
                         val reply = try {
                             require(target in 1..Int.MAX_VALUE.toLong())
                             if (op == RemotePanelWire.LOCAL_IME) {
                                 ShellDisplayIme.enable(target.toInt(), ownerUid)
                                 RemotePanelWire.OK
-                            } else if (ShellDisplayIme.isVisible(target.toInt(), ownerUid)) RemotePanelWire.OK
+                            } else if (op == RemotePanelWire.IME_COVER) RemotePanelWire.COVER_REPLY + ShellDisplayIme.cover(target.toInt(), ownerUid)
+                            else if (ShellDisplayIme.isVisible(target.toInt(), ownerUid)) RemotePanelWire.OK
                             else RemotePanelWire.HIDDEN
                         } catch (e: Exception) {
                             Log.w(TAG, "Local IME unavailable for display $target", e); RemotePanelWire.UNAVAILABLE

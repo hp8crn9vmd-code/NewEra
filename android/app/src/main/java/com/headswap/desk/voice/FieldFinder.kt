@@ -112,7 +112,7 @@ internal object FieldFinder {
         fun says(topic: Topic) = labels.any { FieldWords.says(it, topic) }
         return when {
             says(Topic.PASSWORD) -> null
-            type == PHONE || type == DATE -> Kind.TEXT
+            type == NUMBER || type == PHONE || type == DATE -> Kind.NUMBER
             says(Topic.SEARCH) || type == TEXT && variation == 0x10 -> Kind.SEARCH // An address bar searches too.
             says(Topic.MESSAGE) || type == TEXT && variation in setOf(0x40, 0x50) -> Kind.MESSAGE
             else -> Kind.TEXT

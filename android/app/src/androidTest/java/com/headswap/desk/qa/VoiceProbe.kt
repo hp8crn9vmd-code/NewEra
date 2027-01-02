@@ -68,6 +68,18 @@ internal object VoiceProbe {
                 override fun clipboard(words: String?) =
                     if (words == null) VoiceClipboard.release(desktop) else VoiceClipboard.put(desktop, words)
                 override fun pause(millis: Long) = Thread.sleep(millis)
+                override fun keyboard() = EmbeddedSessionRegistry.keyboard(handle)
+                override fun hideKeyboard() { if (keyboard()?.shown == true) EmbeddedSessionRegistry.back(uid, handle) }
+            }
+            /** As in the desktop: the look for the keyboard begins with the end of the tap. Returns what it found, and after how long. */
+            fun tapped(x: Float, y: Float): Pair<CarKeyboard?, Long> {
+                EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_DOWN, x, y)
+                Thread.sleep(45)
+                val from = SystemClock.elapsedRealtime()
+                val touch = Thread { EmbeddedSessionRegistry.touch(uid, handle, MotionEvent.ACTION_UP, x, y) }.apply { start() }
+                val seen = FieldTap(screen).await { true }
+                touch.join()
+                return seen to SystemClock.elapsedRealtime() - from
             }
             fun page() = shell(automation, "run-as ${active.fixturePackage} cat files/voice.txt").trim()
             fun shows(what: String) = page().startsWith("$what focus=")
@@ -127,6 +139,33 @@ internal object VoiceProbe {
                 said = VoiceDelivery(screen).deliver(WORDS)
                 await("words in a drawn page", ::page) { shows("Drawn box=[$WORDS] done=[$WORDS] password=[]") }
                 check(said == VoiceDelivery.Result.SEARCHED) { "drawn search: $said" }
+
+                // A tap on a field: the keyboard comes, and the words go where it writes.
+                open("Chat")
+                val message = checkNotNull(screen.fields()?.firstOrNull { it.kind == ScreenField.Kind.MESSAGE }) { "no message box" }
+                val idle = SystemClock.elapsedRealtime().let { from -> repeat(20) { screen.keyboard() }; (SystemClock.elapsedRealtime() - from) / 20f }
+                check(screen.keyboard()?.shown == false) { "a keyboard before the tap: ${screen.keyboard()}" }
+                val (nothing, patience) = tapped(WIDTH / 2f, HEIGHT - 60f)
+                check(nothing == null) { "a tap beside the field: $nothing" }
+                val (field, after) = tapped(message.centerX.toFloat(), message.centerY.toFloat())
+                result.putString("tapOnField", "$field after $after ms, one look $idle ms, a tap on nothing $patience ms")
+                check(field?.field?.kind == ScreenField.Kind.MESSAGE) { "the tapped box: $field now=${screen.keyboard()}" }
+                val spoken = VoiceDelivery(screen)
+                said = spoken.deliverHere(WORDS, field?.field?.kind)
+                await("words in the tapped box", ::page) { shows("Chat box=[$WORDS] done=[] password=[]") }
+                check(said == VoiceDelivery.Result.MESSAGE) { "tapped message: $said" }
+                check(tapped(message.centerX.toFloat(), message.centerY.toFloat()).first == null) { "listens again although the keyboard is open" }
+                spoken.putKeyboardAway()
+                await("closing the keyboard", { "${screen.keyboard()}" }) { screen.keyboard()?.shown == false }
+                check(shows("Chat box=[$WORDS] done=[] password=[]")) { "the page after closing the keyboard: ${page()}" }
+
+                // A password is typed, never spoken: its field stands just above the magnifier.
+                open("Search")
+                val magnifier = checkNotNull(screen.fields()?.firstOrNull()) { "no magnifier" }
+                val (secret, looked) = tapped(WIDTH / 2f, magnifier.centerY - 80f)
+                val typed = screen.keyboard()
+                result.putString("tapOnPassword", "$secret after $looked ms, keyboard $typed")
+                check(secret == null && typed?.shown == true && typed.field == null) { "a password: $secret $typed" }
 
                 // The keyboard is busy, as it is when it starts. The keys wait for it, and nothing is written twice or lost.
                 val keyboard = shell(automation, "settings get secure default_input_method").trim().substringBefore('/')

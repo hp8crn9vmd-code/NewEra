@@ -87,6 +87,9 @@ internal object ShellPanelClient {
         else -> null
     }
 
+    /** [ShellDisplayIme.cover], or null if the helper cannot tell. */
+    fun imeCover(displayId: Int): Int? = (imeRequest(RemotePanelWire.IME_COVER, displayId) - RemotePanelWire.COVER_REPLY).takeIf { it >= 0 }
+
     fun readGuidance(displayId: Int, includeRoad: Boolean = false): ShellManeuverSample =
         EmbeddedSessionRegistry.readDelegatedGuidance(displayId) {
             connection?.takeIf { it.alive }?.readGuidance(displayId, includeRoad) ?: ShellManeuverSample.Unavailable

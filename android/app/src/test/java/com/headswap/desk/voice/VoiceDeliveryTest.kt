@@ -240,4 +240,42 @@ class VoiceDeliveryTest {
         assertEquals("not for ever", 5, times)
         assertTrue(pauses.sum() < 2_000)
     }
+
+    /** The driver has tapped a field, and the keyboard tells which one it is. */
+    private class Typed(private val kind: Kind, private vararg val lengths: Int, private val app: App = App(null)) : VoiceScreen by app {
+        val log get() = app.log
+        var keyboard = true
+        private var looks = 0
+        override fun keyboard() = if (!keyboard) CarKeyboard(false) else CarKeyboard(true, 45, ScreenField(kind, 0, 0, 1, 1, focused = true,
+            length = lengths.getOrElse(looks++) { lengths.lastOrNull() ?: -1 }))
+        override fun hideKeyboard() { log += "hide"; keyboard = false }
+    }
+
+    @Test fun aTappedFieldIsWrittenToWithoutLookingForOne() {
+        val search = Typed(Kind.SEARCH, 0, 9)
+        assertEquals(Result.SEARCHED, VoiceDelivery(search).deliverHere("مطعم قريب"))
+        assertEquals(listOf("SELECT_ALL", "paste مطعم قريب", "ENTER"), search.log)
+        val message = Typed(Kind.TEXT, -1)
+        assertEquals("It stands beside a send button", Result.MESSAGE, VoiceDelivery(message).deliverHere("أنا في الطريق", Kind.MESSAGE))
+        assertEquals(listOf("END", "paste أنا في الطريق"), message.log)
+        val number = Typed(Kind.NUMBER, -1)
+        assertEquals(Result.WRITTEN, VoiceDelivery(number).deliverHere("٠٧٩ ١٢٣"))
+        assertEquals(listOf("END", "paste 079123"), number.log)
+    }
+
+    /** The app has closed the field in the meantime. Then the words look for their place as always. */
+    @Test fun withoutAKeyboardTheFieldIsLookedFor() {
+        val app = App(listOf(field(Kind.SEARCH)), onTap = focusing())
+        val typed = Typed(Kind.SEARCH, app = app).apply { keyboard = false }
+        assertEquals(Result.SEARCHED, VoiceDelivery(typed).deliverHere("Maps"))
+        assertEquals("tap SEARCH", app.log.first())
+    }
+
+    @Test fun theKeyboardGoesWhenTheWordsAreWritten() {
+        val stays = Typed(Kind.SEARCH, 0)
+        VoiceDelivery(stays).putKeyboardAway()
+        assertEquals(listOf("hide"), stays.log)
+        VoiceDelivery(stays).putKeyboardAway()
+        assertEquals("Back would leave the page", listOf("hide"), stays.log)
+    }
 }

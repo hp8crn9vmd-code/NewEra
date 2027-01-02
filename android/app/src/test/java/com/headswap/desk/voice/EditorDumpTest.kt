@@ -67,6 +67,20 @@ class EditorDumpTest {
         assertNull(kind(thirteen(0)))
     }
 
+    @Test fun theHintTellsWhatTheFieldIsFor() {
+        fun hinted(hint: String, type: String = "0x1", options: String = "0x6") = kind(dump(type = type, options = options).replace("hintText=Anything", "hintText=$hint"))
+        assertEquals(Kind.SEARCH, hinted("Search YouTube"))
+        assertEquals(Kind.SEARCH, hinted("\u0627\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u062e\u0631\u0627\u0626\u0637"))
+        assertEquals(Kind.MESSAGE, hinted("Message", type = "0x24001", options = "0x40000000"))
+        assertEquals(Kind.MESSAGE, hinted("\u0631\u0633\u0627\u0644\u0629"))
+        assertEquals(Kind.TEXT, hinted("Title"))
+        assertEquals("No hint", Kind.TEXT, hinted("null"))
+        for (type in listOf("0x2", "0x3", "0x4", "0x2002")) assertEquals(type, Kind.NUMBER, hinted("Amount", type))
+        assertNull("A code from a message", hinted("Enter OTP", "0x2"))
+        assertNull(hinted("\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631"))
+        assertNull("The name tells", kind(dump(options = "0x6").replace("fieldName=null", "fieldName=user_password")))
+    }
+
     @Test fun nobodyElseIsWrittenTo() {
         assertNull("The phone's own screen", kind(dump(display = 0)))
         assertNull("Another app", kind(dump(app = "com.example.other")))

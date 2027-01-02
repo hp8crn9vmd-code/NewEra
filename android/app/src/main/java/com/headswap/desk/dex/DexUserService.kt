@@ -642,6 +642,14 @@ class DexUserService private constructor(private val context: Context, private v
         return DesktopReadDeadline.call({ pages.execute(it); true }, FIELDS_TIMEOUT_MS, { null }, read)
     }
 
+    override fun childKeyboard(childToken: IBinder): IntArray? {
+        enforceClient()
+        val read = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
+            checkNotNull(runtime).childKeyboardQuery(checkNotNull(requireChild(childToken).second.display).display.displayId)
+        } ?: return null
+        return DesktopReadDeadline.call({ pages.execute(it); true }, INPUT_TIMEOUT_MS, { null }, read)
+    }
+
     override fun closeChildApp(childToken: IBinder): String? {
         enforceClient()
         val close = DesktopReadDeadline.call(handler::post, INPUT_TIMEOUT_MS, { null }) {
@@ -1189,6 +1197,11 @@ class DexUserService private constructor(private val context: Context, private v
         }
 
         override fun childFieldsQuery(id: Int): () -> IntArray? = { com.headswap.desk.voice.ShellFields.read(id, userId) }
+
+        override fun childKeyboardQuery(id: Int): () -> IntArray? = {
+            val cover = try { ShellDisplayIme.cover(id, Process.myUid()) } catch (_: Exception) { null } catch (_: LinkageError) { null }
+            com.headswap.desk.voice.ShellKeyboard.read(id, userId, cover) { ShellDisplayIme.requireOwned(id, Process.myUid()) }
+        }
 
         // Check both identities rather than trusting an OEM's display filter.
         // An unreadable task invalidates the entire observation.

@@ -13,6 +13,7 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.dex.ChildEditKeys
 import com.headswap.desk.dex.canBeStarted
 import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.headswap.desk.voice.CarKeyboard
 import com.headswap.desk.voice.ScreenField
 import com.headswap.desk.voice.VoiceClipboard
 import com.headswap.desk.voice.VoiceScreen
@@ -76,6 +77,11 @@ internal class PaneVoiceScreen(private val activity: Activity, private val packa
         if (words == null) VoiceClipboard.release(activity) else VoiceClipboard.put(activity, words)
 
     override fun pause(millis: Long) = Thread.sleep(millis)
+
+    override fun keyboard(): CarKeyboard? { requireShown(); return EmbeddedSessionRegistry.keyboard(handle) }
+
+    /** Android's own way: Back belongs to the keyboard as long as there is one. */
+    override fun hideKeyboard() { if (keyboard()?.shown == true) EmbeddedSessionRegistry.back(uid, handle) }
 
     private companion object {
         const val TAP_MS = 45L

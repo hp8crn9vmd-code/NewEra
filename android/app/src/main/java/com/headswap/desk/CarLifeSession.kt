@@ -98,6 +98,8 @@ class CarLifeSession(
     private val thermal: ThermalSource = ThermalSource.NONE,
     /** Phone call state: reported to the HU, like Baidu (h428). */
     private val calls: CallStateSource = CallStateSource.NONE,
+    /** What the driver has chosen for it, as it is now. */
+    private val callsToCar: () -> com.headswap.desk.aa.CallsToCar = { com.headswap.desk.aa.CallsToCar.AUTOMATIC },
     /** Frame size from the HU's VIDEO_ENCODER_INIT (for the "As the HU asks" hint in the developer section). */
     private val onNavigationInterestChanged: () -> Unit = {},
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
@@ -276,11 +278,12 @@ class CarLifeSession(
         CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
         // Tasks with the same period share one wake-up of the processor.
         every(1000, GuardedTask("session: statistics") { tick() },
-            GuardedTask("session: navigation refresh") { if (navigationEnabled) bridge.refreshDesktopNavigation(this) })
+            GuardedTask("session: navigation refresh") { if (navigationEnabled) bridge.refreshDesktopNavigation(this) },
+            GuardedTask("session: calls") { reportCallState() }) // The choice may change during a call.
         every(PULSE_MS, GuardedTask("session: PAUSE heartbeat") { pauseHeartbeat() }, GuardedTask("session: bitrate") { adaptBitrate() },
             GuardedTask("session: Mobis") { startMobisKeepalive() })
         val callsOn = calls.start { state -> queueCallUpdate { onCallState(state) } }
-        AppLog.i("Phone status: " + if (callsOn) "watching" else "unavailable")
+        AppLog.i("Phone status: " + if (callsOn) "watching" else "not yet")
         // Last: a cable that is already gone closes the session from the reader thread at once, and close() must find
         // everything it retires (timers, call listener) already installed.
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
@@ -405,8 +408,9 @@ class CarLifeSession(
     }
 
     private fun reportCallState() {
-        val state = callState
-        if (!initialModuleStatusSent || !bridge.huReportsCalls || state == reportedCallState) return
+        // A call that the head unit has been told about ends there too, whatever was chosen in the meantime.
+        val state = if (callsToCar().tells(bridge.huReportsCalls)) callState else CallStateSource.IDLE
+        if (!initialModuleStatusSent || state == reportedCallState) return
         reportedCallState = state
         // The receiver gets state only. The Android Telecom/HFP path owns call audio and its microphone.
         when (state) {

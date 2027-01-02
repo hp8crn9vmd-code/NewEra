@@ -111,6 +111,7 @@ open class DexSetupActivity : Activity() {
     private var carsNow = CarsNow()
     private var carsNowAt = 0L
     private lateinit var callsRow: DesktopSetupViews.Row
+    private lateinit var callsToCarRow: DesktopSetupViews.Row
     private val calls: CarCalls by lazy { CarCalls(this, paired = ::carPaired) { renderCarCalls() } }
     /** Read when the page is entered and after a change: Android has to be asked for each of them. */
     private var missingGrants: List<PhoneGrantPolicy.Grant> = emptyList()
@@ -250,6 +251,7 @@ open class DexSetupActivity : Activity() {
     private var wizardProfileAvailable = false
     private lateinit var autoMusicChoice: DesktopSetupViews.Toggle
     private lateinit var movingChoice: DesktopSetupViews.Toggle
+    private lateinit var speakChoice: DesktopSetupViews.Toggle
     private lateinit var carCallsChoice: DesktopSetupViews.Toggle
     private lateinit var noticesChoice: DesktopSetupViews.Toggle
     private lateinit var noticeTextChoice: DesktopSetupViews.Toggle
@@ -1137,8 +1139,8 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildOutputSettings() {
-        val audio = settingsNavigator.subpage("audio", "Sound", "", R.drawable.ic_equalizer, "audio volume speaker delay media microphone language bass",
-            "Play in the car", "Resume music", "Equalizer", "Sound and picture in sync", "Voice search", "Microphone")
+        val audio = settingsNavigator.subpage("audio", "Sound", "", R.drawable.ic_equalizer, "audio volume speaker delay media microphone language bass keyboard type field dictate",
+            "Play in the car", "Resume music", "Equalizer", "Sound and picture in sync", "Voice search", "Microphone", "Speak instead of typing")
         audioCard = ui.card(audio)
         usbAudioChoice = ui.toggle(audioCard.rows, "Play in the car", prefs.usbPlaybackAudio) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked() && prefs.useDelegated) {
@@ -1152,6 +1154,10 @@ open class DexSetupActivity : Activity() {
         audioSyncRow = ui.choice(audioCard.rows, "Sound and picture in sync") { showReceiverAudioTiming() }
         voiceRow = ui.choice(audioCard.rows, "Voice search") { chooseVoiceLanguage() }
         microphoneRow = ui.choice(audioCard.rows, "Microphone") { chooseMicrophone() }
+        speakChoice = ui.toggle(audioCard.rows, "Speak instead of typing", prefs.voiceOnTap,
+            "Tap a text field in the car and speak. The keyboard is one tap away. Never for passwords") {
+            if (!applyingAccessChoice) { prefs.voiceOnTap = it; com.headswap.desk.embed.EmbeddedSessionRegistry.barChanged() }
+        }
         renderVoiceSearch()
 
         val messages = settingsNavigator.subpage("messages", "Calls and notifications", "", R.drawable.ic_bell,
@@ -1215,7 +1221,7 @@ open class DexSetupActivity : Activity() {
     private fun buildCallSettings() {
         val page = settingsNavigator.subpage("calls", "Calls and Bluetooth", "", R.drawable.ic_bluetooth,
             "phone calls bluetooth hands-free handsfree speaker microphone dialer dial answer end phone app headphones car pair connect choose",
-            "Car for calls", "Bluetooth", "Phone call permission")
+            "Car for calls", "Bluetooth", "Phone call permission", "Tell the head unit about calls")
         val top = ui.section(page)
         callsStatus = ui.status(top)
         callsConnect = ui.button(top, "Connect my car", DesktopSetupViews.Emphasis.PRIMARY) { callsAction() }
@@ -1228,7 +1234,24 @@ open class DexSetupActivity : Activity() {
         bluetooth.footer("While the car screen is used, NewEra connects the Bluetooth of your car and brings it back when it is lost. If the head unit says over the cable who it is, NewEra tells it that the phone is ready and begins to pair. You confirm it once.")
         val access = ui.card(page)
         callsRow = ui.navigation(access.rows, "Phone call permission") { requestCallPermission() }
+        callsToCarRow = ui.navigation(access.rows, "Tell the head unit about calls") { chooseCallsToCar() }
         access.footer("To call from the car, open the phone app of your phone there, like every other app. NewEra reads no contacts and no list of calls.")
+    }
+
+    /** Counts from the next ring on, and for a call that goes on. */
+    private fun chooseCallsToCar() {
+        val all = com.headswap.desk.aa.CallsToCar.entries
+        val stored = AaPrefs(this)
+        ui.choose("Tell the head unit about calls", all.map {
+            DesktopSetupViews.Option(it.label, when (it) {
+                com.headswap.desk.aa.CallsToCar.AUTOMATIC -> "Only head units that are known to need it. The others know it from their Bluetooth"
+                com.headswap.desk.aa.CallsToCar.ALWAYS -> "Try it if the other side does not hear you during a call. Works with CarLife"
+                com.headswap.desk.aa.CallsToCar.NEVER -> "If the head unit mutes or hides something during a call that it should not"
+            })
+        }, all.indexOf(stored.callsToCar)) { index ->
+            stored.callsToCar = all[index]
+            renderCarCalls()
+        }
     }
 
     /** [known]: paired and can be the car. [stranger]: the head unit has said who it is, and this phone is not paired with it. */
@@ -1401,6 +1424,7 @@ open class DexSetupActivity : Activity() {
         callsBluetoothRow.summary("Pair, and see what is connected")
         callsRow.summary(if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
             "Allowed. The sound of your apps pauses during a call" else "Not allowed yet. The sound of your apps goes on during a call")
+        callsToCarRow.summary(AaPrefs(this).callsToCar.label)
         settingsNavigator.summary("calls", when (now.state) {
             CarCallPolicy.State.OFF -> "Bluetooth is off"
             CarCallPolicy.State.CAR, CarCallPolicy.State.OTHER -> if (now.name.isEmpty()) "Through the car" else "Through ${now.name}"
@@ -2602,6 +2626,7 @@ open class DexSetupActivity : Activity() {
             usbAudioChoice.control.isChecked = prefs.usbPlaybackAudio
             panelControlChoice.control.isChecked = prefs.desktopPanelControl
             movingChoice.control.isChecked = prefs.movingDesktop
+            speakChoice.control.isChecked = prefs.voiceOnTap
             carCallsChoice.control.isChecked = prefs.carCalls
             noticesChoice.control.isChecked = prefs.huNotificationsEnabled
             noticeTextChoice.control.isChecked = prefs.noticeText
@@ -3270,6 +3295,7 @@ open class DexSetupActivity : Activity() {
             else -> VoiceLanguage.name(prefs.voiceLanguage)
         })
         microphoneRow.summary(prefs.voiceMicrophone.label)
+        speakChoice.setEnabled(hasMicrophone())
     }
 
     /** Seen on the car screen at once. */

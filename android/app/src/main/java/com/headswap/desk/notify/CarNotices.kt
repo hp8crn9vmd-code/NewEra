@@ -192,6 +192,7 @@ internal object CarNotices {
         val next = if (!enabled) emptyList() else CallRules.shown(told.values, phoneState == CallStateSource.RINGING,
             phoneState == CallStateSource.OFFHOOK, phoneApps)
         if (next == calls) return
+        if (calls.isEmpty()) com.headswap.desk.link.bt.CarReachState.onCall?.invoke()
         val begun = next.any { it.state == CarCall.State.RUNNING } && calls.none { it.state == CarCall.State.RUNNING }
         calls = next
         watcher?.calls(next)

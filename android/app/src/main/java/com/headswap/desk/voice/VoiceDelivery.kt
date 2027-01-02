@@ -18,6 +18,10 @@ internal interface VoiceScreen {
     /** null: they are no longer needed, once the app has handled the keys it was given. */
     fun clipboard(words: String?)
     fun pause(millis: Long)
+    /** The keyboard in the window of the app. null if Android does not say. */
+    fun keyboard(): CarKeyboard? = null
+    /** Nothing happens if there is none. */
+    fun hideKeyboard() = Unit
 }
 
 /** Where words go, decided from what is on the screen and nothing else. */
@@ -61,6 +65,8 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
     }
 
     private val until = clock() + LONGEST
+    /** The words go to the keyboard's own field, which can tell its length faster than the page. */
+    private var here = false
 
     /** An app that has just been started shows nothing for a moment. */
     fun awaitPage(longestMs: Long) {
@@ -110,6 +116,22 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         }
     }
 
+    /** Into the field that the keyboard writes to. The driver has tapped it, so there is nothing to look for. [known]: what it is for. */
+    fun deliverHere(words: String, known: Kind? = null): Result {
+        val field = screen.keyboard()?.field ?: return deliver(words)
+        here = true
+        return write(words, known ?: field.kind)
+    }
+
+    /** Most apps close the keyboard themselves after a search. The one that stays would cover what was found. */
+    fun putKeyboardAway() {
+        for (wait in GOING) {
+            if (screen.keyboard()?.shown != true) return
+            screen.pause(wait)
+        }
+        screen.hideKeyboard()
+    }
+
     /** The driver pressed Send in the panel of NewEra. */
     fun send(): Boolean {
         val button = screen.fields()?.firstOrNull { it.kind == Kind.SEND } ?: return false
@@ -139,7 +161,11 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
 
     private fun write(words: String, kind: Kind): Result {
         try {
-            if (kind == Kind.SEARCH) replace(SpokenCommand.subject(words)) else append(words)
+            when (kind) {
+                Kind.SEARCH -> replace(SpokenCommand.subject(words))
+                Kind.NUMBER -> append(SpokenDigits.of(words), gap = "")
+                else -> append(words)
+            }
         } finally { screen.clipboard(null) }
         return when (kind) {
             Kind.SEARCH -> Result.SEARCHED
@@ -168,11 +194,11 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
      * A message goes on where it ended, and it is written once only: words that stand there twice are worse than words that
      * are spoken again. If the field tells that nothing has come, the driver hears about it.
      */
-    private fun append(words: String) {
+    private fun append(words: String, gap: String = " ") {
         press(VoiceScreen.Key.END)
         val before = held()
         // The second sentence does not stick to the first one.
-        val text = if (before > 0) " $words" else words
+        val text = if (before > 0) gap + words else words
         screen.clipboard(text)
         press(VoiceScreen.Key.PASTE)
         if (before < 0) { screen.pause(PASTED); return } // The app does not tell.
@@ -185,7 +211,7 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         error("The words did not arrive")
     }
 
-    private fun held() = screen.fields()?.firstOrNull { it.writable && it.focused }?.length ?: -1
+    private fun held() = (if (here) screen.keyboard()?.field?.length?.takeIf { it >= 0 } else null) ?: screen.fields()?.firstOrNull { it.writable && it.focused }?.length ?: -1
 
     /** Some apps take a moment to put the words into the field, and search for what it has by then. */
     private fun arrived(length: Int): Boolean {
@@ -208,5 +234,6 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
         val LATE = longArrayOf(120, 250, 400, 600, 800, 1_000, 1_200, 1_200)
         val OPENING = longArrayOf(300, 350, 500)
         val SHORT = longArrayOf(250)
+        val GOING = longArrayOf(150, 200, 250)
     }
 }
