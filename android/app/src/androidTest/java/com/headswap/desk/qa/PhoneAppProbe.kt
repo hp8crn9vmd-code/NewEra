@@ -212,10 +212,14 @@ internal object PhoneAppProbe {
                         onMain(test) { pane().home() }
                         fun press(label: String) {
                             var found: View? = null
-                            await("the button $label", 8_000, { call() }) { found = read(test) { button(page().window.decorView, label) }; found != null }
+                            await("the button $label", 8_000, { "calls=${com.headswap.desk.notify.CarNotices.calls.map { "${it.state} answer=${it.canAnswer} end=${it.canEnd} buttons=${it.actions.size}" }} ${call()}" }) { found = read(test) { button(page().window.decorView, label) }; found != null }
                             onMain(test) { found!!.performClick() }
                         }
-                        take("card on the car screen", { picture("3-card-rings"); press("Answer") }, { press("Hang up") })
+                        take("card on the car screen", { picture("3-card-rings"); press("Answer") }, {
+                            // After some seconds a running call is small, and a tap brings its buttons back.
+                            read(test) { smallCall(page().window.decorView) }?.let { small -> onMain(test) { small.performClick() } }
+                            press("Hang up")
+                        })
                         result.putString("calls lost by the modem of the emulator", "$lost")
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
@@ -237,13 +241,19 @@ internal object PhoneAppProbe {
             result.putString("steps", steps.toString())
             if (result.containsKey("error")) ui?.let { runCatching {
                 result.putString("log", shell(it, "logcat -d -b main,system -v time -t 5000").lines()
-                    .filter { line -> Regex("DESKTOP |START u0|AndroidRuntime").containsMatchIn(line) }.map { line -> line.take(190) }.takeLast(34).joinToString(" | "))
+                    .filter { line -> Regex("DESKTOP |CALLS |NOTICES |START u0|AndroidRuntime:").containsMatchIn(line) }.map { line -> line.take(190) }.takeLast(34).joinToString(" | "))
             } }
             ui?.let { runCatching { shell(it, "input keyevent KEYCODE_ENDCALL"); shell(it, "settings put global newera_gsm cancel:$CALLER") } }
             runCatching { vdm?.close() }
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun smallCall(view: View): View? {
+        if (view.isShown && view.contentDescription?.endsWith("Show its buttons") == true) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) smallCall(view.getChildAt(i))?.let { return it }
+        return null
     }
 
     private fun button(view: View, label: String): View? {

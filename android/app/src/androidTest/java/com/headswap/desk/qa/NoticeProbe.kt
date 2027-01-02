@@ -62,6 +62,8 @@ internal object NoticeProbe {
             shell(automation, "pm grant ${context.packageName} android.permission.READ_PHONE_STATE")
             shell(automation, "pm grant $FIXTURES android.permission.POST_NOTIFICATIONS")
             shell(automation, "appops set $FIXTURES USE_FULL_SCREEN_INTENT allow")
+            // Android 16 quiets an app that posts as fast as this test, and says so with a card of its own.
+            shell(automation, "settings put system notification_cooldown_enabled 0")
             shell(automation, "cmd notification allow_listener ${context.packageName}/com.headswap.desk.cluster.ClusterNavigationListener")
             asShell()
             DesktopComponents.clear(context)
@@ -127,6 +129,7 @@ internal object NoticeProbe {
                         /** What a driver reads on the cards, and nothing else of the page. */
                         fun texts() = read(test) { page().let { p -> val board = (field(p, "notices\$delegate") as Lazy<*>).value
                             words(board!!.javaClass.getMethod("getView").invoke(board) as View) } }
+                        fun board() = (field(page(), "notices\$delegate") as Lazy<*>).value as com.headswap.desk.desktop.NoticeBoard
                         fun press(label: String) {
                             var found: View? = null
                             await("the button $label", 8_000, { texts() }) { found = read(test) { button(page().window.decorView, label) }; found != null }
@@ -142,6 +145,8 @@ internal object NoticeProbe {
                         reads("the card that slides in", "Shall we meet at seven?")
                         check("Sam Test" in texts() && "Reply" in texts() && "At seven" in texts()) { "The card lacks something: ${texts()}" }
                         picture("1-card")
+                        // On a slow emulator the picture takes longer than the card stays. A tap on the clock brings it back.
+                        if ("At seven" !in texts()) { step("the card had gone again"); onMain(test) { board().toggle() } }
                         press("At seven")
                         await("the suggested answer in the app", 8_000, { told("notice-reply.txt") }) { told("notice-reply.txt") == "At seven" }
                         result.putString("answer", "a suggested answer reached the app without its page")

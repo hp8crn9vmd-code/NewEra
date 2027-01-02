@@ -119,7 +119,7 @@ internal object NoticeRules {
     fun count(all: List<Notice>): Int = groups(all).sumOf { it.size }
 
     /** As long as it takes to read: 5 seconds and one more for 40 letters. */
-    fun showMs(text: String): Long = minOf(12_000L, 5_000L + 1_000L * (text.length / 40))
+    fun showMs(text: String): Long = minOf(14_000L, 8_000L + 1_000L * (text.length / 40))
 
     fun ago(time: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val minutes = (now - time) / 60_000

@@ -4,7 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 
-/** Separates SPS/PPS from the picture: CarLinkPro takes them on their own and repeats them before every key frame. */
+/** Separates SPS/PPS from the picture: the CarLink module takes them on their own and repeats them before every key frame. */
 internal object CarLinkH264 {
     class Parts(val config: ByteArray, val frame: ByteArray)
 

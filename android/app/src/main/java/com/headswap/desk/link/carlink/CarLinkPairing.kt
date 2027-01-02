@@ -58,7 +58,7 @@ internal class CarLinkPairing(context: Context, private val receiverId: String, 
 
         private fun prefs(context: Context) = context.getSharedPreferences("carlink", Context.MODE_PRIVATE)
 
-        /** Only decides whether to ask for the PIN; the proof is the stored identity, checked by CarLinkPro. */
+        /** Only decides whether to ask for the PIN; the proof is the stored identity, checked by the CarLink module. */
         fun usbPaired(context: Context): Boolean = prefs(context).getBoolean("usb_paired", false)
         fun rememberUsb(context: Context, paired: Boolean) = prefs(context).edit().putBoolean("usb_paired", paired).apply()
 

@@ -42,6 +42,22 @@ class CallRulesTest {
         assertEquals(listOf(CarCall.PHONE, "d"), shown(dialer.copy(state = RUNNING), ringing = true).map { it.key })
     }
 
+    @Test fun aPhoneAppWithoutAndroidsOwnFormGetsTheSameTwoButtons() {
+        val plain = dialer.copy(canAnswer = false, canEnd = false, actions = listOf("Decline", "Answer"))
+        val rings = shown(plain, ringing = true).single()
+        assertTrue(rings.canAnswer && rings.canEnd && rings.actions.isEmpty())
+        // Another app keeps its own, because Android's telephone service knows nothing of its call.
+        assertEquals(listOf("Later"), shown(messenger.copy(canAnswer = false, actions = listOf("Later")), ringing = false).single().actions)
+    }
+
+    @Test fun aCallThatWasTakenNoLongerRings() {
+        val taken = shown(dialer, talking = true).single()
+        assertEquals(RUNNING, taken.state)
+        assertTrue(taken.canEnd && !taken.canAnswer)
+        // Without the state of the phone its notification counts.
+        assertEquals(dialer, shown(dialer).single())
+    }
+
     @Test fun whatRingsComesFirst() {
         assertEquals(listOf("m", "d"), shown(dialer.copy(state = RUNNING), messenger, talking = true).map { it.key })
     }

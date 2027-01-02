@@ -12,8 +12,8 @@ the car's own Wi-Fi network. What it does for the driver is in [docs/CARLINK.md]
 | `org.aionlink.wifi` | The control, media and sensor channels |
 | `org.aionlink.projection` | Picture, sound and touch: Wi-Fi Display source, MPEG-TS, touch input |
 
-`./gradlew :carlink:testDebugUnitTest` runs the tests. `HeadUnitTest` connects this side to the head unit of
-[NewEra Emulator](../../emulator/README.md) itself.
+`./gradlew :carlink:testDebugUnitTest` runs the tests. `HeadUnitTest` and `WirelessHeadUnitTest` connect this side to the
+head unit of [NewEra Emulator](../../emulator/README.md) itself, over an imitation cable and over network connections.
 
 ## Where it comes from
 
@@ -24,3 +24,12 @@ GPL-3.0-or-later. The package names were kept, so that a file can still be compa
 the library was part of the app as a binary file.
 
 The full notice, with the other sources, is `android/app/src/main/assets/licenses/CARLINK-NOTICE.txt`.
+
+## What NewEra changed
+
+- A head unit that is known gets no second PIN without a cable either, and asks for one when it has forgotten the phone.
+- Head units with a Wi-Fi network of their own are supported, besides those with Wi-Fi Direct. If one kind fails, the other is tried.
+- Head units are also recognised when they announce their service only in part, as FT found in real cars.
+- The head unit names the size of its own screen, and the app decides about the size of the picture.
+- The microphone of the head unit can be opened.
+- Parts that NewEra does not use, and their tests, were taken out.

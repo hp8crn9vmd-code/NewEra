@@ -49,11 +49,16 @@ internal object CallRules {
 
     /**
      * The calls that are shown, a ringing one first. Android knows that the phone rings or talks ([ringing], [talking]) before
-     * and without any notification. [phoneApps]: whose notification is about such a call.
+     * and without any notification. [phoneApps]: whose notification is about such a call. It may still say that it rings when
+     * the call has been taken, and not every phone app offers the buttons as Android's own form for calls does.
      */
     fun shown(told: Collection<CarCall>, ringing: Boolean, talking: Boolean, phoneApps: Set<String>): List<CarCall> {
-        val ofPhone = told.filter { it.pkg in phoneApps }
-        val all = told.toMutableList()
+        val all = told.map { call ->
+            if (call.pkg !in phoneApps || !ringing && !talking) return@map call
+            val state = if (ringing) call.state else CarCall.State.RUNNING
+            call.copy(state = state, canAnswer = state == CarCall.State.RINGING, canEnd = true, actions = emptyList())
+        }.toMutableList()
+        val ofPhone = all.filter { it.pkg in phoneApps }
         when {
             ringing && ofPhone.none { it.state == CarCall.State.RINGING } ->
                 all += CarCall(CarCall.PHONE, "", "Phone", "Phone", CarCall.State.RINGING, canAnswer = true, canEnd = true)

@@ -96,7 +96,16 @@ internal object HelpAnswers {
                 "English and Arabic both work, and the languages of your keyboard. If NewEra doesn't find the text field of an app, tap the field and speak again.", "audio", "Sound"),
         Answer("How do I call from the car?",
             "Open the phone app of your phone on the car screen. It works there like every other app.\n\n" +
-                "An incoming call is shown by the car itself when the phone is connected to it over Bluetooth, and by your phone. NewEra reads no contacts and no list of calls.", "calls", "Calls and Bluetooth"),
+                "An incoming call appears above whatever is open, with Answer and Decline, also one from Messenger or WhatsApp. No app has to be open for it. " +
+                "NewEra reads no contacts and no list of calls.", "calls", "Calls and Bluetooth"),
+        Answer("Where are my notifications in the car?",
+            "A new message appears at the top of the car screen for a moment. Tap the clock, or pull down from the upper edge, to see it again. " +
+                "Swipe up or down for the next one. “All” shows the whole list.\n\n" +
+                "“Show who writes and what” decides whether others in the car can read along.", "messages", "Calls and notifications"),
+        Answer("“I didn't hear anything”, but I spoke",
+            "• Speak after the tone, towards the phone. In a bag or under a cover it hears little.\n" +
+                "• If the car offers its own microphone, NewEra tries that one by itself. Sound → Microphone chooses it for good.\n" +
+                "• If it goes on, send the log. It says whether there was silence, or words that were not understood, but never the words.", "audio", "Sound"),
         Answer("Text and buttons are too small or too large",
             "Interface size (DPI) changes everything on the car screen, also while the car is connected. App scaling changes a single app.", "video", "Picture"),
         Answer("The picture doesn't fill the car screen",

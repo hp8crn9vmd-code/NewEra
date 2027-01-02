@@ -27,6 +27,7 @@ Testing on a real phone requires a new pairing with system settings open, a wron
 - The shade works independently of the profile Activity, including on top of DriveDeck and an external component. The collapsed handle takes up only its own area. It opens with a tap or a downward swipe. The expanded shade shows up to 50 current notifications and lets you dismiss an entry or clear the list.
 - The filtering from the original `launcher/NotificationsLogic.kt` (GPL-3.0, `8ab72c8`) is kept. Our own, ongoing and non-dismissible entries, group summaries, calls and players are skipped. Only notifications of the current Android user are accepted. Text is size-limited and kept only in the memory of the active session. The model is cleared after disconnecting.
 - If the phone is locked, the text of all cards is hidden, even if the head unit screen is independent of the lock. Tapping a card does not fire an opaque PendingIntent on the phone. Special content, keys, senders and texts are never written to logs.
+- Since 0.0.71 this shade is gone. Calls and notifications are shown in the window of the car page: [NEWERA_LAUNCHER.md](NEWERA_LAUNCHER.md#calls-and-notifications). The tests named here went with it.
 - `HuShadePolicyTest` covers permissions, display ownership, text hiding when locked and the bounded list. `NotificationShadeProbe` is meant only for a disposable emulator; it uses a real system test notification and checks the window's actual displayId, NLS delivery and removal of the window/model after the session ends.
 
 ## 0.6.0 checks performed

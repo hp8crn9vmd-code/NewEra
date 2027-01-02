@@ -80,9 +80,9 @@ class NoticeRulesTest {
     }
 
     @Test fun theCardStaysAsLongAsItTakesToRead() {
-        assertEquals(5_000L, NoticeRules.showMs("Hello"))
-        assertEquals(7_000L, NoticeRules.showMs("x".repeat(80)))
-        assertEquals(12_000L, NoticeRules.showMs("x".repeat(1_500)))
+        assertEquals(8_000L, NoticeRules.showMs("Hello"))
+        assertEquals(10_000L, NoticeRules.showMs("x".repeat(80)))
+        assertEquals(14_000L, NoticeRules.showMs("x".repeat(1_500)))
     }
 
     // ---------------------------------------------------------------- the pile
