@@ -168,6 +168,13 @@ def wait_for_network(seconds=60):
     return False
 
 
+def wait_for_no_network(seconds=20):
+    """Switching it off takes a slow system a moment. A download that began before waits for its answer first."""
+    end = time.time() + seconds
+    while time.time() < end and "Active default network: none" not in shell("dumpsys connectivity", check=False):
+        time.sleep(1)
+
+
 def may_install():
     return "allow" in shell(f"cmd appops get {PACKAGE} REQUEST_INSTALL_PACKAGES", check=False)
 
@@ -293,9 +300,13 @@ def offer(args, out):
     time.sleep(2)
     screen.show("updates")
     shell("svc wifi disable; svc data disable")
+    wait_for_no_network()
     screen.tap(r"^Install", wait=15)
-    time.sleep(5)
-    said = any("no internet connection" in node[0] for node in screen.show("without-internet"))
+    said, end = False, time.time() + 12
+    while not said and time.time() < end:
+        time.sleep(2)
+        said = any("no internet connection" in node[0] for node in screen.nodes())
+    screen.show("without-internet")
     shell("svc wifi enable; svc data enable")
     time.sleep(3)
     wait_for_network()
