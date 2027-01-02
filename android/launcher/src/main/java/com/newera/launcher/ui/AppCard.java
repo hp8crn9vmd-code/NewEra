@@ -107,7 +107,7 @@ public final class AppCard extends ViewGroup {
         float letters = tiny ? 17 : horizontal && height >= Ui.dp(context, 130) || large ? 27 : 21;
         int besideIcon = horizontal ? Math.max(0, contentWidth - size - gap) : contentWidth;
         name.setTextSize(letters);
-        while (letters > (tiny ? 15 : 21) && longestWord() > besideIcon) name.setTextSize(letters -= 2);
+        while (letters > 15 && longestWord() > besideIcon) name.setTextSize(letters -= 2);
         name.setGravity(horizontal ? Gravity.START : Gravity.CENTER_HORIZONTAL);
         float lineHeight = name.getPaint().getFontMetricsInt(null);
         name.setMaxLines(contentHeight >= lineHeight * (horizontal ? 2 : 3) ? 2 : 1);

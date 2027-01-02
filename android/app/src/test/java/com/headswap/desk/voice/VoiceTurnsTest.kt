@@ -20,6 +20,7 @@ class VoiceTurnsTest {
         val turns = VoiceTurns(both, offline = true)
         val alone = turns.next(first, ERROR_NETWORK)!!
         assertEquals(Turn(both, choosing = false, onDevice = true), alone)
+        assertTrue(turns.cutOff)
         assertNull(turns.next(alone, ERROR_NETWORK))
         assertNull("The phone has no service of its own", VoiceTurns(both, offline = false).next(first, ERROR_NETWORK))
     }

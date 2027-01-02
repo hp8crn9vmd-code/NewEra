@@ -15,6 +15,7 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.inputmethod.InputMethodManager
 
 /**
  * One question to the speech service of the phone, through the microphone of the phone. NewEra gets words, never
@@ -28,6 +29,8 @@ internal class VoiceEar(context: Context, private val events: Events) {
         fun level(value: Float)
         /** [others]: what else it may have been, the likeliest first. Only with the complete words. */
         fun heard(words: String, complete: Boolean, others: List<String> = emptyList())
+        /** The service has given up in the middle of a sentence. It listens once more, and [recording] follows. */
+        fun again()
         fun failed(problem: Problem)
     }
 
@@ -54,7 +57,9 @@ internal class VoiceEar(context: Context, private val events: Events) {
     private var last = ""
     private val giveUp = Runnable { last.let { words -> finish { if (words.isEmpty()) events.failed(Problem.SILENCE) else events.heard(words, true) } } }
     /** On a loud road the service does not notice that the driver has finished. */
-    private val enough = Runnable { recognizer?.let { runCatching { it.stopListening() } } }
+    private val enough = Runnable { recognizer?.let { runCatching { it.stopListening() } }; ended = true; waitForTheRest() }
+    /** The service does not listen any more, and works out what it has heard. */
+    private var ended = false
     private var again: Runnable? = null
     private var turns = VoiceTurns(emptyList(), false)
 
@@ -77,6 +82,13 @@ internal class VoiceEar(context: Context, private val events: Events) {
 
     fun stop() = finish { }
 
+    /** The driver has spoken. Words that are there already are worth more than a last correction that does not come. */
+    private fun waitForTheRest() {
+        if (last.isEmpty()) return
+        main.removeCallbacks(giveUp)
+        main.postDelayed(giveUp, REST_MS)
+    }
+
     private fun start(turn: VoiceTurns.Turn) {
         val mine = ++attempt
         val service = runCatching {
@@ -84,12 +96,13 @@ internal class VoiceEar(context: Context, private val events: Events) {
         }.getOrNull() ?: return finish { events.failed(Problem.NO_SERVICE) }
         recognizer = service
         last = ""
+        ended = false
         service.setRecognitionListener(object : RecognitionListener {
             private fun live() = attempt == mine && recognizer === service
             override fun onReadyForSpeech(params: Bundle?) { if (live()) events.recording() }
             override fun onBeginningOfSpeech() = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() { if (live()) events.level(0f) }
+            override fun onEndOfSpeech() { if (live()) { events.level(0f); ended = true; waitForTheRest() } }
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
             // The services report about -2 for silence and 10 for a loud voice.
             override fun onRmsChanged(rmsdB: Float) { if (live() && rmsdB.isFinite()) events.level(((rmsdB + 2f) / 12f).coerceIn(0f, 1f)) }
@@ -97,8 +110,7 @@ internal class VoiceEar(context: Context, private val events: Events) {
                 val words = words(results)
                 if (!live() || words.isEmpty() || words == last) return
                 last = words
-                main.removeCallbacks(enough)
-                main.postDelayed(enough, QUIET_MS)
+                if (ended) waitForTheRest() else { main.removeCallbacks(enough); main.postDelayed(enough, QUIET_MS) }
                 events.heard(words, false)
             }
             override fun onResults(results: Bundle?) {
@@ -110,19 +122,23 @@ internal class VoiceEar(context: Context, private val events: Events) {
             }
             override fun onError(error: Int) {
                 if (!live()) return
-                // Some services end with "no match" after they have already told the words.
+                // Some services end with "no match" after they have already told the words. Another loses the internet after the last one.
                 val words = last
-                if (words.isNotEmpty() && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                if (words.isNotEmpty() && (ended || error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
                     finish { events.heard(words, true) }
                     return
                 }
                 turns.next(turn, error)?.let { next ->
                     release()
                     attempt++
+                    if (words.isNotEmpty()) events.again()
+                    main.removeCallbacks(giveUp)
+                    main.postDelayed(giveUp, LONGEST_MS)
                     again = Runnable { again = null; start(next) }.also { main.postDelayed(it, next.pauseMs) }
                     return
                 }
-                finish { events.failed(problem(error)) }
+                // Without the internet the phone knows fewer languages. That is not for the driver to change in the settings.
+                finish { events.failed(problem(error).let { if (it == Problem.LANGUAGE && turns.cutOff) Problem.NETWORK else it }) }
             }
         })
         runCatching { service.startListening(question(turn.languages, turn.choosing)) }
@@ -178,6 +194,7 @@ internal class VoiceEar(context: Context, private val events: Events) {
     companion object {
         private const val LONGEST_MS = 20_000L
         private const val QUIET_MS = 2_500L
+        private const val REST_MS = 3_000L
 
         fun available(context: Context) = SpeechRecognizer.isRecognitionAvailable(context) ||
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
@@ -185,5 +202,11 @@ internal class VoiceEar(context: Context, private val events: Events) {
         fun phoneLanguages(): List<String> = Resources.getSystem().configuration.locales.let { all ->
             (0 until all.size()).map { all[it].toLanguageTag() }
         }
+
+        /** What the person writes in: on a phone in English the keyboard tells that they speak Arabic too. */
+        fun keyboardLanguages(context: Context): List<String> = runCatching {
+            context.applicationContext.getSystemService(InputMethodManager::class.java).getEnabledInputMethodSubtypeList(null, true)
+                .filter { it.mode == "keyboard" && !it.isAuxiliary }.map { it.languageTag.ifEmpty { @Suppress("DEPRECATION") it.locale.replace('_', '-') } }
+        }.getOrDefault(emptyList())
     }
 }

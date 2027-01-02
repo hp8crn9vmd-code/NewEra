@@ -73,6 +73,40 @@ class CarLifeSessionLifecycleTest {
         assertEquals("another car", listOf(1280, 480, 60), answer(CarChoice.OTHER_CAR, "21050015", 1280 to 480))
     }
 
+    /** Baidu's own head unit lets nobody pair before the phone has said that it is ready. */
+    @Test fun aHeadUnitThatWantsToPairIsAnswered() {
+        val sent = java.util.Collections.synchronizedList(ArrayList<ByteArray>())
+        val peer = object : Peer() { override fun send(chan: Int, inner: ByteArray) { if (chan == Ch.CMD) sent += inner } }
+        val config = SessionConfig(phoneBluetooth = { it("AA:BB:CC:00:00:01", "My phone") })
+        val session = session(peer, config) {}
+        fun told(type: Int) = synchronized(sent) { sent.map { Wire.parseCmd(it)!! }.filter { it.type == type }.map { PbReader.parse(it.body)!! } }
+        fun says(status: Int) = peer.sink(Ch.CMD, Wire.cmdInner(Msg.HU_BT_PAIR_INFO, Msgs.btPairInfo("AA:BB:CC:00:00:02", "Car", status)))
+        val heard = ArrayList<Int?>()
+        com.headswap.desk.link.bt.CarReachState.forget()
+        com.headswap.desk.link.bt.CarReachState.onTold = { heard += it }
+        try {
+            session.start()
+            says(0)
+            val answer = told(Msg.MD_BT_PAIR_INFO).single()
+            assertEquals(listOf("AA:BB:CC:00:00:01", "My phone"), listOf(PbReader.str(answer, 1), PbReader.str(answer, 6)))
+            assertEquals("ready", 1, PbReader.int(answer, 7))
+            says(1)
+            says(2)
+            assertEquals("connected, and nothing more to say", 2, told(Msg.MD_BT_PAIR_INFO).size)
+            repeat(20) { says(0) }
+            assertTrue("not for ever", told(Msg.MD_BT_PAIR_INFO).size < 10)
+            assertEquals("AA:BB:CC:00:00:02", com.headswap.desk.link.bt.CarReachState.told)
+            assertEquals("the first word, and that it is ready", listOf<Int?>(0, 1), heard)
+
+            assertNull("it has not said that it can begin by itself", com.headswap.desk.link.bt.CarReachState.invite)
+            val features = PbWriter().int32(1, 1).message(2, PbWriter().string(1, "BLUETOOTH_AUTO_PAIR").int32(2, 1)).toByteArray()
+            peer.sink(Ch.CMD, Wire.cmdInner(Msg.HU_FEATURE_CONFIG_RESPONSE, features))
+            assertTrue("nobody is asked before it is needed", told(Msg.START_BT_AUTOPAIR_REQUEST).isEmpty())
+            com.headswap.desk.link.bt.CarReachState.invite!!()
+            assertEquals("AA:BB:CC:00:00:01", PbReader.str(told(Msg.START_BT_AUTOPAIR_REQUEST).single(), 2))
+        } finally { com.headswap.desk.link.bt.CarReachState.onTold = null; com.headswap.desk.link.bt.CarReachState.forget(); session.close("test") }
+    }
+
     /** What the head unit is told for each of its requests for a size. */
     private fun answers(selection: DesktopVideoSelection, channel: String, vararg asked: Pair<Int, Int>): List<Pair<Int?, Int?>> {
         val sent = java.util.Collections.synchronizedList(ArrayList<ByteArray>())

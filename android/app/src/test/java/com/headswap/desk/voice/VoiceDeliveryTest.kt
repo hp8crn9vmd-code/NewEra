@@ -168,6 +168,22 @@ class VoiceDeliveryTest {
         assertEquals(1, chat.log.count { it == "paste hello" })
     }
 
+    @Test fun aSecondSentenceDoesNotStickToTheFirst() {
+        val chat = App(listOf(field(Kind.MESSAGE, focused = true).copy(length = 5)))
+        chat.onPaste = { words -> shown = shown?.map { it.copy(length = 5 + words.length) } }
+        assertEquals(Result.MESSAGE, chat.say("how are you"))
+        assertEquals("paste  how are you", chat.log.last())
+    }
+
+    /** "Search for Ahmed in WhatsApp", and WhatsApp opens at the conversation of yesterday. */
+    @Test fun aSearchIsNotWrittenIntoAConversation() {
+        val page = listOf(field(Kind.MESSAGE, 500, focused = true), field(Kind.SEARCH_BUTTON, 20))
+        assertEquals(Kind.SEARCH_BUTTON, VoiceRoute.pick(page, search = true)?.kind)
+        assertEquals("but a message goes there", Kind.MESSAGE, VoiceRoute.pick(page)?.kind)
+        val assistant = App(listOf(field(Kind.MESSAGE)), onTap = focusing())
+        assertEquals("An app that takes nothing but questions gets one", Result.MESSAGE, VoiceDelivery(assistant, search = true).deliver("the weather"))
+    }
+
     /** The driver looks at the road. Words that got lost must not look like words that were written. */
     @Test fun aMessageThatDidNotArriveIsNotCalledWritten() {
         fun chat(before: Int, after: (Int) -> Int) = App(listOf(field(Kind.MESSAGE, focused = true).copy(length = before))).apply {

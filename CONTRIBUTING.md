@@ -1,6 +1,6 @@
 # Contributing to NewEra
 
-Reports from real cars help most: NewEra is tested on emulators, and every head unit has its own habits.
+Reports from real cars help most: NewEra is tested on emulators, and every head unit has its own habits. [How we treat each other](CODE_OF_CONDUCT.md) holds for everything here.
 
 ## Reporting a fault
 

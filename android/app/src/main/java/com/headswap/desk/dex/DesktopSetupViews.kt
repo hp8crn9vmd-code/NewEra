@@ -626,6 +626,53 @@ internal class DesktopSetupViews(private val context: Context, private val whyDi
         return Row(row, title, detail).also { it.summary(summary) }
     }
 
+    /** One place on a page of the car screen. */
+    class Place(val view: LinearLayout, private val art: ImageView, private val name: TextView) {
+        /** [label] is empty while the place is free. */
+        fun show(icon: android.graphics.drawable.Drawable, label: String, free: String) {
+            art.setImageDrawable(icon)
+            if (name.text.toString() != label) name.text = label
+            name.visibility = if (label.isEmpty()) View.GONE else View.VISIBLE // The plus of a free place stands in its middle.
+            view.stateDescription = label.ifEmpty { free }
+        }
+        var enabled: Boolean
+            get() = view.isEnabled
+            set(value) { view.isEnabled = value; view.alpha = if (value) 1f else 0.6f }
+    }
+
+    /** The places of a page as they stand on the car screen, so that nobody has to translate words into places. */
+    fun places(parent: LinearLayout, labels: List<String>, columns: Int, action: (Int) -> Unit): List<Place> {
+        val table = column().apply { setPadding(dp(10), dp(10), dp(10), dp(10)) }
+        parent.addView(table, LinearLayout.LayoutParams(-1, -2))
+        return labels.chunked(columns).flatMapIndexed { row, names ->
+            // All places of a row are as tall as the one with the longest name.
+            val line = LinearLayout(context).apply { isBaselineAligned = false }
+            table.addView(line, LinearLayout.LayoutParams(-1, -2))
+            names.mapIndexed { column, label ->
+                val art = ImageView(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                val cell = column().apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(12), dp(8), dp(10))
+                    asButton(label) { action(row * columns + column) }
+                    background = ripple(shape(InterfaceDesign.GLASS_RAISED, 16))
+                    addView(art, LinearLayout.LayoutParams(dp(44), dp(44)))
+                }
+                val name = text(cell, "", 13f).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setTextColor(NewEraPalette.textPrimary)
+                    setPadding(0, dp(8), 0, 0)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                // As tall with a name as without one.
+                cell.minimumHeight = maxOf(dp(96), cell.paddingTop + dp(44) + name.paddingTop + name.lineHeight + cell.paddingBottom + dp(2))
+                line.addView(cell, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+                Place(cell, art, name)
+            }
+        }
+    }
+
     /** A small control at the end of a row, such as Remove. */
     fun control(row: Row, icon: Int, description: String, action: () -> Unit): android.widget.ImageButton =
         iconButton(row.view, icon, description, action).apply {

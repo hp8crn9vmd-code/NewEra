@@ -89,4 +89,30 @@ class CarReachPolicyTest {
         assertEquals("AA:BB:CC:00:11:22", CarReachPolicy.address(" aa-bb-cc-00-11-22 "))
         for (no in listOf(null, "", "02:00:00:00:00:00", "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "AA:BB:CC:00:11", "my car")) assertNull(CarReachPolicy.address(no))
     }
+
+    @Test fun `a head unit that waits for the phone is answered, and two ends do not answer each other for ever`() {
+        val talk = CarReachPolicy.Talk
+        assertTrue(talk.answers(talk.ASKS, 0))
+        assertTrue(talk.answers(talk.READY, 1))
+        assertFalse("it is connected", talk.answers(talk.DONE, 0))
+        assertFalse("it says nothing about it", talk.answers(null, 0))
+        assertEquals(6, generateSequence(0) { it + 1 }.takeWhile { talk.answers(talk.READY, it) }.count())
+        assertTrue("first it gets ready, then it is called", talk.pauseMs(talk.ASKS) > talk.pauseMs(null))
+        assertTrue("now it is ready", talk.pauseMs(talk.READY) < talk.pauseMs(null))
+    }
+
+    @Test fun `the head unit is asked to begin only if it can and nobody has come`() {
+        assertTrue(CarReachPolicy.askHeadUnit(able = true, asked = false, cars = emptyList(), round = 0))
+        assertTrue("the paired one does not answer", CarReachPolicy.askHeadUnit(true, false, listOf(car), 2))
+        assertFalse("the paired one comes first", CarReachPolicy.askHeadUnit(true, false, listOf(car), 1))
+        assertFalse("once for a trip", CarReachPolicy.askHeadUnit(true, true, emptyList(), 5))
+        assertFalse("it has not said that it can", CarReachPolicy.askHeadUnit(false, false, emptyList(), 5))
+    }
+
+    @Test fun `a car without calls gets the reason that helps`() {
+        assertEquals("the switch in Android comes first", CarReachPolicy.Why.CALLS_OFF, CarReachPolicy.why(music = true, allowed = false))
+        assertEquals(CarReachPolicy.Why.CALLS_OFF, CarReachPolicy.why(music = false, allowed = false))
+        assertEquals(CarReachPolicy.Why.MUSIC_ONLY, CarReachPolicy.why(music = true, allowed = true))
+        assertEquals("Android says nothing", CarReachPolicy.Why.SILENT, CarReachPolicy.why(music = false, allowed = null))
+    }
 }

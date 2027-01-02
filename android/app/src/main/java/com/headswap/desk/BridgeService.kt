@@ -1283,6 +1283,7 @@ class BridgeService : Service() {
             naviField6 = aaPrefs.naviField6, desktopVideo = desktopVideo,
             desktopBitrateBps = dexPrefs.desktopBitrateMbps * 1_000_000, screens = aaPrefs.screens,
             receiverAudio = if (desktopVideo != null && !CarLinkKind.owns(kind)) com.headswap.desk.link.ReceiverAudioCalibration(this, kind) else null,
+            phoneBluetooth = { answer -> if (dexPrefs.carBluetooth) com.headswap.desk.link.bt.CarReach.phone(this, answer) },
         )
         MetaRelay.PROGRESS_UNIT = if (aaPrefs.progressSeconds) 1 else 1000
 

@@ -14,11 +14,13 @@ internal class VoiceTurns(private val all: List<String>, private val offline: Bo
     private var silent = false
     private var alone = false
     private var atHome = false
+    /** The phone listens by itself, because the service in the internet was out of reach. */
+    val cutOff get() = atHome
 
     /** null: nothing else is left to try. */
     fun next(now: Turn, error: Int): Turn? = when (error) {
-        // The service still ends the question before this one.
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS, SpeechRecognizer.ERROR_SERVER_DISCONNECTED ->
+        // The service still ends the question before this one, or something else lets go of the microphone.
+        SpeechRecognizer.ERROR_AUDIO, SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS, SpeechRecognizer.ERROR_SERVER_DISCONNECTED ->
             if (busy++ < MOST_BUSY) now.copy(pauseMs = BUSY_MS * busy) else null
         // An older service does not know how to choose between languages.
         SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_CLIENT ->

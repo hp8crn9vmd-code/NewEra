@@ -137,7 +137,7 @@ class AndroidDesktopActivity : Activity() {
 
     /** One voice search for both car screens. It writes into the app that the driver sees. */
     private val voice by lazy { DesktopVoice(this, { visible && !isFinishing && !isDestroyed && ownsDisplay() },
-        ::voiceTarget, ::spokenCommand, ::spokenWithoutApp) { showFeedback(it, InterfaceDesign.DANGER, 8_000) } }
+        ::voiceTarget, ::spokenCommand, ::spokenOpen, ::spokenWithoutApp) { showFeedback(it, InterfaceDesign.DANGER, 8_000) } }
     private val voiceAvailable by lazy { VoiceEar.available(applicationContext) }
     /** The name of an app in the language of the phone, by its key. The driver may say either name. */
     private var localNames: Map<String, String> = emptyMap()
@@ -1134,8 +1134,9 @@ class AndroidDesktopActivity : Activity() {
         loader.execute {
             val result = runCatching {
                 val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                val names = EnglishLabels(this)
-                val candidates = packageManager.queryIntentActivities(query, 0).mapNotNull { info ->
+                val names = EnglishLabels(this, appNames)
+                val installed = packageManager.queryIntentActivities(query, 0)
+                val candidates = installed.mapNotNull { info ->
                     val activity = info.activityInfo ?: return@mapNotNull null
                     DesktopAppCatalog.Entry(activity.packageName, activity.name,
                         runCatching { names.of(info) }.getOrDefault(activity.packageName),
@@ -1153,7 +1154,7 @@ class AndroidDesktopActivity : Activity() {
                     entry.key to (drawn[entry.key] ?: DesktopIcons.uniform(runCatching {
                         packageManager.getActivityIcon(ComponentName(entry.packageName, entry.className))
                     }.getOrElse { failed += entry.key; packageManager.defaultActivityIcon }, resources, iconSize))
-                }, failed, purpose, phoneNames(selected, phoneLocale))
+                }, failed, purpose, phoneNames(selected, installed, phoneLocale))
             }
             main.post {
                 loading = false
@@ -1174,11 +1175,12 @@ class AndroidDesktopActivity : Activity() {
     }
 
     /** What the driver reads under the icons on the phone. */
-    private fun phoneNames(selected: List<DesktopAppCatalog.Entry>, locales: android.os.LocaleList): Map<String, String> {
-        val pm = createConfigurationContext(android.content.res.Configuration(resources.configuration).apply { setLocales(locales) }).packageManager
+    private fun phoneNames(selected: List<DesktopAppCatalog.Entry>, installed: List<android.content.pm.ResolveInfo>, locales: android.os.LocaleList): Map<String, String> {
+        val names = EnglishLabels(this, appNames, locales)
+        val apps = installed.associateBy { it.activityInfo?.packageName to it.activityInfo?.name }
         return selected.mapNotNull { entry ->
-            runCatching { pm.getActivityInfo(ComponentName(entry.packageName, entry.className), 0).loadLabel(pm).toString() }
-                .getOrNull()?.let { entry.key to it }
+            val app = apps[entry.packageName to entry.className] ?: return@mapNotNull null
+            runCatching { names.of(app) }.getOrNull()?.let { entry.key to it }
         }.toMap()
     }
 
@@ -1323,6 +1325,8 @@ class AndroidDesktopActivity : Activity() {
         val names = spokenNames()
         val words = all.first()
         val app = all.firstNotNullOfOrNull { SpokenApp.find(it, names) }
+        // "Play Fairuz" names no app, and the music app is the one that is meant.
+        if (app == null) all.firstNotNullOfOrNull { SpokenCommand.song(it) }?.let { song -> musicApp()?.let { searchSpoken(it, song); return } }
         if (app == null && searchIndex.results(AppSearch.compile(words)).isEmpty())
             showFeedback("No app matches “$words”. Open an app first to search in it", projectionColors.text(), 6_000)
         else openSpoken(app, words)
@@ -1331,12 +1335,26 @@ class AndroidDesktopActivity : Activity() {
     /** "Open WhatsApp" is meant for NewEra, also over an open app. Other words belong to the app. */
     private fun spokenCommand(all: List<String>): Boolean {
         val names = spokenNames()
-        when (val asked = all.firstNotNullOfOrNull { SpokenCommand.of(it, names) } ?: return false) {
+        when (val asked = all.firstNotNullOfOrNull { SpokenCommand.of(it, names) } ?: return spokenSong(all)) {
             is SpokenCommand.Open -> openSpoken(asked.app, all.first())
             is SpokenCommand.Search -> searchSpoken(asked.app, asked.words)
-            is SpokenCommand.Route -> searchSpoken(navigationApp() ?: return false, asked.place)
+            is SpokenCommand.Route -> searchSpoken(appFor(DesktopAppCatalog.Role.NAVIGATION) ?: return false, asked.place)
+            is SpokenCommand.Call -> searchSpoken(appFor(DesktopAppCatalog.Role.PHONE) ?: return false, asked.name)
             is SpokenCommand.Act -> return spokenAct(asked)
         }
+        return true
+    }
+
+    private fun spokenOpen(words: String): Boolean {
+        openSpoken(SpokenApp.command(words, spokenNames()) ?: return false, words)
+        return true
+    }
+
+    /** "Play Fairuz" over a map, a conversation or the phone. Any other app may have something to play itself. */
+    private fun spokenSong(all: List<String>): Boolean {
+        val inFront = entries.firstOrNull { it.key == openKey }?.takeIf { !menu.isShown && (!dashboard || targetVisible) } ?: return false
+        if (roles[inFront.packageName].let { it == null || it == DesktopAppCatalog.Role.MUSIC }) return false
+        searchSpoken(musicApp() ?: return false, all.firstNotNullOfOrNull { SpokenCommand.song(it) } ?: return false)
         return true
     }
 
@@ -1366,7 +1384,7 @@ class AndroidDesktopActivity : Activity() {
                 val play = act == SpokenCommand.Act.PLAY
                 if (runCatching { musicControl.play(play) }.getOrDefault(false)) return true
                 // Nothing plays yet: the music app is where it starts.
-                openSpoken((if (play) entries.firstOrNull { roles[it.packageName] == DesktopAppCatalog.Role.MUSIC } else null) ?: return false, "")
+                openSpoken((if (play) musicApp() else null) ?: return false, "")
             }
             SpokenCommand.Act.NEXT, SpokenCommand.Act.PREVIOUS -> {
                 val code = if (act == SpokenCommand.Act.NEXT) ProfileContract.MEDIA_NEXT else ProfileContract.MEDIA_PREVIOUS
@@ -1381,13 +1399,19 @@ class AndroidDesktopActivity : Activity() {
         voice.writeWhenOpen(app.key, app.label, words)
     }
 
-    /** The navigation app that the driver has pinned, else the first one of the phone. */
-    private fun navigationApp(): DesktopAppCatalog.Entry? {
-        fun Iterable<DesktopAppCatalog.Entry>.map() = firstOrNull { roles[it.packageName] == DesktopAppCatalog.Role.NAVIGATION }
-        return pinnedEntries.map() ?: entries.map()
+    /** The app for a purpose that the driver has pinned, else the first one of the phone. */
+    private fun appFor(role: DesktopAppCatalog.Role): DesktopAppCatalog.Entry? = (pinnedEntries + entries).firstOrNull { roles[it.packageName] == role }
+
+    /** The one that plays now comes first. */
+    private fun musicApp(): DesktopAppCatalog.Entry? {
+        val playing = runCatching { musicControl.app() }.getOrNull()
+        return entries.firstOrNull { it.packageName == playing && roles[playing] == DesktopAppCatalog.Role.MUSIC } ?: appFor(DesktopAppCatalog.Role.MUSIC)
     }
 
-    private fun spokenNames() = entries.map { SpokenApp.Name(it, listOfNotNull(it.label, localNames[it.key])) }
+    private fun spokenNames(): List<SpokenApp.Name<DesktopAppCatalog.Entry>> {
+        val purposes = SpokenApp.purposes(entries, pinnedEntries) { roles[it.packageName] }
+        return entries.map { SpokenApp.Name(it, listOfNotNull(it.label, localNames[it.key]) + purposes[it].orEmpty()) }
+    }
 
     /** The built-in launcher opens its apps itself, so that its bar knows them. */
     private fun openSpoken(app: DesktopAppCatalog.Entry?, words: String) {
@@ -2024,6 +2048,8 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private companion object {
+        /** The names of the apps outlast a connection. An app that was updated, or another language, has names of its own. */
+        val appNames = com.newera.launcher.core.CatalogLabelCache(1024, 12 * 60 * 60_000L)
         const val RAIL_CLOCK_DP = 38
         const val RAIL_PAD_DP = 10
         const val HOME_CHANGE_MS = 300L

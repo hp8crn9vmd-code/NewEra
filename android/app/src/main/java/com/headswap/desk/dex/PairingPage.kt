@@ -7,8 +7,22 @@ internal data class PageNode(val parent: Int, val text: String? = null, val id: 
 
 /** What Android calls its own rows, in the language of the phone. */
 internal data class PageLabels(val buildNumber: Set<String>, val developerOptions: Set<String>, val debugging: Set<String>,
-    val useDebugging: Set<String>, val pairWithCode: Set<String>, val pairingFailed: Set<String>) {
+    val useDebugging: Set<String>, val pairWithCode: Set<String>, val pairingFailed: Set<String>,
+    /** Rows of Developer options that stand below the one of Wireless debugging. */
+    val below: Set<String> = emptySet()) {
     companion object {
+        /** By the names plain Android gives its texts. A text that a phone does not have is left out. */
+        private val belowDebugging = listOf("adb_authorization_timeout_title", "bugreport_in_power", "mock_location_app", "debug_view_attributes",
+            "debug_app", "wait_for_debugger", "verify_apps_over_usb_title", "select_logd_size_title", "feature_flags_dashboard_title",
+            "graphics_driver_dashboard_title", "platform_compat_dashboard_title", "debug_networking_category", "wifi_display_certification",
+            "wifi_verbose_logging", "wifi_scan_throttling", "mobile_data_always_on", "tethering_hardware_offload", "select_usb_configuration_title",
+            "bluetooth_show_devices_without_names", "bluetooth_disable_absolute_volume", "debug_input_category", "show_touches", "pointer_location",
+            "debug_drawing_category", "show_screen_updates", "debug_layout", "force_rtl_layout_all_locales", "window_animation_scale_title",
+            "transition_animation_scale_title", "animator_duration_scale_title", "overlay_display_devices_title", "debug_hw_drawing_category",
+            "show_hw_screen_updates", "show_hw_layers_updates", "debug_hw_overdraw", "force_msaa", "disable_overlays", "media_category",
+            "debug_monitoring_category", "strict_mode", "debug_applications_category", "immediately_destroy_activities", "app_process_limit_title",
+            "show_all_anrs", "inactive_apps_title", "force_allow_on_external", "force_resizable_activities")
+
         private val space = Regex("[\\s\\u00A0\\u200E\\u200F]+")
         fun plain(value: String): String = value.replace(space, " ").trim().lowercase(java.util.Locale.ROOT)
 
@@ -21,7 +35,10 @@ internal data class PageLabels(val buildNumber: Set<String>, val developerOption
                 debugging = set("enable_adb_wireless", "Wireless debugging", "تصحيح الأخطاء اللاسلكي"),
                 useDebugging = set("wireless_debugging_main_switch_title", "Use wireless debugging", "استخدام ميزة \"تصحيح الأخطاء اللاسلكي\""),
                 pairWithCode = set("adb_pair_method_code_title", "Pair device with pairing code", "إقران الجهاز باستخدام رمز الإقران"),
-                pairingFailed = set("adb_pairing_device_dialog_failed_title", "Pairing unsuccessful"))
+                pairingFailed = set("adb_pairing_device_dialog_failed_title", "Pairing unsuccessful"),
+                below = (belowDebugging.mapNotNull(word) + listOf("Networking", "Input", "Drawing", "Hardware accelerated rendering", "Monitoring", "Apps",
+                    "Disable adb authorization timeout", "Select mock location app", "Mobile data always active", "Window animation scale"))
+                    .map(::plain).filter { it.isNotEmpty() }.toSet())
         }
     }
 }
@@ -93,6 +110,9 @@ internal object PairingPage {
         return Step.Wait
     }
 
+    /** The page shows rows that stand below the one looked for. Android asked to open at a row often ends up there. */
+    fun past(nodes: List<PageNode>, labels: PageLabels): Boolean = nodes.any { it.text?.let(PageLabels::plain) in labels.below }
+
     /**
      * The window with the code, by the names plain Android gives its two lines. Where a manufacturer has renamed them, the
      * only six digits beside an address count; the page behind the window lists devices, and their names could look the same.
@@ -138,13 +158,20 @@ internal object PairingPage {
     }
 }
 
-/** Looks for a row both ways. Android may open its page below the row as well, and down there is only the end. */
+/**
+ * Looks for a row both ways. Android may open its page below the row as well, and down there is only the end. Rows that are
+ * known to stand below it turn the search back at once: to the end and back takes about twenty seconds. That is believed
+ * until the page ends; a manufacturer may have put the rows in another order.
+ */
 internal class RowSearch {
     private var back = false
+    private var ended = false
 
     /** [scroll] moves the page, back to its beginning or on, and says whether it moved. */
-    fun look(scroll: (back: Boolean) -> Boolean): Boolean {
+    fun look(past: Boolean = false, scroll: (back: Boolean) -> Boolean): Boolean {
+        if (past && !ended) back = true
         if (scroll(back)) return true
+        ended = true
         back = !back
         return scroll(back)
     }
@@ -164,10 +191,12 @@ internal class PairingPace {
     private var shutSince = 0L
     private var shutSeen = Long.MIN_VALUE / 2
 
-    @Synchronized fun begin(attempt: String, now: Long) {
-        if (attempt == this.attempt) return
+    /** Whether this is a new attempt. */
+    @Synchronized fun begin(attempt: String, now: Long): Boolean {
+        if (attempt == this.attempt) return false
         this.attempt = attempt
         touches.clear(); codes.clear(); exhausted = false; movedAt = now
+        return true
     }
 
     @Synchronized fun mayTap(touch: PairingPage.Touch, now: Long): Boolean {

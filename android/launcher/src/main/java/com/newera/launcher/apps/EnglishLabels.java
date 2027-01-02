@@ -13,32 +13,35 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 
 import com.newera.launcher.core.CatalogLabelCache;
-import com.newera.launcher.ui.EnglishUi;
 
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * App names in English whatever the language of the phone, as the author of each app wrote them.
- * An app without an English name keeps the name it has. One object serves one scan, on a worker thread.
+ * App names in English whatever the language of the phone, as the author of each app wrote them, or in the language of the
+ * phone for a name that is spoken. An app without a name in that language keeps the one it has. One object serves one scan,
+ * on a worker thread.
  */
 public final class EnglishLabels {
     private final Context context;
     private final PackageManager pm;
     private final Map<String, Resources> resources = new HashMap<>();
-    private final Configuration english = new Configuration();
+    private final Configuration language = new Configuration();
     private final LabelScan scan;
 
     public EnglishLabels(Context context) { this(context, null); }
 
-    /** Only names read from resources are remembered in the cache. */
-    EnglishLabels(Context context, CatalogLabelCache labels) {
+    /** Only names read from resources are remembered in the cache: opening those of a hundred apps again takes a while. */
+    public EnglishLabels(Context context, CatalogLabelCache labels) { this(context, labels, new LocaleList(Locale.ENGLISH)); }
+
+    /** The same names in other languages, the first one first. */
+    public EnglishLabels(Context context, CatalogLabelCache labels, LocaleList languages) {
         this.context = context;
         pm = context.getPackageManager();
-        english.setLocales(new LocaleList(Locale.ENGLISH));
-        english.setLayoutDirection(Locale.ENGLISH);
-        scan = new LabelScan(context, pm, labels);
+        language.setLocales(languages);
+        language.setLayoutDirection(languages.isEmpty() ? Locale.ENGLISH : languages.get(0));
+        scan = new LabelScan(context, pm, labels, languages);
     }
 
     /** The name under an icon. */
@@ -81,9 +84,9 @@ public final class EnglishLabels {
                 try {
                     ApplicationInfo app = packageName.equals(owner.packageName) ? owner :
                             pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0));
-                    loaded = pm.getResourcesForApplication(app, new Configuration(english));
+                    loaded = pm.getResourcesForApplication(app, new Configuration(language));
                 } catch (UnsupportedOperationException unavailable) {
-                    loaded = EnglishUi.wrap(context.createPackageContext(packageName, 0)).getResources();
+                    loaded = context.createPackageContext(packageName, 0).createConfigurationContext(language).getResources();
                 }
                 resources.put(packageName, loaded);
             }
@@ -102,10 +105,13 @@ public final class EnglishLabels {
         private final long generation;
         private final String configuration;
         private final Map<String,PackageInfo> packages=new HashMap<>();
-        LabelScan(Context context,PackageManager pm,CatalogLabelCache cache){
+        LabelScan(Context context,PackageManager pm,CatalogLabelCache cache,LocaleList languages){
             this.pm=pm;this.cache=cache;
             generation=cache==null?-1:cache.generation();
-            configuration=context.getResources().getConfiguration().toString()+"|"+Resources.getSystem().getConfiguration();
+            // What a name can depend on. The whole configuration also has the count of its changes, which no connection repeats.
+            Configuration phone=Resources.getSystem().getConfiguration();
+            configuration=languages.toLanguageTags()+"|"+phone.getLocales().toLanguageTags()+"|"+phone.mcc+"|"+phone.mnc+"|"+
+                    context.getResources().getConfiguration().uiMode;
         }
         CatalogLabelCache.Key key(ApplicationInfo owner,String pkg,int id){
             // Cross-package resolve labels may have different overlay/ownership semantics.

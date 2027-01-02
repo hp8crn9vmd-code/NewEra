@@ -42,6 +42,9 @@ internal class PanelMediaSource(private val app: Context) {
         return players.getOrNull(index).also { retained = it?.sessionToken }
     }
 
+    /** The app whose music the car hears, or the last one. */
+    fun app(): String? = player()?.packageName
+
     fun snapshot(): Bundle? {
         val player = player() ?: return null
         val metadata = player.metadata ?: return null

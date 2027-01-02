@@ -164,7 +164,7 @@ class PairingCodeReader : AccessibilityService() {
         }
         val now = SystemClock.elapsedRealtime()
         if (need == PairingPage.Need.BUILD_NUMBER) { if (buildNumberSince == 0L) { buildNumberSince = now; told = false } }
-        else { buildNumberSince = 0L; PhonePairingService.snapshot.attempt?.let { pace.begin(it, now) } }
+        else { buildNumberSince = 0L; PhonePairingService.snapshot.attempt?.let { begin(it, now) } }
         runCatching { step(need, now) }.onFailure { AppLog.i("PHONE pairing reader: ${it.javaClass.simpleName}", false) }
         look(if (need == PairingPage.Need.BUILD_NUMBER) LOOK_SOON_MS else LOOK_AGAIN_MS)
     }
@@ -186,7 +186,7 @@ class PairingCodeReader : AccessibilityService() {
                     told = true
                     if (buildTaps.mayTap(step.touch, now)) element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 } else if (pace.mayTap(step.touch, now)) {
-                    val done = if (step.touch == PairingPage.Touch.SCROLL) search.look { scroll(element, it) }
+                    val done = if (step.touch == PairingPage.Touch.SCROLL) search.look(PairingPage.past(nodes, words())) { scroll(element, it) }
                         else element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     AppLog.i("PHONE pairing reader: ${step.touch.name} done=$done", false)
                 }
@@ -238,7 +238,7 @@ class PairingCodeReader : AccessibilityService() {
         private const val TELL_AFTER_MS = 4_000L
         private const val MOST_NODES = 600
         private val pace = PairingPace()
-        private val search = RowSearch()
+        @Volatile private var search = RowSearch()
         @Volatile private var buildTaps = PairingPace()
 
         @Volatile internal var current: PairingCodeReader? = null
@@ -247,9 +247,10 @@ class PairingCodeReader : AccessibilityService() {
 
         /** The activation waits for something on Android's pages from now on. */
         internal fun wake() {
-            PhonePairingService.snapshot.attempt?.let { pace.begin(it, SystemClock.elapsedRealtime()) }
+            PhonePairingService.snapshot.attempt?.let { begin(it, SystemClock.elapsedRealtime()) }
             current?.look(0)
         }
+        private fun begin(attempt: String, now: Long) { if (pace.begin(attempt, now)) search = RowSearch() }
         /** The activation has reached its next stage. */
         internal fun moved() = pace.moved(SystemClock.elapsedRealtime())
 

@@ -79,17 +79,23 @@ Navigation apps are asked through Android's own way for places first (`geo:`), a
 | Words | What happens |
 |---|---|
 | “Open WhatsApp” | Changes to that app, also while another one is open |
-| “Play Fairuz on YouTube”, “search for shoes in Chrome” | Opens the app, waits until it is ready and searches there |
+| “Play Fairuz on YouTube”, “open YouTube and play Fairuz”, “search for shoes in Chrome” | Opens the app, waits until it is ready and searches there. The words are never put into a conversation that the app opens with, unless it has no search |
+| “Play Fairuz” | The same in the app that plays, otherwise in the music app. With a video or a shop in front, the app in front is searched |
+| “Call Ahmed” | Opens the phone app at that name. NewEra calls nobody: the driver sees who was found and taps |
 | “Take me to the airport” | Searches for the place in the navigation app |
 | “Home screen”, “back”, “close”, “all apps” | The same as the buttons of the bar |
 | “Play”, “pause”, “next song”, “previous song” | The music that plays |
 | “Send”, after a message | Sends it |
 
-Only a sentence that is exactly one of these counts. In a conversation all words but “Send” are part of the message, unless they begin with “NewEra, …”.
+Only a sentence that is exactly one of these counts. In a conversation all words but “Send” are part of the message, unless they begin with “NewEra, …”. “Open” with the name of an app that is there counts in a conversation too.
+
+**Names between two alphabets.** A speech service writes “يوتيوب” or “YouTube” as it likes, and “كريم” for Careem. `SpokenSound` compares how names sound, across Arabic and Latin letters, and only where no name fits letter by letter. Short names have to fit better than long ones, so that Chrome is not taken for Careem.
 
 **On Home and in the app list,** the words are the name of an app, in English or in the language of the phone: “WhatsApp”, “open maps”. If no app has that name, the list shows what matches. To type instead, hold the microphone in the app list.
 
-**What it needs.** The microphone permission (**Settings → Sound → Voice search** on the phone, where the language can be chosen too) and a speech service on the phone, normally Speech Services by Google. Without a speech service, a search button stands in its place in the app list. The microphone is that of the phone, not of the car. Music pauses while NewEra listens, and it does not listen during a call.
+**What it needs.** The microphone permission (**Settings → Sound → Voice search** on the phone, where the language can be chosen too; without a choice, the languages of the phone and of its keyboard) and a speech service on the phone, normally Speech Services by Google. Without a speech service, a search button stands in its place in the app list. The microphone is that of the phone, not of the car. Music pauses while NewEra listens, and it does not listen during a call.
+
+**When the speech service is slow.** On a weak connection it may take twenty seconds after the last word. NewEra then takes what it has already heard, after three seconds. Words that were heard to the end stay even if the network breaks away. A service that is busy or does not get the microphone is asked again.
 
 **What it reads.** While the driver speaks and right after, NewEra asks Android what the app in front on its own car display shows, and never at another time. The permission for it is only lent for that moment (`DelegatedDesktopInstrumentation.lending`). Only the kind and place of the fields leave the activated process (`FieldFinder`, `ScreenField`), no text.
 

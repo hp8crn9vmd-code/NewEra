@@ -200,6 +200,22 @@ Changed in 0.0.69, after all pages of the phone, the launcher and the desktop we
 | With Bluetooth off the page said so, and the way to change it was Android's settings | A button turns it on |
 | A car that was paired with music only looked connected, and calls stayed on the phone | The page says that calls are missing, and NewEra asks the car for them |
 
+Changed in 0.0.70, after the phone app, the launcher and the desktop were drawn once more at real sizes (1024 × 600, 600 × 1024, and a small phone with large text):
+
+| Strength | Made stronger |
+|---|---|
+| Nine places of one size on Home, the same every day | The phone shows them as they stand in the car, three by three. Before, a list said “Top left”, “Top center” and so on |
+| One state, one sentence, one button on the page for calls | It knows three more states with a way out: calls are switched off in Android, the car takes only the music, the car has forgotten the phone |
+| Names of apps in full | On Home of the launcher too, letters become a little smaller before a word is broken |
+| The microphone knows sentences | It finds an app by the sound of its name in Arabic and in English, finds a person in the phone app, and opens an app and searches in it with one sentence |
+
+| Weakness | Change |
+|---|---|
+| While Bluetooth was off, the page for calls said so three times | One message with its button. What needs Bluetooth appears when it is on |
+| The text about the phone screen was the longest of its page | Half as long, and it still says what a lock with a PIN does |
+| With black bars around the picture nobody knew whose they were | **Settings → Help** answers it, and says what to do |
+| Automatic language meant the language of the phone only. Somebody with an English phone who speaks Arabic had to find the setting | The languages of the keyboard count too |
+
 Left as it is: on a screen lower than about 460 dp, which only a size chosen by hand makes, the dock of the desktop shows no clock. Its buttons keep their size instead.
 
 What the moving dots cost: at most 15 pictures in a second, each with few changes. None while an app covers the desktop, while the phone is hot or saves power, or with **Moving background** off.

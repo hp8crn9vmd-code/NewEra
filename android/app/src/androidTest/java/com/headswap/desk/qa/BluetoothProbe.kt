@@ -113,6 +113,7 @@ internal object BluetoothProbe {
             SystemClock.sleep(9_000) // The first round: nothing is paired.
             check(CarReachState.now == CarReachState.Now.IDLE) { "Called somebody: ${CarReachState.now}" }
             val pairing = asked(context, test, reach)
+            val knows = told(context, test)
             switch(false) // By hand now.
             SystemClock.sleep(1_500)
             onMain(test) { reach.stop(); reach.start() }
@@ -120,7 +121,7 @@ internal object BluetoothProbe {
             check(!adapter.isEnabled) { "Switched on again although it had been switched off by hand" }
             switch(true)
             onMain(test) { reach.stop() }
-            return "$answers, $pairing, Bluetooth switched on by itself once, and left off when it was switched off by hand"
+            return "$answers, $pairing, $knows, Bluetooth switched on by itself once, and left off when it was switched off by hand"
         } finally { DelegatedDesktopInstrumentation.grants(null); ui.dropShellPermissionIdentity() }
     }
 
@@ -142,6 +143,30 @@ internal object BluetoothProbe {
         onMain(test) { CarReachState.forget() }
         check(CarReach.unpaired(context) == null)
         return "pairing began after $begun ms and ended after $over ms"
+    }
+
+    /** What a head unit is told about this phone, the switch "Phone calls" of a device, and a pairing that is begun anew. */
+    private fun told(context: android.content.Context, test: Instrumentation): String {
+        val device = "AA:BB:CC:00:11:22"
+        val phone = java.util.concurrent.LinkedBlockingQueue<Pair<String, String>>()
+        CarReach.phone(context) { address, name -> phone += address to name }
+        val (address, name) = checkNotNull(phone.poll(10, java.util.concurrent.TimeUnit.SECONDS)) { "No word about this phone" }
+        check(Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}").matches(address)) { "The head unit would not know this phone: '$address'" }
+        check(name.isNotBlank())
+        fun calls(turnOn: Boolean): Boolean? {
+            val answer = java.util.concurrent.LinkedBlockingQueue<String>()
+            onMain(test) { CarReach.calls(context, device, turnOn) { answer += "$it" } }
+            return checkNotNull(answer.poll(10, java.util.concurrent.TimeUnit.SECONDS)) { "No answer about the calls" }.toBooleanStrictOrNull()
+        }
+        val before = calls(turnOn = false)
+        check(before != null) { "Android does not say whether a device may take the calls" }
+        calls(turnOn = true)
+        val begun = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        onMain(test) { CarReach.pairAnew(context, device) { begun += it } }
+        val anew = checkNotNull(begun.poll(20, java.util.concurrent.TimeUnit.SECONDS)) { "The pairing anew did not end" }
+        check(CarReach.mine(context) == device) { "The car that is paired anew is no longer the chosen one" }
+        onMain(test) { CarReach.choose(context, null) }
+        return "the phone names itself, a device may take calls: $before, a pairing anew begun: $anew"
     }
 
     private fun field(owner: Any, name: String): Any? = owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)

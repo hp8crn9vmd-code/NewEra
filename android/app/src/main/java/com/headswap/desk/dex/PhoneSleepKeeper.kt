@@ -85,9 +85,8 @@ internal object PhoneSleepText {
         CarLock.APART -> "Lock the phone or let its screen time out: the car goes on. This phone keeps the two screens apart."
         CarLock.TOGETHER -> "This phone darkens both screens together, so NewEra keeps it awake behind a black page. The phone is locked, the car goes on, " +
             "and a double tap shows the phone again."
-        CarLock.LOCKS -> "This phone darkens both screens together, so NewEra keeps it awake while the car is connected and its screen does not time out. " +
-            "If you lock a phone with a PIN yourself, the apps on the car screen wait until you unlock it. Until then the car shows " +
-            (if (sdk <= LAST_BEHIND_CLOCK) "only the clock of Android's lock." else "the page of NewEra with the clock of Android's lock over it.")
+        CarLock.LOCKS -> "This phone darkens both screens together, so NewEra keeps it awake in the car. If you lock it with a PIN yourself, the car shows " +
+            (if (sdk <= LAST_BEHIND_CLOCK) "only the clock of Android's lock" else "the page of NewEra with the clock of Android's lock") + " until you unlock it."
     })
 
     /** Only where Android's lock covers the car as well, and only where it asks for something. */

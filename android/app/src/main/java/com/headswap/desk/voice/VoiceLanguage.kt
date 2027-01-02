@@ -11,8 +11,10 @@ internal object VoiceLanguage {
         "fr-FR", "de-DE", "es-ES", "it-IT", "pt-BR", "zh-CN")
 
     /** The first one is expected. The recognizer may change to one of the others, where Android can do that. */
-    fun spoken(choice: String, phone: List<String>): List<String> {
-        val own = phone.filter(::usable).distinct()
+    fun spoken(choice: String, phone: List<String>, keyboard: List<String> = emptyList()): List<String> {
+        val own = phone.filter(::usable).distinct().toMutableList()
+        // Only languages that the phone does not name itself. Two kinds of one language would only confuse the recognizer.
+        for (tag in keyboard) if (usable(tag) && own.none { language(it) == language(tag) }) own += complete(tag)
         return when {
             choice != AUTOMATIC && usable(choice) -> listOf(choice)
             own.isEmpty() -> listOf("en-US")
@@ -24,5 +26,9 @@ internal object VoiceLanguage {
 
     fun name(tag: String): String = Locale.forLanguageTag(tag).getDisplayName(Locale.ENGLISH)
 
-    private fun usable(tag: String) = Locale.forLanguageTag(tag).language.let { it.isNotEmpty() && it != "und" }
+    private fun language(tag: String) = Locale.forLanguageTag(tag).language
+    /** A keyboard often says "ar" alone, and the recognizer knows Arabic by country. */
+    private fun complete(tag: String) = if (Locale.forLanguageTag(tag).country.isNotEmpty()) Locale.forLanguageTag(tag).let { "${it.language}-${it.country}" }
+        else COMMON.firstOrNull { language(it) == language(tag) } ?: language(tag)
+    private fun usable(tag: String) = language(tag).let { it.isNotEmpty() && it != "und" && it != "zz" }
 }

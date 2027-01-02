@@ -55,6 +55,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import com.headswap.desk.link.CarTransport
 import com.headswap.desk.link.DataPacket
 import com.headswap.desk.link.TransportCaps
+import com.headswap.desk.link.bt.CarReachPolicy
 import com.headswap.desk.link.bt.CarReachState
 import com.headswap.desk.link.diag.WLog
 
@@ -78,6 +79,8 @@ class SessionConfig(
     /** The screens of the head units that were connected before, for one that does not say its size this time. */
     val screens: com.headswap.desk.aa.HeadUnitScreens = com.headswap.desk.aa.HeadUnitScreens(),
     val receiverAudio: com.headswap.desk.link.ReceiverAudioCalibration? = null,
+    /** Says who this phone is over Bluetooth, for a head unit that wants to pair with it. null: nothing is answered. */
+    val phoneBluetooth: ((answer: (address: String, name: String) -> Unit) -> Unit)? = null,
 )
 
 /**
@@ -149,6 +152,8 @@ class CarLifeSession(
     private var lastArtJpeg = ByteArray(0)
     private val turnIcons = HashMap<Int, ByteArray>()
     @Volatile private var metaMusicOffLogged = false
+    /** How often the head unit has been told that the phone is ready to pair. Read thread only. */
+    private var btAnswers = 0
     private class HudSubscription(val on: Boolean)
     @Volatile private var musicHud = HudSubscription(true) // CarLife's music subscription starts enabled.
     @Volatile private var naviHud = HudSubscription(false)
@@ -727,8 +732,17 @@ class CarLifeSession(
                     }
                 }
             }
-            // The head unit says under which address its Bluetooth is found. It gets no answer, as before.
-            Msg.HU_BT_PAIR_INFO -> CarReachState.told(PbReader.parse(m.body)?.let { PbReader.str(it, 1) })
+            // The head unit says under which address its Bluetooth is found, and whether it waits for the phone. In Baidu's own
+            // head unit (BtPairStateMachine) nothing can be paired before this answer.
+            Msg.HU_BT_PAIR_INFO -> {
+                val told = PbReader.parse(m.body)
+                val status = told?.let { PbReader.int(it, 7) }
+                CarReachState.told(told?.let { PbReader.str(it, 1) }, status)
+                if (CarReachPolicy.Talk.answers(status, btAnswers)) {
+                    btAnswers++
+                    cfg.phoneBluetooth?.invoke { address, name -> sendCmd(Msg.MD_BT_PAIR_INFO, Msgs.btPairInfo(address, name, CarReachPolicy.Talk.READY)) }
+                }
+            }
             Msg.BT_HFP_CONNECTION -> {
                 // field 1: 2 = phone connected to the HU over BT, 0 = disconnected; after connecting AA starts autoplay
                 // itself
@@ -957,6 +971,11 @@ class CarLifeSession(
         huFeature = fc.items.joinToString(" ") { "${it.first}=${it.second}" }
         huFeatureItems = fc.items
         bridge.onHuFeatureConfig(fc.value("AUDIO_TRANSMISSION_MODE"))
+        // It can begin to pair with the phone by itself. Without an address it does not know with whom.
+        if (fc.value("BLUETOOTH_AUTO_PAIR") == 1) cfg.phoneBluetooth?.let { phone ->
+            CarReachState.invite = { phone { address, _ -> if (address.isNotEmpty())
+                sendCmd(Msg.START_BT_AUTOPAIR_REQUEST, PbWriter().int32(1, OS_ANDROID).string(2, address).toByteArray()) } }
+        }
         // Baidu FeatureConfigManager.excute :241-243: VOICE_MIC -> MODULE_STATUS{moduleID=6, statusID=value} right away
         val voiceMic = fc.value("VOICE_MIC")
         if (bridge.huMobisNx4c && voiceMic != null) {
@@ -1958,6 +1977,8 @@ class CarLifeSession(
     companion object {
         /** Changes of the shape of the screen in one connection. More is a head unit that does not settle. */
         private const val MAX_FOLLOWED = 8
+        /** CarlifeBTStartPairReq.ostype. Baidu's head unit reads only the address. */
+        private const val OS_ANDROID = 0
         const val FPS = HeadSwapHandshake.DEFAULT_FPS
 
         /** action&255 touch values that the bridge translates to AA: DOWN, UP, MOVE, POINTER_DOWN, POINTER_UP. */

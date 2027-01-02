@@ -4,6 +4,10 @@ Most head units take the same stream. The ones here do not. NewEra recognises a 
 
 **How well these rules are known.** They come from logs and reports of drivers of HeadSwap and HeadSwap Desktop. NewEra has tests that the rules are applied. It has not been driven in these cars, so a report from one of them is worth a lot: **Send log** in NewEra.
 
+## The size that a head unit asks for
+
+Without a choice by the person, and for a car without known settings, NewEra draws the size that the head unit asks for when it connects, and fills it to the edge. Most ask for their whole screen. Some ask for the size of the window in which CarLife stands at that moment, and never again when it grows. The automatic size of DriveBridge Emulator for tablets is such a case: it asks for the area between its buttons, a low strip on a tablet that lies on its side, and after **Full screen** the picture stays a strip with black above and below. NewEra cannot see this, as nothing tells it. What helps: connect while the window fills the screen, choose a fixed size in the head unit, or choose one in NewEra under **Settings → Picture → Resolution**. **Settings → Your car** shows the size that was asked for.
+
 ## Limits of the picture (`HeadUnitVideoLimits`)
 
 | Head unit | Channel | What happens without the rule | Rule | Source |
