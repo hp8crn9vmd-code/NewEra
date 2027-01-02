@@ -383,12 +383,16 @@ internal object PhoneSleepProbe {
                     await("the lock after the drive", 15_000) { keyguard.isDeviceLocked }
                     result.putString("later", "with a PIN an ordinary app is back after $later ms when the button does not lock at once; after the drive the phone locks itself")
                     lockAtOnce(automation, true)
-                    // The check is over, and the PIN goes away as it came. Android 14 may show its page while the screen is still on
-                    // its way, and then takes no keys.
+                    shell(automation, "input keyevent KEYCODE_WAKEUP")
+                    // The check is over, and the PIN goes away. A phone is unlocked before that, as in its settings. Android 14 may
+                    // show the page for the PIN while the screen is still on its way, and then takes no keys.
+                    val typed = runCatching { unlock() }.isSuccess
                     shell(automation, "locksettings clear --old $PIN")
                     ownsPin = false
-                    wake()
-                    await("the lock screen to go away") { !keyguard.isKeyguardLocked && !keyguard.isDeviceSecure }
+                    if (!typed) {
+                        wake()
+                        await("the lock screen to go away") { !keyguard.isKeyguardLocked && !keyguard.isDeviceSecure }
+                    }
 
                     // After the drive the button does what it always did.
                     leave()
