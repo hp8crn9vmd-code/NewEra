@@ -1,10 +1,9 @@
 package com.headswap.desk
 
-import android.app.Notification
 import android.app.KeyguardManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -18,7 +17,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Settings
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.BridgeHost
@@ -44,6 +42,7 @@ import com.headswap.desk.dex.DesktopAudioCapture
 import com.headswap.desk.link.CarTransport
 import com.headswap.desk.link.HeadUnitSession
 import com.headswap.desk.link.LinkSetupException
+import com.headswap.desk.link.PortTakenException
 import com.headswap.desk.link.StreamTransport
 import com.headswap.desk.link.Tcp6Listener
 import com.headswap.desk.link.TransportCaps
@@ -69,6 +68,7 @@ import com.headswap.desk.link.car.CarNetState
 import com.headswap.desk.link.car.CarNetwork
 import com.headswap.desk.link.car.CarProfile
 import com.headswap.desk.link.car.CarWifi
+import com.headswap.desk.link.car.WaitRoundPolicy
 import com.headswap.desk.link.car.WirelessPrefs
 import com.headswap.desk.link.car.CarLifeConnectionMode
 import com.headswap.desk.link.car.WirelessCarLife
@@ -201,7 +201,8 @@ class BridgeService : Service() {
     /** Bluetooth of the car was ended and begun anew in this wait, because it had not opened its wireless connection. */
     private var btRenewed = false
     private val carReach by lazy { com.headswap.desk.link.bt.CarReach(this) }
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val awake = StayAwake(this, "headswap:session")
+    private val notices by lazy { WaitNotices(this, CHANNEL) }
     private val wifiAwake by lazy { com.headswap.desk.link.WifiAwake(this) }
     private val audioDiag = AudioDiag()
     /**
@@ -259,7 +260,7 @@ class BridgeService : Service() {
         autoStarted = false
         usbToAirPending = false
         main.removeCallbacks(usbToAirTick)
-        getSystemService(NotificationManager::class.java).cancel(USB_TO_AIR_NOTIF_ID)
+        notices.cancel(WaitNotice.CABLE_OUT)
         cancelAutoOff()
         cancelHint()
         stopCarNet(CarNetEvent.STOP, "usb-detach")
@@ -542,7 +543,10 @@ class BridgeService : Service() {
     /**
      * debug tcp6: listen on 6 ports on loopback, wait for the HU (pc-headunit --transport tcp6), then a normal session.
      */
-    private fun startTcp6Debug(bind: String) = startTcp6("tcp6", bind, TCP6_WAIT_MS, beacon = null)
+    private fun startTcp6Debug(bind: String) {
+        stayAwakeForTheCar(TCP6_WAIT_MS)
+        startTcp6("tcp6", bind, TCP6_WAIT_MS, beacon = null)
+    }
 
     /**
      * Branch B (phone hotspot): "CarlifeHost" beacon on 7999 and responder on 8999, 6 ports on 0.0.0.0, only addresses
@@ -582,8 +586,15 @@ class BridgeService : Service() {
         if (linkWaiting) scheduleCarNet()
     }
 
+    /**
+     * The phone is in a pocket when the car comes: asleep, it would neither tell the network about itself nor answer in time.
+     * One full round each time the car shows itself. A car that stays near and never comes over Wi-Fi lets the phone sleep.
+     */
+    private fun stayAwakeForTheCar(ms: Long = WIFI_B_WAIT_MS) { if (session == null) awake.hold(ms) }
+
     /** New Wi-Fi wait (auto or manual): reset the counters and the Bluetooth hint timer. */
     private fun beginWait() {
+        stayAwakeForTheCar()
         waitSince = SystemClock.elapsedRealtime()
         carNetFails = 0
         carBtNear = false
@@ -778,6 +789,7 @@ class BridgeService : Service() {
             // on fresh listeners (h211)
             val restart = btProbe.idle()
             WLog.ev(WLog.TRIGGER, "auto-mark", "why" to "waiting", "btRestart" to restart)
+            stayAwakeForTheCar()
             if (restart) btProbe.restart("ACL restored")
             return
         }
@@ -878,33 +890,20 @@ class BridgeService : Service() {
         }
         WLog.ev(WLog.LINK, "usb-to-air")
         AppLog.i("service: cable disconnected, the car is nearby over Bluetooth - waiting for it over the air")
-        val open = PendingIntent.getActivity(
-            this, 5, Intent(this, com.headswap.desk.dex.DexSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_headswap)
-            .setLargeIcon(BrandArtwork.bitmap(resources))
-            .setContentTitle(getString(R.string.wl_usb_to_air_title))
-            .setContentText(getString(R.string.wl_usb_to_air_text))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .setTimeoutAfter(USB_TO_AIR_NOTIF_MS)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(USB_TO_AIR_NOTIF_ID, n)
+        notices.show(WaitNotice.CABLE_OUT)
         onCarAuto()
     }
 
     /** Clear both waiting hints (Wi-Fi and Bluetooth) and their timers. */
     private fun cancelHint() {
         main.removeCallbacks(hintTick)
-        getSystemService(NotificationManager::class.java).cancel(HINT_NOTIF_ID)
+        notices.cancel(WaitNotice.JOIN_WIFI)
         cancelBtHint()
     }
 
     private fun cancelBtHint() {
         main.removeCallbacks(btHintTick)
-        getSystemService(NotificationManager::class.java).cancel(BT_HINT_NOTIF_ID)
+        notices.cancel(WaitNotice.RENEW_BLUETOOTH)
         cancelWifiOff()
         cancelBluetoothOff()
     }
@@ -912,7 +911,7 @@ class BridgeService : Service() {
     private fun cancelBluetoothOff() {
         if (!bluetoothOffShown) return
         bluetoothOffShown = false
-        getSystemService(NotificationManager::class.java).cancel(BT_OFF_NOTIF_ID)
+        notices.cancel(WaitNotice.BLUETOOTH_OFF)
     }
 
     /**
@@ -925,6 +924,7 @@ class BridgeService : Service() {
             cancelBluetoothOff()
             if (wifiBMode && !stopRequested && session == null) {
                 // The head unit has its time from now on.
+                stayAwakeForTheCar()
                 waitSince = SystemClock.elapsedRealtime()
                 main.removeCallbacks(btHintTick)
                 main.postDelayed(btHintTick, BT_HINT_MS)
@@ -936,27 +936,14 @@ class BridgeService : Service() {
         CarLifeState.wireless = getString(R.string.wl_state_bt_off)
         if (autoStarted) return // The car had come by itself. It will again when Bluetooth is on.
         bluetoothOffShown = true
-        val open = PendingIntent.getActivity(
-            this, 6, Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_headswap)
-            .setLargeIcon(BrandArtwork.bitmap(resources))
-            .setContentTitle(getString(R.string.wl_bt_off_title))
-            .setContentText(getString(R.string.wl_bt_off_text))
-            .setStyle(Notification.BigTextStyle().bigText(getString(R.string.wl_bt_off_text)))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(BT_OFF_NOTIF_ID, n)
+        notices.show(WaitNotice.BLUETOOTH_OFF)
         WLog.ev(WLog.TRIGGER, "bt-off-hint")
     }
 
     private fun cancelWifiOff() {
         if (!wifiOffShown) return
         wifiOffShown = false
-        getSystemService(NotificationManager::class.java).cancel(WIFI_OFF_NOTIF_ID)
+        notices.cancel(WaitNotice.WIFI_OFF)
     }
 
     /**
@@ -973,20 +960,7 @@ class BridgeService : Service() {
         if (!wifiBMode || stopRequested || session != null) return
         wifiOffShown = true
         CarLifeState.wireless = getString(R.string.wl_state_wifi_off)
-        val open = PendingIntent.getActivity(
-            this, 4, Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_headswap)
-            .setLargeIcon(BrandArtwork.bitmap(resources))
-            .setContentTitle(getString(R.string.wl_wifi_off_title))
-            .setContentText(getString(R.string.wl_wifi_off_text))
-            .setStyle(Notification.BigTextStyle().bigText(getString(R.string.wl_wifi_off_text)))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(WIFI_OFF_NOTIF_ID, n)
+        notices.show(WaitNotice.WIFI_OFF)
         WLog.ev(WLog.TRIGGER, "wifi-off-hint")
     }
 
@@ -1001,19 +975,7 @@ class BridgeService : Service() {
         // come via onUnavailable
         if (carNetBusy) return
         hintShown = true
-        val open = PendingIntent.getActivity(
-            this, 2, Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_headswap)
-            .setLargeIcon(BrandArtwork.bitmap(resources))
-            .setContentTitle(getString(R.string.wl_hint_title))
-            .setContentText(getString(R.string.wl_hint_text))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(HINT_NOTIF_ID, n)
+        notices.show(WaitNotice.JOIN_WIFI)
         WLog.ev(WLog.TRIGGER, "wifi-hint")
     }
 
@@ -1053,19 +1015,7 @@ class BridgeService : Service() {
     /** Tapping opens Bluetooth settings. */
     private fun showBtHint(carBt: Boolean, mode: CarConnMode) {
         btHintShown = true
-        val open = PendingIntent.getActivity(
-            this, 3, Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_headswap)
-            .setLargeIcon(BrandArtwork.bitmap(resources))
-            .setContentTitle(getString(R.string.wl_bt_hint_title))
-            .setContentText(getString(R.string.wl_bt_hint_text))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(BT_HINT_NOTIF_ID, n)
+        notices.show(WaitNotice.RENEW_BLUETOOTH)
         WLog.ev(WLog.TRIGGER, "bt-hint", "carBt" to carBt, "mode" to mode.name)
     }
 
@@ -1087,7 +1037,7 @@ class BridgeService : Service() {
         autoStarted = false
         usbToAirPending = false
         main.removeCallbacks(usbToAirTick)
-        getSystemService(NotificationManager::class.java).cancel(USB_TO_AIR_NOTIF_ID)
+        notices.cancel(WaitNotice.CABLE_OUT)
         cancelAutoOff()
         cancelHint()
         stopCarNet(CarNetEvent.STOP, reason)
@@ -1126,14 +1076,8 @@ class BridgeService : Service() {
             val result: Any = try {
                 val peerOk: (java.net.InetAddress) -> Boolean =
                     if (beacon == null) { _ -> true } else { a -> beacon.current.any { it.contains(a) } || btProbe.ownsPeer(a) }
-                val l = synchronized(linkLock) {
-                    if (attempt != linkEpoch) throw LinkSetupException("connection cancelled")
-                    Tcp6Listener(java.net.InetAddress.getByName(bind), peerOk = peerOk).open().also {
-                        pendingTcp6 = it
-                        beacon?.start()
-                    }
-                }
-                l.await(waitMs, "$kind $bind").also { hotspotPeer = beacon != null && l.peerAddress?.let { !btProbe.ownsPeer(it) } == true }
+                val l = openPorts(attempt, bind, peerOk, waitStart, waitMs, beacon)
+                l.await(waitMs - (SystemClock.elapsedRealtime() - waitStart), "$kind $bind").also { hotspotPeer = beacon != null && l.peerAddress?.let { !btProbe.ownsPeer(it) } == true }
             } catch (e: Exception) {
                 e
             } finally {
@@ -1181,10 +1125,10 @@ class BridgeService : Service() {
                         if (result !is LinkSetupException) AppLog.e(kind, result)
                         AppLog.i("service: $msg")
                         // auto mode: the car is nearby over Bluetooth, a timeout is not giving up but a new waiting
-                        // round. An early failure (port busy etc.) does not land here: otherwise it would loop every
-                        // 1.5 s
-                        val timedOut = SystemClock.elapsedRealtime() - waitStart >= waitMs
-                        if (beacon != null && wifiBMode && autoMode && !stopRequested && session == null && timedOut) {
+                        // round. An early failure does not land here: otherwise it would loop every 1.5 s
+                        val end = WaitRoundPolicy.end(autoMode, result is PortTakenException,
+                            SystemClock.elapsedRealtime() - waitStart, waitMs)
+                        if (beacon != null && wifiBMode && !stopRequested && session == null && end == WaitRoundPolicy.End.NEXT_ROUND) {
                             WLog.ev(WLog.LINK, "rearm", "after" to "timeout-auto")
                             main.postDelayed({
                                 if (wifiBMode && autoMode && !stopRequested && session == null && !linkWaiting) startWifiB()
@@ -1196,17 +1140,47 @@ class BridgeService : Service() {
                             autoStarted = false
                             cancelHint()
                             stopCarNet(CarNetEvent.AUTO_OFF, "gave-up")      // waiting is over: the car network is no longer needed
-                            btProbe.stop("timed out waiting")
-                            CarLifeState.wireless = getString(R.string.wl_state_gave_up, (WIFI_B_WAIT_MS / 60_000).toString())
+                            btProbe.stop("wait ended: $end")
+                            CarLifeState.wireless = when (end) {
+                                WaitRoundPolicy.End.PORTS_TAKEN -> getString(R.string.wl_state_ports_taken)
+                                WaitRoundPolicy.End.FAILED -> getString(R.string.wl_state_failed)
+                                else -> getString(R.string.wl_state_gave_up, (WIFI_B_WAIT_MS / 60_000).toString())
+                            }
                         }
                         // waiting cancelled by the cable: the status already belongs to the USB session, do not
                         // overwrite it
-                        if (session == null) CarLifeState.status = msg ?: "$kind: error"
+                        if (session == null) CarLifeState.status =
+                            if (end == WaitRoundPolicy.End.PORTS_TAKEN) getString(R.string.wl_ports_taken) else msg ?: "$kind: error"
                         failStart()
                     }
                 }
             }
         }, "link-$kind").start()
+    }
+
+    /** Worker thread. Another CarLife app may hold the ports for a moment: they are asked for again, [WaitRoundPolicy]. */
+    private fun openPorts(attempt: Long, bind: String, peerOk: (java.net.InetAddress) -> Boolean, waitStart: Long, waitMs: Long,
+        beacon: HotspotBeacon?): Tcp6Listener {
+        var tries = 0
+        while (true) {
+            try {
+                return synchronized(linkLock) {
+                    if (attempt != linkEpoch) throw LinkSetupException("connection cancelled")
+                    Tcp6Listener(java.net.InetAddress.getByName(bind), peerOk = peerOk).open().also {
+                        pendingTcp6 = it
+                        beacon?.start()
+                    }
+                }
+            } catch (taken: PortTakenException) {
+                val pause = WaitRoundPolicy.portsAgainMs(tries++, autoMode, SystemClock.elapsedRealtime() - waitStart, waitMs) ?: throw taken
+                WLog.ev(WLog.LINK, "ports-taken", "n" to tries, "againMs" to pause)
+                main.post {
+                    if (attempt == linkEpoch && wifiBMode && !stopRequested && session == null)
+                        CarLifeState.wireless = getString(R.string.wl_state_ports_taken)
+                }
+                Thread.sleep(pause)
+            }
+        }
     }
 
     private fun startSession(transport: CarTransport) =
@@ -1258,7 +1232,7 @@ class BridgeService : Service() {
         physicalUsbDetached = false
         main.removeCallbacks(usbToAirTick)
         usbToAirPending = false
-        getSystemService(NotificationManager::class.java).cancel(USB_TO_AIR_NOTIF_ID)
+        notices.cancel(WaitNotice.CABLE_OUT)
         main.removeCallbacks(carNetTick)      // a session is running: no new car network requests (the request itself is kept, CarNetEvent.SESSION_START)
         cancelBtHint()
         CarLifeState.wirelessSession = kind == TransportCaps.TCP6.kind || kind == CarLinkKind.WIFI
@@ -1324,10 +1298,7 @@ class BridgeService : Service() {
             } }
         }
         // Every session renews the time limit: the service outlives a session, and an expired lock would let the phone doze.
-        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headswap:session")
-            .apply { setReferenceCounted(false) }.also { wakeLock = it }
-        lock.acquire(WAKE_LOCK_LIMIT_MS)
+        awake.hold(WAKE_LOCK_LIMIT_MS)
         main.removeCallbacks(wakeRenew)
         main.postDelayed(wakeRenew, WAKE_RENEW_MS)
         CarLifeState.running = true
@@ -1603,7 +1574,7 @@ class BridgeService : Service() {
     private val wakeRenew = object : Runnable {
         override fun run() {
             if (session == null || stopRequested) return
-            wakeLock?.acquire(WAKE_LOCK_LIMIT_MS)
+            awake.hold(WAKE_LOCK_LIMIT_MS)
             main.postDelayed(this, WAKE_RENEW_MS)
         }
     }
@@ -1654,7 +1625,7 @@ class BridgeService : Service() {
         CarLifeState.wirelessSession = false
         CarLifeState.carLink = false
         // Awake long enough for a car that comes right back, then a service that only waits lets the phone sleep.
-        wakeLock?.let { if (it.isHeld) it.acquire(WAKE_AFTER_SESSION_MS) }
+        awake.endIn(WIFI_B_WAIT_MS)
         if (wifiBMode && autoStarted && !autoMode && !stopRequested) {
             // the car left over Bluetooth during a wireless session (the HU held Wi-Fi): do not start waiting again
             wifiBMode = false
@@ -1717,15 +1688,10 @@ class BridgeService : Service() {
             cancelDesktopRecovery()
             stopCarNet(CarNetEvent.STOP, "finish")
             CarLifeState.running = false
-            releaseWakeLock()
+            awake.release()
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
         if (!stopped) AppLog.i("service: stop postponed, Android accepted a newer start", false)
-    }
-
-    private fun releaseWakeLock() {
-        runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
-        wakeLock = null
     }
 
     override fun onDestroy() {
@@ -1771,7 +1737,7 @@ class BridgeService : Service() {
         main.removeCallbacks(usbAgain)
         main.removeCallbacks(wakeRenew)
         scheduler.shutdown()
-        releaseWakeLock()
+        awake.release()
         wifiAwake.release()
         super.onDestroy()
     }
@@ -1795,17 +1761,9 @@ class BridgeService : Service() {
         /** A drive longer than this without a reconnection is unlikely; the limit stops a leaked lock from draining the phone. */
         private const val WAKE_LOCK_LIMIT_MS = 4 * 60 * 60 * 1000L
         private const val WAKE_RENEW_MS = 60 * 60 * 1000L
-        /** After a session: one full wait for the car ([WIFI_B_WAIT_MS]). */
-        private const val WAKE_AFTER_SESSION_MS = 10 * 60_000L
         private const val NOTIF_ID = 1
-        private const val HINT_NOTIF_ID = 2
-        private const val USB_TO_AIR_NOTIF_ID = 5
         /** Pause after the end of a USB session before waiting over the air: time to see the accessory reconnect. */
         private const val USB_TO_AIR_MS = 3_000L
-        private const val USB_TO_AIR_NOTIF_MS = 60_000L
-        private const val BT_HINT_NOTIF_ID = 3
-        private const val WIFI_OFF_NOTIF_ID = 4
-        private const val BT_OFF_NOTIF_ID = 6
 
         /**
          * Service created and not destroyed (single process): the ACL receiver has no reason to wake an empty service
