@@ -310,6 +310,28 @@ public class LauncherTapTest {
         assertEquals(1f, files.getAlpha(), 0);
     }
 
+    /** A message that nobody takes away would cover the cards for the whole drive. */
+    @Test public void whatWentWrongIsSaidForAMomentAndThenGone() {
+        String said = launcher.getString(R.string.nl_status_rejected);
+        prefs.addToHome(key("Files"));
+        appsPage();
+        // The short message about this comes first. Its end must not take the next one with it.
+        hold(tile("Radio")).rows().get(0).performClick();
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+        host.refuses = true;
+        touch(tile("Chrome"), 80, 0);
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS);
+        assertEquals(1, told(said));
+        ShadowLooper.idleMainLooper(4, TimeUnit.SECONDS);
+        assertEquals("There is time to read it", 1, told(said));
+        ShadowLooper.idleMainLooper(3, TimeUnit.SECONDS);
+        assertEquals("It covers the cards no longer", 0, told(said));
+    }
+
+    private long told(String text) {
+        return shown(android.widget.TextView.class).stream().filter(view -> text.contentEquals(view.getText())).count();
+    }
+
     private ViewGroup appRow() { return (ViewGroup) find(shown(DockBar.class).get(0), HorizontalScrollView.class).get(0).getChildAt(0); }
 
     /** NewEra sends the size that the person chooses on the phone or in the sheet of the car screen. */
@@ -930,7 +952,9 @@ public class LauncherTapTest {
         volatile String inFront;
         volatile int closings;
         final List<Integer> actions = Collections.synchronizedList(new ArrayList<>());
+        volatile boolean refuses;
         @Override public boolean requestLaunch(String packageName, String activityName) {
+            if (refuses) return false;
             opened.add(packageName);
             status = ProfileContract.APP_OPEN;
             inFront = packageName;

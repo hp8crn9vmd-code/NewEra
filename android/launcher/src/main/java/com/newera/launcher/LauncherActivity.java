@@ -841,10 +841,17 @@ public final class LauncherActivity extends Activity implements DockBar.Actions,
 
     @Override public void searchApps() { drawer.toggleSearch(); refreshDock(); }
 
+    /** What holds until something changes stays. What went wrong once is read and goes, so that it does not cover the cards. */
     private void showStatus(int message) {
+        main.removeCallbacks(hideStatusLater);
         status.setText(message);
         Ui.visible(status, true);
+        if (!LASTING.contains(message)) main.postDelayed(hideStatusLater, READ_MS);
     }
+
+    private static final long READ_MS = 6_000;
+    private static final java.util.Set<Integer> LASTING = java.util.Set.of(R.string.nl_status_standalone, R.string.nl_status_connecting,
+            R.string.nl_status_unavailable, R.string.nl_workspace_restoring, R.string.nl_split_choose_navigation, R.string.nl_dock_placement_pending);
 
     private void hideStatus() { Ui.visible(status, false); }
 
