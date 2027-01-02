@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** Disposable emulator only. The caller supplies companion prefs with Settings + Clock in the split page. */
 internal object DriveDeckRuntimeProbe {
-    @JvmStatic @JvmOverloads fun run(test: Instrumentation, fullscreen: Boolean = false, notifications: Boolean = false) {
+    @JvmStatic @JvmOverloads fun run(test: Instrumentation, fullscreen: Boolean = false) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var vdm: AutoCloseable? = null
@@ -91,9 +91,6 @@ internal object DriveDeckRuntimeProbe {
                         service.showDesktop()
                         await(5000) { childPackages(context, parent).containsAll(setOf("com.android.settings", clockPackage)) }
                         result.putBoolean("homeRetainsSplit", true)
-                        if (notifications) NotificationInteractionProbe.runWithin(test, automation, parent, service, result) { stage ->
-                            awaitNotificationFrame(latest, stage, File(context.filesDir, "qa-notification-$stage.png"))
-                        }
                         if (fullscreen) {
                             val monitor = test.addMonitor(DriveDeckFullscreenActivity::class.java.name, null, false)
                             try {
@@ -238,32 +235,6 @@ internal object DriveDeckRuntimeProbe {
     private fun await(timeout: Long, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + timeout
         while (!condition()) { check(SystemClock.elapsedRealtime() < end) { "Timed out waiting for companion windows" }; SystemClock.sleep(100) }
-    }
-    private fun awaitNotificationFrame(latest: AtomicReference<Bitmap?>, stage: String, file: File) {
-        // Task placement is not rendering. Match the harmless fixture and actual shade colors
-        // in the composed parent buffer before claiming success or sending the next gesture.
-        await(12_000) { synchronized(latest) {
-            val frame = latest.get() ?: return@synchronized false
-            var green = 0; var card = 0; var leftLight = 0; var sidebar = 0
-            for (y in 60 until frame.height - 80 step 4) for (x in 4 until frame.width - 40 step 4) {
-                val pixel = frame.getPixel(x, y)
-                if (pixel and 0xffffff == 0x145431) green++
-                if (pixel and 0xffffff == 0x233041) card++
-                val mean = (Color.red(pixel) + Color.green(pixel) + Color.blue(pixel)) / 3
-                if (x < frame.width / 2 && mean > 210) leftLight++
-                if (x < 80 && mean in 20..80 && Color.blue(pixel) >= Color.red(pixel)) sidebar++
-            }
-            val rendered = when (stage) {
-                "shade" -> card > 1000
-                "activity" -> green > 15000
-                // Native DriveDeck sidebar + Settings tile: AOSP Clock is blue, Google Clock
-                // is black. A blank fullscreen/transition frame cannot satisfy both regions.
-                "home" -> green < 10 && card < 100 && leftLight > 3000 && sidebar > 500
-                else -> error("Unknown notification frame stage")
-            }
-            if (rendered) file.outputStream().use { check(frame.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            rendered
-        } }
     }
     private fun save(latest: AtomicReference<Bitmap?>, file: File) {
         // Decoder callback owns recycling; take a copy on its handler by retaining current bitmap briefly.

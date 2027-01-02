@@ -250,6 +250,9 @@ open class DexSetupActivity : Activity() {
     private var wizardProfileAvailable = false
     private lateinit var autoMusicChoice: DesktopSetupViews.Toggle
     private lateinit var movingChoice: DesktopSetupViews.Toggle
+    private lateinit var carCallsChoice: DesktopSetupViews.Toggle
+    private lateinit var noticesChoice: DesktopSetupViews.Toggle
+    private lateinit var noticeTextChoice: DesktopSetupViews.Toggle
     private lateinit var barChoice: DesktopSetupViews.Row
     private lateinit var accessChoice: DesktopSetupViews.Row
     private lateinit var adbOptions: Button
@@ -1151,6 +1154,15 @@ open class DexSetupActivity : Activity() {
         microphoneRow = ui.choice(audioCard.rows, "Microphone") { chooseMicrophone() }
         renderVoiceSearch()
 
+        val messages = settingsNavigator.subpage("messages", "Calls and notifications", "", R.drawable.ic_bell,
+            "call answer decline hang up messenger whatsapp notification message reply privacy text", "Calls on the car screen", "Notifications on the car screen", "Show who writes and what")
+        val messageRows = ui.card(messages).rows
+        carCallsChoice = ui.toggle(messageRows, "Calls on the car screen", prefs.carCalls) { if (!applyingAccessChoice) { prefs.carCalls = it; messagesChanged() } }
+        noticesChoice = ui.toggle(messageRows, "Notifications on the car screen", prefs.huNotificationsEnabled) {
+            if (!applyingAccessChoice) { prefs.huNotificationsEnabled = it; messagesChanged() } }
+        noticeTextChoice = ui.toggle(messageRows, "Show who writes and what", prefs.noticeText,
+            "Off: the car shows only which app has something new") { if (!applyingAccessChoice) { prefs.noticeText = it; messagesChanged() } }
+        renderMessages()
 
         val phone = settingsNavigator.subpage("phone-display", "Phone screen", "", R.drawable.ic_phone_device, "brightness idle timeout sleep dim curtain lock locked dark black battery pin power button", "Turn off while connected")
         phoneSleep = ui.status(ui.section(phone))
@@ -2589,6 +2601,9 @@ open class DexSetupActivity : Activity() {
             usbAudioChoice.control.isChecked = prefs.usbPlaybackAudio
             panelControlChoice.control.isChecked = prefs.desktopPanelControl
             movingChoice.control.isChecked = prefs.movingDesktop
+            carCallsChoice.control.isChecked = prefs.carCalls
+            noticesChoice.control.isChecked = prefs.huNotificationsEnabled
+            noticeTextChoice.control.isChecked = prefs.noticeText
         } finally { applyingAccessChoice = false }
         usbAudioChoice.setEnabled(enabled && prefs.useDelegated)
         usbAudioChoice.summary(when {
@@ -3253,6 +3268,16 @@ open class DexSetupActivity : Activity() {
             else -> VoiceLanguage.name(prefs.voiceLanguage)
         })
         microphoneRow.summary(prefs.voiceMicrophone.label)
+    }
+
+    /** Seen on the car screen at once. */
+    private fun messagesChanged() { com.headswap.desk.notify.CarNotices.settingsChanged(); renderMessages() }
+
+    private fun renderMessages() {
+        val waits = if (androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)) "" else "Starts after the next activation"
+        carCallsChoice.summary(waits.ifEmpty { "Answer, decline, mute and hang up. Also for the calls of WhatsApp, Messenger and others" })
+        noticesChoice.summary(waits.ifEmpty { "As on the phone: what is silent or blocked in Android stays so" })
+        noticeTextChoice.setEnabled(prefs.huNotificationsEnabled)
     }
 
     private fun chooseMicrophone() {

@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- The probes read what the windows of this APK wrote with run-as, also beside a release of NewEra. -->
     <application android:debuggable="true" tools:ignore="HardcodedDebugMode">
         <activity android:name="com.headswap.desk.qa.FullscreenCallerFixture" android:exported="true"
@@ -45,7 +46,11 @@
             android:permission="android.permission.DUMP"/>
         <activity android:name="com.headswap.desk.qa.SilentPlayerActivity" android:exported="true"
             android:permission="android.permission.DUMP"/>
-        <activity android:name="com.headswap.desk.qa.NotificationTargetFixture" android:exported="true" android:resizeableActivity="true" />
+        <receiver android:name="com.headswap.desk.qa.NoticeFixture" android:exported="true" android:permission="android.permission.DUMP" />
+        <activity android:name="com.headswap.desk.qa.NoticeFixture$Page" android:exported="true" android:label="AA QA messenger"
+            android:resizeableActivity="true" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
         <activity android:name="com.headswap.desk.qa.HardwareInputFixture" android:exported="true"
             android:permission="android.permission.DUMP" android:resizeableActivity="true" android:documentLaunchMode="always"
             android:enableOnBackInvokedCallback="false">

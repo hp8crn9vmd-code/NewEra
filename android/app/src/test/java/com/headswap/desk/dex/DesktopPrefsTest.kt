@@ -82,16 +82,17 @@ class DesktopPrefsTest {
         val prefs = DexPrefs(context)
         assertEquals(8, prefs.desktopBitrateMbps)
         assertTrue(prefs.autoMusicPlayback)
-        assertFalse(prefs.huNotificationsEnabled)
+        assertTrue(prefs.huNotificationsEnabled && prefs.noticeText && prefs.carCalls)
         assertFalse(prefs.initialSetupCompleted)
         prefs.desktopBitrateMbps = 16
         prefs.autoMusicPlayback = false
-        prefs.huNotificationsEnabled = true
+        prefs.huNotificationsEnabled = false
         prefs.initialSetupCompleted = true
         val restored = DexPrefs(context)
         assertEquals(16, restored.desktopBitrateMbps)
         assertFalse(restored.autoMusicPlayback)
-        assertTrue(restored.huNotificationsEnabled)
+        assertFalse(restored.huNotificationsEnabled)
+        assertTrue(restored.carCalls)
         assertTrue(restored.initialSetupCompleted)
         assertThrows(IllegalArgumentException::class.java) { prefs.desktopBitrateMbps = 0 }
         assertThrows(IllegalArgumentException::class.java) { prefs.desktopBitrateMbps = 21 }
@@ -161,7 +162,6 @@ class DesktopPrefsTest {
         val context = MemoryPrefs()
         context.values["has_paired"] = true
         assertFalse(DexPrefs(context).initialSetupCompleted)
-        assertFalse(DexPrefs(context).huNotificationsEnabled)
         context.values["desktop_bitrate_mbps"] = -50
         assertEquals(1, DexPrefs(context).desktopBitrateMbps)
         context.values["desktop_bitrate_mbps"] = 999
@@ -189,14 +189,14 @@ class DesktopPrefsTest {
             setCustomDesktopSize(1024, 600); interfaceSize = InterfaceSize.LARGEST; desktopDensity = 300; desktopBitrateMbps = 2
             appScales = mapOf("com.waze" to AppScale.LARGER); desktopPanelControl = true; phoneScreenMode = PhoneIdleMode.CURTAIN
             phoneTimerEnabled = false; phoneIdleTimeout = PhoneIdleTimeout.entries.last(); usbPlaybackAudio = false; autoMusicPlayback = false
-            voiceLanguage = "ar"; voiceMicrophone = com.headswap.desk.voice.VoiceMicrophone.CAR; huNotificationsEnabled = true; movingDesktop = false
+            voiceLanguage = "ar"; voiceMicrophone = com.headswap.desk.voice.VoiceMicrophone.CAR; huNotificationsEnabled = false; noticeText = false; carCalls = false; movingDesktop = false
             barSize = com.headswap.desk.desktop.BarSize.LARGEST
             hasPaired = true; readerAgreed = true; agreedGrants = setOf("CALLS"); initialSetupCompleted = true; autoConnectUsb = true
         }
         prefs.restoreDefaults()
         fun choices(of: DexPrefs) = listOf(of.desktopResolution, of.interfaceSize, of.desktopDensity, of.desktopBitrateMbps, of.desktopFps, of.appScales,
             of.desktopPanelControl, of.phoneScreenMode, of.phoneTimerEnabled, of.phoneIdleTimeout, of.usbPlaybackAudio, of.autoMusicPlayback,
-            of.voiceLanguage, of.voiceMicrophone, of.huNotificationsEnabled, of.movingDesktop, of.barSize, of.customDesktopWidth)
+            of.voiceLanguage, of.voiceMicrophone, of.huNotificationsEnabled, of.noticeText, of.carCalls, of.movingDesktop, of.barSize, of.customDesktopWidth)
         assertEquals(choices(fresh), choices(prefs))
         assertTrue(prefs.hasPaired && prefs.readerAgreed && prefs.initialSetupCompleted && prefs.autoConnectUsb)
         assertEquals(setOf("CALLS"), prefs.agreedGrants)

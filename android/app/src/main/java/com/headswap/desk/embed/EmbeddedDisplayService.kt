@@ -24,7 +24,7 @@ class EmbeddedDisplayService : Service() {
 
     private val gateway = object : IEmbeddedDisplayGateway.Stub() {
         override fun version(): Int = authorized { 1 }
-        override fun capabilities(): Int = authorized { com.headswap.desk.notify.HuNotificationFeature.capabilities(127) }
+        override fun capabilities(): Int = authorized { 127 }
 
         override fun desktopRenderConfig(parentDisplayId: Int): IntArray = authorized {
             EmbeddedSessionRegistry.renderConfig(parentDisplayId, ownDesktop = false)
@@ -35,15 +35,15 @@ class EmbeddedDisplayService : Service() {
 
         override fun notificationStatus(parentDisplayId: Int, ownerToken: IBinder, visible: Boolean): android.os.Bundle = authorized {
             EmbeddedSessionRegistry.renderConfig(parentDisplayId, ownDesktop = false)
-            com.headswap.desk.notify.HuNotificationGateway.status(parentDisplayId, ownerToken, visible)
+            com.headswap.desk.notify.NoticeGateway.status(parentDisplayId)
         }
         override fun showNotifications(parentDisplayId: Int): Boolean = authorized {
             EmbeddedSessionRegistry.renderConfig(parentDisplayId, ownDesktop = false)
-            com.headswap.desk.notify.HuNotificationGateway.show(parentDisplayId)
+            com.headswap.desk.notify.NoticeGateway.show(parentDisplayId)
         }
         override fun openNotification(parentDisplayId: Int, key: String, packageName: String): Boolean = authorized {
             EmbeddedSessionRegistry.renderConfig(parentDisplayId, ownDesktop = false)
-            com.headswap.desk.notify.HuNotificationGateway.open(this@EmbeddedDisplayService, parentDisplayId, key, packageName)
+            com.headswap.desk.notify.NoticeGateway.open(parentDisplayId, key, packageName)
         }
 
         override fun create(surface: Surface, ownerToken: IBinder, parentDisplayId: Int,

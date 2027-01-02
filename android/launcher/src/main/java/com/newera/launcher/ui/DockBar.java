@@ -80,7 +80,7 @@ public final class DockBar extends LinearLayout {
     private final IconCache icons;
     private final Actions actions;
     private boolean vertical, edgeAvailable, edgeMode, catalogAvailable, catalogActive, workspacesAvailable;
-    private boolean notificationsAvailable;
+    private boolean notificationsAvailable, freshNotifications;
     private int notificationCount;
     private List<AppEntry> shown = List.of();
     private ComponentName frontApp;
@@ -135,6 +135,12 @@ public final class DockBar extends LinearLayout {
         date.setPadding(0, dp(3), 0, 0);
         clock.addView(time, new LayoutParams(-2, -2));
         clock.addView(date, new LayoutParams(-2, -2));
+        // The notifications of the phone wait behind the clock, as on the phone itself.
+        clock.setBackground(Ui.dockControl(context));
+        clock.setOnClickListener(view -> actions.notifications());
+        clock.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> markClock());
+        clock.setClickable(false);
+        clock.setFocusable(false);
         assemble();
         show(EnumSet.noneOf(Control.class));
     }
@@ -423,7 +429,8 @@ public final class DockBar extends LinearLayout {
     public void setClock(CharSequence now, CharSequence day) {
         if (!TextUtils.equals(time.getText(), now)) time.setText(now);
         if (!TextUtils.equals(date.getText(), day)) date.setText(day);
-        clock.setContentDescription(now + ", " + day);
+        clock.setContentDescription(now + ", " + day + (notificationsAvailable ? ". " + getContext().getString(
+                freshNotifications ? R.string.nl_dock_notifications_new : R.string.nl_dock_notifications) : ""));
     }
 
     /** Returns true if the menu may have appeared or gone. */
@@ -432,9 +439,30 @@ public final class DockBar extends LinearLayout {
         if (notificationsAvailable == available && notificationCount == normalized) return false;
         notificationsAvailable = available;
         notificationCount = normalized;
+        clock.setClickable(available);
+        clock.setFocusable(available);
         more.setContentDescription(getContext().getString(R.string.nl_dock_more)
                 + (normalized > 0 ? ", " + normalized + " " + getContext().getString(R.string.nl_dock_notifications) : ""));
         return true;
+    }
+
+    /** A dot at the clock: something has come that the driver has not looked at. */
+    public void setFreshNotifications(boolean fresh) {
+        if (freshNotifications == fresh) return;
+        freshNotifications = fresh;
+        markClock();
+    }
+
+    private void markClock() {
+        clock.getOverlay().clear();
+        if (!freshNotifications || clock.getWidth() == 0) return;
+        int size = dp(9);
+        android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        dot.setColor(Ui.palette().accent());
+        int right = clock.getWidth() - dp(5), top = dp(8);
+        dot.setBounds(right - size, top, right, top + size);
+        clock.getOverlay().add(dot);
     }
 
     /** A short line on the glass, below the icon of the app in front. */

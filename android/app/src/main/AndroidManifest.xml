@@ -173,11 +173,6 @@
             android:taskAffinity="${applicationId}.drivedeck.fullscreen"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen"
             android:theme="@style/Theme.Headswap.Dex" />
-        <activity android:name=".desktop.NotificationFullscreenActivity" android:exported="false"
-            android:excludeFromRecents="true" android:resizeableActivity="true" android:launchMode="singleTop"
-            android:taskAffinity="${applicationId}.notification.fullscreen"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|assetsPaths|colorMode|keyboard|navigation|touchscreen"
-            android:theme="@style/Theme.Headswap.Dex" />
         <activity android:name=".desktop.PaneGroundActivity" android:exported="false"
             android:excludeFromRecents="true" android:resizeableActivity="true"
             android:taskAffinity="${applicationId}.pane.ground"

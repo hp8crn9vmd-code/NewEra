@@ -52,13 +52,13 @@ internal class PanelLaunchSession(
         val voiceCap = if (voice && entry.builtIn && entry.profileChrome) ProfileContract.CAP_VOICE_SEARCH else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
-            putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
-                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or voiceCap or ProfileContract.CAP_NOTIFICATIONS))
+            putInt(ProfileContract.CAPABILITIES_KEY,
+                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or voiceCap or ProfileContract.CAP_NOTIFICATIONS)
             putBinder(ProfileContract.BINDER_KEY, this@PanelLaunchSession)
         })
     }
 
-    fun revoke() { gate.revoke(); com.headswap.desk.notify.HuNotificationGateway.remove(notificationToken) }
+    fun revoke() = gate.revoke()
 
     override fun getNotificationStatus(nativeEntryVisible: Boolean): Bundle? {
         if (!gate.live || Binder.getCallingUid() != uid) return null
@@ -66,8 +66,7 @@ internal class PanelLaunchSession(
         return try {
             if (!isCurrent() || !stillSelected() || parentProof == null ||
                 !com.headswap.desk.embed.EmbeddedSessionRegistry.isCurrentParent(parentDisplayId, parentProof)) null
-            else com.headswap.desk.notify.HuNotificationGateway.status(parentDisplayId, notificationToken,
-                nativeEntryVisible && (!entry.profileChrome || chromeVisible()))
+            else com.headswap.desk.notify.NoticeGateway.status(parentDisplayId)
         } finally { Binder.restoreCallingIdentity(identity) }
     }
 
@@ -159,7 +158,7 @@ internal class PanelLaunchSession(
             if (!gate.reserveCatalog(Binder.getCallingUid(), SystemClock.elapsedRealtime())) return false
             return submit({ parentProof != null &&
                 com.headswap.desk.embed.EmbeddedSessionRegistry.isCurrentParent(parentDisplayId, parentProof) &&
-                (!entry.profileChrome || chromeVisible()) }) { com.headswap.desk.notify.HuNotificationGateway.show(parentDisplayId) }
+                (!entry.profileChrome || chromeVisible()) }) { com.headswap.desk.notify.NoticeGateway.show(parentDisplayId) }
         }
         if (action != ProfileContract.DASH_BACK && action != ProfileContract.DASH_NAVIGATION &&
             action != ProfileContract.DASH_PHONE_TOGGLE &&

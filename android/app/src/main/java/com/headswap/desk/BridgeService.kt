@@ -99,7 +99,6 @@ class BridgeService : Service() {
     private var session: HeadUnitSession? = null
     private var clusterMedia: ClusterMediaSource? = null
     private var videoPlayback: com.headswap.desk.dex.VideoPlayback? = null
-    private var notificationShade: com.headswap.desk.notify.HuNotificationShade? = null
     private var clusterNavigation: ClusterNavigationSource? = null
     private var foregroundGuidance: CarLifeForegroundGuidance? = null
     private var unobserveNavigationHints: (() -> Unit)? = null
@@ -293,7 +292,6 @@ class BridgeService : Service() {
             addAction(MainActivity.ACTION_PERMISSION)
         }, Context.RECEIVER_NOT_EXPORTED)
         audioDiag.start(this)
-        notificationShade = com.headswap.desk.notify.HuNotificationShade(this).also { it.start() }
         unobserveWirelessEnabled = WirelessPrefs(this).observeEnabled { enabled ->
             if (!enabled) main.post {
                 if (unobserveWirelessEnabled != null && !WirelessPrefs(this).enabled) onWirelessDisabled()
@@ -1795,8 +1793,6 @@ class BridgeService : Service() {
         } catch (_: Exception) {
         }
         stopRequested = true
-        notificationShade?.close()
-        notificationShade = null
         stopClusterSources()
         cancelDesktopRecovery()
         alive = false

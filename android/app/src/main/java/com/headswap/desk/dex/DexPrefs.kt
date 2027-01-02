@@ -218,9 +218,18 @@ class DexPrefs(context: Context) {
     var movingDesktop: Boolean
         get() = prefs.getBoolean("moving_desktop", true)
         set(value) { prefs.edit().putBoolean("moving_desktop", value).apply() }
+    /** The notifications of the phone on the car screen. */
     var huNotificationsEnabled: Boolean
-        get() = prefs.getBoolean("hu_notifications_enabled", false)
-        set(value) { prefs.edit().putBoolean("hu_notifications_enabled", value).apply() }
+        get() = prefs.getBoolean("car_notices", true)
+        set(value) { prefs.edit().putBoolean("car_notices", value).apply() }
+    /** Who writes and what. Otherwise only which app has something new. */
+    var noticeText: Boolean
+        get() = prefs.getBoolean("car_notice_text", true)
+        set(value) { prefs.edit().putBoolean("car_notice_text", value).apply() }
+    /** Calls of the phone and of messengers, with their buttons. */
+    var carCalls: Boolean
+        get() = prefs.getBoolean("car_calls", true)
+        set(value) { prefs.edit().putBoolean("car_calls", value).apply() }
     var initialSetupAutoPending: Boolean
         get() = prefs.getBoolean("initial_setup_auto_pending", false)
         set(value) { prefs.edit().putBoolean("initial_setup_auto_pending", value).apply() }
@@ -323,8 +332,8 @@ class DexPrefs(context: Context) {
             "desktop_resolution", "desktop_custom_size", "desktop_scale", "desktop_density", "shizuku_density", "density",
             "desktop_bitrate_mbps", "desktop_fps", "app_scales", "dpi_correction_packages", "compact_map_symbols",
             "desktop_panel_control", "phone_screen_mode", "phone_idle_mode", "phone_idle_timer_enabled", "phone_idle_timeout",
-            "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "voice_microphone", "hu_notifications_enabled",
-            "bar_size", "car_bluetooth", "moving_desktop")
+            "desktop_usb_playback_audio", "auto_music_playback", "voice_language", "voice_microphone",
+            "car_notices", "car_notice_text", "car_calls", "bar_size", "car_bluetooth", "moving_desktop")
     }
 }
 
