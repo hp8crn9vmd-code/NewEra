@@ -16,9 +16,11 @@ on:
         type: string
         default: google_apis
       gpu:
+        # Calls and notifications on Android 13 and 14, the same app: the emulator froze in 4 of 4 runs with
+        # swiftshader_indirect, in 2 of 4 with swiftshader, and in none of 4 with swangle.
         description: What draws for the emulator
         type: string
-        default: swiftshader
+        default: swangle
       command:
         type: string
         required: true
