@@ -7,7 +7,7 @@ NewEra Launcher is a second car screen inside the NewEra app. Choose it on the p
 ## What it shows
 
 - **Home:** nine places of the same size, one app on each. The apps stand side by side, without a hole between them, until the driver arranges them: then each one stays where it was put, also beside a free place. Nothing but the apps is on the page. A small dot marks an app that is open.
-- **Bar:** where to go (Home, Back, and the red cross that closes the open app), what to say (the microphone), and the apps (the phone, then all open apps, on every page). At the other end stand **More** and the clock where there is room. This is the only clock. A dot above it means that there are notifications, and a tap shows them.
+- **Bar:** where to go (Home, Back, and the red cross that closes the open app), what to say (the microphone), and the apps (the phone, then all open apps, on every page). At the other end stand the **bell** and the clock where there is room. This is the only clock. The bell shows how many notifications wait and shines while there are new ones. A tap shows them, see [Calls and notifications](#calls-and-notifications).
 - **Apps:** every app NewEra can open, on whole rows that fill the page.
 
 Nothing opens by itself when the car connects. The driver sees Home.
@@ -22,17 +22,17 @@ Nothing opens by itself when the car connects. The driver sees Home.
 | Back | Dim: there is nothing to go back to | Goes Home; ends a search first | One step back in the app. On its first page it goes Home, and never to another app |
 | Red cross | Dim | Dim | Closes the app |
 | Microphone | Opens an app by its name | The same; held down, the keyboard for the search | Writes into the app's search or conversation. “Open …” changes to another app |
-| App in the bar | Opens it | Opens it | Opens it. Held down, the app in front shows **Sizes** |
+| App in the bar | Opens it | Opens it | Opens it |
 
 A fine line stands between the groups. No button ever moves or vanishes: one that has nothing to do is dim. So the hand finds Home, Back and Close without a look.
 
 **Closing an app** has a button of its own beside Back, on the side of the driver. It is red only while an app is open, and it has a plate of its own, so that it is not taken for Back. It closes the app and goes Home. Closing is what happens when you swipe an app away from the recent apps of the phone: its page ends and it leaves the bar, but its messages and calls still arrive. The other open apps stay open.
 
-![An open app: Home, Back, the red cross, microphone, the open apps, and More at the other end](ui/launcher-app.png)
+![An open app: Home, Back, the red cross, microphone, the open apps, and the bell at the other end](ui/launcher-app.png)
 
 **The open apps stay in the bar** in the order in which they were opened, and the one in front is marked. Open the phone, then another app, then all apps: a tap on the phone in the bar goes back to it, normally at the page where it was left. The bar holds eight apps; the one not used for the longest time makes room. Hold an icon to take it off the bar without closing the app. A new connection to the car starts with an empty bar.
 
-**Sizes** stands behind **More** and behind the app in front when it is held. It changes the size of that app, of the bar and of everything. Each tap is seen at once, because the sheet stands at the side. See [Sizes on the car screen](#sizes-on-the-car-screen).
+**Nothing is hidden behind a menu.** Up to 0.0.71 three dots led to the notifications and to the sizes. The notifications have the bell now, and sizes are changed on the phone: see [Sizes on the car screen](#sizes-on-the-car-screen).
 
 **To put an app on Home,** hold it on the page with the apps. Then either move the finger: Home comes into sight, the free places show, and the app stays where you let go. Or let go at once and choose **Add to Home**: it takes the first free place. If all nine places are taken, the launcher asks which app it should replace.
 
@@ -71,6 +71,17 @@ The microphone in the bar writes what the driver says into the open app. Android
 | A conversation | They are added to the message box. Nothing is sent until the driver taps **Send** in the panel |
 | Another text field | They are written there. Of several fields, the one that the driver has tapped |
 | A password or a code | Never touched, and never reported to NewEra's window. Up to Android 15 it is known only by the name that the author gave to it |
+
+**A tap on a text field listens too,** in place of the keyboard, because nobody can type while they drive (`FieldTap`, `CarKeyboard`). NewEra lays its own panel over the keyboard, and the words go into the tapped field and nowhere else:
+
+| The field | What happens |
+|---|---|
+| A search | The words are written and the search starts |
+| A message | The words are written and wait for **Send**. A tap on the microphone adds one more sentence |
+| A telephone number, an amount | The spoken digits are written as digits |
+| A password or a code | The keyboard, as ever |
+
+**Keyboard** in the panel is one tap away, and so is the app behind it. NewEra does not listen when the keyboard appears without a tap, when it was open already, or during a call, and after a fault of the speech service it leaves the keyboard alone for some minutes. **Settings → Sound → Speak instead of typing** switches it off.
 
 Navigation apps are asked through Android's own way for places first (`geo:`), and other apps through the search that their author published. If the app shows no place for words, a line says so. If Android did not tell what the app shows, the line says that instead, and a tap on the text field helps.
 
@@ -111,15 +122,22 @@ The words go through the clipboard, marked as sensitive. It is cleared ten secon
 
 ## Calls and notifications
 
+The bell in the bar counts what waits: the same number as the cards behind it. It is bright while something has not been looked at, and it is gone when notifications are switched off. Android Desktop has the same bell below its clock.
+
+![A message as a card with Reply, and the whole list](ui/notifications.png)
+
 One card at the upper edge, above every app, in NewEra Launcher and in Android Desktop alike. No app has to be open for it, not even the phone app.
 
 | What happens | What the car shows |
 |---|---|
 | The phone rings, or an app for calls over the internet such as Messenger or WhatsApp | Who calls, with **Answer** and **Decline**, until it is over. After a tap the card says “Answering…” until the app has taken it: Android 13 hands it over seconds later when the phone is busy. The microphone of the call can be switched off while it runs |
-| A message arrives that Android would show on the phone at once | A card with sender and text for some seconds. It can be answered with the voice, with the answers that the app suggests, or opened in the car |
-| There are several | The others lie behind the card like a pile. A swipe up or down, or the knob of the car, goes from one to the next |
-| A tap on the clock, or a pull from the upper edge | The card with the newest one. **All** opens the list |
+| A message arrives that Android would show on the phone at once | A card with sender and text for some seconds. It can be answered with the voice, with the answers that the app suggests, read aloud, or opened in the car |
+| A tap on the bell, or a pull from the upper edge | The card with the newest one. A second tap closes it |
+| There are several | The others lie behind the card like a pile. A swipe up leads to the older one, a swipe down to the newer one, and so does the knob of the car. The dots at the side say where you are |
+| A tap on **1 of 3** | The whole list, the newest first and silent ones below. Each has its buttons to answer and to clear, and **Clear all** clears everything that may be cleared |
 | A swipe to the side | The notification is gone, also on the phone |
+| **Reply** | NewEra listens at once. The words stand in the card, in place of its buttons, and **Send** sends them. A tap on the microphone adds one more sentence. Nothing is sent without that tap |
+| The loudspeaker | The voice of the phone reads the message aloud |
 
 **Settings → Calls and notifications** has a switch for calls, one for notifications, and **Show who writes and what**. With that one off, the car shows only which app has something new.
 
@@ -141,7 +159,7 @@ The cross uses `CAP_CLOSE_APP`. NewEra ends the task in front on the launcher's 
 
 ## Sizes on the car screen
 
-All of these change the car screen at once, from the phone (**Settings → Picture**) and, but for the last, in the car too (**More → Sizes**):
+All of these are changed on the phone, under **Settings → Picture** and **Settings → Car screen**, and the car screen follows at once:
 
 | Setting | What it does |
 |---|---|

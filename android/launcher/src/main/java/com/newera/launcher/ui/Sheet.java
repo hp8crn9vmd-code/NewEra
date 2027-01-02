@@ -203,6 +203,13 @@ public final class Sheet extends Dialog implements DialogInterface {
         title.setMaxLines(3);
         title.setAccessibilityHeading(true);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        if (spec.header != null) {
+            // Beside a button one long word would be torn apart. It becomes smaller instead.
+            title.setMaxLines(1);
+            title.setGravity(Gravity.CENTER_VERTICAL);
+            title.getLayoutParams().height = dp(48);
+            title.setAutoSizeTextTypeUniformWithConfiguration(dp(12), Math.max(dp(13), Math.round(title.getTextSize())), 1, TypedValue.COMPLEX_UNIT_PX);
+        }
         if (!close) return;
         if (spec.header != null) {
             headerButton = new Button(getContext());

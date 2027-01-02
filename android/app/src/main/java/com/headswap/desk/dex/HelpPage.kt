@@ -86,7 +86,7 @@ internal object HelpAnswers {
                 "1. Tap “Calls in the car” on the home page. NewEra says there what is missing and does it with one tap.\n" +
                 "2. If NewEra takes another device for your car, choose the right one under “Car for calls”. Leave “Phone calls” switched on for it in Android's Bluetooth settings.\n" +
                 "3. If a call is still heard on the phone, choose the car as its sound output in your phone app.\n" +
-                "4. Some head units switch their loudspeaker to the call only when they are told about it: turn on “Tell the head unit about calls”.\n\n" +
+                "4. If the other side does not hear you, set “Tell the head unit about calls” to Always. Some head units open their microphone only after that.\n\n" +
                 "Once paired, NewEra connects the car by itself whenever its screen is used.", "calls", "Calls and Bluetooth"),
         Answer("How do I arrange my apps?",
             "Hold an app in the list of apps and carry it to its place. NewEra Launcher has nine places, Android Desktop has six. Hold it there to carry it on, or to take it off.",

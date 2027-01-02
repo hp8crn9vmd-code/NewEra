@@ -33,7 +33,7 @@ internal class NoticeCards(private val look: CarLook) {
         val reply: (String) -> Unit, val act: (Int) -> Unit, val listen: (() -> Unit)? = null, val listening: Boolean = false)
 
     /** [news]: the driver has not seen it yet. [answer]: what is being spoken stands in the place of the buttons. */
-    fun notice(notice: Notice, icon: Bitmap?, picture: Bitmap?, place: Int, count: Int, now: Long, width: Int, news: Boolean, answer: View?, on: Notices): View = look.column().apply {
+    fun notice(notice: Notice, icon: Bitmap?, picture: Bitmap?, place: Int, count: Int, now: Long, width: Int, news: Boolean, answer: VoiceLine?, on: Notices): View = GivingColumn(context).apply {
         val narrow = width < NARROW_DP; val slim = width < SLIM_DP
         background = pressable(28, look.glass(28f))
         foreground = look.ring(28f)
@@ -57,11 +57,15 @@ internal class NoticeCards(private val look: CarLook) {
             addView(look.column().apply {
                 // When only the app speaks, its name stands above already.
                 if (notice.who != notice.app) addView(words(22f, 1, strong = true).apply { text = notice.who }, LinearLayout.LayoutParams(-1, -2))
-                addView(words(19f, if (slim) 5 else 3, strong = false).apply { text = notice.text }, LinearLayout.LayoutParams(-1, -2))
+                val lines = if (slim) 5 else 3
+                addView(words(19f, lines, strong = false).apply { text = notice.text; texts += GivingColumn.Text(lines) { if (maxLines != it) maxLines = it } },
+                    LinearLayout.LayoutParams(-1, -2))
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = look.dp(12) })
             if (count > 1) addView(Places(count, place - 1), LinearLayout.LayoutParams(look.dp(12), look.dp(64)).apply { rightMargin = look.dp(8) })
         }, LinearLayout.LayoutParams(-1, -2))
         if (answer != null) {
+            // What was written to the driver gives way before what they are going to send.
+            texts += GivingColumn.Text(VoiceLine.CARD_LINES) { answer.lines = it }
             addView(answer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = look.dp(8); rightMargin = look.dp(12) })
             return@apply
         }
@@ -85,27 +89,35 @@ internal class NoticeCards(private val look: CarLook) {
     }
 
     /** Nothing waits, or nothing can come: one line that says it, and one that helps. */
-    fun note(title: String, detail: String, hide: () -> Unit): View = look.row().apply {
+    fun note(title: String, detail: String, width: Int, hide: () -> Unit): View = look.row().apply {
+        val slim = width < SLIM_DP
         background = pressable(28, look.glass(28f))
         setPadding(look.dp(20), look.dp(14), look.dp(10), look.dp(14))
         contentDescription = "$title. $detail"
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        addView(look.picture(com.newera.launcher.R.drawable.nl_bell, colors.textMuted()), LinearLayout.LayoutParams(look.dp(36), look.dp(36)).apply { rightMargin = look.dp(18) })
+        // A long word would be torn in two on a slim card. There the bell of the bar has to do.
+        if (!slim) addView(look.picture(com.newera.launcher.R.drawable.nl_bell, colors.textMuted()), LinearLayout.LayoutParams(look.dp(36), look.dp(36)).apply { rightMargin = look.dp(18) })
         addView(look.column().apply {
-            addView(words(21f, 2, strong = true).apply { text = title }, LinearLayout.LayoutParams(-1, -2))
-            addView(words(17f, 4, strong = false).apply { text = detail }, LinearLayout.LayoutParams(-1, -2))
+            addView(words(if (slim) 18f else 21f, 3, strong = true).apply { text = title }, LinearLayout.LayoutParams(-1, -2))
+            addView(words(17f, 8, strong = false).apply { text = detail }, LinearLayout.LayoutParams(-1, -2))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         addView(look.button(com.newera.launcher.R.drawable.nl_close, "Close the card", 18, 20f, hide).apply { background = Ui.pill(context, colors) },
             LinearLayout.LayoutParams(look.dp(60), look.dp(60)))
         setOnClickListener { hide() }
     }
 
-    /** Which app, and when. The time of one that is new shines like the bell. */
-    fun origin(notice: Notice, now: Long, news: Boolean, short: Boolean): CharSequence {
+    /**
+     * Which app, and when. The time of one that is new shines like the bell. [room]: where there is less, the name of the app
+     * loses its end and not the time. Its icon stands beside it anyway.
+     */
+    fun origin(notice: Notice, now: Long, news: Boolean, short: Boolean, paint: android.text.TextPaint? = null, room: Int = 0): CharSequence {
         val age = NoticeRules.ago(notice.time, now)
         if (age.isEmpty()) return muted(notice.app)
         val said = android.text.SpannableStringBuilder()
-        if (!short) said.append(muted("${notice.app}  ·  "))
+        val between = "  ·  "
+        val name = if (paint == null) notice.app
+            else TextUtils.ellipsize(notice.app, paint, room - Math.ceil(paint.measureText(between + age).toDouble()).toFloat(), TextUtils.TruncateAt.END)
+        if (!short && name.isNotEmpty()) said.append(muted("$name$between"))
         val from = said.length
         said.append(age)
         said.setSpan(android.text.style.ForegroundColorSpan(if (news) colors.accent() else colors.textMuted()), from, said.length, 0)
@@ -158,7 +170,7 @@ internal class NoticeCards(private val look: CarLook) {
             addView(look.column().apply {
                 addView(words(23f, 1, strong = true).apply { text = call.who }, LinearLayout.LayoutParams(-1, -2))
                 addView(length, LinearLayout.LayoutParams(-1, -2))
-                if (elsewhere.isNotEmpty()) addView(look.text(15f, color = Palette.WARNING).apply { text = elsewhere; maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
+                if (elsewhere.isNotEmpty()) addView(look.text(15f, color = Palette.WARNING).apply { text = elsewhere; maxLines = 4; ellipsize = TextUtils.TruncateAt.END },
                     LinearLayout.LayoutParams(-1, -2))
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }

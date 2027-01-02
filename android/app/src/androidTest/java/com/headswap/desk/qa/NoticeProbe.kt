@@ -293,9 +293,13 @@ internal object NoticeProbe {
                         await("the list", 6_000) { read(test) { sheet()?.isShowing == true } }
                         onMain(test) { checkNotNull(button(sheet()!!.window!!.decorView, "Clear all")) { "Nothing clears all" }.performClick() }
                         await("the phone to clear it", 8_000) { "pkg=$FIXTURES" !in shell(automation, "dumpsys notification --noredact").lines().filter { "NotificationRecord(" in it }.joinToString() }
-                        await("the empty list", 5_000, ::listed) { "No notifications" in listed() && "Clear all" !in listed() }
+                        // Some systems keep one of their own that nobody can clear, such as the serial console of an emulator.
+                        fun kept() = CarNotices.notices.filter { !it.clearable }
+                        await("the empty list", 5_000, { "${kept().size} stay: ${listed()}" }) { kept().size == CarNotices.notices.size && "The parcel is here" !in listed() &&
+                            "Clear all" !in listed() && (if (kept().isEmpty()) "No notifications" in listed() else "No notifications" !in listed() && kept().all { it.who in listed() }) }
                         onMain(test) { sheet()?.dismiss() }
-                        await("the bell without a number", 3_000, { said(bell()) }) { said(bell()) == "Notifications" }
+                        val left = CarNotices.waiting
+                        await("the bell with what is left, $left", 3_000, { said(bell()) }) { said(bell()).let { if (left == 0) it == "Notifications" else "$left" in it } }
                     } finally {
                         EmbeddedSessionRegistry.deactivate(owner)
                         service.stop(); EmbeddedSessionRegistry.producerStopped(owner)

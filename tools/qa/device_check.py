@@ -32,6 +32,11 @@ PREFS = f"/data/data/{PACKAGE}/shared_prefs/headswap_dex.xml"
 
 def adb(*args, timeout=120, check=True, binary=False):
     done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    if done.returncode and b"device offline" in done.stderr:
+        # Android starts its adb anew when Wireless debugging is switched. Nothing of the command has reached it.
+        subprocess.run(["adb", "reconnect", "offline"], capture_output=True, timeout=30)
+        subprocess.run(["adb", "wait-for-device"], capture_output=True, timeout=60)
+        done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
     if check and done.returncode:
         raise RuntimeError(f"adb {' '.join(args)}: {done.stdout.decode(errors='replace')} {done.stderr.decode(errors='replace')}")
     return done.stdout if binary else done.stdout.decode(errors="replace").strip()

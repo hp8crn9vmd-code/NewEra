@@ -162,7 +162,7 @@ internal class NoticeBoard(private val activity: Activity, private val host: Hos
         byHand = true
         drawn = null
         pile.below = 0
-        pile.show(faces.note(title, detail, ::hideCard))
+        pile.show(faces.note(title, detail, wide, ::hideCard))
         slideIn()
         stay()
     }

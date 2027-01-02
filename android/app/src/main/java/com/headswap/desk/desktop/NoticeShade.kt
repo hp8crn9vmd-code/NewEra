@@ -107,7 +107,11 @@ internal class NoticeShade(private val context: Context, private val events: Eve
         val icon = events.icon(notice.key)
         addView(cards.face(picture ?: icon, if (picture != null) icon else null, 56, notice.app),
             LinearLayout.LayoutParams(look.dp(56), look.dp(56)).apply { rightMargin = look.dp(16); if (narrow) gravity = Gravity.TOP })
-        val origin = look.text(16f).apply { text = cards.origin(notice, now, events.isNew(notice.key), short = false); maxWidth = look.dp(200) }
+        val origin = look.text(16f).apply {
+            // In a row of its own it has what the picture, the edges and the sheet around it leave.
+            maxWidth = look.dp(if (narrow) (context.resources.configuration.screenWidthDp - 150).coerceAtLeast(120) else 200)
+            text = cards.origin(notice, now, events.isNew(notice.key), short = false, paint, maxWidth)
+        }
         val speak = events.speak()
         val answer = if (notice.answerable && speak != null) ({ sheet.dismiss(); speak(notice) }) else null
         val clear = if (notice.clearable) ({ events.clear(listOf(notice.key)) }) else null

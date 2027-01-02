@@ -52,6 +52,11 @@ internal class VoiceLine(context: Context, private val colors: Palette, private 
         arrange(false)
     }
 
+    /** A card that is too high for the screen takes lines away. */
+    var lines: Int
+        get() = text.maxLines
+        set(value) { if (text.maxLines != value) text.maxLines = value }
+
     /** [width]: what there is, in pixels. */
     fun fit(width: Int) { if (width > 0) arrange(width < dp(NARROW_DP)) }
 
@@ -64,7 +69,7 @@ internal class VoiceLine(context: Context, private val colors: Palette, private 
         val side = dp(if (card) 60 else 76)
         if (card) setPadding(dp(4), dp(4), dp(6), dp(if (narrow) 8 else 4)) else setPadding(dp(10), dp(6), dp(8), dp(if (narrow) 10 else 6))
         // A card grows with the message, so that the driver sees all that is going to be sent.
-        text.maxLines = if (card) 5 else if (narrow) 3 else 2
+        text.maxLines = if (card) CARD_LINES else if (narrow) 3 else 2
         said.minimumHeight = side
         said.addView(wave, LayoutParams(side, side))
         said.addView(text, LayoutParams(0, -2, 1f).apply { leftMargin = dp(8); rightMargin = dp(8) })
@@ -110,9 +115,10 @@ internal class VoiceLine(context: Context, private val colors: Palette, private 
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
-    private companion object {
+    companion object {
+        const val CARD_LINES = 5
         /** Below this the words would stand in a column of single letters. */
-        const val NARROW_DP = 440
-        const val RADIUS = 18
+        private const val NARROW_DP = 440
+        private const val RADIUS = 18
     }
 }
