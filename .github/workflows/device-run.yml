@@ -17,10 +17,11 @@ on:
         default: google_apis
       gpu:
         # Calls and notifications on Android 13 and 14, the same app: the emulator froze in 4 of 4 runs with
-        # swiftshader_indirect, in 2 of 4 with swiftshader, and in none of 4 with swangle.
-        description: What draws for the emulator
+        # swiftshader_indirect, in 2 of 4 with swiftshader, and in none of 4 with swangle. That one is much slower, and
+        # later versions have never frozen, so only these two use it.
+        description: What draws for the emulator, if not the usual one for this version of Android
         type: string
-        default: swangle
+        default: ''
       command:
         type: string
         required: true
@@ -57,7 +58,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu ${{ inputs.gpu }} -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-window -gpu ${{ inputs.gpu || (contains(fromJSON('["33", "34"]'), matrix.api) && 'swangle' || 'swiftshader_indirect') }} -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: python3 tools/qa/device_check.py ${{ inputs.command }} --out device-check
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

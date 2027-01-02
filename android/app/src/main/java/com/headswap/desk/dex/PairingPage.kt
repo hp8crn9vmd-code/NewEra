@@ -179,6 +179,36 @@ internal class RowSearch {
 }
 
 /**
+ * Android says that a page was scrolled before the new rows are there, on a slow phone long before. Who scrolls on until then
+ * reads the old rows twice and jumps over the next ones. So the page has to arrive and to stand still first. A page that has
+ * just opened gets a moment more, because Android itself goes to the row it was asked for.
+ */
+internal class PageRest {
+    private var seen: List<String>? = null
+    private var since = 0L
+    private var left: List<String>? = null
+    private var leftAt = 0L
+
+    /** Whether what was read is another page than the one that was scrolled. */
+    fun arrived(page: List<String>): Boolean = page != left
+
+    fun ready(page: List<String>, now: Long): Boolean {
+        if (seen == null) leftAt = now
+        if (page != seen) { seen = page; since = now }
+        return now - leftAt >= ARRIVES_MS || arrived(page) && now - since >= if (left == null) OPENED_MS else STILL_MS
+    }
+
+    fun scrolled(now: Long) { left = seen; leftAt = now }
+
+    companion object {
+        const val OPENED_MS = 1_000L
+        const val STILL_MS = 250L
+        /** Something on the page may change all the time, and a page at its end does not move. */
+        const val ARRIVES_MS = 3_000L
+    }
+}
+
+/**
  * Keeps the reader from tapping without an end. After [PATIENCE_MS] without a step, or when a step was tried often enough,
  * the person is asked to do it, as if there were no reader. It goes on by itself when a page lets it.
  */

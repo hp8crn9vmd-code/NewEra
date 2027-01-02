@@ -27,7 +27,7 @@ on:
         description: For these probes, google_apis_playstore for a system that is locked like a phone in a shop
         required: false
       gpu:
-        description: For these probes, another way to draw than swangle, to tell a fault of the emulator from one of NewEra
+        description: For these probes, another way to draw than the usual one, to tell a fault of the emulator from one of NewEra
         required: false
 
 permissions:
@@ -108,7 +108,7 @@ jobs:
       name: probe-${{ matrix.what }}
       api: ${{ inputs.api || '["33", "35", "37.0"]' }}
       target: ${{ inputs.target || 'google_apis' }}
-      gpu: ${{ inputs.gpu || 'swangle' }}
+      gpu: ${{ inputs.gpu }}
       command: >-
         ${{ startsWith(inputs.probe, 'activation') && format('{0} --apk apks/{1}.apk', inputs.probe, matrix.what)
         || format('probes --apk apks/{0}.apk --tests apks/{0}-tests.apk --probe {1}', matrix.what, inputs.probe) }}
