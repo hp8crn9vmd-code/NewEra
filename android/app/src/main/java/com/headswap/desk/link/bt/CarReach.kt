@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -47,13 +48,15 @@ internal class CarReach(private val context: Context) {
     /** The head unit that Android asks the person about now. */
     private var pairing: String? = null
     private var pairings = 0
+    /** The head unit has been asked to begin with the pairing. */
+    private var invited = false
     private val tick = Runnable { look(call = true) }
     private val pairingOver = Runnable { pairingEnded(null) }
 
     fun start() {
         if (receiver != null || !ready(context)) return
         run++
-        round = 0; wasThere = false; backAt = null; backs = 0; calling = false; switchedOn = false; asked = 0; pairing = null; pairings = 0
+        round = 0; wasThere = false; backAt = null; backs = 0; calling = false; switchedOn = false; asked = 0; pairing = null; pairings = 0; invited = false
         val added = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
@@ -70,7 +73,7 @@ internal class CarReach(private val context: Context) {
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         }, Context.RECEIVER_EXPORTED)
         // The head unit says who it is some seconds after the picture has begun, or later.
-        CarReachState.onTold = { main.post { if (receiver === added) { round = 0; later(TOLD_MS) } } }
+        CarReachState.onTold = { status -> main.post { if (receiver === added && !wasThere) { round = 0; later(CarReachPolicy.Talk.pauseMs(status)) } } }
         if (BluetoothSwitch.isOn(context)) {
             memory(context).edit().remove(LEAVE_OFF).apply()
             later(CarReachPolicy.pauseMs(0))
@@ -118,6 +121,12 @@ internal class CarReach(private val context: Context) {
             if (mine != run || calling || pairing != null) return@connected
             val cars = known(context)
             val stranger = unpaired(context)?.takeIf { pairings < PAIRINGS_MOST && it !in askedAbout(context) }
+            if (call && CarReachPolicy.there(devices, cars) == null && DexPrefs(context).carBluetooth &&
+                CarReachPolicy.askHeadUnit(CarReachState.invite != null, invited, cars, round)) {
+                invited = true
+                WLog.ev(WLog.BT, "pair-invite", "cars" to cars.size)
+                CarReachState.invite?.invoke()
+            }
             when (CarReachPolicy.next(devices, cars, stranger != null, round)) {
                 CarReachPolicy.Next.DONE -> {
                     main.removeCallbacks(tick)
@@ -128,7 +137,7 @@ internal class CarReach(private val context: Context) {
                     val car = there(devices, cars)
                     val pause = CarReachPolicy.callsPauseMs(asked)
                     when {
-                        pause == null || !DexPrefs(context).carBluetooth -> main.removeCallbacks(tick)
+                        pause == null || !DexPrefs(context).carBluetooth -> { main.removeCallbacks(tick); why(context, car, music = true) { if (mine == run && wasThere) CarReachState.tell(it) } }
                         call -> { asked++; askForCalls(mine, car) }
                         else -> later(pause)
                     }
@@ -228,7 +237,8 @@ internal class CarReach(private val context: Context) {
             calling = false
             WLog.ev(WLog.BT, "reach", "round" to number, "cars" to cars.size, "there" to there)
             if (there) { backAt = SystemClock.elapsedRealtime(); look(call = false); return@call }
-            CarReachState.tell(if (CarReachPolicy.noAnswer(number)) CarReachState.Now.NO_ANSWER else CarReachState.Now.IDLE)
+            CarReachState.tell(CarReachState.Now.IDLE)
+            if (CarReachPolicy.noAnswer(number)) why(context, cars.first()) { if (mine == run && !wasThere && !calling && pairing == null) CarReachState.tell(it) }
             later(CarReachPolicy.pauseMs(number))
         }
     }
@@ -239,7 +249,6 @@ internal class CarReach(private val context: Context) {
         private const val MINE = "mine"
         private const val ASKED = "asked"
         private const val BACK_MS = 8_000L
-        private const val TOLD_MS = 3_000L
         /** A car that has just been paired connects by itself in this time. */
         private const val BONDED_MS = 4_000L
         private const val PAIRING_MS = 90_000L
@@ -249,8 +258,14 @@ internal class CarReach(private val context: Context) {
         private const val EXTRA_REASON = "android.bluetooth.device.extra.REASON"
         /** How long a device may take until it is there. It is called for about five seconds, and then both agree. */
         private const val ANSWER_MS = 12_000L
+        /** How long Android may take to forget a pairing. */
+        private const val FORGET_MS = 6_000L
         private const val PRIVILEGED = "android.permission.BLUETOOTH_PRIVILEGED"
+        /** BluetoothProfile.CONNECTION_POLICY_FORBIDDEN and …_ALLOWED: the switches of a device in Android's settings. */
+        private const val FORBIDDEN = 0
+        private const val ALLOWED = 100
         private val RIGHTS = listOf(PRIVILEGED, "android.permission.MODIFY_PHONE_STATE", Manifest.permission.BLUETOOTH_CONNECT)
+        private const val LOCAL_ADDRESS = "android.permission.LOCAL_MAC_ADDRESS"
         private val PROFILES = intArrayOf(BluetoothProfile.HEADSET, BluetoothProfile.A2DP)
 
         fun ready(context: Context) = BluetoothSwitch.adapter(context) != null && BluetoothSwitch.mayAsk(context) && DelegatedDesktopInstrumentation.lends
@@ -267,10 +282,13 @@ internal class CarReach(private val context: Context) {
         fun choose(context: Context, address: String?) = memory(context).edit().apply { if (address == null) remove(MINE).remove(LAST) else putString(MINE, address) }.apply()
 
         /** The address of the head unit, if it has told it and this phone does not know it yet. null while Bluetooth is off. */
-        fun unpaired(context: Context): String? {
-            val told = CarReachState.told ?: return null
-            if (!BluetoothSwitch.mayAsk(context) || !BluetoothSwitch.isOn(context)) return null
-            return told.takeIf { BtDevices.paired(context).none { one -> CarMac.same(one.address, it) } }
+        fun unpaired(context: Context): String? = unpaired(context, CarReachState.told)
+        /** The same for the page, where the person decides: also the device that they call their car and whose pairing is gone. */
+        fun toPair(context: Context): String? = unpaired(context) ?: unpaired(context, mine(context))
+
+        private fun unpaired(context: Context, address: String?): String? {
+            if (address == null || !BluetoothSwitch.mayAsk(context) || !BluetoothSwitch.isOn(context)) return null
+            return address.takeIf { BtDevices.paired(context).none { one -> CarMac.same(one.address, it) } }
         }
 
         private fun askedAbout(context: Context): Set<String> = memory(context).getStringSet(ASKED, null).orEmpty()
@@ -285,6 +303,76 @@ internal class CarReach(private val context: Context) {
             val answer = runCatching { checkNotNull(BluetoothSwitch.adapter(context)).getRemoteDevice(address.uppercase()).createBond() }
             WLog.ev(WLog.BT, "pair", "dev" to WLog.maskMac(address), "answer" to answer.fold({ "$it" }, { reason(it) }))
             Handler(Looper.getMainLooper()).post { begun(answer.getOrDefault(false)) }
+        }
+
+        /**
+         * Forgets the pairing with this car and begins it anew: the only help when the car has forgotten the phone, as Android keeps
+         * calling it with a key that nobody knows any more. [begun] comes on the main thread, false if Android did not let go of it
+         * or the car is not near.
+         */
+        fun pairAnew(context: Context, address: String, begun: (Boolean) -> Unit) {
+            choose(context, address.uppercase())
+            inBackground {
+                val device = runCatching { checkNotNull(BluetoothSwitch.adapter(context)).getRemoteDevice(address.uppercase()) }.getOrNull()
+                val asked = runCatching { DelegatedDesktopInstrumentation.lending(RIGHTS) { BluetoothDevice::class.java.getMethod("removeBond").invoke(device) as Boolean } }
+                val end = SystemClock.elapsedRealtime() + FORGET_MS
+                while (asked.getOrDefault(false) && device?.bondState != BluetoothDevice.BOND_NONE && SystemClock.elapsedRealtime() < end) SystemClock.sleep(100)
+                val gone = runCatching { device?.bondState == BluetoothDevice.BOND_NONE }.getOrDefault(false)
+                WLog.ev(WLog.BT, "pair-anew", "dev" to WLog.maskMac(address), "answer" to asked.fold({ "$it" }, { reason(it) }), "gone" to gone)
+                Handler(Looper.getMainLooper()).post { if (gone) pair(context, address, begun) else begun(false) }
+            }
+        }
+
+        /** Why [car] does not take the calls. [done] comes on the main thread. */
+        fun why(context: Context, car: BtDevice, music: Boolean? = null, done: (CarReachState.Now) -> Unit) {
+            fun answer(plays: Boolean) = calls(context, car.address, turnOn = false) { allowed ->
+                val why = CarReachPolicy.why(plays, allowed)
+                WLog.ev(WLog.BT, "reach-why", "why" to why.name.lowercase())
+                done(when (why) {
+                    CarReachPolicy.Why.CALLS_OFF -> CarReachState.Now.CALLS_OFF
+                    CarReachPolicy.Why.MUSIC_ONLY -> CarReachState.Now.MUSIC_ONLY
+                    CarReachPolicy.Why.SILENT -> CarReachState.Now.NO_ANSWER
+                })
+            }
+            if (music != null) answer(music) else connected(context) { devices -> answer(devices.any { CarMac.same(it.address, car.address) }) }
+        }
+
+        /** Whether Android lets this car take the calls, null if it does not say, and with [turnOn] the same switch as in its settings. */
+        fun calls(context: Context, address: String, turnOn: Boolean, done: (Boolean?) -> Unit) {
+            val main = Handler(Looper.getMainLooper())
+            var open = true
+            fun end(allowed: Boolean?) { if (open) { open = false; done(allowed) } }
+            if (!ready(context)) return end(null)
+            val adapter = BluetoothSwitch.adapter(context)
+            val asked = runCatching {
+                adapter!!.getProfileProxy(context.applicationContext, object : BluetoothProfile.ServiceListener {
+                    override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) = inBackground {
+                        val policy = runCatching {
+                            val device = adapter.getRemoteDevice(address.uppercase()); val headset = BluetoothHeadset::class.java
+                            DelegatedDesktopInstrumentation.lending(RIGHTS) {
+                                if (turnOn) headset.getMethod("setConnectionPolicy", BluetoothDevice::class.java, Int::class.javaPrimitiveType).invoke(proxy, device, ALLOWED)
+                                headset.getMethod("getConnectionPolicy", BluetoothDevice::class.java).invoke(proxy, device) as Int
+                            }
+                        }
+                        WLog.ev(WLog.BT, "reach-policy", "dev" to WLog.maskMac(address), "on" to turnOn, "answer" to policy.fold({ "$it" }, { reason(it) }))
+                        runCatching { adapter.closeProfileProxy(profile, proxy) }
+                        main.post { end(policy.getOrNull()?.let { it != FORBIDDEN }) }
+                    }
+                    override fun onServiceDisconnected(profile: Int) {}
+                }, BluetoothProfile.HEADSET)
+            }.getOrDefault(false)
+            if (!asked) end(null) else main.postDelayed({ end(null) }, 3_000) // Android may never answer.
+        }
+
+        /**
+         * Who this phone is over Bluetooth, for a head unit that asks: its address, empty if Android does not say it, and its name.
+         * The answer goes to the head unit over the cable and nowhere else. [done] comes on a thread of its own.
+         */
+        fun phone(context: Context, done: (address: String, name: String) -> Unit) = inBackground {
+            val adapter = BluetoothSwitch.adapter(context)
+            val address = runCatching { DelegatedDesktopInstrumentation.lending(RIGHTS + LOCAL_ADDRESS) { adapter?.address } }.getOrNull()
+            val name = runCatching { adapter?.name }.getOrNull()
+            done(CarReachPolicy.address(address).orEmpty(), name?.takeIf { it.isNotBlank() } ?: Build.MODEL)
         }
 
         private fun connected(context: Context, done: (List<BtDevice>) -> Unit) = BtDevices.connected(context, PROFILES, done)
@@ -347,7 +435,11 @@ internal class CarReach(private val context: Context) {
 
 /** What the pages of NewEra say about the way to the car, and what the head unit has said about itself. */
 internal object CarReachState {
-    enum class Now { IDLE, CONNECTING, CONNECTED, NO_ANSWER, PAIRING }
+    enum class Now {
+        IDLE, CONNECTING, CONNECTED, NO_ANSWER, PAIRING,
+        /** Called in vain, and the reason is known, see [CarReachPolicy.Why]. */
+        CALLS_OFF, MUSIC_ONLY,
+    }
 
     @Volatile var now = Now.IDLE
         private set
@@ -355,16 +447,19 @@ internal object CarReachState {
     @Volatile var told: String? = null
         private set
     private val watchers = CopyOnWriteArraySet<() -> Unit>()
-    /** Comes on the thread of the connection. */
-    @Volatile var onTold: (() -> Unit)? = null
+    /** Comes on the thread of the connection, with what the head unit has said about its Bluetooth, [CarReachPolicy.Talk]. */
+    @Volatile var onTold: ((status: Int?) -> Unit)? = null
+    /** Asks the head unit to begin with the pairing. null if it has not said that it can do that. */
+    @Volatile var invite: (() -> Unit)? = null
 
-    fun told(address: String?) {
+    fun told(address: String?, status: Int? = null) {
         val now = CarReachPolicy.address(address) ?: return
-        if (now == told) return
+        // A word about the same Bluetooth counts again when it has become ready.
+        if (now == told && status != CarReachPolicy.Talk.READY) return
         told = now
-        onTold?.invoke()
+        onTold?.invoke(status)
     }
-    fun forget() { told = null }
+    fun forget() { told = null; invite = null }
     fun tell(next: Now) {
         if (now == next) return
         now = next

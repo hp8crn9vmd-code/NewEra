@@ -108,6 +108,7 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Frozen picture, then a new connection | `the head unit stopped reading` in the log, `StreamTransport` |
 | Touch answers late, or the picture jerks | `dynamic fps` in the log: `backlog` is the head unit, `encoder` the phone. `videoWaitMs` in `DESKTOP AV` |
 | Wrong size of the picture in one car | The line `CAR:` in the log, `CarPreset`, `DesktopVideoSelection.resolve`. **Settings → Your car** shows what the head unit asks for and what it gets |
+| Black bars around the whole picture, the dock included | The line `HU REQUESTS RESOLUTION` in the log: the head unit asked for the size of a small window and shows CarLife on its whole screen. NewEra follows a head unit that asks again (`DesktopVideoSelection.follow`); for one that does not, the person chooses a size under **Resolution** |
 | An app fills only a strip of the car screen | `AppFill`, the lines `APP SHAPES` in the log. `app-shapes` shows upright and wide apps on every version of Android |
 | The bar is gone | That must not happen: nothing in the code hides it. `app-shapes` watches it while an app hides the bars of Android. Look whether the page itself is in front (`DESKTOP` in the log) |
 | The picture goes back to its last size | `LivePicture`: nobody kept it. `THE PICTURE CHANGES` in the log |
@@ -120,10 +121,11 @@ Measured with `phone-sleep-kinds` by the colours of a test app, on Android 13 to
 | Sound before or after the picture | `ReceiverAudioCalibration`, `VideoHold`, the lines `DESKTOP AV` and `the pictures wait` in the log |
 | "The display service stopped" | `DexUserService`, `DesktopRecoveryPolicy` |
 | Wi-Fi: the phone does not join the car | `CarNetwork`, `CarNetPolicy`, lines `net/car-…` in the log |
-| NewEra does not get to the pairing code by itself | The lines `PHONE pairing reader` in the log, `PairingPage` (what it recognises), `PairingPace` (when it gives up) |
+| NewEra does not get to the pairing code by itself | The lines `PHONE pairing reader` in the log, `PairingPage` (what it recognises), `RowSearch` (how it looks for a row), `PairingPace` (when it gives up) |
 | The car does not find the phone over Bluetooth | The lines `listen`, `listen-dead`, `wait`, `refuse` and `adapter` of `bt` in the log. `device_check.py probes --probe bluetooth` switches Bluetooth off and on during the wait |
-| The car is paired, but Bluetooth does not connect | The lines `reach` of `bt` in the log, `CarReachPolicy` |
+| The car is paired, but Bluetooth does not connect | The lines `reach`, `reach-why` (the reason), `reach-policy` (the switch “Phone calls” in Android), `pair-invite` and `pair-anew` of `bt` in the log, `CarReachPolicy`. What a CarLife head unit says about its Bluetooth, and the answer: `CarReachPolicy.Talk` |
 | “didn't say where it takes words”, or the words land in the wrong field, twice or not at all | The lines `VOICE` in the log, `ShellFields`, `FieldFinder`. `KeySeries` sends one key after the other, each when the app has dealt with the one before, and `VoiceDelivery` looks at the length of a search before it presses Enter, and at the length of a message after it was written. Up to Android 15 the list of views has no text, and the cursor that the field tells the keyboard counts the letters (`EditorDump.letters`). `device_check.py probes --probe voice` shows pages of every kind |
+| A spoken name does not find its app | `SpokenApp` (words, purposes), `SpokenSound` (the same name in Arabic and Latin letters). The log never has the words |
 | A call is not heard in the car | **Settings → Calls and Bluetooth** says who takes the calls (`CarCallPolicy`) |
 | The page of a call covers the car screen | `a call of the phone app lay on the car page` in the log. `device_check.py probes --probe phone-app` opens the phone app in the car and takes real calls of the emulator. `modem-alone` shows what its modem does without NewEra |
 | Android 17: the car screen is not ready after a drive, or wants Wi-Fi | The lines `VDM` in the log. Debugging starts anew with every change of the cable and ends the display host; `VdmHostKeeper` gets it back. Without a network it needs the port that the person allows (`DriveWithoutWifi`, `IndependentRecoveryAccess`) |

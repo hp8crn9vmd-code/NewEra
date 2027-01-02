@@ -144,3 +144,9 @@ Covered by `VdmHostKeeperPolicyTest`, `DesktopActivationSetupPolicyTest`, `Healt
 ## Compiled with the activation (0.0.69)
 
 Android runs an app from a file uncompiled until a night in which the phone charges and nobody uses it, and every update begins that anew. When an activation has succeeded, the launcher in the shell asks Android for this work at once: it puts the list of the code that is used often in its place (`baseline-prof.txt`, by AndroidX ProfileInstaller, which has to be 1.4.1 or newer: 1.3.0, the one that the ad libraries bring, does nothing from Android 14 on) and calls `cmd package compile -r bg-dexopt` for NewEra alone. Android does it with low rank, skips it where it is done already, and the running NewEra is not touched; the next start uses it. Nobody waits for it, and no activation fails because of it. `device_check.py activation --automatic` looks at the result after an update and after a restart.
+
+## A search that knows its way (0.0.70)
+
+From the switch of the service to an activated NewEra took 19 seconds in most checks and 44 in one on Android 15. 23 of them passed on Developer options: Android had opened the page just below "Wireless debugging", and the reader looked down to the end first and then came back.
+
+`PairingPage.past` now knows the rows and headings that stand below it, by the names that the settings app itself has for them in the language of the phone. Where one of them is in view and the row is not, `RowSearch` goes back at once. That is believed until the page ends, as a manufacturer may have put the rows in another order; then it looks the whole way both ways, as before. The `pairing-search` probe starts on the real page at its beginning, at its end and just below the row.

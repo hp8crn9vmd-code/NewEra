@@ -819,6 +819,7 @@ def by_itself(args, screen, step, until, places, what_android_did):
     screen.count += 1
     screen.shoot("after-the-activation")
     print(f"    from the service to an activated NewEra: {took:.0f} s, the screen lock {locks} times, the network {questions} times")
+    print("\n".join("    " + line[6:200] for line in shell("logcat -d -s NewEra:*", check=False).splitlines() if "pairing reader" in line))
     if not step("NewEra read the code, entered it and is active", end == "ready", end or "no end"):
         screen.show("where-it-stopped")
         what_debugging_did()

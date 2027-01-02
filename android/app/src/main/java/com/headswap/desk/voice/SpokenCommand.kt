@@ -7,6 +7,8 @@ internal sealed interface SpokenCommand<out T> {
     data class Search<T>(val app: T, val words: String) : SpokenCommand<T>
     /** "Take me to the airport": a search for the navigation app, whatever is open. */
     data class Route(val place: String) : SpokenCommand<Nothing>
+    /** "Call Ahmed": a search for the phone app. The driver taps the person, NewEra calls nobody. */
+    data class Call(val name: String) : SpokenCommand<Nothing>
     enum class Act : SpokenCommand<Nothing> { HOME, BACK, CLOSE, APPS, PLAY, PAUSE, NEXT, PREVIOUS }
 
     companion object {
@@ -17,14 +19,19 @@ internal sealed interface SpokenCommand<out T> {
             acts[sentence]?.let { return it }
             SpokenApp.command(words, apps)?.let { return Open(it) }
             searchIn(words, apps)?.let { return it }
-            return after(words, ROUTE)?.let { Route(withoutTo(it)) }
+            openAndSearch(words, apps)?.let { return it }
+            after(words, ROUTE)?.let { return Route(withoutTo(it)) }
+            return callee(words)?.let { Call(it) }
         }
+
+        /** "Play Fairuz": what to play. Whether that is for the app on the screen or for the music app is not decided here. */
+        fun song(words: String): String? = after(words, PLAY_ONLY)
 
         /** "NewEra, …": then the words are meant for NewEra also where they could be a message. */
         fun addressed(words: String): String? = after(words, NAME)
 
         /** "Search for a café" looks for the café. Only for a search: a message keeps every word. */
-        fun subject(words: String): String = after(words, SEARCH_FOR) ?: words
+        fun subject(words: String): String = after(words, SEARCH_FOR) ?: song(words) ?: words
 
         /** The one word that sends the message on the screen. */
         fun send(words: String) = SpokenApp.plain(words) in SEND
@@ -39,6 +46,35 @@ internal sealed interface SpokenCommand<out T> {
                 return Search(app, parts.take(at).joinToString(" "))
             }
             return null
+        }
+
+        /** "Open YouTube and play Fairuz", "افتح يوتيوب وابحث عن فيروز" */
+        private fun <T> openAndSearch(words: String, apps: List<SpokenApp.Name<T>>): Search<T>? {
+            val parts = words.trim().split(SPACE)
+            for (at in 2 until parts.size - 1) {
+                val joint = SpokenApp.plain(parts[at])
+                val rest = when {
+                    joint in AND -> parts.drop(at + 1)
+                    // Arabic writes "and" together with the next word.
+                    joint.length > 3 && joint[0] == 'و' -> listOf(parts[at].substring(parts[at].indexOf('و') + 1)) + parts.drop(at + 1)
+                    else -> continue
+                }.joinToString(" ")
+                val wanted = after(rest, SEARCH_FOR) ?: after(rest, PLAY) ?: continue
+                SpokenApp.command(parts.take(at).joinToString(" "), apps)?.let { return Search(it, wanted) }
+            }
+            return null
+        }
+
+        private fun callee(words: String): String? {
+            val name = after(words, CALL) ?: return null
+            val first = SpokenApp.plain(name).substringBefore(' ')
+            return when {
+                // "Call of Duty" and "Call me maybe" are no people.
+                first in NOBODY -> null
+                // Arabic joins "with" with the name: "اتصل بأحمد".
+                after(words, CALL_WITH) == name -> if (name.startsWith("ب") && first.length > 3) name.drop(1) else null
+                else -> name
+            }
         }
 
         /** What follows one of these expressions, as it was spoken. null if the words begin in another way, or end there. */
@@ -60,9 +96,16 @@ internal sealed interface SpokenCommand<out T> {
             "найди", "поищи", "suche nach", "recherche", "cherche", "busca", "buscar", "cerca")
         private val PLAY = starts("play", "watch", "listen to", "search", "find", "شغل", "شغل لي", "شغلي", "شاهد", "اسمعني", "ابحث", "دور", "включи",
             "spiele", "suche", "joue", "pon", "reproduce", "riproduci")
+        /** Without "watch" and "find": many names begin with them. */
+        private val PLAY_ONLY = starts("play", "listen to", "شغل", "شغل لي", "شغلي", "شغل لنا", "اسمعني", "включи", "joue")
+        private val AND = setOf("and", "then", "و", "ثم", "и", "und", "et", "y", "e")
+        private val CALL = starts("call", "dial", "make a call to", "اتصل", "اتصل على", "اتصل مع", "اتصلي على", "دق على", "دق لي على", "رن على", "كلم", "كلملي",
+            "позвони", "набери", "ruf an", "rufe an", "appelle", "llama a", "chiama")
+        private val CALL_WITH = starts("اتصل")
+        private val NOBODY = setOf("of", "me", "a", "an", "waiting", "recorder", "recording", "log", "history", "number")
         private val ROUTE = starts("navigate to", "take me to", "directions to", "drive me to", "drive to", "route to", "get me to",
             "خذني الى", "خذني على", "خذني", "خدني على", "خدني", "وديني الى", "وديني على", "وديني", "اوصلني الى", "وصلني الى", "وصلني على",
-            "وصلني", "الطريق الى", "اتجاهات الى", "الاتجاهات الى", "ملاحة الى", "маршрут до", "поехали в", "navigiere zu", "navigiere nach",
+            "وصلني", "اذهب الى", "روح على", "روحني على", "الطريق الى", "اتجاهات الى", "الاتجاهات الى", "ملاحة الى", "маршрут до", "поехали в", "navigiere zu", "navigiere nach",
             "bring mich zu", "bring mich nach", "emmene moi a", "itineraire vers", "llevame a", "portami a")
         private val INSIDE = setOf("in", "on", "at", "using", "with", "from", "في", "علي", "عبر", "من", "داخل", "в", "на", "auf", "mit", "dans", "sur", "en", "su")
         private val SEND = sentences("send", "send it", "send message", "send the message", "ارسل", "ارسال", "ارسلها", "ارسل الرسالة", "ابعث",

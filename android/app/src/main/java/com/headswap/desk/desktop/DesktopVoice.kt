@@ -40,6 +40,8 @@ internal class DesktopVoice(
     private val target: () -> Target?,
     /** Words for NewEra itself, such as "open WhatsApp": what was understood, and what else it may have been. True if it has followed them. */
     private val command: (List<String>) -> Boolean,
+    /** "Open Maps" and nothing else: nobody writes that to a friend. True if the app opens. */
+    private val open: (String) -> Boolean,
     /** Words that no open app can take. */
     private val withoutApp: (List<String>) -> Unit,
     private val tell: (String) -> Unit,
@@ -105,7 +107,7 @@ internal class DesktopVoice(
         val mine = ++run
         invited = aim?.label ?: "Say the name of an app"
         show("One moment", words = false)
-        ear.listen(VoiceLanguage.spoken(DexPrefs(activity).voiceLanguage, VoiceEar.phoneLanguages()))
+        ear.listen(VoiceLanguage.spoken(DexPrefs(activity).voiceLanguage, VoiceEar.phoneLanguages(), VoiceEar.keyboardLanguages(activity)))
         if (state != State.LISTENING) return
         // While the driver speaks: what does this app take?
         aim?.let { app -> worker.execute {
@@ -127,7 +129,13 @@ internal class DesktopVoice(
         if (!heardWords) show(invited, words = false)
     }
 
-    /** Writes [words] into an app that is just being opened, as soon as it shows a place for them. */
+    override fun again() {
+        if (state != State.LISTENING) return
+        listening = false
+        show("One moment", words = false)
+    }
+
+    /** Searches for [words] in an app that is just being opened, as soon as it shows a place for them. */
     fun writeWhenOpen(key: String, label: String, words: String) {
         close()
         state = State.WRITING
@@ -141,12 +149,12 @@ internal class DesktopVoice(
             when {
                 !ready() -> close()
                 app != null -> worker.execute {
-                    val result = runCatching { VoiceDelivery(Meant(app.screen, mine)).apply { awaitPage(FIRST_PAGE_MS) }.deliver(words) }.getOrNull()
+                    val result = runCatching { VoiceDelivery(Meant(app.screen, mine), search = true).apply { awaitPage(FIRST_PAGE_MS) }.deliver(words) }.getOrNull()
                     main.post {
                         if (run != mine) return@post
                         // The first page of many apps is only a picture. The one with the search follows.
                         if (result in NOT_YET && SystemClock.elapsedRealtime() < until) main.postDelayed(::look, AGAIN_MS)
-                        else delivered(app, words, result)
+                        else { aim = app; delivered(app, words, result) } // "Send" needs to know the app.
                     }
                 }
                 SystemClock.elapsedRealtime() < until -> main.postDelayed(::look, AGAIN_MS)
@@ -207,8 +215,9 @@ internal class DesktopVoice(
         val all = listOf(words) + others
         if (app == null) { close(); withoutApp(all.map { SpokenCommand.addressed(it) ?: it }); return }
         val meant = all.mapNotNull { SpokenCommand.addressed(it) }
+        if (conversation && meant.isEmpty() && open(words)) { if (state == State.LISTENING) close(); return }
         if (conversation && meant.isEmpty()) {
-            // In a conversation the same words may be a message. Only "Send" is not one, as long as there is something to send.
+            // In a conversation other words may be a message. Only "Send" is not one, as long as there is something to send.
             if (SpokenCommand.send(words) && seen.orEmpty().any { it.kind == ScreenField.Kind.SEND }) { state = State.UNSENT; show(words, words = true); sendMessage(); return }
         } else if (command(meant.ifEmpty { all })) { if (state == State.LISTENING) close(); return }
         val earlier = seen

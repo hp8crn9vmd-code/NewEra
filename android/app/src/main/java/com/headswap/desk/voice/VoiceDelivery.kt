@@ -22,8 +22,12 @@ internal interface VoiceScreen {
 
 /** Where words go, decided from what is on the screen and nothing else. */
 internal object VoiceRoute {
-    /** @param tried search buttons that led nowhere yet */
-    fun pick(fields: List<ScreenField>, tried: List<ScreenField> = emptyList()): ScreenField? {
+    /**
+     * @param tried search buttons that led nowhere yet
+     * @param search the driver asked for a search. Then a message box is the last place: an app may open at an old conversation.
+     */
+    fun pick(fields: List<ScreenField>, tried: List<ScreenField> = emptyList(), search: Boolean = false): ScreenField? {
+        if (search) fields.filter { it.kind != Kind.MESSAGE }.takeIf { it.size < fields.size }?.let { others -> pick(others, tried)?.let { return it } }
         val writable = fields.filter { it.writable }
         writable.firstOrNull { it.focused }?.let { return it }
         // An open conversation may have a search button too. The driver looks at the conversation.
@@ -40,7 +44,7 @@ internal object VoiceRoute {
  * screen showed while the driver spoke. It helps out if the app is too busy to answer now.
  */
 internal class VoiceDelivery(private val screen: VoiceScreen, private val earlier: List<ScreenField>? = null,
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    private val search: Boolean = false, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
     enum class Result {
         /** The app searches for the words. */
         SEARCHED,
@@ -67,7 +71,7 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
     fun deliver(words: String): Result {
         val read = screen.fields() ?: earlier
         var fields = read.orEmpty()
-        val first = VoiceRoute.pick(fields)
+        val first = VoiceRoute.pick(fields, search = search)
         val subject = SpokenCommand.subject(words)
         if (first == null || first.kind == Kind.SEARCH && !first.focused || first.kind == Kind.SEARCH_BUTTON)
             if (screen.open(VoiceScreen.Door.MAP, subject)) return Result.SEARCHED
@@ -83,14 +87,14 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
             if (place.placeless) {
                 val next = nextPage() ?: return write(words, if (searching) Kind.SEARCH else place.kind)
                 fields = next
-                target = VoiceRoute.pick(next, tapped)
+                target = VoiceRoute.pick(next, tapped, search)
                 return@repeat
             }
             screen.tap(place)
             if (place.kind == Kind.SEARCH_BUTTON || place.kind == Kind.SEARCH) searching = true
             // A bar that opens a page of its own is another view afterwards.
             fields = settled(searching)
-            val now = VoiceRoute.pick(if (searching) fields.filter { it.kind != Kind.MESSAGE || it.focused } else fields, tapped + place)
+            val now = VoiceRoute.pick(if (searching) fields.filter { it.kind != Kind.MESSAGE || it.focused } else fields, tapped + place, search)
             if (now != null && now.placeless) return write(words, if (searching) Kind.SEARCH else now.kind)
             if (now != null && now.writable && (now.focused || tapped.any(now::samePlace) || !searching && now.samePlace(place)))
                 return write(words, if (searching) Kind.SEARCH else now.kind)
@@ -134,10 +138,8 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
     }
 
     private fun write(words: String, kind: Kind): Result {
-        screen.clipboard(if (kind == Kind.SEARCH) SpokenCommand.subject(words) else words)
         try {
-            if (kind == Kind.SEARCH) search(SpokenCommand.subject(words).length)
-            else append(words.length)
+            if (kind == Kind.SEARCH) replace(SpokenCommand.subject(words)) else append(words)
         } finally { screen.clipboard(null) }
         return when (kind) {
             Kind.SEARCH -> Result.SEARCHED
@@ -149,10 +151,11 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
     private fun press(key: VoiceScreen.Key) = check(screen.press(key)) { "The app did not take the keys" }
 
     /** A new search takes the place of the old one. */
-    private fun search(length: Int) {
+    private fun replace(words: String) {
+        screen.clipboard(words)
         press(VoiceScreen.Key.SELECT_ALL)
         press(VoiceScreen.Key.PASTE)
-        if (!arrived(length)) {
+        if (!arrived(words.length)) {
             // To write the same once more in place of all that stands there does no harm.
             press(VoiceScreen.Key.SELECT_ALL)
             press(VoiceScreen.Key.PASTE)
@@ -165,16 +168,19 @@ internal class VoiceDelivery(private val screen: VoiceScreen, private val earlie
      * A message goes on where it ended, and it is written once only: words that stand there twice are worse than words that
      * are spoken again. If the field tells that nothing has come, the driver hears about it.
      */
-    private fun append(length: Int) {
+    private fun append(words: String) {
         press(VoiceScreen.Key.END)
         val before = held()
+        // The second sentence does not stick to the first one.
+        val text = if (before > 0) " $words" else words
+        screen.clipboard(text)
         press(VoiceScreen.Key.PASTE)
         if (before < 0) { screen.pause(PASTED); return } // The app does not tell.
         for (wait in LATE) {
             screen.pause(wait)
             val now = held()
             // A long text is described in parts, so its length says little. Words that are longer than the text are not in it.
-            if (now < 0 || now >= length || now > before) return
+            if (now < 0 || now >= text.length || now > before) return
         }
         error("The words did not arrive")
     }

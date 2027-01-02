@@ -55,7 +55,7 @@ public class AppCardTest {
     }
 
     @Test public void everyCardShowsItsIconAndNoWordIsBroken() {
-        for (int[] size : new int[][]{{141, 53}, {155, 76}, {245, 115}, {341, 190}, {216, 375}, {155, 180}}) {
+        for (int[] size : new int[][]{{141, 53}, {155, 76}, {245, 115}, {341, 190}, {216, 375}, {155, 180}, {104, 124}}) {
             TextView title = name("WhatsApp", size[0], size[1]);
             View icon = ((AppCard) title.getParent()).getChildAt(0);
             String card = size[0] + " x " + size[1];

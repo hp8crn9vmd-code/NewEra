@@ -21,7 +21,12 @@ NewEra 0.0.66 had a phone app of its own for the car, NewEra Phone, with recent 
 | --- | --- |
 | Bluetooth is off | Turns it on once for a trip. On the page one button does it |
 | The head unit has never been paired | Many head units tell their Bluetooth address over the cable. NewEra then begins the pairing, and Android and the car show the same number to agree to. At most three times in a trip, and never again after a “no” |
+| The head unit waits for a word from the phone | It asks over the cable whether the phone is ready, and in Baidu's own head unit nothing can be paired before the answer. NewEra never answered up to 0.0.69. Now it does, with the address and the name of the phone, and waits until the head unit says that it is ready too |
+| The head unit can begin the pairing itself | It says so (`BLUETOOTH_AUTO_PAIR`). NewEra asks it once in a trip, when nothing is paired or what is paired does not answer |
 | The car is paired and does not connect | NewEra calls it, in rounds that grow longer |
+| “Phone calls” is switched off for the car in Android | The page says so, and **Turn on calls** switches it on |
+| The car takes the music only | The page says that the phone has to be chosen for calls in the car itself. No phone can change that |
+| The car has forgotten the phone, or the phone the car | **Pair it anew** leads through both halves. The one in the phone NewEra does itself, the one in the car only a person can do |
 | The car plays the music, and nobody takes the calls | NewEra asks it for the calls too, after 20 seconds and once more after a minute |
 | The link breaks on the way | It is brought back after 8 seconds. A link that somebody ends by hand stays ended |
 | Several cars or devices are paired | **Car for calls** says which one is yours |

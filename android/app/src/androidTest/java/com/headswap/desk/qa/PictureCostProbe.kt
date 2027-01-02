@@ -19,6 +19,7 @@ internal object PictureCostProbe {
         val report = Bundle()
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
+            report.putString("namesOfApps", names(test.targetContext))
             val both = still("repeat=100000")
             report.putString("stillWithCodecRepeat", both.toString())
             val relay = still("")
@@ -31,6 +32,24 @@ internal object PictureCostProbe {
         } finally {
             test.finish(if (report.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, report)
         }
+    }
+
+    /** The list of apps waits for the names, in English for the screen and in the language of the phone for the microphone. */
+    private fun names(context: android.content.Context): String {
+        val kept = com.newera.launcher.core.CatalogLabelCache(1024, 60_000L)
+        val apps = context.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0)
+        fun read(language: String): Pair<List<String>, Long> {
+            val begin = System.nanoTime()
+            val labels = com.newera.launcher.apps.EnglishLabels(context, kept, android.os.LocaleList.forLanguageTags(language))
+            return apps.map(labels::of) to (System.nanoTime() - begin) / 1_000
+        }
+        val (english, first) = read("en"); val (arabic, second) = read("ar")
+        val (englishAgain, third) = read("en"); val (arabicAgain, fourth) = read("ar")
+        check(apps.size >= 5 && english == englishAgain && arabic == arabicAgain) { "$english and $englishAgain, $arabic and $arabicAgain" }
+        check(english.none { name -> name.any { it in '\u0600'..'\u06FF' } }) { "Arabic among the English names: $english" }
+        check(arabic.any { name -> name.any { it in '\u0600'..'\u06FF' } }) { "No Arabic name: $arabic" }
+        return "${apps.size} apps, read in $first and $second us, kept in $third and $fourth us"
     }
 
     private class Still(val perSecond: Double, val bytesPerSecond: Long, val cpuMsPerSecond: Double, val ranks: Map<String, Int>) {

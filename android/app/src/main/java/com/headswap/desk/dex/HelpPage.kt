@@ -92,13 +92,17 @@ internal object HelpAnswers {
             "car-screen", "Car screen"),
         Answer("What can I say to the microphone?",
             "• With an app open, your words go into its search or its message. Say “Send” or tap it to send a message.\n" +
-                "• “Open WhatsApp”, “Play Fairuz on YouTube”, “Take me to the airport”.\n• “Home screen”, “Back”, “Close”, “All apps”.\n• “Play”, “Pause”, “Next song”, “Previous song”.\n\n" +
-                "English and Arabic both work. If NewEra doesn't find the text field of an app, tap the field and speak again.", "audio", "Sound"),
+                "• “Open WhatsApp”, “Open YouTube and play Fairuz”, “Play Fairuz”, “Take me to the airport”.\n• “Call Ahmed” finds Ahmed in your phone app. You tap to call.\n• “Home screen”, “Back”, “Close”, “All apps”.\n• “Play”, “Pause”, “Next song”, “Previous song”.\n\n" +
+                "English and Arabic both work, and the languages of your keyboard. If NewEra doesn't find the text field of an app, tap the field and speak again.", "audio", "Sound"),
         Answer("How do I call from the car?",
             "Open the phone app of your phone on the car screen. It works there like every other app.\n\n" +
                 "An incoming call is shown by the car itself when the phone is connected to it over Bluetooth, and by your phone. NewEra reads no contacts and no list of calls.", "calls", "Calls and Bluetooth"),
         Answer("Text and buttons are too small or too large",
             "Interface size (DPI) changes everything on the car screen, also while the car is connected. App scaling changes a single app.", "video", "Picture"),
+        Answer("The picture doesn't fill the car screen",
+            "NewEra draws the size that the head unit asks for when it connects. Some ask for the size of a small window and go to the whole screen later: " +
+                "then black bars stay around the picture. Connect again while CarLife or CarLink fills the screen. If the bars stay, choose the size of your screen " +
+                "under Resolution. “Your car” shows what the head unit asked for.", "video", "Picture"),
         Answer("The picture stutters or isn't sharp",
             "A resolution that matches the car screen looks sharpest. If the picture stutters, choose the video quality “${com.headswap.desk.aa.PictureQuality.SMOOTH.title}”.",
             "video", "Picture"),

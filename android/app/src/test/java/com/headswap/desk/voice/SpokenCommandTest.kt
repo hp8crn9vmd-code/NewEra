@@ -33,6 +33,33 @@ class SpokenCommandTest {
         assertEquals(SpokenCommand.Route("المطار"), of("خذني للمطار"))
         assertEquals(SpokenCommand.Route("المطار"), of("خذني إلى المطار"))
         assertEquals(SpokenCommand.Route("شارع مكة"), of("الطريق إلى شارع مكة"))
+        assertEquals(SpokenCommand.Route("الجامعة"), of("اذهب إلى الجامعة"))
+    }
+
+    @Test fun anAppOpensAndSearchesInOneSentence() {
+        assertEquals(SpokenCommand.Search("YouTube", "Fairuz"), of("open YouTube and play Fairuz"))
+        assertEquals(SpokenCommand.Search("Spotify", "jazz"), of("Open Spotify then search for jazz"))
+        assertEquals(SpokenCommand.Search("YouTube", "فيروز"), of("افتح يوتيوب وابحث عن فيروز"))
+        assertEquals(SpokenCommand.Search("YouTube", "أغاني فيروز"), of("افتح يوتيوب وشغّل أغاني فيروز"))
+        assertEquals(SpokenCommand.Search("Google Maps", "أقرب محطة"), of("افتح خرائط جوجل و ابحث عن أقرب محطة"))
+        for (words in listOf("open the door and play music", "open YouTube and", "افتح يوتيوب واحد", "salt and search for pepper")) assertNull(words, of(words))
+    }
+
+    /** NewEra opens the phone app at the name. Nobody is called before the driver taps. */
+    @Test fun aPersonIsLookedUpInThePhoneApp() {
+        assertEquals(SpokenCommand.Call("Ahmed"), of("call Ahmed"))
+        assertEquals(SpokenCommand.Call("أحمد"), of("اتصل بأحمد"))
+        assertEquals(SpokenCommand.Call("بدر"), of("اتصل ببدر"))
+        assertEquals(SpokenCommand.Call("البيت"), of("اتصل بالبيت"))
+        assertEquals(SpokenCommand.Call("بدر"), of("اتصل على بدر"))
+        for (words in listOf("call", "Call of Duty", "call me maybe", "اتصل الآن", "اتصل")) assertNull(words, of(words))
+    }
+
+    @Test fun whatToPlayIsKnownWithoutAnApp() {
+        assertEquals("Fairuz", SpokenCommand.song("play Fairuz"))
+        assertEquals("فيروز", SpokenCommand.song("شغّل فيروز"))
+        for (words in listOf("play", "player one", "watch the news", "مطعم")) assertNull(words, SpokenCommand.song(words))
+        assertEquals("فيروز", SpokenCommand.subject("شغّل فيروز"))
     }
 
     /** They are written into the app on the screen. */

@@ -114,14 +114,14 @@ class PairingPageTest {
 
     /** Android 14 once opened this page at its very end, and the reader looked further down until it gave up. */
     @Test fun aRowAboveIsFoundAsWellAsARowBelow() {
-        fun looks(start: Int, row: Int, pages: Int = 10): Int {
+        fun looks(start: Int, row: Int, pages: Int = 10, past: (Int) -> Boolean = { false }): Int {
             val search = RowSearch(); val pace = PairingPace(); var at = start; var now = 0L
             pace.begin("one", now)
             for (look in 0..100) {
                 if (at == row) return look
                 now += 700
                 if (!pace.mayTap(Touch.SCROLL, now)) return -1
-                search.look { back -> val to = if (back) at - 1 else at + 1; (to in 0 until pages).also { if (it) at = to } }
+                search.look(past(at)) { back -> val to = if (back) at - 1 else at + 1; (to in 0 until pages).also { if (it) at = to } }
             }
             return -1
         }
@@ -130,6 +130,20 @@ class PairingPageTest {
         assertEquals(7, looks(start = 9, row = 2))
         assertEquals("first to the end, then back", 14, looks(start = 4, row = 0))
         assertEquals("a row that does not exist ends the search", -1, looks(start = 9, row = 99))
+        assertEquals("rows that stand below it turn the search back at once", 4, looks(start = 4, row = 0) { it > 0 })
+        assertEquals("a page with no known row is left on the way down", 5, looks(start = 3, row = 0) { it > 3 })
+        assertEquals("another order of the rows than Android's", 13, looks(start = 4, row = 9) { it == 4 })
+        assertEquals(-1, looks(start = 4, row = 99) { it > 0 })
+    }
+
+    /** Android opened the page below the row: a title of a later part is there, and the row is not. */
+    @Test fun rowsThatStandBelowAreKnownInTheLanguageOfThePhone() {
+        fun at(vararg rows: String, labels: PageLabels = english) = PairingPage.past(page { rows.forEach { row(it) } }, labels)
+        assertTrue(at("Wi-Fi scan throttling", "Networking"))
+        assertFalse(at("Memory", "Bug report", "USB debugging", "Revoke USB debugging authorizations"))
+        val german = PageLabels.of { mapOf("debug_networking_category" to "Netzwerk", "enable_adb_wireless" to "Debugging über WLAN")[it] }
+        assertTrue(at("Netzwerk", labels = german))
+        assertFalse(at("USB-Debugging", "Debugging über WLAN", labels = german))
     }
 
     @Test fun otherPagesAreLeftAlone() {

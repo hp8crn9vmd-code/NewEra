@@ -168,6 +168,22 @@ class VoiceDeliveryTest {
         assertEquals(1, chat.log.count { it == "paste hello" })
     }
 
+    @Test fun aSecondSentenceDoesNotStickToTheFirst() {
+        val chat = App(listOf(field(Kind.MESSAGE, focused = true).copy(length = 5)))
+        chat.onPaste = { words -> shown = shown?.map { it.copy(length = 5 + words.length) } }
+        assertEquals(Result.MESSAGE, chat.say("how are you"))
+        assertEquals("paste  how are you", chat.log.last())
+    }
+
+    /** "Search for Ahmed in WhatsApp", and WhatsApp opens at the conversation of yesterday. */
+    @Test fun aSearchIsNotWrittenIntoAConversation() {
+        val page = listOf(field(Kind.MESSAGE, 500, focused = true), field(Kind.SEARCH_BUTTON, 20))
+        assertEquals(Kind.SEARCH_BUTTON, VoiceRoute.pick(page, search = true)?.kind)
+        assertEquals("but a message goes there", Kind.MESSAGE, VoiceRoute.pick(page)?.kind)
+        val assistant = App(listOf(field(Kind.MESSAGE)), onTap = focusing())
+        assertEquals("An app that takes nothing but questions gets one", Result.MESSAGE, VoiceDelivery(assistant, search = true).deliver("the weather"))
+    }
+
     /** The driver looks at the road. Words that got lost must not look like words that were written. */
     @Test fun aMessageThatDidNotArriveIsNotCalledWritten() {
         fun chat(before: Int, after: (Int) -> Int) = App(listOf(field(Kind.MESSAGE, focused = true).copy(length = before))).apply {
@@ -211,5 +227,17 @@ class VoiceDeliveryTest {
         looks = -1_000
         VoiceDelivery(app, clock = { now }).awaitPage(4_000)
         assertTrue("It does not wait for ever", looks < -985)
+    }
+
+    /** Android 13 refuses the clipboard now and then, and takes it a moment later. */
+    @Test fun aClipboardThatIsRefusedOnceIsAskedAgain() {
+        var times = 0; val pauses = ArrayList<Long>()
+        VoiceClipboard.again({ pauses += it }) { if (++times < 3) throw SecurityException("Package android does not belong to 10174") }
+        assertEquals(3, times)
+        assertEquals(listOf(100L, 250L), pauses)
+        times = 0; pauses.clear()
+        assertTrue(runCatching { VoiceClipboard.again({ pauses += it }) { times++; throw SecurityException() } }.exceptionOrNull() is SecurityException)
+        assertEquals("not for ever", 5, times)
+        assertTrue(pauses.sum() < 2_000)
     }
 }
