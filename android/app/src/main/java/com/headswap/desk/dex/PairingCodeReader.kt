@@ -112,6 +112,7 @@ class PairingCodeReader : AccessibilityService() {
     @Volatile private var scheduled = false
     private var buildNumberSince = 0L
     private var told = false
+    private var lastSeen = emptyList<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -186,9 +187,14 @@ class PairingCodeReader : AccessibilityService() {
                     told = true
                     if (buildTaps.mayTap(step.touch, now)) element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 } else if (pace.mayTap(step.touch, now)) {
-                    val done = if (step.touch == PairingPage.Touch.SCROLL) search.look(PairingPage.past(nodes, words())) { scroll(element, it) }
-                        else element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    AppLog.i("PHONE pairing reader: ${step.touch.name} done=$done", false)
+                    val scrolls = step.touch == PairingPage.Touch.SCROLL
+                    val past = scrolls && PairingPage.past(nodes, words())
+                    val done = if (scrolls) search.look(past) { scroll(element, it) } else element.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    // Counts only, never what stands on the page.
+                    val seen = nodes.mapNotNull { it.text }
+                    AppLog.i("PHONE pairing reader: ${step.touch.name} done=$done" +
+                        if (scrolls) " back=${search.back} past=$past texts=${seen.size} moved=${seen != lastSeen}" else "", false)
+                    lastSeen = seen
                 }
             }
             is PairingPage.Step.Code -> {

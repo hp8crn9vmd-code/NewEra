@@ -164,7 +164,8 @@ internal object PairingPage {
  * until the page ends; a manufacturer may have put the rows in another order.
  */
 internal class RowSearch {
-    private var back = false
+    var back = false
+        private set
     private var ended = false
 
     /** [scroll] moves the page, back to its beginning or on, and says whether it moved. */
