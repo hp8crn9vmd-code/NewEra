@@ -40,7 +40,7 @@ A fine line stands between the groups. No button ever moves or vanishes: one tha
 
 Home starts with the map and the phone app of Android and a few useful apps of the phone. The places can also be filled on the phone under **Settings → Car screen → Arrange this screen**. An app that is removed from the phone gives up its place after half a minute, so an update does not cost it.
 
-The phone app of your phone opens in the car like every other app, and stands in the bar only while it is open. The voice of a call reaches the car over Bluetooth only: tap **Calls in the car** on the home page of NewEra and pair the car once with **Phone calls** switched on. See [Calls since 0.0.67](PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
+The phone app of your phone opens in the car like every other app, and stands in the bar only while it is open. The voice of a call reaches the car over Bluetooth only: tap **Calls in the car** on the home page of NewEra, and NewEra pairs or connects your car. See [Calls since 0.0.67](PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
 
 The car screen has no page for settings. They are on the phone, under **Settings → Car screen → Arrange this screen**: the nine places, the theme (Dark or Night), the 24-hour clock and less motion. The launcher shows no music, no weather and no Android widgets; an app of your choice does that better on a card of its own.
 

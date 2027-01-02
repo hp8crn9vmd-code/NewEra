@@ -4,6 +4,7 @@ The notes of a version open with a tap on its number. The app shows them too, un
 
 | Version | In short |
 | --- | --- |
+| [0.0.69](docs/release-notes/0.0.69.md) | Bluetooth that pairs and brings the calls · Spoken words that are checked · A dock that nothing can send away |
 | [0.0.68](docs/release-notes/0.0.68.md) | Wi-Fi only for an activation · The dock never goes away · A new desktop, and apps carried to their place |
 | [0.0.67](docs/release-notes/0.0.67.md) | The car screen is filled, whatever its shape · Every app fills its window · Full screen |
 | [0.0.66](docs/release-notes/0.0.66.md) | NewEra Phone · Find anybody · Recent calls as you know them |

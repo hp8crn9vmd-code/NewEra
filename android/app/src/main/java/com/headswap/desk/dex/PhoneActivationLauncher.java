@@ -65,6 +65,7 @@ public final class PhoneActivationLauncher {
             writeStatus(uid, token, phase, !ready ? PhoneActivationPolicy.failureMessage(output)
                 : phase.equals(PhoneActivationPolicy.READY_WITHOUT_PANEL) ? PhoneActivationPolicy.PANEL_MESSAGE : "Access enabled on the phone");
             if (!ready && !quiet) ManualAccessLauncher.showApp(); // Failure must be visible even when Android ended the old page.
+            if (ready) settle();
             exit = ready ? 0 : 1;
         } catch (Exception failure) {
             if (uid >= 10000 && PhoneActivationPolicy.validToken(token)) {
@@ -74,6 +75,15 @@ public final class PhoneActivationLauncher {
             }
         }
         System.exit(exit);
+    }
+
+    /** Nobody waits for it, and no activation fails because of it. */
+    private static void settle() {
+        try {
+            java.io.File nothing = new java.io.File("/dev/null");
+            new ProcessBuilder("/system/bin/setsid", "/system/bin/nohup", "/system/bin/sh", "-c", PhoneActivationPolicy.settleCommand())
+                .redirectInput(nothing).redirectOutput(nothing).redirectError(nothing).start();
+        } catch (Exception ignored) { }
     }
 
     private static JSONObject request(int uid, String token) throws Exception {

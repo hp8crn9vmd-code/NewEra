@@ -5,7 +5,7 @@
 <h1 align="center">NewEra</h1>
 
 <p align="center">
-  <strong>Your Android phone's apps on your car's Baidu CarLife head unit.</strong>
+  <strong>Your Android phone's apps on your car's Baidu CarLife or ICCOA CarLink head unit.</strong>
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@ NewEra is built on HeadSwap Desktop 0.6.13. Its CarLife protocol layer (messages
 
 - **A real desktop on the head unit.** Choose between Android Desktop, a calm desktop with a dock on the left and room for six of your apps, and NewEra Launcher, large cards for your apps and a bar with the open apps at the bottom.
 - **Voice.** Tap the microphone and speak: NewEra finds the search or the message box of the open app and writes there. It also follows “open WhatsApp”, “play Fairuz on YouTube”, “take me to the airport” and “next song”, in English and Arabic. Messages are sent only when you tap or say Send.
-- **Calls.** The phone app of your phone opens in the car like every other app. The voice of a call goes over Bluetooth. NewEra connects your paired car by itself and says whether it takes the calls. See [Calls](docs/PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
+- **Calls.** The phone app of your phone opens in the car like every other app. The voice of a call goes over Bluetooth. NewEra pairs your car when the head unit says who it is, connects it by itself, and says whether it takes the calls. See [Calls](docs/PROJECTED_PHONE_UI_REVIEW.md#calls-since-0067).
 - **One way to connect.** Plug in the cable and tap **Connect**: NewEra recognises CarLife and CarLink by itself. CarLink asks once for the PIN on the car screen. CarLink has not been tested on a real head unit yet: see [docs/CARLINK.md](docs/CARLINK.md).
 - **USB or wireless.** USB is used when the cable is connected. Otherwise NewEra connects to a configured wireless head unit.
 - **Sound in the car.** Music, navigation prompts, videos and games play through the car's speakers, with an equalizer, automatic audio/video sync and an optional manual offset.

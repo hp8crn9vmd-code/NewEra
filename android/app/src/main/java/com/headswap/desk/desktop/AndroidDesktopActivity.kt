@@ -1768,7 +1768,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun ownedHardwareDialog(): Sheet? {
         if (!visible || isDestroyed || !ownsDisplay()) return null
-        return listOf(phoneConfirmation, categoryChoice, pinMenu).firstOrNull { it?.isShowing == true }
+        return listOf(phoneConfirmation, categoryChoice, pinMenu, screenSheet).firstOrNull { it?.isShowing == true }
     }
 
     private fun dispatchDialogKey(dialog: Sheet, code: Int, meta: Int = 0) {

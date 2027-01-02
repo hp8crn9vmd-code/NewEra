@@ -26,6 +26,7 @@ import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.desktop.AndroidDesktopActivity
 import com.headswap.desk.desktop.DesktopAppCatalog
+import com.headswap.desk.desktop.DesktopHardwareUi
 import com.headswap.desk.dex.*
 import com.headswap.desk.embed.EmbeddedSessionRegistry
 import java.util.concurrent.CountDownLatch
@@ -148,6 +149,17 @@ internal object AppShapesProbe {
             check(found.single().performClick()) { "$key does nothing" }
         }
 
+        /** The knob of the car goes from button to button of the sheet, and its press is a tap. */
+        private fun turnTo(key: String) = onMain(test) {
+            val display = page().display!!.displayId
+            fun there() = sheet()?.window?.decorView?.findFocus()?.contentDescription
+            var turns = 0
+            while (there() != key) {
+                check(turns++ < 12 && DesktopHardwareUi.rotate(display, 1)) { "The knob does not reach $key, it is at ${there()}" }
+            }
+            check(DesktopHardwareUi.key(display, android.view.KeyEvent.KEYCODE_DPAD_CENTER)) { "The press of the knob does nothing" }
+        }
+
         /** The sheet of the car screen: the bar and the size of everything change behind it, and it stays open. */
         fun sizes() {
             val prefs = DexPrefs(test.targetContext)
@@ -159,14 +171,18 @@ internal object AppShapesProbe {
                 appears("Free")
                 val normal = width(); val dpi = density(); val first = page()
                 onMain(test) { AndroidDesktopActivity::class.java.getDeclaredMethod("showScreenSheet", String::class.java).apply { isAccessible = true }.invoke(first, null) }
-                tap("Bar larger")
+                turnTo("Bar larger")
                 val bar = wait("the bar is larger", 3, condition = soon { width() > normal })
                 check(page() === first && sheet()?.isShowing == true) { "The sheet closed with the bar" }
                 tap("Everything larger"); tap("Everything larger")
                 val everything = wait("everything is larger and the sheet is there again", 15, { "density $dpi, now ${runCatching(::density)}" }, soon {
                     density() > dpi * 1.05f && page() !== first && sheet()?.isShowing == true && field(page(), "openKey") != null })
                 check(prefs.desktopDensity == 144) { "Two taps lead from 128 to ${prefs.desktopDensity}" }
-                onMain(test) { sheet()!!.dismiss() }
+                onMain(test) {
+                    val back = checkNotNull(DesktopHardwareUi.captureBack(page().display!!.displayId))
+                    check(back.modal && back.dispatch()) { "Back does not belong to the sheet" }
+                }
+                check(sheet()?.isShowing != true && field(page(), "openKey") != null) { "Back closed more than the sheet" }
                 wait("the app fills its window in the new size", 12, condition = soon { near(seen.get(), window()) })
                 result.putString("$name sizes", "the bar $normal -> ${width()} after $bar ms; 128 -> 144 DPI with the app and the sheet after $everything ms")
             } finally {

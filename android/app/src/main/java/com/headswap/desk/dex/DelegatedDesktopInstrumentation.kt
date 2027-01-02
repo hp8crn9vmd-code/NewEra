@@ -90,6 +90,7 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
      * [finish] first asks the shell that started the activation, and that one is gone by then: the answer is an error, and
      * only the end of the whole process would take the permissions back. Android's own end of an activation does it alone.
      */
+    @SuppressLint("SoonBlockedPrivateApi") // The activation is started with access to it, and the caller falls back to [finish].
     private fun finishAlone(code: Int, result: Bundle) {
         val type = Class.forName("android.app.ActivityThread")
         type.getDeclaredMethod("finishInstrumentation", Int::class.javaPrimitiveType, Bundle::class.java).apply { isAccessible = true }
