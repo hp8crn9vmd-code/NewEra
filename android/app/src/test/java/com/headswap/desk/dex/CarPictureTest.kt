@@ -51,6 +51,19 @@ class CarPictureTest {
         assertEquals("it has not been seen going on since the button", Step.UNDO, trial.seen(4_850, DARK))
     }
 
+    @Test fun aPhoneIsWatchedCloselyUntilItsScreenIsOff() {
+        val trial = PictureTrial()
+        trial.begins(0)
+        for (now in 300L..4_500L step 300) { trial.onItsWay(now); assertEquals(Step.WATCH, trial.seen(now, GOES_ON)) }
+        assertEquals("the screen went off just now", PictureTrial.QUICK_MS, trial.pause(5_000))
+        assertEquals(Step.WATCH, trial.seen(5_000, DARK))
+        assertEquals("that was the phone, not a video", Step.UNDO, trial.seen(5_600, DARK))
+        val never = PictureTrial()
+        never.begins(0)
+        for (now in 300L..20_000L step 300) { never.onItsWay(now); never.seen(now, GOES_ON) }
+        assertEquals("a phone whose screen stays on is left alone", PictureTrial.CALM_MS, never.pause(20_000))
+    }
+
     @Test fun aLookThatFindsThePictureLeavesTheNextOneWhereItWas() {
         val trial = PictureTrial()
         trial.begins(0)

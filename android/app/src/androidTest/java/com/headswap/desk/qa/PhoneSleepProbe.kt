@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.Display
 import com.headswap.desk.aa.GlRelay
 import com.headswap.desk.dex.*
 import java.util.concurrent.CountDownLatch
@@ -160,17 +161,21 @@ internal object PhoneSleepProbe {
                     await("the phone to wake up") { power.isInteractive && !PhoneSleepCover.shown }
                 }
                 /** Presses the power button and tells after how long everything was well for good. */
+                // When the phone's own screen was off. A slow system needs seconds for that, and the car goes dark only then.
+                var phoneOff: Long? = null
                 fun press(until: () -> Boolean): Long {
                     val at = SystemClock.elapsedRealtime()
+                    phoneOff = null
                     shell(automation, "input keyevent KEYCODE_POWER")
                     var since: Long? = null
                     while (true) {
                         SystemClock.sleep(50)
                         val now = SystemClock.elapsedRealtime()
+                        if (phoneOff == null && manager.getDisplay(Display.DEFAULT_DISPLAY)?.state != Display.STATE_ON) phoneOff = now - at
                         if (!until()) since = null else if (since == null) since = now
                         // The lock of Android may come a second after the button.
                         if (since != null && now - since > 2_000) return since - at
-                        check(now - at < 15_000) { "It did not come back: ${state()}" }
+                        check(now - at < 15_000) { "It did not come back, the phone's screen was off after $phoneOff ms: ${state()}" }
                     }
                 }
                 try {
@@ -324,7 +329,7 @@ internal object PhoneSleepProbe {
                     check(learned.state == CarLock.APART)
                     val noticed = press { power.isInteractive && PhoneSleepCover.shown && learned.state == CarLock.TOGETHER && bright() }
                     goesOn(2_000)
-                    result.putString("learned", "noticed after $noticed ms, by ${if (learned.proofs == 1) "the picture" else "the state of the display"}")
+                    result.putString("learned", "noticed after $noticed ms, the phone's screen was off after $phoneOff ms, by ${if (learned.proofs == 1) "the picture" else "the state of the display"}")
                     leave()
                     wake()
 

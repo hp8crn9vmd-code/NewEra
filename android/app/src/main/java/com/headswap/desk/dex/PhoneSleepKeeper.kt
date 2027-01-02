@@ -235,6 +235,7 @@ internal class PhoneSleepKeeper(
         val slept = asleepSince
         // The next look may still be seconds away, set while all was well.
         if (slept == null) sleepTrial.ends() else if (sleepTrial.begins(slept)) nextPicture = 0L
+        if (slept != null && displays.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_ON) sleepTrial.onItsWay(now)
         if (awake && panelOff()) { if (panelSince == null) panelSince = now } else panelSince = null
         val dark = panelSince
         if (dark == null) panelTrial.ends() else if (panelTrial.begins(dark)) nextPicture = 0L
