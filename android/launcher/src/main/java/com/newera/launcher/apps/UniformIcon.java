@@ -86,11 +86,41 @@ public final class UniformIcon {
                             new RectF((size - w) / 2, (size - h) / 2, (size + w) / 2, (size + h) / 2), new Paint(Paint.FILTER_BITMAP_FLAG));
                 }
             }
+            if (darkRim(size, result::getPixel)) line(canvas, size);
             result.setHasMipMap(true);
             return new BitmapDrawable(resources, result);
         } catch (RuntimeException cannotBeRedrawn) {
             return source;
         }
+    }
+
+    /**
+     * Whether the icon is black up to its edge, as those of many apps are. On the black of the bar only its symbol would be
+     * seen, smaller than the icons beside it. A round icon is none of these: its corners are empty.
+     * @param argb the color at x, y
+     */
+    static boolean darkRim(int size, IntBinaryOperator argb) {
+        if (size < 8) return false;
+        int inside = Math.max(1, Math.round(size * .03f)), far = size - 1 - inside, dark = 0;
+        for (int step = 20; step <= 80; step += 15) {
+            int along = (size - 1) * step / 100;
+            for (int color : new int[]{argb.applyAsInt(along, inside), argb.applyAsInt(along, far),
+                    argb.applyAsInt(inside, along), argb.applyAsInt(far, along)}) {
+                if (color >>> 24 < 200) return false;
+                if (Math.max(color >> 16 & 255, Math.max(color >> 8 & 255, color & 255)) < 64) dark++;
+            }
+        }
+        return dark >= 15; // of 20: a symbol may reach the edge somewhere
+    }
+
+    /** As quiet as the edge of the glass around it. */
+    private static void line(Canvas canvas, int size) {
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setStyle(Paint.Style.STROKE);
+        line.setColor(0x40ffffff);
+        float width = Math.max(1, size * .02f), half = width / 2;
+        line.setStrokeWidth(width);
+        canvas.drawRoundRect(half, half, size - half, size - half, size * CORNER - half, size * CORNER - half, line);
     }
 
     /** A part of a picture, with the corners of an icon. */

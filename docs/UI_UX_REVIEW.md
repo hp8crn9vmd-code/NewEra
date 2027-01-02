@@ -214,6 +214,7 @@ Changed in 0.0.70, after the phone app, the launcher and the desktop were drawn 
 | While Bluetooth was off, the page for calls said so three times | One message with its button. What needs Bluetooth appears when it is on |
 | The text about the phone screen was the longest of its page | Half as long, and it still says what a lock with a PIN does |
 | With black bars around the picture nobody knew whose they were | **Settings → Help** answers it, and says what to do |
+| Black icons, as many apps have them, lost their edge on the black dock and looked smaller than the others | A quiet line around them, in the dock, on Home and in the lists (`UniformIcon.darkRim`) |
 | Automatic language meant the language of the phone only. Somebody with an English phone who speaks Arabic had to find the setting | The languages of the keyboard count too |
 
 Left as it is: on a screen lower than about 460 dp, which only a size chosen by hand makes, the dock of the desktop shows no clock. Its buttons keep their size instead.

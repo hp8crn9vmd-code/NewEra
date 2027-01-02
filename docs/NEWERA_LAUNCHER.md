@@ -89,7 +89,7 @@ Navigation apps are asked through Android's own way for places first (`geo:`), a
 
 Only a sentence that is exactly one of these counts. In a conversation all words but “Send” are part of the message, unless they begin with “NewEra, …”. “Open” with the name of an app that is there counts in a conversation too.
 
-**Names between two alphabets.** A speech service writes “يوتيوب” or “YouTube” as it likes, and “كريم” for Careem. `SpokenSound` compares how names sound, across Arabic and Latin letters, and only where no name fits letter by letter. Short names have to fit better than long ones, so that Chrome is not taken for Careem.
+**Names between two alphabets.** A speech service writes YouTube or Careem in Arabic or in Latin letters, as it likes. `SpokenSound` compares how names sound, across Arabic and Latin letters, and only where no name fits letter by letter. Short names have to fit better than long ones, so that Chrome is not taken for Careem.
 
 **On Home and in the app list,** the words are the name of an app, in English or in the language of the phone: “WhatsApp”, “open maps”. If no app has that name, the list shows what matches. To type instead, hold the microphone in the app list.
 

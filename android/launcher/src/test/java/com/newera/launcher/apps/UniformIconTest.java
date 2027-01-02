@@ -30,4 +30,20 @@ public class UniformIconTest {
         assertFalse(shape((x, y) -> y >= x).complete());
         assertFalse(shape((x, y) -> false).complete());
     }
+
+    /** A black icon gets a line around it, because the bar behind it is black too. */
+    @Test public void onlyAnIconThatIsBlackUpToItsEdgeGetsALine() {
+        int black = 0xff000000, white = 0xffffffff;
+        assertTrue(UniformIcon.darkRim(100, (x, y) -> x > 30 && x < 70 && y > 30 && y < 70 ? white : black));
+        assertTrue("and so does the plate behind a bare symbol", UniformIcon.darkRim(100, (x, y) -> UniformIcon.PLATE));
+        assertTrue("a symbol may reach the edge", UniformIcon.darkRim(100, (x, y) -> y > 90 && x > 30 && x < 70 ? white : black));
+        assertFalse(UniformIcon.darkRim(100, (x, y) -> white));
+        assertFalse("a dark color is still a color", UniformIcon.darkRim(100, (x, y) -> 0xff7a1020));
+        assertFalse("half of it stands out anyway", UniformIcon.darkRim(100, (x, y) -> x < 50 ? white : black));
+        assertFalse("a round icon would get a square around it", UniformIcon.darkRim(100, (x, y) -> (x - 50) * (x - 50) + (y - 50) * (y - 50) <= 50 * 50 ? black : 0));
+        for (int size : new int[]{8, 24, 48, 300}) assertTrue("" + size, UniformIcon.darkRim(size, (x, y) -> {
+            assertTrue(x >= 0 && y >= 0 && x < size && y < size);
+            return black;
+        }));
+    }
 }
