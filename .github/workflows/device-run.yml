@@ -15,6 +15,10 @@ on:
         description: The kind of system. google_apis_playstore is locked like a phone in a shop
         type: string
         default: google_apis
+      gpu:
+        description: What draws for the emulator
+        type: string
+        default: swiftshader
       command:
         type: string
         required: true
@@ -51,7 +55,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-window -gpu ${{ inputs.gpu }} -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: python3 tools/qa/device_check.py ${{ inputs.command }} --out device-check
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

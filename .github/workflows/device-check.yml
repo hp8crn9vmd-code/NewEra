@@ -26,6 +26,9 @@ on:
       target:
         description: For these probes, google_apis_playstore for a system that is locked like a phone in a shop
         required: false
+      gpu:
+        description: For these probes, another way to draw than swiftshader, to tell a fault of the emulator from one of NewEra
+        required: false
 
 permissions:
   contents: read
@@ -105,6 +108,7 @@ jobs:
       name: probe-${{ matrix.what }}
       api: ${{ inputs.api || '["33", "35", "37.0"]' }}
       target: ${{ inputs.target || 'google_apis' }}
+      gpu: ${{ inputs.gpu || 'swiftshader' }}
       command: >-
         ${{ startsWith(inputs.probe, 'activation') && format('{0} --apk apks/{1}.apk', inputs.probe, matrix.what)
         || format('probes --apk apks/{0}.apk --tests apks/{0}-tests.apk --probe {1}', matrix.what, inputs.probe) }}
