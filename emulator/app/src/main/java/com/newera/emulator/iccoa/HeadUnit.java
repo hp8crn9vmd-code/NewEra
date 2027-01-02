@@ -9,10 +9,11 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * An ICCOA CarLink head unit on a USB cable: it pairs with the phone, agrees on the picture, shows it and sends touches.
- * One thread runs {@link #run}; touches, keys and key-frame requests may come from any thread.
+ * An ICCOA CarLink head unit, on a USB cable or over Wi-Fi: it pairs with the phone, agrees on the picture, shows it, sends
+ * touches and lends its microphone. One thread runs {@link #run}; everything else may be called from any thread.
  */
 public final class HeadUnit implements Closeable {
     /** The accessory identity a phone recognizes as a CarLink car. The serial number comes from {@link Pairing}. */
@@ -39,81 +40,103 @@ public final class HeadUnit implements Closeable {
         void aac(byte[] frame, int rate, int channels);
         /** 48 kHz stereo, 16-bit little endian. */
         void pcm(byte[] samples);
+        /** The phone listens to the driver, or has stopped: {@link HeadUnit#microphone}. */
+        default void microphone(boolean on) { }
         void log(String message);
     }
 
-    private static final int AUTH = 57209, CONTROL = 57219, MEDIA = 57229, SENSOR = 57239;
-    private static final int RTSP = 7236, TOUCH = 4321, RTP = 15550;
-    private static final int HEARTBEAT = 1, MIRROR_STATE = 7, DISCONNECT = 23, CONFIG_REQUEST = 24, CONFIG_REPLY = 25;
+    static final int AUTH = 57209, CONTROL = 57219, MEDIA = 57229, SENSOR = 57239;
+    static final int RTSP = 7236, TOUCH = 4321, RTP = 15550;
+    private static final int HEARTBEAT = 1, MICROPHONE_STATE = 6, MIRROR_STATE = 7, SOUND_STATE = 8, PHONE_STATE = 9,
+            VOICE_ASSISTANT = 16, DISCONNECT = 23, CONFIG_REQUEST = 24, CONFIG_REPLY = 25;
+    /** On the media channel. */
+    private static final int MICROPHONE_DATA = 9;
     private static final int READ_MS = 100, HEARTBEAT_MS = 2000, SILENCE_MS = 10_000, PLAY_MS = 30_000;
     /** Some phones refuse the picture when its channel opens right after pairing. */
     private static final int SETTLE_MS = 800;
 
-    private final Transport transport;
+    private interface Job { void run() throws IOException; }
+
+    private final String pin;
     private final Pairing pairing;
     private final Display display;
     private final Listener listener;
-    private final Mux mux;
+    private final Channels channels;
     private final Set<Integer> offered = new HashSet<>();
-    private final BlockingQueue<String> touches = new LinkedBlockingQueue<>(256);
-    private final Thread touchThread = new Thread(this::sendTouches, "CarLink touch");
+    /** What the person does on the head unit, sent in order by a thread of its own. */
+    private final BlockingQueue<Job> inputs = new LinkedBlockingQueue<>(256);
+    private final Thread inputThread = new Thread(this::sendInputs, "CarLink input");
     private ByteQueue auth, control, media, sensor;
     private RtspSink rtsp;
     private StreamReader stream;
     private volatile SessionCipher cipher;
     private SessionCipher pendingCipher;
-    private volatile boolean encryptTouch, live, keyFrameWanted, closed;
+    private volatile boolean encryptTouch, live, keyFrameWanted, listening, closed;
     private volatile PictureSize picture;
-    private int sequence;
+    private final AtomicInteger sequence = new AtomicInteger(), heard = new AtomicInteger();
     private long confirmedAt, controlAt, heartbeatAt, heardAt;
     private String phone = "";
     private String end;
 
+    /** With a cable. */
     public HeadUnit(Transport transport, Pairing pairing, Display display, Listener listener) {
-        this.transport = transport;
         this.pairing = pairing;
         this.display = display;
         this.listener = listener;
-        mux = new Mux(transport::write, new Mux.Events() {
+        pin = pairing.pin();
+        channels = new Cable(transport, events());
+        startOver();
+    }
+
+    /** Over the network that the phone has been given, see {@link Introduction}. */
+    public HeadUnit(Pairing pairing, Display display, Listener listener) {
+        this.pairing = pairing;
+        this.display = display;
+        this.listener = listener;
+        pin = pairing.wirelessPin();
+        channels = new Network(events());
+        startOver();
+    }
+
+    private Channels.Events events() {
+        return new Channels.Events() {
             @Override public void offered(int service) throws IOException { offer(service); }
-            @Override public void opened(int service) { }
             @Override public void closed(int service) { closedByPhone(service); }
             @Override public void received(int service, byte[] data) throws IOException { receive(service, data); }
-        });
-        startOver();
+        };
     }
 
     /** Serves the phone until it leaves. Returns why, or throws when the connection failed. */
     public String run() throws IOException {
-        listener.waiting(pairing.pin());
-        touchThread.setDaemon(true);
-        touchThread.start();
+        inputThread.setDaemon(true);
         try {
+            channels.start();
+            listener.waiting(pin);
+            inputThread.start();
             while (!closed && end == null) {
-                byte[] data = transport.read(READ_MS);
-                if (data == null) {
+                try {
+                    if (channels.pump(READ_MS)) heardAt = now();
+                } catch (IOException failed) {
                     if (closed) break;
-                    throw new IOException("The phone was unplugged");
-                }
-                if (data.length > 0) {
-                    heardAt = now();
-                    mux.feed(data);
+                    throw failed;
                 }
                 tick();
             }
             if (end != null) return end;
             // Without this the phone keeps projecting until it notices the silence.
-            if (controlAt != 0) sendControl(UCarFrame.SEND, DISCONNECT, ++sequence, new Proto());
+            if (controlAt != 0) sendControl(UCarFrame.SEND, DISCONNECT, sequence.incrementAndGet(), new Proto());
             return "";
         } finally {
             close();
+            channels.close();
+            if (listening) listener.microphone(false);
         }
     }
 
     @Override public void close() {
         closed = true;
         live = false;
-        touchThread.interrupt();
+        inputThread.interrupt();
     }
 
     /** {@code action} is Android's {@code MotionEvent.getAction()}; coordinates are pixels of the picture. */
@@ -124,26 +147,49 @@ public final class HeadUnit implements Closeable {
                 action, size.width(), size.height(), ids.length));
         for (int i = 0; i < ids.length; i++)
             json.append(String.format(Locale.ROOT, ",\"trackID%d\":%d,\"x%d\":%d,\"y%d\":%d", i, ids[i], i, xs[i], i, ys[i]));
-        touches.offer(json.append('}').toString());
+        String event = json.append('}').toString();
+        inputs.offer(() -> sendTouch(event));
     }
 
     /** One press of an Android key code. */
     public void key(int code) {
         if (!live) return;
-        for (int action = 0; action < 2; action++)
-            touches.offer(String.format(Locale.ROOT, "{\"type\":2,\"action\":%d,\"keycode\":%d,\"metaState\":0}", action, code));
+        for (int action = 0; action < 2; action++) {
+            String event = String.format(Locale.ROOT, "{\"type\":2,\"action\":%d,\"keycode\":%d,\"metaState\":0}", action, code);
+            inputs.offer(() -> sendTouch(event));
+        }
+    }
+
+    /** The voice button on the steering wheel. */
+    public void voice() {
+        if (live) inputs.offer(() -> sendControl(UCarFrame.SEND, VOICE_ASSISTANT, sequence.incrementAndGet(), new Proto()));
+    }
+
+    /** What the microphone hears while the phone listens: 16 kHz, mono, 16-bit little endian. */
+    public void microphone(byte[] samples) {
+        SessionCipher seal = cipher;
+        if (!live || !listening || seal == null) return;
+        try {
+            channels.send(MEDIA, UCarFrame.encode(UCarFrame.SEND, UCarFrame.MEDIA, MICROPHONE_DATA, heard.incrementAndGet(), seal.seal(samples)));
+        } catch (IOException over) {
+            listening = false; // The connection is ending; its own thread says why.
+        }
     }
 
     public void requestKeyFrame() {
         keyFrameWanted = true;
     }
 
-    private void sendTouches() {
+    private void sendTouch(String json) throws IOException {
+        byte[] event = json.getBytes(StandardCharsets.US_ASCII);
+        SessionCipher seal = encryptTouch ? cipher : null;
+        if (live) channels.send(TOUCH, seal == null ? event : seal.seal(event));
+    }
+
+    private void sendInputs() {
         while (!closed) {
             try {
-                byte[] event = touches.take().getBytes(StandardCharsets.US_ASCII);
-                SessionCipher seal = encryptTouch ? cipher : null;
-                if (live) mux.send(TOUCH, seal == null ? event : seal.seal(event));
+                inputs.take().run();
             } catch (InterruptedException finished) {
                 return;
             } catch (IOException failed) {
@@ -159,14 +205,16 @@ public final class HeadUnit implements Closeable {
 
     /** Before the first phone, and again when the phone's app reconnects on the same cable. */
     private void startOver() {
-        mux.reset();
+        channels.reset();
         offered.clear();
-        touches.clear();
+        inputs.clear();
+        if (listening) listener.microphone(false);
+        listening = false;
         auth = new ByteQueue();
         control = new ByteQueue();
         media = new ByteQueue();
         sensor = new ByteQueue();
-        rtsp = new RtspSink(display, RTP, TOUCH, message -> mux.send(RTSP, message));
+        rtsp = new RtspSink(display, RTP, TOUCH, message -> channels.send(RTSP, message));
         stream = new StreamReader(new StreamReader.Output() {
             @Override public void video(byte[] accessUnit, long milliseconds) { showVideo(accessUnit, milliseconds); }
             @Override public void aac(byte[] frame, int rate, int channels) { listener.aac(frame, rate, channels); }
@@ -178,7 +226,8 @@ public final class HeadUnit implements Closeable {
         encryptTouch = false;
         keyFrameWanted = false;
         picture = null;
-        sequence = 0;
+        sequence.set(0);
+        heard.set(0);
         confirmedAt = 0;
         controlAt = 0;
     }
@@ -196,13 +245,9 @@ public final class HeadUnit implements Closeable {
         if (offered.contains(service) && (service == RTSP || service == CONTROL)) {
             listener.log("The phone started CarLink again");
             startOver();
-            listener.waiting(pairing.pin());
+            listener.waiting(pin);
         }
-        if (offered.isEmpty()) {
-            // Pairing first: the phone connects to it as soon as both services exist.
-            mux.offer(AUTH, Mux.MESSAGES);
-            mux.offer(RTP, Mux.BYTES);
-        }
+        if (offered.isEmpty()) channels.welcome();
         offered.add(service);
         openOffered();
     }
@@ -210,7 +255,7 @@ public final class HeadUnit implements Closeable {
     private void openOffered() throws IOException {
         if (cipher == null) return;
         for (int service : new int[]{CONTROL, MEDIA, SENSOR}) open(service, Mux.MESSAGES);
-        if (controlAt == 0 && mux.isOpen(CONTROL)) {
+        if (controlAt == 0 && channels.isOpen(CONTROL)) {
             controlAt = now();
             heartbeatAt = controlAt;
         }
@@ -221,7 +266,7 @@ public final class HeadUnit implements Closeable {
     }
 
     private void open(int service, int kind) throws IOException {
-        if (offered.contains(service) && !mux.isOpen(service)) mux.assign(service, kind);
+        if (offered.contains(service) && !channels.isOpen(service)) channels.open(service, kind);
     }
 
     private void closedByPhone(int service) {
@@ -234,7 +279,7 @@ public final class HeadUnit implements Closeable {
         long now = now();
         if (controlAt != 0 && now >= heartbeatAt) {
             heartbeatAt = now + HEARTBEAT_MS;
-            sendControl(UCarFrame.SEND, HEARTBEAT, ++sequence, new Proto().number(1, System.currentTimeMillis()));
+            sendControl(UCarFrame.SEND, HEARTBEAT, sequence.incrementAndGet(), new Proto().number(1, System.currentTimeMillis()));
         }
         if (controlAt != 0 && now - heardAt > SILENCE_MS) throw new IOException("The phone stopped answering");
         if (!live && now - confirmedAt > PLAY_MS) throw new IOException("The phone paired but did not start the picture");
@@ -273,10 +318,10 @@ public final class HeadUnit implements Closeable {
     private void pair(UCarFrame frame) throws IOException {
         if (frame.category() != UCarFrame.AUTH) return;
         if (frame.method() == 1) {
-            Pairing.Reply reply = pairing.answer(frame, display.width() + "_" + display.height() + "_" + display.dpi());
+            Pairing.Reply reply = pairing.answer(frame, display.width() + "_" + display.height() + "_" + display.dpi(), pin);
             pendingCipher = reply.cipher();
             phone = reply.phone();
-            mux.send(AUTH, reply.frame());
+            channels.send(AUTH, reply.frame());
             switch (reply.outcome()) {
                 case ACCEPTED -> { }
                 case PIN_NEEDED -> listener.log("This phone is not paired yet. Enter the PIN on the phone");
@@ -306,6 +351,11 @@ public final class HeadUnit implements Closeable {
                     .number(2, display.width()).number(3, display.height()).number(4, display.dpi())
                     .number(5, display.width()).number(6, display.height()).number(7, display.fps())
                     .number(14, 1).text(17, "1.5.0").number(18, 1).number(21, 1).number(22, 1).number(24, display.dpi()));
+            case MICROPHONE_STATE -> {
+                listening = Proto.read(body).number(1) == 1;
+                listener.microphone(listening);
+            }
+            case SOUND_STATE, PHONE_STATE -> { }
             case DISCONNECT -> end = "The phone ended CarLink";
             case MIRROR_STATE -> {
                 if (Proto.read(body).number(1) <= 1) end = "The phone ended CarLink";
@@ -321,10 +371,10 @@ public final class HeadUnit implements Closeable {
     }
 
     private void sendAck(int service, UCarFrame frame) throws IOException {
-        mux.send(service, UCarFrame.encode(UCarFrame.RESPONSE, UCarFrame.ACK, 0, frame.sequence(), new byte[0]));
+        channels.send(service, UCarFrame.encode(UCarFrame.RESPONSE, UCarFrame.ACK, 0, frame.sequence(), new byte[0]));
     }
 
     private void sendControl(int type, int method, int number, Proto body) throws IOException {
-        mux.send(CONTROL, UCarFrame.encode(type, UCarFrame.CONTROL, method, number, cipher.seal(body.encode())));
+        channels.send(CONTROL, UCarFrame.encode(type, UCarFrame.CONTROL, method, number, cipher.seal(body.encode())));
     }
 }

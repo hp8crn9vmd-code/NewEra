@@ -21,21 +21,14 @@ final class Mux {
         void write(byte[] header, byte[] body) throws IOException;
     }
 
-    interface Events {
-        void offered(int service) throws IOException;
-        void opened(int service) throws IOException;
-        void closed(int service) throws IOException;
-        void received(int service, byte[] data) throws IOException;
-    }
-
     private final Writer writer;
-    private final Events events;
+    private final Channels.Events events;
     private final ByteQueue input = new ByteQueue();
     private final Map<Integer, Integer> channels = new HashMap<>();
     private final Map<Integer, Integer> services = new HashMap<>();
     private boolean started;
 
-    Mux(Writer writer, Events events) {
+    Mux(Writer writer, Channels.Events events) {
         this.writer = writer;
         this.events = events;
     }
@@ -81,7 +74,6 @@ final class Mux {
             case ASSIGN -> {
                 if (channel <= CONTROL_CHANNEL || channel > MAX_CHANNEL) throw new IOException("Invalid CarLink channel number");
                 bind(service, channel);
-                events.opened(service);
             }
             case CLOSE -> {
                 synchronized (this) { services.remove(channels.remove(service)); }

@@ -54,6 +54,7 @@ public final class Pairing {
     private final Map<String, byte[]> phones = new LinkedHashMap<>();
     private KeyPair identity;
     private String pin;
+    private final String wirelessPin = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1_000_000));
 
     public Pairing(File store) throws IOException {
         this.store = store;
@@ -68,13 +69,28 @@ public final class Pairing {
         reset();
     }
 
-    /** What the phone's user types: eight digits. On USB the PIN is the Base64 form of the 6-byte car ID. */
+    /** What the phone's user types with a cable: eight digits. On USB the PIN is the Base64 form of the 6-byte car ID. */
     public String pin() {
         return pin;
     }
 
+    /** Without a cable it has six digits, and is another one each time the emulator starts. */
+    public String wirelessPin() {
+        return wirelessPin;
+    }
+
+    /** Sixteen bytes by which a phone finds this car again, and that say nothing else about it. */
+    public synchronized byte[] token() {
+        return Arrays.copyOf(sha256(point(identity.getPublic())), 16);
+    }
+
+    /** Whether the phone with this ID has paired before. */
+    synchronized boolean knows(String client) {
+        return phones.containsKey(Base64.getEncoder().encodeToString(client.getBytes(StandardCharsets.UTF_8)));
+    }
+
     /** Forgets every phone and becomes a different car: new identity, new car ID, new PIN. */
-    public void reset() throws IOException {
+    public synchronized void reset() throws IOException {
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
             generator.initialize(new ECGenParameterSpec("secp256r1"));
@@ -95,7 +111,8 @@ public final class Pairing {
         return id + ";00000000;" + name + ";" + pin + ";1.5;0000";
     }
 
-    Reply answer(UCarFrame request, String screen) throws IOException {
+    /** [pin] is the one that this phone was shown: {@link #pin} or {@link #wirelessPin}. */
+    synchronized Reply answer(UCarFrame request, String screen, String pin) throws IOException {
         Proto.Fields in = Proto.read(request.body());
         byte[] nonce = in.bytes(6), client = in.bytes(7), agreement = in.bytes(4);
         String phone = in.text(8);

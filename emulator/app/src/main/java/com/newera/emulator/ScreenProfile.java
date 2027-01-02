@@ -7,9 +7,11 @@ final class ScreenProfile {
     static final int[][] PRESETS = {
             {0, 0}, {800, 480}, {1024, 768}, {1280, 720}, {1920, 1080},
             {1920, 720}, {2240, 976}, {2560, 720}, {1080, 1080}, {720, 1280},
-            {1080, 1920}, {2560, 1440}, {3840, 2160}
+            {1080, 1920}, {2560, 1440}, {3840, 2160}, {1280, 800}, {800, 1280}
     };
     static final int CUSTOM = PRESETS.length;
+    /** Its place in version 1.0.0, which had two sizes fewer. */
+    static final int CUSTOM_BEFORE = 13;
 
     record Size(int width, int height) {}
 

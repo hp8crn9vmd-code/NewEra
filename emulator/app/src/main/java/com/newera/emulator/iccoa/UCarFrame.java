@@ -12,7 +12,7 @@ record UCarFrame(int sequence, int flags, int category, int method, byte[] body)
     static final int HEADER = 20;
     static final int MAX_BYTES = 1 << 20;
     static final int SEND = 0, REQUEST = 1, RESPONSE = 2, SEND_SYNC = 3;
-    static final int CONTROL = 1, AUTH = 3, ACK = 7;
+    static final int CONTROL = 1, AUTH = 3, MEDIA = 4, ACK = 7;
     private static final int PROTOBUF = 1 << 1;
 
     int type() {
