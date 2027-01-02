@@ -36,7 +36,7 @@ internal class ReservePage(private val activity: Activity, private val ui: Deskt
         ui.note(rules, "No internet or no video?", "With less than ${ReservePolicy.LOW / hour} hours left you can take ${ReservePolicy.ADVANCE / hour} hours in advance. The next video adds that much less. Until then there are no more for ${ReservePolicy.ADVANCE_EVERY / hour} hours.")
         ui.note(rules, "The count belongs to this phone", "It goes on when NewEra is removed and installed again. One line of numbers in Android's settings keeps it, and it is never sent.")
         card = ui.card(page, "Ads")
-        ads = ui.toggle(card.rows, "Ads on this phone", shown, "On the phone only, never in the car", R.drawable.ic_video) { on ->
+        ads = ui.toggle(card.rows, "Ads on this phone", shown, "Never on the car screen", R.drawable.ic_video) { on ->
             if (on != PhoneAds.allowed(activity)) { PhoneAds.allow(activity, on); shown = on; changed() }
         }
         personal = ui.toggle(card.rows, "Personal ads", shownPersonal, "More networks answer, so an ad comes more often", R.drawable.ic_bolt) { on ->
