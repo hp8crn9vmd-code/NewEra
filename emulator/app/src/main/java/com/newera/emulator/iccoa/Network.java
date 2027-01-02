@@ -24,7 +24,7 @@ final class Network implements Channels {
 
     private static final int[] PHONE_SERVICES = {HeadUnit.CONTROL, HeadUnit.MEDIA, HeadUnit.SENSOR, HeadUnit.RTSP, HeadUnit.TOUCH};
     private static final int CONNECT_MS = 3000, CHUNK = 65536, WAITING_MOST = 128;
-    private static final long FREE_WITHIN_MS = 3000;
+    private static final long FREE_WITHIN_MS = 3000, LEAVES_WITHIN_MS = 500;
 
     private final Events events;
     private final BlockingQueue<Event> arrived = new LinkedBlockingQueue<>(WAITING_MOST);
@@ -152,9 +152,24 @@ final class Network implements Channels {
             socket.connect(new InetSocketAddress(phone, service), CONNECT_MS);
         } catch (IOException refused) {
             socket.close();
+            if (hasLeft()) return;
             throw new IOException("The phone did not answer on port " + service, refused);
         }
         attach(service, socket);
+    }
+
+    /** A phone that has just ended CarLink refuses too. Its other connections end then, and they say so in their turn. */
+    private boolean hasLeft() throws IOException {
+        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LEAVES_WITHIN_MS);
+        while (true) {
+            for (Event event : arrived) if (event.kind == Kind.ENDED && open.get(event.service) == event.socket) return true;
+            if (closed || System.nanoTime() > end) return false;
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException over) {
+                throw new IOException(over);
+            }
+        }
     }
 
     @Override public boolean isOpen(int service) {
@@ -164,8 +179,12 @@ final class Network implements Channels {
     @Override public void send(int service, byte[] data) throws IOException {
         Socket socket = open.get(service);
         if (socket == null) throw new IOException("CarLink service " + service + " is not open");
-        synchronized (socket) {
-            socket.getOutputStream().write(data);
+        try {
+            synchronized (socket) {
+                socket.getOutputStream().write(data);
+            }
+        } catch (IOException lost) {
+            if (!hasLeft()) throw lost;
         }
     }
 

@@ -204,6 +204,20 @@ public class WirelessHeadUnitTest {
         @Override public void close() { network.close(); }
     }
 
+    /** The phone ends CarLink in the moment in which the channel for touches is opened to it. */
+    private record Leaving(Network network, Runnable leave) implements Channels {
+        @Override public void start() throws IOException { network.start(); }
+        @Override public boolean pump(int timeoutMs) throws IOException { return network.pump(timeoutMs); }
+        @Override public void open(int service, int kind) throws IOException {
+            if (service == HeadUnit.TOUCH) leave.run();
+            network.open(service, kind);
+        }
+        @Override public boolean isOpen(int service) { return network.isOpen(service); }
+        @Override public void send(int service, byte[] data) throws IOException { network.send(service, data); }
+        @Override public void reset() { network.reset(); }
+        @Override public void close() { network.close(); }
+    }
+
     @Test(timeout = 40_000) public void aWrongPinAndThenTheRightOne() throws Exception {
         assertEquals(End.REJECTED, new Phone(with(pairing.wirelessPin().startsWith("0") ? "999999" : "000000")).end());
         await("the reason", () -> events.contains("The phone sent a wrong PIN"));
@@ -230,6 +244,16 @@ public class WirelessHeadUnitTest {
         do { pairing = new Pairing(new File(folder.getRoot(), "pairing")); } while (pairing.wirelessPin().equals(before));
         start();
         new Phone(authorize).stream();
+    }
+
+    /** The head unit was still opening the channel for touches, and called that a phone that does not answer. */
+    @Test(timeout = 40_000) public void aPhoneThatLeavesWhileItsChannelsOpenHasEndedCarLink() throws Exception {
+        unit.close();
+        session.get(5, TimeUnit.SECONDS);
+        Phone[] phone = new Phone[1];
+        start(events -> new Leaving(new Network(events), () -> phone[0].engine.close()));
+        phone[0] = new Phone(with(pairing.wirelessPin()));
+        assertEquals("The phone ended CarLink", session.get(15, TimeUnit.SECONDS));
     }
 
     private byte[] introduction(String pin) {
