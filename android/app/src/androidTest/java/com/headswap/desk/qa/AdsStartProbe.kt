@@ -22,6 +22,8 @@ import com.unity3d.mediation.LevelPlayInitListener
 import com.unity3d.mediation.LevelPlayInitRequest
 import com.unity3d.mediation.banner.LevelPlayBannerAdView
 import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
+import com.unity3d.mediation.interstitial.LevelPlayInterstitialAd
+import com.unity3d.mediation.interstitial.LevelPlayInterstitialAdListener
 import com.unity3d.mediation.rewarded.LevelPlayReward
 import com.unity3d.mediation.rewarded.LevelPlayRewardedAd
 import com.unity3d.mediation.rewarded.LevelPlayRewardedAdListener
@@ -38,6 +40,7 @@ object AdsStartProbe {
     private const val DEMO_APP = "85460dcd"
     private const val DEMO_VIDEO = "76yy3nay3ceui2a3"
     private const val DEMO_BANNER = "thnfvcsog13bhn08"
+    private const val DEMO_FULL = "aeyqi3vqlv6o8sh9"
 
     @JvmStatic fun run(probe: Instrumentation) {
         val result = Bundle()
@@ -71,6 +74,7 @@ object AdsStartProbe {
             // This is how Android itself reaches it for a waiting job.
             WorkManager.getInstance(app).cancelAllWorkByTag("probe").result.get(20, TimeUnit.SECONDS)
             check(database.exists()) { "The database of the ads did not open" }
+            result.putString("full-screen", fullScreen(probe)) // Last, because nobody closes it here.
             result.putString("ads", "PASS started")
         } catch (failure: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(failure))
@@ -93,6 +97,32 @@ object AdsStartProbe {
         }
         check(answered.await(50, TimeUnit.SECONDS)) { "The video never answered" }
         return answer
+    }
+
+    /** As TripAd does it after a drive. The demo may have no ad; one that came has to open over the page. */
+    private fun fullScreen(probe: Instrumentation): String {
+        val page = probe.startActivitySync(Intent(probe.targetContext, DexSetupActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        val answered = CountDownLatch(1)
+        val opened = CountDownLatch(1)
+        var answer = "no answer"
+        var loaded = false
+        lateinit var ad: LevelPlayInterstitialAd
+        probe.runOnMainSync {
+            ad = LevelPlayInterstitialAd(DEMO_FULL)
+            ad.setListener(object : LevelPlayInterstitialAdListener {
+                override fun onAdLoaded(adInfo: LevelPlayAdInfo) { answer = "loaded from ${adInfo.adNetwork}"; loaded = true; answered.countDown() }
+                override fun onAdLoadFailed(error: LevelPlayAdError) { answer = "none: ${error.getErrorCode()} ${error.getErrorMessage()}"; answered.countDown() }
+                override fun onAdDisplayed(adInfo: LevelPlayAdInfo) { opened.countDown() }
+                override fun onAdDisplayFailed(error: LevelPlayAdError, adInfo: LevelPlayAdInfo) { answer += ", not shown: ${error.getErrorCode()} ${error.getErrorMessage()}"; opened.countDown() }
+            })
+            ad.loadAd()
+        }
+        answered.await(50, TimeUnit.SECONDS)
+        if (!loaded) return answer
+        probe.runOnMainSync { ad.showAd(page) }
+        check(opened.await(20, TimeUnit.SECONDS)) { "$answer, but it never opened" }
+        return "$answer, opened, page in front=${page.hasWindowFocus()}"
     }
 
     /** The place stays invisible until the ad is there, as on the home page. */

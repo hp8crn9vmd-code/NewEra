@@ -659,6 +659,7 @@ open class DexSetupActivity : Activity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         if (::prefs.isInitialized) phoneIdle.onUserInteraction()
+        reservePanel?.touched()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -975,7 +976,7 @@ open class DexSetupActivity : Activity() {
     }
 
     private fun buildAppSettings() {
-        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock, "drive time hours recharge video banner", "Ads on this phone", "Banner from Adsterra", "Privacy")) { renderAccessControls() }
+        if (DriveReserve.counted) reservePage = ReservePage(this, ui, settingsNavigator.subpage("reserve", "Drive Reserve", "", R.drawable.ic_clock, "drive time hours recharge video banner", "Ads on this phone", "Banner from Adsterra", "Ad after a drive", "Privacy")) { renderAccessControls() }
         updatesPage = UpdatesPage(this, ui, settingsNavigator.subpage("updates", "Updates", "", R.drawable.ic_refresh, "version apk install download release", "Check automatically")) { renderAccessControls() }
         helpPage = HelpPage(this, ui, settingsNavigator.subpage("maintenance", "Help", "Quick check, answers and the log", R.drawable.ic_help, "diagnostics check problem logs questions troubleshooting answers setup again", "Send log", "Run setup again"),
             fix = ::fix, open = ::openPage, setup = {

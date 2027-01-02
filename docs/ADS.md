@@ -17,6 +17,7 @@ Ads are shown by [Unity LevelPlay](https://unity.com/products/mediation) on the 
 - Personal ads are a question of their own, asked after ads were allowed, and a switch under **Settings → Drive Reserve**. Until the person says yes, NewEra answers "no" to every network (`setGDPRConsent(false)`, `setCCPA(true)`). That is allowed and costs ads: several networks do not answer then. In both cases the networks receive technical data such as the model of the phone, its advertising ID and its network address.
 - Videos and the banner are shown only on the home page, while no car is connected or being connected. No connection starts behind a video.
 - The banner stands at the bottom of the screen and the page ends above it. The place opens only when an ad has come. LevelPlay asks for the next banner only while this one can be seen. It stays while the page is left for up to ten minutes and is gone as soon as the car is involved. When none comes, NewEra asks again after 30 seconds, and after four attempts every two minutes.
+- After a drive one ad may fill the screen of the phone, see [The ad after a drive](#the-ad-after-a-drive).
 - Hours in advance are offered once ads are allowed, when the phone is offline or the service has no video, does not answer or refuses.
 - Debug builds ask for no ads and count no time.
 
@@ -46,8 +47,9 @@ There is no server and no account, so the phone itself has to keep the count. Th
 | App key | `2afec8cc5` |
 | Banner `NewEra_Banner` | `pjfh9aldwym6pvrt` |
 | Rewarded video `NewEra_Rewarded` | `iepszj5a0kz9t9n2` |
+| Ad after a drive `NewEra_Interstitial` | `9psavsay4fkrcz43` |
 
-They are in `PhoneAds.kt`, are part of every APK and are not secret.
+They are in `PhoneAds.kt` and `TripAd.kt`, are part of every APK and are not secret.
 
 ## Networks
 
@@ -55,7 +57,7 @@ A network shows ads in NewEra only when three things are there: its adapter is p
 
 | Network | In the APK | What to know |
 | --- | --- | --- |
-| ironSource Ads | part of the LevelPlay SDK | |
+| ironSource Ads | part of the LevelPlay SDK | Ended: Unity [announced](https://unity.com/products/ironsource-ads-sunset) that it delivers no ads after 2026-12-31. LevelPlay itself goes on |
 | Unity Ads | `unityads-adapter` | |
 | InMobi | `inmobi-adapter`, since 0.0.64 | Runs as a bidder: its placements need **Audience Bidding** with the partner **Unity LevelPlay** |
 | Adster | no | Its adapter is built on Google's ad package, which ends the app at its start without the AdMob or Ad Manager **App ID** of the account in the manifest. That ID comes from Adster |
@@ -73,6 +75,24 @@ To add a network: the adapter and its SDK in `android/app/build.gradle.kts`, its
 InMobi brings the picture loader Picasso. Its provider starts with the app and only remembers the app's context: it opens no connection and reads nothing, and InMobi needs it for its ads. So the first rule above still holds.
 
 While the page of a banner loads on the phone, Android's browser component asks Google Play services for fonts. Android ties the two together for that time: if Google Play services is updated or restarted in just these seconds, Android may end NewEra too. That happened once in a check on Android 13. Banners load only on the phone page and never while the car is connected, so no drive can be cut off by it.
+
+## The ad after a drive
+
+An ad that fills the screen of the phone (*Interstitial* in LevelPlay). The rules are in `TripAdPolicy.kt`, the code is `TripAd.kt`, and `TripAdPolicyTest` tries each rule.
+
+| Rule | Why |
+| --- | --- |
+| After a drive of at least 10 minutes, a short stop included | A loose cable or a quick try is no drive |
+| From 5 minutes to 2 hours after its end | A connection that broke on the road is back long before, and later the next drive may be the reason why NewEra is opened |
+| At most once in 24 hours | An ad counts from the moment it opens, whatever the network does with it |
+| Not within an hour after a video | Whoever watched one has seen enough |
+| Only on the home page, with nothing over it, 3 seconds after the last touch | An ad that opens under a finger is tapped by mistake |
+| Never while a car is connected, or is being connected, or is joined to the phone by Bluetooth | Somebody still sits in it. Without the permission for nearby devices NewEra cannot know about Bluetooth, and the other rules stand alone |
+
+- It is asked for only when all of that is true, so that no network searches for nothing.
+- It adds no hours, and a connection waits until it is closed, as with a video.
+- It follows the same switch as all ads and has one of its own under **Settings → Drive Reserve → Ad after a drive**. Whoever allowed ads before there was this kind is asked once.
+- The log calls it `ads: after a drive`.
 
 ## The banner of Adsterra
 

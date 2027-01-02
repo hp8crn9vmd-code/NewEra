@@ -27,7 +27,7 @@ The CarLife protocol itself (messages, frames, handshake) comes from the library
 | `component`, `embed` | Panels of other apps inside the desktop |
 | `notify`, `cluster` | Navigation hints, notifications, data for the instrument cluster |
 | `diag` | How the last connections went, and what that says about a fault. No car, phone or person is in it |
-| `reserve` | The Drive Reserve and the ads on the phone. `WebBanner` shows a page of an ad network and keeps it away from everything else |
+| `reserve` | The Drive Reserve and the ads on the phone. `WebBanner` shows a page of an ad network and keeps it away from everything else, `TripAd` is the ad after a drive |
 | `update` | Finding and installing a new version |
 
 ## The way of the picture and the sound
